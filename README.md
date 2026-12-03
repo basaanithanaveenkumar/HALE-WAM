@@ -21,7 +21,7 @@ Halo-WAM is a single unified world action model that handles **language groundin
 
 <div align="center">
 
-### Checkpoint — epoch 24 000 · step 24 000
+### Checkpoint — step 24 000
 
 | Training visualisation | Diffusion (noise → frame) |
 |:---:|:---:|
