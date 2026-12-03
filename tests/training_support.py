@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader, Dataset
 
 ROOT = Path(__file__).resolve().parents[1]
 # Same import roots as scripts/train.py (the Halo_VLA sources are not an installed package).
-for _path in (ROOT, ROOT / "src" / "Halo_VLA"):
+for _path in (ROOT, ROOT / "src"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 VOCAB = 50
@@ -101,7 +101,7 @@ class TinyHaloVLM(nn.Module):
 
 
 def build_tiny_loader(batch_size: int = 2, num_workers: int = 0, max_samples: int | None = 16, **_kw):
-    """Drop-in for ``build_eo_dataloader`` (ignores the dataset-specific arguments)."""
+    """Tiny stand-in loader (ignores the dataset-specific arguments)."""
     return DataLoader(
         TinyVLADataset(max_samples or 16), batch_size=batch_size, shuffle=True, num_workers=num_workers
     )
@@ -114,7 +114,7 @@ def load_train_script() -> ModuleType:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     module.HaloVLM = TinyHaloVLM
-    module.build_eo_dataloader = build_tiny_loader
+    module.build_train_dataloader = lambda args, *_: build_tiny_loader(args.batch_size, args.num_workers, args.max_samples)
     module.log_module_parameters = lambda *a, **k: None
     return module
 

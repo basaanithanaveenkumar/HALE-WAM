@@ -7,7 +7,7 @@ import math
 import torch
 import torch.nn as nn
 
-from dual_system.config import DualSystemConfig
+from Halo_VLA.dual_system.config import DualSystemConfig
 
 from .action_transformer import ActionTransformer
 from .fast_observation_encoder import FastObservationEncoder

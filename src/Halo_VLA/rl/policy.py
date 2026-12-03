@@ -35,7 +35,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from torch.distributions import Independent, Normal
-from exceptions import ModelInputError
+from Halo_VLA.exceptions import ModelInputError
 
 
 class GaussianActionPolicy(nn.Module):

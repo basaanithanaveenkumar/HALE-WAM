@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 #: Statistics the VLA datasets normalise images with (``img_mean`` / ``img_std``).
 DATASET_MEAN = (0.485, 0.456, 0.406)

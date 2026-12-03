@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 from hale_core.registry import NamedRegistry
 
-from profiling.stubs import StubActionDecoder, StubDecoderTransformer, StubHaloVLA, StubViT
+from Halo_VLA.profiling.stubs import StubActionDecoder, StubDecoderTransformer, StubHaloVLA, StubViT
 
 #: ``--component`` name -> builder; add a component by registering a function here.
 PROFILE_COMPONENTS = NamedRegistry("profile component")

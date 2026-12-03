@@ -33,7 +33,7 @@ from __future__ import annotations
 import torch
 from torch.distributions import kl_divergence
 
-from rl.policy import GaussianActionPolicy
+from Halo_VLA.rl.policy import GaussianActionPolicy
 
 
 def group_relative_advantage(rewards: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:

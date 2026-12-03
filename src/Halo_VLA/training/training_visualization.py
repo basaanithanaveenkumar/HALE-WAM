@@ -5,10 +5,10 @@ from pathlib import Path
 import numpy as np
 import torch
 from loguru import logger
-from visualization.action_plots import action_comparison_image, unnormalise_image
-from visualization.diffusion_gifs import sample_dit_with_intermediates, save_diffusion_gif
-from visualization.drawing import get_font
-from visualization.text_generation import generate_text
+from Halo_VLA.visualization.action_plots import action_comparison_image, unnormalise_image
+from Halo_VLA.visualization.diffusion_gifs import sample_dit_with_intermediates, save_diffusion_gif
+from Halo_VLA.visualization.drawing import get_font
+from Halo_VLA.visualization.text_generation import generate_text
 
 # Optional renderers: frames need OpenCV, GIFs need imageio; without them visualisation is skipped.
 try:

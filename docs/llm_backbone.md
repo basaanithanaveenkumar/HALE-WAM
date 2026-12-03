@@ -68,7 +68,7 @@ flowchart LR
 | `--llm_dtype` | `bfloat16` | weight dtype |
 | `--llm_gradient_checkpointing` | off | trade compute for activation memory |
 
-Tests: `tests/test_llm_backbone.py`. It covers token-id rewiring, output shapes, the LoRA /
+Tests: `tests/integration/test_llm_backbone.py`. It covers token-id rewiring, output shapes, the LoRA /
 frozen trainable sets, a full training-step backward, a HaloDiffusionLLM checkpoint backbone, and
 the unchanged built-in path. A smoke run with the real `smollm2-135m` (LoRA, embeddings trained)
 trains 33.2 M of 139.4 M LLM parameters.

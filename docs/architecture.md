@@ -32,7 +32,7 @@ flowchart TB
   subgraph DECODER["Causal decoder — 8 layers"]
     MHA["Multi-head attention\n8 heads, dim 512\ncausal mask (padding-aware)"]
     MOE["DeepSeekMoE FFN\n6 routed + 2 shared experts\ntop-2 routing, expert dim 2048"]
-    LN["RMSNorm between sub-layers"]
+    LN["LayerNorm before each sub-layer"]
   end
 
   subgraph HEADS["Three output heads"]
@@ -239,3 +239,35 @@ flowchart LR
 ```
 
 LM loss is applied only to `AST` tokens. The `<halo_action>` hidden state feeds the flow-matching head; `<halo_world_video>` hidden states feed the DiT.
+
+---
+
+## Code layout
+
+One installable package, `Halo_VLA`. Arrows point from a layer to the layers it imports;
+`tests/unit/test_package_layout.py` fails if `nn` imports anything above it.
+
+```mermaid
+flowchart TB
+  S["scripts/"] --> T["training, rl, deploy, dual_system"]
+  T --> M["models<br/>HaloVLM, visual prediction, vision encoders"]
+  S --> D["dataloader"]
+  M --> B["nn/backbones, nn/projectors, nn/heads"]
+  B --> BL["nn/blocks"]
+  BL --> L["nn/attention, nn/moe, nn/positional"]
+  M --> C["config, exceptions"]
+  D --> C
+  L --> C
+```
+
+Swappable parts are chosen by name from a registry:
+
+| Registry | Where | Selected by |
+|---|---|---|
+| `ROUTERS` | `nn/moe/registry.py` | `HaloVLMConfig.moe_router` (`noisy_best_k`, `best_k`) |
+| `IMAGE_PROJECTORS` | `nn/projectors/registry.py` | `HaloVLMConfig.proj_type` |
+| `VISION_ENCODERS` | `models/vision_encoders/` | `HaloVLMConfig.vision_encoder` |
+| `TRAIN_DATALOADERS` | `training/train_dataloaders.py` | `--dataset` |
+
+Checkpoints written before this layout pickle `config.model_config.HaloVLMConfig`;
+`utils/checkpoint_loader.py::CheckpointLoader` maps that name while loading.

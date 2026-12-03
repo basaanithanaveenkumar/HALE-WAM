@@ -31,20 +31,20 @@ Shared: :mod:`rl.policy` (Gaussian actor head) and :mod:`rl.rewards`
 (pluggable reward functions, analytic and world-model based).
 """
 
-from rl.actor_critic import Actor, Critic, lambda_return
-from rl.dpo import compute_dpo_loss
-from rl.dreamer import actor_critic_loss, imagine, world_model_loss
-from rl.grpo import compute_grpo_loss, group_relative_advantage
-from rl.policy import GaussianActionPolicy
-from rl.preference import build_preference_pairs, sample_preference_pairs
-from rl.reinforce import compute_reinforce_loss
-from rl.rewards import (
+from Halo_VLA.rl.actor_critic import Actor, Critic, lambda_return
+from Halo_VLA.rl.dpo import compute_dpo_loss
+from Halo_VLA.rl.dreamer import actor_critic_loss, imagine, world_model_loss
+from Halo_VLA.rl.grpo import compute_grpo_loss, group_relative_advantage
+from Halo_VLA.rl.policy import GaussianActionPolicy
+from Halo_VLA.rl.preference import build_preference_pairs, sample_preference_pairs
+from Halo_VLA.rl.reinforce import compute_reinforce_loss
+from Halo_VLA.rl.rewards import (
     RewardFunction,
     WorldModelImaginationReward,
     negative_distance_reward,
 )
-from rl.rssm import RSSM
-from rl.value_baseline import ValueBaseline
+from Halo_VLA.rl.rssm import RSSM
+from Halo_VLA.rl.value_baseline import ValueBaseline
 
 __all__ = [
     # shared

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import torch
 import torch.nn as nn
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 
 from .hf_vision_encoder import HFVisionEncoder
@@ -26,7 +26,7 @@ EncoderBuilder = Callable[..., tuple[nn.Module, VisionEncoderInfo | None]]
 @VISION_ENCODERS.register_module(name="vit")
 def _build_vit(config, freeze: bool) -> tuple[nn.Module, VisionEncoderInfo]:
     """The built-in ``VisTransformer``, trained from scratch at ``emb_dim`` width."""
-    from models.vit import VisTransformer
+    from Halo_VLA.nn.backbones import VisTransformer
 
     encoder = VisTransformer(
         img_size=config.img_size, p_size=config.patch_size, in_chans=config.in_chans,
@@ -54,7 +54,7 @@ VISION_ENCODERS.register_module(name="clip", module=_build_hub("clip"))
 @VISION_ENCODERS.register_module(name="local")
 def _build_local(config, freeze: bool) -> tuple[nn.Module, None]:
     """Any ``hale_core.nn.vision`` backbone by name (``config.vision_backbone``)."""
-    from models.vision_backbone import HaloVisionBackbone
+    from Halo_VLA.models.vision_backbone import HaloVisionBackbone
 
     encoder = HaloVisionBackbone(
         backbone_name=config.vision_backbone, img_size=config.img_size, freeze_encoder=freeze,

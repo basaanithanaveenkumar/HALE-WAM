@@ -6,19 +6,19 @@ import numpy as np
 import torch
 from loguru import logger
 
-from visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
     action_comparison_image,
     tensor_to_display_image,
     unnormalise_image,
 )
-from visualization.autoregressive_gif import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.autoregressive_gif import (  # noqa: F401 - moved; re-exported for callers
     _AR_ANCHOR_MS,
     _AR_DENOISE_SNAPSHOTS,
     _filmstrip_bar,
     _heun_with_snapshots,
     generate_autoregressive_gif,
 )
-from visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
     _FONT_CACHE,
     _FONT_CANDIDATES_BOLD,
     _FONT_CANDIDATES_REGULAR,
@@ -38,7 +38,7 @@ from visualization.drawing import (  # noqa: F401 - moved; re-exported for calle
     get_font,
     wrap_text,
 )
-from visualization.text_generation import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.text_generation import (  # noqa: F401 - moved; re-exported for callers
     extract_question_answer,
     generate_text,
     load_model,

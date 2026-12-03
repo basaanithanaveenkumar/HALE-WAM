@@ -131,32 +131,25 @@ Training uses three auxiliary losses on top of the flow-matching MSE to combat b
 
 ```
 HALE-WAM/
-├── src/Halo_VLA/models/         # package name kept as Halo_VLA for import compatibility
-│   ├── halo_vla.py              # Main model: forward, action loss, visual loss
-│   ├── vit.py                   # Vision Transformer encoder
-│   ├── image_proj.py            # Vision -> decoder projector (MLP / Q-Former / gated cross-attention)
-│   ├── qformer.py               # Q-Former (BLIP-2 style learned queries)
-│   ├── gated_cross_attention.py # Gated cross-attention (Flamingo style)
-│   ├── transformer.py           # Decoder transformer blocks
-│   ├── moe.py                   # DeepSeek Mixture-of-Experts FFN
-│   ├── flow_action_decoder.py   # Flow matching action decoder
-│   ├── dit_frame_prediction.py  # DiT world model (future frame prediction)
-│   ├── DiT.py                   # Core Diffusion Transformer with adaLN
-│   ├── lm_head.py               # Language model head
-│   └── state_encoder.py         # Proprioceptive state encoder
-├── config/
-│   ├── model_config.py          # HaloVLMConfig dataclass (all hyperparameters)
-│   ├── tokens.py                # Special token definitions
-│   └── special_tokens.json      # Token IDs for <image>, <action>, <state>, <world_video>
-├── dataloader/
-│   ├── airoa_moma_dataset.py    # AiroaMoMa video dataset (lerobot parquet format)
-│   └── eo_dataset.py            # EO dataset loader
-├── scripts/
-│   ├── train.py                 # Training loop with visualisation
-│   └── visualize.py             # Standalone inference visualiser
-└── assets/
-    ├── training_viz.gif         # Training visualisation example
-    └── diffusion_viz.gif        # DiT denoising example
+├── src/Halo_VLA/                # the one installable package
+│   ├── nn/                      # building blocks (never import the layers above)
+│   │   ├── attention/           # HeadAttn, MultiHeadAttn, SelfAttn, gated cross-attention
+│   │   ├── blocks/              # TransformerBlock, FeedForward, DiTBlock, QFormerLayer
+│   │   ├── moe/                 # DeepseekMoE, Expert, routers + ROUTERS registry
+│   │   ├── positional/          # sinusoidal position / time embeddings
+│   │   ├── backbones/           # DecoderTransformer, VisTransformer, DiT
+│   │   ├── projectors/          # MLP / Q-Former / gated cross-attention + IMAGE_PROJECTORS registry
+│   │   ├── heads/               # LMHead, StateEncoder, ActionDecoder, FlowActionDecoder
+│   │   └── video_vae/           # VideoVAE (not yet wired into training)
+│   ├── models/                  # HaloVLM, visual (DiT) prediction, vision encoders, LLM decoder
+│   ├── config/                  # HaloVLMConfig, YAML run-config schema, special tokens
+│   ├── dataloader/              # EO-Data1.5M, DROID, AIRoA MoMa, stage mixtures
+│   ├── dual_system/ rl/ training/ metrics/ deploy/ profiling/ visualization/
+│   └── exceptions/ utils/ device.py
+├── configs/                     # YAML run and deploy configs
+├── scripts/                     # command-line entry points
+├── tests/                       # unit/ and integration/
+└── docs/
 ```
 
 ---
@@ -271,10 +264,10 @@ python scripts/visualize.py \
 
 ## Model configuration
 
-All hyperparameters live in a single dataclass — `HaloVLMConfig` in `config/model_config.py`.
+All hyperparameters live in a single dataclass — `HaloVLMConfig` in `src/Halo_VLA/config/model_config.py`.
 
 ```python
-from config import HaloVLMConfig
+from Halo_VLA.config import HaloVLMConfig
 
 config = HaloVLMConfig(
     emb_dim=512,

@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 import torch
+from Halo_VLA.device import get_device
 import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms as T
@@ -32,12 +33,12 @@ from torchvision import transforms as T
 # Make sure project root is on sys.path so imports work
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from config import HaloVLMConfig
-from models.halo_vla import HaloVLM
-from dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
 
 from loguru import logger
 
@@ -47,7 +48,7 @@ from loguru import logger
 # ---------------------------------------------------------------------------
 def load_checkpoint(ckpt_path: str, device: torch.device):
     """Load model from a training checkpoint."""
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    ckpt = CheckpointLoader.load(ckpt_path, map_location=device, weights_only=False)
 
     # Recover config stored alongside weights
     config = ckpt.get("config", HaloVLMConfig())
@@ -77,7 +78,7 @@ def load_checkpoint(ckpt_path: str, device: torch.device):
 def get_tokenizer(max_seq_len: int = 512):
     """Return the same tokenizer used during training."""
     from transformers import AutoTokenizer
-    from config.tokens import get_all_custom_tokens
+    from Halo_VLA.config.tokens import get_all_custom_tokens
 
     tok = AutoTokenizer.from_pretrained(
         "HuggingFaceTB/cosmo2-tokenizer", trust_remote_code=True
@@ -412,7 +413,7 @@ def parse_args():
 
     # Shared
     p.add_argument("--max_seq_len", type=int, default=512)
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     p.add_argument("--log_every", type=int, default=10)
 
     return p.parse_args()

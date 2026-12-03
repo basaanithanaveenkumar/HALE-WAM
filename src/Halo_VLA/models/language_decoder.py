@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from config.tokens import get_all_custom_tokens
+from Halo_VLA.config.tokens import get_all_custom_tokens
 
 
 class PretrainedLanguageDecoder(nn.Module):

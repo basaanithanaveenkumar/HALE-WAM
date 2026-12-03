@@ -31,20 +31,20 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
+from Halo_VLA.device import get_device
 import torch.nn.functional as F
 
 # ---------------------------------------------------------------------------
 # Project paths
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from config import HaloVLMConfig
-from dataloader.eo_dataset import EODataset, EODatasetConfig
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.dataloader.eo_dataset import EODataset, EODatasetConfig
 
 from loguru import logger
-from visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
     _FONT_CACHE,
     _FONT_CANDIDATES_BOLD,
     _FONT_CANDIDATES_REGULAR,
@@ -64,18 +64,18 @@ from visualization.drawing import (  # noqa: F401 - moved; re-exported for calle
     get_font,
     wrap_text,
 )
-from visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
     action_comparison_image,
     tensor_to_display_image,
     unnormalise_image,
 )
-from visualization.text_generation import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.text_generation import (  # noqa: F401 - moved; re-exported for callers
     extract_question_answer,
     generate_text,
     load_model,
     simple_match,
 )
-from visualization.diffusion_gifs import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.diffusion_gifs import (  # noqa: F401 - moved; re-exported for callers
     _AR_ANCHOR_MS,
     _AR_DENOISE_SNAPSHOTS,
     _PHASE_LABEL_TO_PRAI,
@@ -85,7 +85,7 @@ from visualization.diffusion_gifs import (  # noqa: F401 - moved; re-exported fo
     sample_dit_with_intermediates,
     save_diffusion_gif,
 )
-from visualization.video_writer import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.video_writer import (  # noqa: F401 - moved; re-exported for callers
     create_video,
 )
 
@@ -419,7 +419,7 @@ def parse_args():
                    help="Heun ODE steps per frame in the autoregressive GIF")
 
     # Device
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
 
     return p.parse_args()
 

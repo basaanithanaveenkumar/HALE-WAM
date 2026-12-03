@@ -27,8 +27,8 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from rl.policy import GaussianActionPolicy
-from rl.value_baseline import ValueBaseline
+from Halo_VLA.rl.policy import GaussianActionPolicy
+from Halo_VLA.rl.value_baseline import ValueBaseline
 
 
 def compute_reinforce_loss(

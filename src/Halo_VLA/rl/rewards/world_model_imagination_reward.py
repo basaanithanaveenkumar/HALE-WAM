@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import torch
-from exceptions import ModelStateError
+from Halo_VLA.exceptions import ModelStateError
 
 
 class WorldModelImaginationReward:

@@ -66,5 +66,5 @@ so frozen encoders and frozen / LoRA-adapted LLM weights get no optimiser state.
 checkpoint written before this change keeps its weights and restarts the optimiser moments, with
 a warning.
 
-Tests: `tests/test_vision_encoders_and_eval.py`,
-`tests/test_training_runtime.py::test_validation_split_runs_the_evaluator_each_epoch`.
+Tests: `tests/integration/test_vision_encoders_and_eval.py`,
+`tests/integration/test_training_runtime.py::test_validation_split_runs_the_evaluator_each_epoch`.

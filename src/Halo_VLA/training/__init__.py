@@ -13,14 +13,14 @@ Ray and WebDataset come from HaleBlocks and are optional (``pip install -e '.[di
 nothing here imports them unless the corresponding flag is used.
 """
 
-from training.ddp_session import DDPSession
-from training.dual_system_step import DualSystemTrainingStep
-from training.evaluator import VLAEvaluator
-from training.ray_cli import RayCliOptions
-from training.ray_launch import launch_train_on_ray
-from training.training_step import HaloVLATrainingStep, StepOutput
-from training.validation_split import split_validation
-from training.webdataset_cli import WebDatasetCliOptions
+from Halo_VLA.training.ddp_session import DDPSession
+from Halo_VLA.training.dual_system_step import DualSystemTrainingStep
+from Halo_VLA.training.evaluator import VLAEvaluator
+from Halo_VLA.training.ray_cli import RayCliOptions
+from Halo_VLA.training.ray_launch import launch_train_on_ray
+from Halo_VLA.training.training_step import HaloVLATrainingStep, StepOutput
+from Halo_VLA.training.validation_split import split_validation
+from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 __all__ = [
     "DDPSession",

@@ -97,6 +97,6 @@ steps (required by DDP).
 
 ## Tests
 
-`tests/test_training_runtime.py` runs the real `train(args)` with a tiny stand-in model and
+`tests/integration/test_training_runtime.py` runs the real `train(args)` with a tiny stand-in model and
 dataset: single process, resume, `--webdataset` (converts once, reuses), 2-rank DDP over Gloo
 (both ranks end with identical weights) and `--ray` with 2 workers (metrics + checkpoint reported).

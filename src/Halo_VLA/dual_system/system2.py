@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from dual_system.config import DualSystemConfig
+from Halo_VLA.dual_system.config import DualSystemConfig
 
 
 class System2(nn.Module):

@@ -31,19 +31,19 @@ import sys
 from pathlib import Path
 
 import torch
+from Halo_VLA.device import get_device
 from torch.optim import Adam
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
 from loguru import logger
 
-from config import HaloVLMConfig
-from models.halo_vla import HaloVLM
-from rl.rssm import RSSM
-from rl.actor_critic import Actor, Critic
-from rl.dreamer import world_model_loss, actor_critic_loss
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.rl.rssm import RSSM
+from Halo_VLA.rl.actor_critic import Actor, Critic
+from Halo_VLA.rl.dreamer import world_model_loss, actor_critic_loss
 
 
 @torch.no_grad()
@@ -84,7 +84,7 @@ def main():
     wm_opt = Adam(rssm.parameters(), lr=args.wm_lr)
     ac_opt = Adam(list(actor.parameters()) + list(critic.parameters()), lr=args.ac_lr)
 
-    from dataloader.eo_dataset import build_eo_dataloader
+    from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
     loader = build_eo_dataloader(
         subset=args.subset, split="train", batch_size=args.batch_size,
         num_workers=args.num_workers, img_size=config.img_size,
@@ -180,7 +180,7 @@ def parse_args():
     p.add_argument("--ac_lr", type=float, default=3e-4)
     p.add_argument("--grad_clip", type=float, default=100.0)
     p.add_argument("--log_every", type=int, default=5)
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     return p.parse_args()
 
 

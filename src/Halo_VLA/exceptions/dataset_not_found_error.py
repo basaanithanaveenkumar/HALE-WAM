@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from exceptions.halo_vla_error import HaloVLAError
+from Halo_VLA.exceptions.halo_vla_error import HaloVLAError
 
 
 class DatasetNotFoundError(HaloVLAError, FileNotFoundError):

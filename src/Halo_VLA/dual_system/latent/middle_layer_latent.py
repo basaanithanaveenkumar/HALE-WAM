@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from exceptions import ModelStateError
+from Halo_VLA.exceptions import ModelStateError
 
 from .latent_extractor import LatentExtractor
 

@@ -7,7 +7,7 @@ For end-to-end VLA training (language + actions + visual DiT), prefer
 This script only optimises ``VisualDiTPredictor`` on consecutive frames.
 
 Usage:
-    PYTHONPATH=src/Halo_VLA python scripts/train_visual_prediction.py --device cuda --steps 100
+    PYTHONPATH=src python scripts/train_visual_prediction.py --device cuda --steps 100
 """
 
 from __future__ import annotations
@@ -17,15 +17,15 @@ import sys
 from pathlib import Path
 
 import torch
+from Halo_VLA.device import get_device
 from torch.optim import AdamW
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from config import HaloVLMConfig
-from dataloader.eo_dataset import build_eo_dataloader
-from models.dit_frame_prediction import VisualDiTPredictor
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.models.visual_prediction import VisualDiTPredictor
 
 
 import torch.nn as nn
@@ -64,7 +64,7 @@ class FrameContextEncoder(nn.Module):
 
 def parse_args():
     p = argparse.ArgumentParser(description="Train DiT frame / depth / flow heads")
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     p.add_argument("--batch_size", type=int, default=2)
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--steps", type=int, default=50, help="Max optimisation steps (early stop if dataset ends)")

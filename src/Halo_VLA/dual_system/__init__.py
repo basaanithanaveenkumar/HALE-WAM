@@ -12,12 +12,12 @@ Built from first principles and configurable into the published designs surveyed
 * :class:`DualSystemController` - asynchronous two-frequency inference
 """
 
-from dual_system.config import PRESETS, DualSystemConfig, resolve_dual_system_config
-from dual_system.controller import DualSystemController
-from dual_system.latent import LatentBridge, build_latent_extractor
-from dual_system.model import DualSystemLosses, DualSystemVLA
-from dual_system.system1 import System1Policy
-from dual_system.system2 import System2
+from Halo_VLA.dual_system.config import PRESETS, DualSystemConfig, resolve_dual_system_config
+from Halo_VLA.dual_system.controller import DualSystemController
+from Halo_VLA.dual_system.latent import LatentBridge, build_latent_extractor
+from Halo_VLA.dual_system.model import DualSystemLosses, DualSystemVLA
+from Halo_VLA.dual_system.system1 import System1Policy
+from Halo_VLA.dual_system.system2 import System2
 
 __all__ = [
     "PRESETS",

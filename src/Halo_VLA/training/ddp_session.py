@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 
 import torch
+from Halo_VLA.device import dist_backend, resolve_device
 import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel
@@ -48,14 +49,14 @@ class DDPSession:
         owns = False
         world = int(os.environ.get("WORLD_SIZE", 1))
         if world > 1 and dist.is_available() and not dist.is_initialized():
-            dist.init_process_group("nccl" if torch.cuda.is_available() else "gloo")
+            dist.init_process_group(dist_backend(device))
             owns = True
         if dist.is_available() and dist.is_initialized():
             rank, world = dist.get_rank(), dist.get_world_size()
         else:
             rank, world = 0, 1
         local_rank = int(os.environ.get("LOCAL_RANK", 0))
-        resolved = torch.device(device)
+        resolved = resolve_device(device)
         if resolved.type == "cuda" and world > 1:
             resolved = torch.device(f"cuda:{local_rank}")
             torch.cuda.set_device(resolved)

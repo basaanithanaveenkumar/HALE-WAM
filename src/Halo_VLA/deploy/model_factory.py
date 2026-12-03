@@ -39,7 +39,7 @@ class HaloModelFactory:
 
     def config(self):
         """The validated ``HaloVLMConfig``."""
-        from config import HaloVLMConfig
+        from Halo_VLA.config import HaloVLMConfig
 
         try:
             return HaloVLMConfig(**self.model_kwargs)
@@ -47,8 +47,8 @@ class HaloModelFactory:
             raise ConfigError(f"invalid HaloVLMConfig fields in adapter.model: {exc}") from exc
 
     def build(self) -> nn.Module:
-        from dual_system import DualSystemVLA, resolve_dual_system_config
-        from models.halo_vla import HaloVLM
+        from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
+        from Halo_VLA.models.halo_vla import HaloVLM
 
         torch.manual_seed(self.seed)
         vlm = HaloVLM(self.config())

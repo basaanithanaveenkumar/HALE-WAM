@@ -76,7 +76,7 @@ every original weight and re-express only those parts with static shapes:
 * Samplers take the **noise as an input**; flow (Euler) and DDIM schedules are unrolled with
   their constants resolved at export time.
 
-`tests/deploy/test_deploy_graph_equivalence.py` checks them against `HaloVLM.forward`,
+`tests/integration/deploy/test_deploy_graph_equivalence.py` checks them against `HaloVLM.forward`,
 `sample_actions`, `DualSystemVLA.encode_latent` and `predict_actions` for all seven
 dual-system presets plus `middle_layer` (max error ≤ 1e-6).
 
@@ -178,7 +178,7 @@ flowchart TB
 ```
 
 * `ci_*` — tiny random-weight models; ONNX Runtime and MLX parity at min / opt / max shapes
-  (run in seconds, used by `tests/deploy`).
+  (run in seconds, used by `tests/integration/deploy`).
 * `perception_*`, `action_step_*`, `policy_*`, `system1_*`, `system2_*`, `language_model_*` —
   production targets; set `adapter.model` to your trained architecture and `adapter.checkpoint`.
   AI Hub device names (`QCS8550 (Proxy)`, `QCS6490 (Proxy)`) are config values — list yours
@@ -210,5 +210,5 @@ flowchart TB
 ## 7. Testing
 
 ```bash
-PYTHONPATH=../HaleBlocks/src python -m pytest tests/deploy -q        # unit + integration (ONNX Runtime, MLX)
+PYTHONPATH=../HaleBlocks/src python -m pytest tests/integration/deploy -q        # unit + integration (ONNX Runtime, MLX)
 ```

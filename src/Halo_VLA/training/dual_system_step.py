@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
-from training.training_step import StepOutput
+from Halo_VLA.training.training_step import StepOutput
 
 
 class DualSystemTrainingStep(nn.Module):

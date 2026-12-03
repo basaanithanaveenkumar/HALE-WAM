@@ -9,7 +9,7 @@ For each sample, the video shows one composite frame per second:
     for meaningful output; otherwise a placeholder).
 
 Usage:
-    PYTHONPATH=src/Halo_VLA python scripts/visualize_airoa_moma.py \\
+    PYTHONPATH=src python scripts/visualize_airoa_moma.py \\
         --moma_data_root /path/to/airoa-moma \\
         --checkpoint checkpoints/halo_vla_epoch1.pt \\
         --output_dir vis_moma --num_samples 3
@@ -29,13 +29,14 @@ from typing import List, Tuple
 import numpy as np
 import torch
 
+from Halo_VLA.device import get_device
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from config import HaloVLMConfig
-from dataloader.airoa_moma_dataset import AiroaMomaConfig, AiroaMomaDataset
-from models.halo_vla import HaloVLM
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.dataloader.airoa_moma_dataset import AiroaMomaConfig, AiroaMomaDataset
+from Halo_VLA.models.halo_vla import HaloVLM
 
 from loguru import logger
 
@@ -108,7 +109,7 @@ def load_model_ckpt(path: str | None, device: torch.device):
 
     if not path:
         return None, None
-    ckpt = torch.load(path, map_location=device, weights_only=False)
+    ckpt = CheckpointLoader.load(path, map_location=device, weights_only=False)
     raw = ckpt.get("config")
     cfg = HaloVLMConfig()
     if raw is not None:
@@ -126,7 +127,7 @@ def parse_args():
     p.add_argument("--moma_data_root", required=True)
     p.add_argument("--checkpoint", default=None)
     p.add_argument("--output_dir", type=Path, default=Path("vis_airoa_moma"))
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     p.add_argument("--num_samples", type=int, default=4)
     p.add_argument("--fps", type=float, default=1.0, help="Output video FPS (default 1)")
     p.add_argument("--row_height", type=int, default=240)

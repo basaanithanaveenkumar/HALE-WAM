@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from hale_core.exceptions import ConfigError
 
-from exceptions.halo_vla_error import HaloVLAError
+from Halo_VLA.exceptions.halo_vla_error import HaloVLAError
 
 
 class HaloVLAConfigError(HaloVLAError, ConfigError):

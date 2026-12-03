@@ -29,23 +29,23 @@ import sys
 from pathlib import Path
 
 import torch
+from Halo_VLA.device import get_device
 from torch.optim import AdamW
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
 from loguru import logger
 
-from config import HaloVLMConfig
-from models.halo_vla import HaloVLM
-from rl.policy import GaussianActionPolicy
-from rl.grpo import compute_grpo_loss
-from rl.rewards import negative_distance_reward
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.rl.policy import GaussianActionPolicy
+from Halo_VLA.rl.grpo import compute_grpo_loss
+from Halo_VLA.rl.rewards import negative_distance_reward
 
 
 def build_loader(args, config):
-    from dataloader.eo_dataset import build_eo_dataloader
+    from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
 
     return build_eo_dataloader(
         subset=args.subset,
@@ -152,7 +152,7 @@ def parse_args():
                    help="Sync the reference policy to the current policy every N steps")
     p.add_argument("--reward_offset", type=float, default=0.0)
     p.add_argument("--log_every", type=int, default=5)
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     return p.parse_args()
 
 

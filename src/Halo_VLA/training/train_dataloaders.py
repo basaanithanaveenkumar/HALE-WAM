@@ -5,13 +5,13 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 from torch.utils.data import DataLoader
 
-from dataloader.airoa_moma_dataset import build_airoa_moma_dataloader
-from dataloader.droid_dataset import build_droid_dataloader
-from dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.dataloader.airoa_moma_dataset import build_airoa_moma_dataloader
+from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
+from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
 
 #: ``--dataset`` -> builder ``(args, img_size, tokenizer) -> DataLoader``.
 TRAIN_DATALOADERS = NamedRegistry("training dataset")

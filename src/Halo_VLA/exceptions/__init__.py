@@ -18,15 +18,15 @@ against ``ValueError``/``RuntimeError``/``FileNotFoundError`` keep working. Miss
 packages raise :class:`hale_core.exceptions.MissingDependencyError` (an ``ImportError``).
 """
 
-from exceptions.checkpoint_not_found_error import CheckpointNotFoundError
-from exceptions.dataset_error import DatasetError
-from exceptions.dataset_not_found_error import DatasetNotFoundError
-from exceptions.evaluation_error import EvaluationError
-from exceptions.halo_vla_config_error import HaloVLAConfigError
-from exceptions.halo_vla_error import HaloVLAError
-from exceptions.model_input_error import ModelInputError
-from exceptions.model_state_error import ModelStateError
-from exceptions.training_entry_error import TrainingEntryError
+from Halo_VLA.exceptions.checkpoint_not_found_error import CheckpointNotFoundError
+from Halo_VLA.exceptions.dataset_error import DatasetError
+from Halo_VLA.exceptions.dataset_not_found_error import DatasetNotFoundError
+from Halo_VLA.exceptions.evaluation_error import EvaluationError
+from Halo_VLA.exceptions.halo_vla_config_error import HaloVLAConfigError
+from Halo_VLA.exceptions.halo_vla_error import HaloVLAError
+from Halo_VLA.exceptions.model_input_error import ModelInputError
+from Halo_VLA.exceptions.model_state_error import ModelStateError
+from Halo_VLA.exceptions.training_entry_error import TrainingEntryError
 
 __all__ = [
     "CheckpointNotFoundError",

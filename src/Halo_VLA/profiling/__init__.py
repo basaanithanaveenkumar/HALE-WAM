@@ -1,7 +1,7 @@
 """Profiling helpers: architecture-equivalent stubs and the component builder registry."""
 
-from profiling.profile_component_builder import PROFILE_COMPONENTS, ProfileComponentBuilder
-from profiling.stubs import (
+from Halo_VLA.profiling.profile_component_builder import PROFILE_COMPONENTS, ProfileComponentBuilder
+from Halo_VLA.profiling.stubs import (
     StubActionDecoder,
     StubDecoderTransformer,
     StubHaloVLA,

@@ -5,7 +5,7 @@ from typing import Optional, Tuple
 import numpy as np
 import torch
 
-from visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
     _FONT_CACHE,
     _FONT_CANDIDATES_BOLD,
     _FONT_CANDIDATES_REGULAR,
