@@ -6,7 +6,7 @@ depth (colour-mapped), flow (HSV colour wheel), and past frame warped by
 predicted flow.
 
 Usage:
-    PYTHONPATH=src/Halo_VLA python scripts/visualize_visual_prediction.py \\
+    PYTHONPATH=src python scripts/visualize_visual_prediction.py \\
         --checkpoint checkpoints/halo_vla_epoch1.pt \\
         --output_dir vis_dit --num_samples 8
 
@@ -27,14 +27,15 @@ from typing import List, Tuple
 import numpy as np
 import torch
 
+from Halo_VLA.device import get_device
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from config import HaloVLMConfig
-from dataloader.eo_dataset import EODatasetConfig, build_eo_dataloader
-from models.dit_frame_prediction import backward_warp
-from models.halo_vla import HaloVLM
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.dataloader.eo_dataset import EODatasetConfig, build_eo_dataloader
+from Halo_VLA.models.visual_prediction import backward_warp
+from Halo_VLA.models.halo_vla import HaloVLM
 
 from loguru import logger
 
@@ -50,7 +51,7 @@ def load_model(
     enable_visual_dit: bool,
 ):
     if ckpt_path:
-        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+        ckpt = CheckpointLoader.load(ckpt_path, map_location=device, weights_only=False)
         raw_cfg = ckpt.get("config")
         config = HaloVLMConfig()
         if raw_cfg is not None:
@@ -216,7 +217,7 @@ def parse_args():
     p.add_argument("--checkpoint", default=None, help="Path to .pt checkpoint")
     p.add_argument("--no_checkpoint", action="store_true", help="Random weights")
     p.add_argument("--output_dir", type=Path, default=Path("vis_visual_dit"))
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
     p.add_argument("--num_samples", type=int, default=8)
     p.add_argument("--subset", default="interleave-temporal")
     p.add_argument("--batch_size", type=int, default=1)

@@ -69,7 +69,7 @@ class HaloAdapterBase(ModelAdapter):
         return self.factory.config()
 
     def dual_config(self):
-        from dual_system import resolve_dual_system_config
+        from Halo_VLA.dual_system import resolve_dual_system_config
 
         return resolve_dual_system_config(self.factory.dual_system, self.factory.dual_system_options)
 

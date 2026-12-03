@@ -28,8 +28,8 @@ import torch
 import torch.nn.functional as F
 from torch.distributions import kl_divergence
 
-from rl.rssm import RSSM
-from rl.actor_critic import Actor, Critic, lambda_return
+from Halo_VLA.rl.rssm import RSSM
+from Halo_VLA.rl.actor_critic import Actor, Critic, lambda_return
 
 
 # ---------------------------------------------------------------------------

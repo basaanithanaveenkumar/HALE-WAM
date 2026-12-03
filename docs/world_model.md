@@ -43,11 +43,11 @@ Each frame is generated independently by a shared Diffusion Transformer (DiT) co
 
 | Class / function | File | Role |
 |---|---|---|
-| `RGBFramePredictor` | `models/dit_frame_prediction.py` | Top-level predictor; owns cross-attention, world action tokens, DiT |
-| `DiT` | `models/DiT.py` | Core transformer with adaLN-Zero modulation blocks |
-| `_create_all_frame_contexts` | `dit_frame_prediction.py` | Builds per-frame conditioning vectors (batched) |
-| `compute_loss` | `dit_frame_prediction.py` | CFM + perceptual + SSIM + temporal loss |
-| `predict_future_frames` | `dit_frame_prediction.py` | Heun ODE + CFG inference |
+| `RGBFramePredictor` | `models/visual_prediction/rgb_frame_predictor.py` | Top-level predictor; owns cross-attention, world action tokens, DiT |
+| `DiT` | `nn/backbones/dit.py` | Core transformer with adaLN-Zero modulation blocks |
+| `_create_all_frame_contexts` | `rgb_frame_predictor.py` | Builds per-frame conditioning vectors (batched) |
+| `compute_loss` | `rgb_frame_predictor.py` | CFM + perceptual + SSIM + temporal loss |
+| `predict_future_frames` | `rgb_frame_predictor.py` | Heun ODE + CFG inference |
 
 ---
 
@@ -421,7 +421,7 @@ The following bugs were identified by code review and fixed.
 
 ### 1 — CPU tensor device mismatch in `_frame_pos_embedding`
 
-**Location:** `dit_frame_prediction.py`, `_frame_pos_embedding`
+**Location:** `rgb_frame_predictor.py`, `_frame_pos_embedding`
 
 **Problem:** `torch.log(torch.tensor(10000.0))` creates a CPU scalar tensor. When multiplied
 with `frame_indices` on GPU, PyTorch raises a device mismatch error.
@@ -439,7 +439,7 @@ materialising a CPU tensor.
 
 ### 2 — Non-contiguous SSIM kernel in grouped `F.conv2d`
 
-**Location:** `dit_frame_prediction.py`, `_ssim_loss`
+**Location:** `models/visual_prediction/losses.py`, `_ssim_loss`
 
 **Problem:** `kernel.expand(C, 1, W, W)` returns a non-contiguous view. PyTorch's grouped
 convolution (`groups=C`) requires a contiguous weight tensor; passing the view raises:
@@ -457,7 +457,7 @@ kernel = kernel.expand(C, 1, window_size, window_size).contiguous()
 
 ### 3 — Dtype mismatch between VGG weights and AMP inputs
 
-**Location:** `dit_frame_prediction.py`, `compute_loss`
+**Location:** `rgb_frame_predictor.py`, `compute_loss`
 
 **Problem:** Inside `autocast("cuda")`, intermediate tensors are float16. The frozen VGG model
 has float32 weights. Feeding float16 activations into a float32 linear/conv raises a dtype error.
@@ -472,7 +472,7 @@ perc_loss = vgg(x1_hat.float(), x1_tgt.float())
 
 ### 4 — `F` variable shadowed `torch.nn.functional` in `compute_loss`
 
-**Location:** `dit_frame_prediction.py`, `compute_loss`
+**Location:** `rgb_frame_predictor.py`, `compute_loss`
 
 **Problem:** Unpacking `B, F, C, H, W = future_rgb.shape` at function scope shadows the
 module-level `import torch.nn.functional as F`. Any call to `F.mse_loss`, `F.conv2d`, etc.
@@ -489,7 +489,7 @@ B, nF, C, H, W = future_rgb.shape
 
 ### 5 — Heun solver queries model at `t = 1.0`
 
-**Location:** `dit_frame_prediction.py`, `predict_future_frames`
+**Location:** `rgb_frame_predictor.py`, `predict_future_frames`
 
 **Problem:** On the last Heun step, `t_next = t_val + dt = 1.0`. The model was trained with
 `t ~ Uniform(0, 1)` — querying at `t=1` is outside the training distribution, producing
@@ -505,7 +505,7 @@ t_next = torch.full((BF,), min(t_val + dt, 1.0 - 1e-5), device=x.device)
 
 ### 6 — Mixed batch `future_frames` in `eo_collate_fn`
 
-**Location:** `dataloader/eo_dataset/`, `eo_collate_fn`
+**Location:** `src/Halo_VLA/dataloader/eo_dataset/`, `eo_collate_fn`
 
 **Problem:** The EO dataset only returns `future_frames` for samples that have enough images
 (`n_total > n_predict`). The collate function checked only `batch[0]`; if the first sample
@@ -527,7 +527,7 @@ if len(items_with_future) == B:
 
 ## Configuration Reference
 
-All world-model hyperparameters flow through `HaloVLMConfig` (defined in `config/model_config.py`).
+All world-model hyperparameters flow through `HaloVLMConfig` (defined in `src/Halo_VLA/config/model_config.py`).
 Training-time weights for auxiliary losses are passed as CLI arguments and forwarded to
 `compute_loss` without touching the config.
 

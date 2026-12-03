@@ -10,8 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from training.ray_cli import RayCliOptions
-from exceptions import HaloVLAConfigError, TrainingEntryError
+from Halo_VLA.training.ray_cli import RayCliOptions
+from Halo_VLA.exceptions import HaloVLAConfigError, TrainingEntryError
 
 #: Module name under which a training *script* (``path/to/train.py``) is imported in a worker.
 _SCRIPT_MODULE = "halo_vla_ray_entry"

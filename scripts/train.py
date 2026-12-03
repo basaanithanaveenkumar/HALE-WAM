@@ -27,15 +27,14 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 # Make sure project root is on sys.path so imports work
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src" / "Halo_VLA"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from dual_system import DualSystemVLA, resolve_dual_system_config
-from dual_system.config import parse_overrides
-from exceptions import CheckpointNotFoundError
+from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
+from Halo_VLA.dual_system.config import parse_overrides
+from Halo_VLA.exceptions import CheckpointNotFoundError
 from loguru import logger
-from models.halo_vla import HaloVLM
-from training import (
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.training import (
     DDPSession,
     DualSystemTrainingStep,
     HaloVLATrainingStep,
@@ -45,20 +44,21 @@ from training import (
     split_validation,
 )
 
-from config import HaloVLMConfig
-from config.overrides import apply_model_overrides, parse_model_options
-from utils import log_module_parameters
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.config.overrides import apply_model_overrides, parse_model_options
+from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
 
 try:
     from torch.utils.tensorboard import SummaryWriter
 except ImportError:
     SummaryWriter = None  # type: ignore[misc, assignment]
 
-from training.train_arg_parser import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.training.train_arg_parser import (  # noqa: F401 - moved; re-exported for callers
     parse_args,
 )
-from training.train_dataloaders import build_train_dataloader
-from training.training_visualization import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.training.train_dataloaders import build_train_dataloader
+from Halo_VLA.training.training_visualization import (  # noqa: F401 - moved; re-exported for callers
     draw_overlays,
     generate_training_visualization,
 )
@@ -211,7 +211,7 @@ def train(args):
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     if args.config and session.is_main:
         # Provenance: the YAML as resolved (inheritance applied), plus the final command line.
-        from config.run_config import save_resolved_config
+        from Halo_VLA.config.run_config import save_resolved_config
 
         save_resolved_config(args.config, ckpt_dir / "run_config.yaml", argv=getattr(args, "argv", None))
 
@@ -228,8 +228,7 @@ def train(args):
         if not ckpt_path.exists():
             raise CheckpointNotFoundError(f"Checkpoint not found: {ckpt_path}")
         logger.info("Resuming from checkpoint: {}", ckpt_path)
-        with torch.serialization.safe_globals([HaloVLMConfig]):
-            ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
+        ckpt = CheckpointLoader.load(ckpt_path, map_location=device)
         network.load_state_dict(ckpt["model_state_dict"])
         try:
             optimizer.load_state_dict(ckpt["optimizer_state_dict"])

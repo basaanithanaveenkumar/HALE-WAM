@@ -5,13 +5,14 @@ from typing import Dict, Tuple
 import torch
 from loguru import logger
 
-from config import HaloVLMConfig
-from visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
     action_comparison_image,
     tensor_to_display_image,
     unnormalise_image,
 )
-from visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
     _FONT_CACHE,
     _FONT_CANDIDATES_BOLD,
     _FONT_CANDIDATES_REGULAR,
@@ -37,9 +38,9 @@ from visualization.drawing import (  # noqa: F401 - moved; re-exported for calle
 # Checkpoint / model helpers (optional — used when --checkpoint is given)
 # ---------------------------------------------------------------------------
 def load_model(ckpt_path: str, device: torch.device):
-    from models.halo_vla import HaloVLM
+    from Halo_VLA.models.halo_vla import HaloVLM
 
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    ckpt = CheckpointLoader.load(ckpt_path, map_location=device, weights_only=False)
     config = ckpt.get("config", HaloVLMConfig())
     model = HaloVLM(config=config).to(device)
     miss, _ = model.load_state_dict(ckpt["model_state_dict"], strict=False)

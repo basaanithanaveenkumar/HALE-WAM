@@ -1,31 +1,6 @@
-"""
-Halo-VLA: Vision-Language Assistant Model
-A PyTorch implementation of a Vision-Language Model (VLA) architecture.
-"""
+"""Complete models assembled from :mod:`Halo_VLA.nn`: the Halo-VLA policy, its decoders and predictors."""
 
-__version__ = "0.1.0"
-__author__ = "Your Name"
-__license__ = "MIT"
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.models.visual_prediction import VisualDiTPredictor, make_dit_config
 
-from .halo_vla import HaloVLM
-from .transformer import DecoderTransformer
-from .vit import VisTransformer
-from .lm_head import LMHead
-from .action_decoder import ActionDecoder
-from .state_encoder import StateEncoder
-from .DiT import DiT, DiTBlock, ScalarTimestepEmbedder
-from .dit_frame_prediction import VisualDiTPredictor, make_dit_config
-
-__all__ = [
-    "HaloVLM",
-    "DecoderTransformer",
-    "VisTransformer",
-    "LMHead",
-    "ActionDecoder",
-    "StateEncoder",
-    "DiT",
-    "DiTBlock",
-    "ScalarTimestepEmbedder",
-    "VisualDiTPredictor",
-    "make_dit_config",
-]
+__all__ = ["HaloVLM", "VisualDiTPredictor", "make_dit_config"]

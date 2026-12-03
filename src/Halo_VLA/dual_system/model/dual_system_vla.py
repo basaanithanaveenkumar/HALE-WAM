@@ -5,10 +5,10 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from dual_system.config import DualSystemConfig
-from dual_system.latent import LatentBridge, build_latent_extractor
-from dual_system.system1 import System1Policy
-from dual_system.system2 import System2
+from Halo_VLA.dual_system.config import DualSystemConfig
+from Halo_VLA.dual_system.latent import LatentBridge, build_latent_extractor
+from Halo_VLA.dual_system.system1 import System1Policy
+from Halo_VLA.dual_system.system2 import System2
 
 from .dual_system_losses import DualSystemLosses
 

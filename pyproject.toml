@@ -36,7 +36,8 @@ dependencies = [
     "matplotlib>=3.10.8",
     "loguru>=0.7.3",
     "torchcodec>=0.11.1",
-    "decord>=0.6.0",
+    # No decord wheel exists for Apple Silicon; the loaders currently do not import it.
+    "decord>=0.6.0; sys_platform == 'linux'",
     "av>=17.0.1",
     "setuptools>=82.0.0",
     "tensorboard>=2.20.0",
@@ -101,8 +102,11 @@ Documentation = "https://halo-vla.readthedocs.io"
 Issues = "https://github.com/yourusername/halo-vla/issues"
 
 [tool.setuptools.packages.find]
-where = [".", "src"]
-include = ["config*", "dataloader*", "Halo_VLA*", "Halo_VLA.models*", "tests*", "scripts*"]
+where = ["src"]
+include = ["Halo_VLA*"]
+
+[tool.setuptools.package-data]
+"Halo_VLA.config" = ["special_tokens.json"]
 
 [tool.black]
 line-length = 100
@@ -128,9 +132,10 @@ disallow_untyped_defs = false
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-addopts = "--cov=models --cov-report=html --cov-report=term-missing"
+addopts = "--cov=Halo_VLA --cov-report=html --cov-report=term-missing"
 testpaths = ["tests"]
 python_files = ["test_*.py", "*_test.py"]
 
 [tool.uv.sources]
-hale-blocks = { git = "https://github.com/basaanithanaveenkumar/HaleBlocks.git" }
+# The shared core (hale_core.exceptions, deploy, distributed) lives on this branch, not on main.
+hale-blocks = { git = "https://github.com/basaanithanaveenkumar/HaleBlocks.git", branch = "refactor/production-spec" }

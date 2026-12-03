@@ -328,7 +328,7 @@ flowchart LR
 * RoboDual's depth and tactile inputs are not modelled (the datasets provide RGB +
   proprioception).
 
-Tests: `tests/test_dual_system.py` covers presets and overrides, every latent type (built-in and
+Tests: `tests/integration/test_dual_system.py` covers presets and overrides, every latent type (built-in and
 LLM System 2), that the `<ACT>` latent responds to the image, the trainable sets per training mode,
 that every preset trains, prompt tuning, the pre-alignment stage, the frame delay, that each policy
 head overfits a batch, both controllers, and an end-to-end `scripts/train.py` run.

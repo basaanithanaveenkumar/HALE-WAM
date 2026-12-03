@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, replace
 from typing import Literal
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 LatentType = Literal["act_token", "multi_act", "last_hidden", "pooled", "language", "middle_layer"]
 System2Training = Literal["frozen", "prompt_tuning", "finetune"]

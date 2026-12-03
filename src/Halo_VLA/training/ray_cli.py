@@ -7,9 +7,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-#: Repository root and the Halo_VLA source dir: scripts/train.py puts both on sys.path.
+#: ``src`` makes ``Halo_VLA`` importable; the repository root makes ``tests`` entry points importable.
 REPO_ROOT = Path(__file__).resolve().parents[3]
-IMPORT_ROOTS = (REPO_ROOT, REPO_ROOT / "src" / "Halo_VLA")
+IMPORT_ROOTS = (REPO_ROOT, REPO_ROOT / "src")
 
 
 class RayCliOptions:

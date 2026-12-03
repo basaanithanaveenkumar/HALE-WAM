@@ -1,4 +1,4 @@
-"""Export form of ``models.moe.DeepseekMoE``: dense expert evaluation, top-k without ``topk``."""
+"""Export form of ``Halo_VLA.nn.moe.DeepseekMoE``: dense expert evaluation, top-k without ``topk``."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class DenseMoE(nn.Module):
         super().__init__()
         self.shared_experts = moe.shared_experts
         self.routed_experts = moe.routed_experts
-        self.router_logits = moe.router.bestk_layer  # eval mode: no router noise
+        self.router_logits = moe.router.gate_layer  # eval mode: no router noise
         self.top_k = int(moe.best_k)
 
     def gates(self, x: torch.Tensor) -> torch.Tensor:

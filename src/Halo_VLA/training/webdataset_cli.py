@@ -70,7 +70,7 @@ class WebDatasetCliOptions:
         spec = {name: getattr(args, name, None) for name in DATA_ARGUMENTS}
         # Image size can come from the YAML / --model_option instead of a flag (only added when
         # set, so shards written before these options existed keep their fingerprint).
-        from config.overrides import parse_model_options
+        from Halo_VLA.config.overrides import parse_model_options
 
         overrides = {**(getattr(args, "model_overrides", None) or {}),
                      **parse_model_options(getattr(args, "model_option", None))}

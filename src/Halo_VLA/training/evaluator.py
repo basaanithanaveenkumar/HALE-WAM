@@ -8,9 +8,9 @@ from collections.abc import Iterable
 import torch
 from torch.amp import autocast
 
-from metrics import ActionChunkAccuracyMetric, ActionL1Metric, ActionMSEMetric, TrajectorySmoothnessMetric
-from training.training_step import HaloVLATrainingStep
-from exceptions import EvaluationError
+from Halo_VLA.metrics import ActionChunkAccuracyMetric, ActionL1Metric, ActionMSEMetric, TrajectorySmoothnessMetric
+from Halo_VLA.training.training_step import HaloVLATrainingStep
+from Halo_VLA.exceptions import EvaluationError
 
 
 class VLAEvaluator:

@@ -6,15 +6,14 @@
 git clone https://github.com/basaanithanaveenkumar/HALE-WAM && cd HALE-WAM
 uv venv && source .venv/bin/activate
 uv pip install -e .
-export PYTHONPATH=.:src/Halo_VLA
 ```
 
 ## Smoke test (CPU)
 
 ```python
 import torch
-from config import HaloVLMConfig
-from models.halo_vla import HaloVLM
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.models.halo_vla import HaloVLM
 
 c = HaloVLMConfig()
 m = HaloVLM(c).eval()

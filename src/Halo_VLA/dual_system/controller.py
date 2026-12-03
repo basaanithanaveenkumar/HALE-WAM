@@ -6,7 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from dual_system.model import DualSystemVLA
+from Halo_VLA.dual_system.model import DualSystemVLA
 
 
 class DualSystemController:

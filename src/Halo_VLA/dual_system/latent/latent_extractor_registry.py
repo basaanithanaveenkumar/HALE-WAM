@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 
-from dual_system.config import DualSystemConfig
+from Halo_VLA.dual_system.config import DualSystemConfig
 
 from .act_token_latent import ActTokenLatent
 from .language_latent import LanguageLatent

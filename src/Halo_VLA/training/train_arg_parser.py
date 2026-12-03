@@ -4,13 +4,14 @@ import argparse
 import sys
 
 import torch
-from dual_system import PRESETS as DUAL_PRESETS
+from Halo_VLA.device import get_device
+from Halo_VLA.dual_system import PRESETS as DUAL_PRESETS
 
-from training import (
+from Halo_VLA.training import (
     RayCliOptions,
     WebDatasetCliOptions,
 )
-from training.training_visualization import (  # noqa: F401 - moved; re-exported for callers
+from Halo_VLA.training.training_visualization import (  # noqa: F401 - moved; re-exported for callers
     draw_overlays,
     generate_training_visualization,
 )
@@ -137,7 +138,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     # Device
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
 
     # Logging & checkpoints
     p.add_argument("--log_every", type=int, default=10)
@@ -238,7 +239,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     known, _ = p.parse_known_args(argv)
     if known.config:
-        from config.run_config import load_vla_config  # lazy: needs HaleBlocks (pydantic schemas)
+        from Halo_VLA.config.run_config import load_vla_config  # lazy: needs HaleBlocks (pydantic schemas)
 
         run = load_vla_config(known.config)
         p.set_defaults(**run.train_arguments(), model_overrides=run.model_overrides(), run_variant=run.variant)

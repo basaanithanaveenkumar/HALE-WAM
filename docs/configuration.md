@@ -2,10 +2,10 @@
 
 A run is configured in two layers:
 
-* **YAML run configs** (`configs/*.yaml`, schema `config/run_config.py::VLARunConfig`). They use
+* **YAML run configs** (`configs/*.yaml`, schema `src/Halo_VLA/config/run_config.py::VLARunConfig`). They use
   the same layout and loader as Hale-VLM: `model.vision`, `model.llm`, `model.dual_system`, ...,
   with `inherits:`. `scripts/train.py --config <yaml>` reads one, and command-line flags override it.
-* **`HaloVLMConfig`** (`config/model_config.py`), the model dataclass every run builds. YAML keys
+* **`HaloVLMConfig`** (`src/Halo_VLA/config/model_config.py`), the model dataclass every run builds. YAML keys
   without a CLI flag (architecture sizes) are set on it directly, as is `--model_option KEY=VALUE`.
 
 ## YAML run configs

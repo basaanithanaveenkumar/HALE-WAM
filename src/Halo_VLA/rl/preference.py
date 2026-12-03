@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import torch
 
-from rl.policy import GaussianActionPolicy
-from exceptions import ModelInputError
+from Halo_VLA.rl.policy import GaussianActionPolicy
+from Halo_VLA.exceptions import ModelInputError
 
 
 def build_preference_pairs(

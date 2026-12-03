@@ -1,6 +1,6 @@
 ---
 name: hale-wam-world-model
-description: Modify or extend the HALE-WAM DiT world model (future-frame prediction) or the flow-matching action head — conditioning, samplers (Euler/Heun), classifier-free guidance, auxiliary losses, adding depth/optical-flow heads or moving the DiT to VideoVAE latents. Use for any change to dit_frame_prediction.py, DiT.py or flow_action_decoder.py.
+description: Modify or extend the HALE-WAM DiT world model (future-frame prediction) or the flow-matching action head — conditioning, samplers (Euler/Heun), classifier-free guidance, auxiliary losses, adding depth/optical-flow heads or moving the DiT to VideoVAE latents. Use for any change to rgb_frame_predictor.py, DiT.py or flow_action_decoder.py.
 ---
 
 # Working on the world model and flow head
@@ -51,5 +51,5 @@ frames or scene drift.
 ## Test
 
 ```bash
-PYTHONPATH=.:src/Halo_VLA pytest tests/test_visual_prediction_multi_step.py -q
+pytest tests/unit/test_visual_prediction_multi_step.py -q
 ```

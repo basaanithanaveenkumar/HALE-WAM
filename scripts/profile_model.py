@@ -19,14 +19,15 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "Halo_VLA"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "HaleBlocks" / "src"))
 
 import torch
 
+from Halo_VLA.device import get_device
 from hale_core.profiling import ModelProfiler
 from loguru import logger
-from profiling import PROFILE_COMPONENTS, ProfileComponentBuilder
+from Halo_VLA.profiling import PROFILE_COMPONENTS, ProfileComponentBuilder
 
 
 
@@ -37,7 +38,7 @@ from profiling import PROFILE_COMPONENTS, ProfileComponentBuilder
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="HALE-WAM profiler")
     p.add_argument("--component",     default="vla", choices=list(PROFILE_COMPONENTS))
-    p.add_argument("--device",        default="cpu")
+    p.add_argument("--device",        default="cpu", type=get_device)
     p.add_argument("--batch-size",    type=int, default=2)
     p.add_argument("--emb-dim",       type=int, default=256,  help="use 1024 for full-scale")
     p.add_argument("--n-heads",       type=int, default=4,    help="use 8 for full-scale")

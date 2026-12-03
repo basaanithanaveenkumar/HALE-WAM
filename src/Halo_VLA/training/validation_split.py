@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 from torch.utils.data import DataLoader, IterableDataset, Subset
-from exceptions import HaloVLAConfigError
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 
 def split_validation(loader: DataLoader, fraction: float, seed: int = 0) -> tuple[DataLoader, DataLoader]:

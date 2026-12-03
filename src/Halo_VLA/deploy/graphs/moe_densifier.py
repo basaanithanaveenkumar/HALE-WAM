@@ -16,7 +16,7 @@ class MoEDensifier:
     """
 
     def apply(self, model: nn.Module) -> int:
-        from models.moe import DeepseekMoE
+        from Halo_VLA.nn.moe import DeepseekMoE
 
         replaced = 0
         for parent in list(model.modules()):
