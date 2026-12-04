@@ -9,8 +9,6 @@
 > the scene will look like next with a Diffusion Transformer, all from one transformer.
 > This post explains how the pieces fit and which tricks made the imagined frames usable.
 
-![Training visualisation](../../assets/training_viz_sample1.gif)
-
 ## Perceive, reason, act, imagine
 
 A normal VLA stops at "act". HALE-WAM adds "imagine" for two reasons:
@@ -70,8 +68,6 @@ vector:
 Inside the DiT, the context doesn't just get added to the timestep embedding. It
 **gates** it: `σ(W·c) ⊙ emb(t) + W'·c`. Without the gate, the timestep signal tends to swamp
 the conditioning.
-
-![Diffusion from noise to frame](../../assets/diffusion_viz_sample1.gif)
 
 ## Fighting blur
 

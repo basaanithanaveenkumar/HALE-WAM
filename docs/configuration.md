@@ -132,7 +132,7 @@ Needs HaleBlocks: `uv sync --extra config`.
 | `--action_loss_weight`, `--visual_loss_weight` | 1.0, config | loss weights |
 | `--perceptual_weight`, `--ssim_weight`, `--temporal_weight` | 0.1, 0.4, 0 | anti-blur losses (0 = off) |
 | `--resume` | - | checkpoint path |
-| `--save_every`, `--keep_ckpts`, `--ckpt_dir` | 100, 3, `checkpoints` | |
+| `--save_every`, `--keep_ckpts`, `--ckpt_dir` | 100, 3, `checkpoints` | `--save_every` counts optimizer steps |
 | `--tensorboard_dir`, `--vis_every` | `runs`, 10 | logging |
 | `--config` | - | YAML run config (above); flags override it |
 | `--model_option KEY=VALUE` | - | set any `HaloVLMConfig` field (repeatable) |
