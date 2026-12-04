@@ -1,5 +1,99 @@
 # Changelog
 
+## [Unreleased] - action head and training GIF fixes
+
+### Added
+- `hale-wam-meanflow-film`: an animation explaining MeanFlow (a 2-D toy trained with the repo's `MeanFlow` class, the training steps, and optionally sampling paths of a checkpoint).
+- Mixture of Transformers decoder (`nn/mot`, `model.mot.enabled`, off by default); see `docs/mixture_of_transformers.md`.
+
+### Removed
+- `hale-wam-visualize`, `hale-wam-visualize-moma` and their renderers: `hale-wam-showcase` is the one visualisation.
+
+### Changed
+- The animation no longer has a comparison step and draws no recorded values; it shows only what the model does.
+- The animation shows the predicted text: a WRITE step and a panel with the reply written word by word beside the recorded one. The page is taller.
+- Training requires at least 5 predicted frames. Animations print the sampling steps of the frames and the action chunk.
+- The architecture animation shows the real forward pass: encoders, the multimodal transformer with its token sequence, then the DiT (given the frame query, the scene and the previous frame), language head and action head. A DECODE step was added.
+- The architecture animation is more colourful, captions each step, and draws the MoT experts when MoT is on.
+- `train.checkpoint.every_n_steps` now counts optimizer steps (it counted epochs).
+- Clearer module names, shown in the parameter summary: `vit_vision_encoder`, `causal_decoder`, `token_embedding`, `positional_encoding`, `flow_matching_action_decoder` and `meanflow_visual_predictor`. Older checkpoints are renamed on load.
+
+### Fixed
+- DROID and MoMa read a video's length after closing it and got 0 for ordinary MP4 files; DROID then trained on black frames.
+- DROID: task texts and episode lists of LeRobot v2.x were not read; each episode gave one fixed window; actions were differences of past actions instead of the next ones. Every moment is now an item with the next 16 actions and the state at that moment.
+- A sample's outputs depended on its batch: empty image slots sat between its images and its text, so training and generation saw different positions. They now sit in front. Checkpoints trained in mixed batches should be retrained.
+- EO-Data questions got the wrong images (always the first ones), and the images of other questions and cameras were used as "future frames". Each question now gets its own images. The cached `interleave-temporal` subset has no unused images, so it trains no world model.
+- Training GIFs sampled frames without the previous-frame conditioning used in training.
+- Rolling out frames could anchor on a blank padding frame in a mixed batch.
+- `temporal_weight` is now 0: the loss lowered frame quality (0.5 to 1.8 dB on one sample).
+- The flow action head could not learn: predicting the velocity with a plain MLP left a sample error of 0.62 on one overfitted chunk. It now predicts the clean chunk (`flow_prediction: data`, 0.006). Older checkpoints load with `velocity`.
+- Predicted actions were lost when a reply ended with `<halo_action><|im_end|>`.
+- Generation ran past `<|im_end|>`, so GIFs showed junk text and could plot a stray second action; replies now stop at the end of the turn and special tokens are shown as markers.
+- GIF text uses matplotlib's bundled DejaVu Sans (macOS fell back to a tiny bitmap font).
+- Training GIFs plotted padded zeros for questions without an action, and the legend overflowed the chart.
+- Rolling out predicted frames used a different context vector after the first frame than training does.
+
+### Added
+- Training GIFs and the new `hale-wam-showcase` command draw an animated architecture diagram (observation, instruction and state; the model; predicted future and action chunk), as GIF and, from the command, MP4. `viz.min_frames` and `viz.fps_future_frames` were removed.
+- `configs/droid_one_episode.yaml`: overfit one DROID episode.
+- `configs/smoke_one_sample.yaml`: 25k-step overfit of one sample at 224 px; `viz.diffusion_steps`.
+
+## [Unreleased] - lean DDP trainer, MeanFlow world model
+
+### Fixed
+- Samples without `<halo_world_video>` tokens in a batch were conditioned on zero queries instead of the learned per-frame tokens.
+- `hale-wam-visualize` and `hale-wam-visualize-moma` loaded images at 224 px whatever size the checkpoint expects.
+
+### Changed
+- Training is one readable loop (`training/lean_trainer.py`) with DDP on every CUDA GPU by default (`--nproc`).
+- `scripts/` became the package `Halo_VLA.cli` with `hale-wam-*` commands; inference and visualisation logic moved into modules.
+- The frame predictor is trained and sampled with MeanFlow (4 steps) instead of flow matching with a 75-step Heun sampler. Retrain world-model weights.
+
+### Removed
+- Ray Train, the unused stage dataloaders, `configs/roadmap`, unused metrics, `SelfAttn`, `ActionDecoder`, unimplemented config fields, and the notebooks (branch `backup/notebooks`).
+
+## [Unreleased] - RoPE, removals and data fixes
+
+### Changed
+- The built-in decoder uses RoPE by default (`HaloVLMConfig.pos_encoding`). Older checkpoints load with `learned` automatically; resuming one needs `--model_option pos_encoding=learned`.
+
+### Removed
+- `VideoVAE` (never used in training), the `local` vision encoder and `MpsRngReplay` (gradient checkpointing is now skipped on Apple GPUs).
+
+### Fixed
+- EO-Data1.5M action turns (`<action>`) now carry `<halo_action>` and `<halo_world_video>`; the system prompt no longer spells out a special token; only those pairs train the action head.
+- The world model's visual context dropped the newest input frame (zeros with one frame).
+- Padded image slots of shorter samples were attended to.
+- SSIM / VGG losses and predicted-frame displays treated normalised frames as `[0, 1]` pixels.
+- The learning-rate schedule ignored gradient accumulation.
+- `scripts/visualize_airoa_moma.py` crashed while predicting frames.
+
+## [Unreleased] - clean-up
+
+### Fixed
+- EO-Data1.5M: the prompt no longer asks for frames that are held back as prediction targets, so the default `num_predict_frames: 5` trains.
+- AIRoA MoMa: episodes without a state file returned random actions and states marked as valid; they are now empty and masked, with a warning. Validation omits action metrics when no step is valid.
+- `scripts/inference.py` normalised input images with 0.5 instead of the training statistics.
+- Training GIFs count held-back future frames towards `--vis_min_frames`, so they are still written when only one input frame remains.
+- Gradient checkpointing on Apple GPUs: the random state is replayed (`MpsRngReplay`), which fixes the `CheckpointError`.
+
+### Removed
+- Deployment code (`Halo_VLA.deploy`, `configs/deploy`, vendor SDK submodules, deploy extras), the project page and its workflows, two scripts that no longer ran (`train_visual_prediction.py`, `visualize_visual_prediction.py`) and loose notes.
+
+### Changed
+- `paper/` became `technical_report/`.
+- README shortened; comments and docstrings rewritten as short step-by-step notes.
+
+## [Unreleased] - RL and tests moved off main
+
+### Fixed
+- `configs/overfit.yaml` crashed on EO-Data1.5M (`num_predict_frames` 5 left too few input frames).
+- Training GIFs used `matplotlib.cm.get_cmap`, removed in current matplotlib.
+- `scripts/inference.py` unpacked three of the model's four outputs.
+
+### Removed
+- `src/Halo_VLA/rl`, `scripts/train_{reinforce,dpo,grpo,dreamer}.py`, `tests/` and the pytest setup. All of it is on the `backup/rl-and-tests` branch.
+
 ## [Unreleased] - repository restructure
 
 ### Changed

@@ -1,0 +1,29 @@
+# ============================================================
+# Halo-VLA  -  overfit ONE DROID episode with the world model on, at 224 px.
+#   hale-wam-train --config configs/droid_one_episode.yaml
+# Data: episode 0 of lerobot/droid_100 (revision v2.1) under outputs/data/droid_one_episode:
+# meta/, data/chunk-000/episode_000000.parquet and the exterior_image_1_left video.
+# Each moment of the episode is one item: 3 past frames and the state -> 5 future frames
+# (one third of a second apart) and the next 16 actions. About 4 to 5 hours on an Apple GPU.
+# ============================================================
+inherits: smoke_one_sample.yaml
+variant: halo_vla_droid_one_episode
+model:
+  world_model: {num_predict_frames: 5}
+  action: {action_dim: 7, state_dim: 7}
+data:
+  dataset: droid
+  droid: {data_root: outputs/data/droid_one_episode}
+  moma: {num_frames: 3, frame_stride: 5}     # the window settings are shared with DROID
+  max_samples: 1                             # one episode
+train:
+  epochs: 250                    # 8,000 training steps
+  batch_size: 4
+  checkpoint: {dir: outputs/experiments/droid_without_mot, every_n_steps: 1000, keep_last: 1}
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/droid_without_mot/tb
+viz:
+  every_n_steps: 500                         # a quick GIF of one moment in vis_epoch*/
+  max_videos: 1
+  diffusion_steps: null

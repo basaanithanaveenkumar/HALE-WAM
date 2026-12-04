@@ -1,4 +1,4 @@
-"""ActionConfig: action / proprioception spaces and their encoders."""
+"""Action / proprioception spaces and their encoders."""
 
 from __future__ import annotations
 

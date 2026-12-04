@@ -1,4 +1,4 @@
-"""DecoderConfig: the built-in decoder transformer (unused when ``model.llm.backbone`` is set)."""
+"""The built-in decoder transformer (unused when ``model.llm.backbone`` is set)."""
 
 from __future__ import annotations
 

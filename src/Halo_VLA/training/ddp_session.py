@@ -1,4 +1,4 @@
-"""Process group, device and data sharding for single-process, torchrun and Ray runs."""
+"""Process group, device and data sharding for single-process and DDP runs."""
 
 from __future__ import annotations
 
@@ -19,9 +19,8 @@ class DDPSession:
     """Everything the training loop needs to know about its place in a distributed run.
 
     * **Single process** (no ``WORLD_SIZE`` > 1): rank 0 of 1, ``wrap`` returns the module as is.
-    * **torchrun**: ``RANK`` / ``WORLD_SIZE`` / ``LOCAL_RANK`` are set; :meth:`start` creates the
+    * **DDPLauncher or torchrun**: ``RANK`` / ``WORLD_SIZE`` / ``LOCAL_RANK`` are set; :meth:`start` creates the
       process group (NCCL on CUDA, Gloo otherwise).
-    * **Ray Train**: Ray has already created the process group; :meth:`start` just uses it.
 
     Attributes:
         rank: global rank.
@@ -37,7 +36,7 @@ class DDPSession:
     device: torch.device = torch.device("cpu")
     owns_group: bool = False
 
-    # ------------------------------------------------------------------ construction
+    # construction
     @classmethod
     def start(cls, device: str) -> DDPSession:
         """Join (or create) the process group and pick this rank's device.
@@ -62,7 +61,7 @@ class DDPSession:
             torch.cuda.set_device(resolved)
         return cls(rank=rank, local_rank=local_rank, world_size=world, device=resolved, owns_group=owns)
 
-    # ------------------------------------------------------------------ properties
+    # properties
     @property
     def is_main(self) -> bool:
         """Rank 0 logs, writes TensorBoard / GIFs and saves checkpoints."""
@@ -72,7 +71,7 @@ class DDPSession:
     def distributed(self) -> bool:
         return self.world_size > 1
 
-    # ------------------------------------------------------------------ model / data
+    # model / data
     def wrap(self, module: nn.Module, find_unused_parameters: bool = False) -> nn.Module:
         """``DistributedDataParallel(module)`` when distributed, else ``module`` unchanged."""
         if not self.distributed:
@@ -112,7 +111,7 @@ class DDPSession:
         if hasattr(sampler, "set_epoch"):
             sampler.set_epoch(epoch)
 
-    # ------------------------------------------------------------------ collectives
+    # collectives
     def mean(self, value: float) -> float:
         """Average a scalar over all ranks (for epoch summaries)."""
         if not self.distributed:

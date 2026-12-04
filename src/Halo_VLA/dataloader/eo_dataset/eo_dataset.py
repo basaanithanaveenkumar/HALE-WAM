@@ -1,4 +1,4 @@
-"""EODataset: eODataset."""
+"""EO Dataset."""
 
 from __future__ import annotations
 
@@ -25,9 +25,7 @@ STATE_TOKEN = get_token("state_token")
 WORLD_VIDEO_TOKEN = get_token("world_video_token")
 
 
-# ---------------------------------------------------------------------------
 # Image transforms
-# ---------------------------------------------------------------------------
 def build_image_transform(img_size: int, mean: Tuple, std: Tuple):
     """Build torchvision transforms for images."""
     from torchvision import transforms
@@ -41,9 +39,7 @@ def build_image_transform(img_size: int, mean: Tuple, std: Tuple):
     )
 
 
-# ---------------------------------------------------------------------------
 # Main Dataset
-# ---------------------------------------------------------------------------
 class EODataset(Dataset):
     """
     PyTorch Dataset for IPEC-COMMUNITY/EO-Data1.5M.
@@ -69,17 +65,19 @@ class EODataset(Dataset):
         **kwargs,
     ):
         super().__init__()
+        # Set up in order: tokenizer, image transform, then the data itself.
         self.cfg = config or EODatasetConfig(**kwargs)
         self._setup_tokenizer(tokenizer)
         self._setup_transform()
         self._load_dataset(hf_dataset)
 
-    # ------------------------------------------------------------------ init
+    # init
     def _setup_tokenizer(self, tokenizer):
         """Initialise or configure the tokenizer."""
         if tokenizer is not None:
             self.tokenizer = tokenizer
         else:
+            # Use the caller's tokenizer (a pretrained LLM's) or load the default one.
             from transformers import AutoTokenizer
 
             self.tokenizer = AutoTokenizer.from_pretrained(
@@ -91,7 +89,7 @@ class EODataset(Dataset):
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
-        # Add special tokens for image / action / state if missing
+        # Register the VLA's special tokens if the tokenizer does not know them.
         special_tokens: Dict[str, str] = {}
         additional_special: List[str] = []
         for tok in get_all_custom_tokens():
@@ -102,7 +100,7 @@ class EODataset(Dataset):
         if special_tokens:
             self.tokenizer.add_special_tokens(special_tokens)
 
-        # Cache token ids
+        # Cache the ids, since every sample needs them.
         self.cfg.pad_token_id = self.tokenizer.pad_token_id
         self.cfg.bos_token_id = (
             self.tokenizer.bos_token_id
@@ -123,8 +121,10 @@ class EODataset(Dataset):
         """Load the HuggingFace dataset (or accept a pre-loaded one)."""
         if hf_dataset is not None:
             self.dataset = hf_dataset
+            self._build_index()
             return
 
+        # Download from the Hub, or read it from the local cache.
         from datasets import load_dataset
 
         logger.info(
@@ -140,7 +140,7 @@ class EODataset(Dataset):
             streaming=self.cfg.streaming,
             cache_dir=self.cfg.cache_dir,
         )
-        # Optionally truncate to max_samples for fast iteration
+        # Cut the dataset down early for quick runs.
         if self.cfg.max_samples is not None and self.cfg.max_samples < len(self.dataset):
             self.dataset = self.dataset.select(range(self.cfg.max_samples))
             logger.info("Truncated to {} samples (--max_samples)", len(self.dataset))
@@ -154,20 +154,20 @@ class EODataset(Dataset):
         Build a compact cumulative-sum array so we can map a virtual index
         to (sample_idx, pair_idx) without storing a tuple per pair.
 
-        Only reads the lightweight ``conversation`` column — never loads
-        images, actions, or states — so it is fast and memory-efficient.
-        The stored array has one int32 entry per sample (≈125 KB for 31 K
+        Only reads the lightweight ``conversation`` column - never loads
+        images, actions, or states - so it is fast and memory-efficient.
+        The stored array has one int32 entry per sample (~125 KB for 31 K
         samples) instead of a list of tuples.
         """
         import numpy as np
 
+        # One sample can hold several question-answer pairs. Count them per sample and keep a
+        # running total, so a flat index can be mapped back to (sample, pair).
         n_samples = len(self.dataset)
         counts = np.empty(n_samples, dtype=np.int32)
 
-        # Access only the 'conversation' column for speed
         for i in range(n_samples):
             conv = self.dataset[i].get("conversation", [])
-            # Count user–assistant pairs by scanning roles
             n_pairs = 0
             j = 0
             while j < len(conv):
@@ -191,13 +191,14 @@ class EODataset(Dataset):
         )
 
     def _virtual_to_real(self, idx: int) -> Tuple[int, int]:
-        """Map a flat virtual index → (sample_idx, pair_idx) via binary search."""
+        """Map a flat virtual index -> (sample_idx, pair_idx) via binary search."""
         import numpy as np
+        # Binary search for the sample whose running total passes idx.
         sample_idx = int(np.searchsorted(self._cum_pairs, idx, side="right"))
         pair_idx = idx if sample_idx == 0 else idx - int(self._cum_pairs[sample_idx - 1])
         return sample_idx, pair_idx
 
-    # ---------------------------------------------------------- length / get
+    # length / get
     def __len__(self) -> int:
         return self._total_items
 
@@ -205,28 +206,24 @@ class EODataset(Dataset):
         sample_idx, pair_idx = self._virtual_to_real(idx)
         sample = self.dataset[sample_idx]
 
-        # ----- Images -----
-        all_images = self._process_images(sample)  # [N, 3, H, W]
+        # 1. The frames this question shows, and the frames to predict after them.
+        own, future = self._split_images(sample, pair_idx)
+        images = self._process_images({"image": own})  # [N, 3, H, W]; one black frame when empty
+        future_frames = self._process_images({"image": future}) if future else None  # [P, 3, H, W]
 
-        # Split into context frames (model input) and future frames (DiT target).
-        # If the sequence is long enough, hold back the last `num_predict_frames`
-        # frames as prediction targets; otherwise use all frames as context only.
-        n_predict = self.cfg.num_predict_frames
-        n_total   = all_images.size(0)
-        if n_total > n_predict:
-            images        = all_images[: n_total - n_predict]   # context
-            future_frames = all_images[n_total - n_predict :]   # targets [P, 3, H, W]
-        else:
-            images        = all_images
-            future_frames = None
+        # Conversation -> token ids (single user-assistant pair)
+        input_ids, attention_mask, labels = self._process_conversation(
+            sample, pair_idx=pair_idx, max_images=len(own), predicts_frames=future_frames is not None
+        )
 
-        # ----- Conversation → token ids (single user–assistant pair) -----
-        input_ids, attention_mask, labels = self._process_conversation(sample, pair_idx=pair_idx)
-
-        # ----- Actions -----
+        # Actions
         actions, action_mask = self._process_actions(sample)
+        # A sample stores one action chunk; only the question-answer pair that asks for it may
+        # train on it. Other pairs have no <halo_action> token to predict it from.
+        if not (input_ids == self.cfg.action_token_id).any():
+            actions, action_mask = actions[:0], action_mask[:0]
 
-        # ----- States -----
+        # States
         states, state_mask = self._process_states(sample)
 
         item = {
@@ -245,7 +242,37 @@ class EODataset(Dataset):
             item["future_frames"] = future_frames  # [P, 3, H, W]
         return item
 
-    # ------------------------------------------------------------- images
+    # images
+    def _split_images(self, sample: Dict, pair_idx: int) -> Tuple[List, List]:
+        """``(the images this question shows, the frames to predict)``, both as raw entries.
+
+        A sample lists its images in the order of the ``<image>`` placeholders of the whole
+        conversation, so a question's images start after those of the turns before it. Only
+        images that no turn shows can be future frames: the last ``num_predict_frames`` of
+        them, and only when there are at least that many.
+        """
+        raw = sample.get("image")
+        if raw is None:
+            return [], []
+        if not isinstance(raw, (list, tuple)):
+            raw = [raw]
+        turns = sample.get("conversation", [])
+        shown = [str(t.get("value", t.get("content", ""))).count(IMAGE_TOKEN) for t in turns]
+
+        pairs = self._pair_conversations(sample)
+        pair = pairs[min(pair_idx, len(pairs) - 1)] if pairs else []
+        if not pair:
+            return [], []
+        first = next(i for i, turn in enumerate(turns) if turn is pair[0])
+        start = sum(shown[:first])
+        count = sum(shown[first : first + len(pair)])
+        own = list(raw[start : start + count])[: self.cfg.max_images]
+
+        predict = self.cfg.num_predict_frames
+        surplus = len(raw) - sum(shown)
+        future = list(raw[-predict:]) if predict > 0 and surplus >= predict else []
+        return own, future
+
     def _process_images(self, sample: Dict) -> torch.Tensor:
         """
         Extract and transform images.
@@ -263,14 +290,16 @@ class EODataset(Dataset):
         raw = sample.get("image")
         imgs: List[torch.Tensor] = []
 
+        # 1. A sample without images gets one black frame.
         if raw is None:
-            # No image → return a black placeholder
+            # No image -> return a black placeholder
             return torch.zeros(1, 3, self.cfg.img_size, self.cfg.img_size)
 
-        # Normalise to a list
+        # 2. Accept a single image or a list.
         if not isinstance(raw, (list, tuple)):
             raw = [raw]
 
+        # 3. Decode every supported format to RGB and apply the transform.
         for item in raw[: self.cfg.max_images]:
             if isinstance(item, Image.Image):
                 img = item.convert("RGB")
@@ -281,7 +310,7 @@ class EODataset(Dataset):
             elif isinstance(item, str):
                 img = Image.open(item).convert("RGB")
             else:
-                # Try PIL conversion as fallback
+                # Last resort: treat it as a pixel array.
                 try:
                     img = Image.fromarray(np.uint8(item)).convert("RGB")
                 except Exception:
@@ -294,23 +323,23 @@ class EODataset(Dataset):
 
         return torch.stack(imgs, dim=0)  # [N, 3, H, W]
 
-    # ------------------------------------------------------- conversation
+    # conversation
     def _pair_conversations(self, sample: Dict) -> List[List[Dict]]:
         """
         Split a multi-turn conversation into individual (user, assistant) pairs.
 
         Each pair is returned as a list of two dicts so that a single HF sample
-        with N user–assistant exchanges produces N independent training items,
+        with N user-assistant exchanges produces N independent training items,
         each containing exactly one user question and one assistant response.
         """
         conversation = sample.get("conversation", [])
         pairs: List[List[Dict]] = []
+        # Walk the turns and keep each user turn that is followed by a reply.
         i = 0
         while i < len(conversation):
             turn = conversation[i]
             role = turn.get("from", turn.get("role", "human")).lower()
             if role in ("human", "user"):
-                # Grab the following assistant turn if it exists
                 if i + 1 < len(conversation):
                     next_turn = conversation[i + 1]
                     next_role = next_turn.get("from", next_turn.get("role", "")).lower()
@@ -318,21 +347,22 @@ class EODataset(Dataset):
                         pairs.append([turn, next_turn])
                         i += 2
                         continue
-                # No matching assistant turn — skip lone user turn
                 i += 1
             else:
                 i += 1
         return pairs if pairs else [[]]
 
     def _process_conversation(
-        self, sample: Dict, pair_idx: int = 0
+        self, sample: Dict, pair_idx: int = 0, max_images: Optional[int] = None, predicts_frames: bool = False
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """
         Build a token sequence for a single (system + user + assistant) triple.
 
         Args:
             sample:   Raw HF sample dict.
-            pair_idx: Which user–assistant pair to use (0-indexed).
+            pair_idx: Which user-assistant pair to use (0-indexed).
+            max_images: Input frames available. Surplus ``<image>`` slots are removed.
+            predicts_frames: add one ``<halo_world_video>`` token per future frame before the action.
 
         Returns:
             input_ids      : LongTensor [seq_len]
@@ -345,6 +375,7 @@ class EODataset(Dataset):
 
         pair_idx = min(pair_idx, len(pairs) - 1)
         pair = pairs[pair_idx]
+        images_left = max_images
 
         text_parts: List[str] = []
         role_is_assistant: List[bool] = []
@@ -360,6 +391,13 @@ class EODataset(Dataset):
         for turn in pair:
             role = turn.get("from", turn.get("role", "human")).lower()
             value = turn.get("value", turn.get("content", ""))
+            # Keep only as many image slots as there are frames, counted across both turns.
+            if images_left is not None:
+                value, images_left = self._limit_image_slots(value, images_left)
+            # EO-Data marks action turns as "<action>" (and tags the question "<vla>").
+            value = value.replace("<vla>", "")
+            if role not in ("human", "user"):
+                value = value.replace("<action>", ACTION_TOKEN)
             if role in ("human", "user"):
                 text_parts.append(f"{self.cfg.human_prefix}{value}{self.cfg.turn_end}")
                 role_is_assistant.append(False)
@@ -367,7 +405,7 @@ class EODataset(Dataset):
                 # Inject one <halo_world_video> token per predicted future frame before
                 # <halo_action> so each frame gets its own transformer hidden state for
                 # DiT conditioning.
-                if ACTION_TOKEN in value and WORLD_VIDEO_TOKEN not in value:
+                if predicts_frames and ACTION_TOKEN in value and WORLD_VIDEO_TOKEN not in value:
                     wv_tokens = WORLD_VIDEO_TOKEN * self.cfg.num_predict_frames
                     value = value.replace(ACTION_TOKEN, f"{wv_tokens}{ACTION_TOKEN}", 1)
                 text_parts.append(f"{self.cfg.assistant_prefix}{value}{self.cfg.turn_end}")
@@ -375,7 +413,7 @@ class EODataset(Dataset):
 
         full_text = "".join(text_parts)
 
-        # Tokenise — no padding here; collate pads to per-batch max
+        # Tokenise - no padding here; collate pads to per-batch max
         encoding = self.tokenizer(
             full_text,
             max_length=self.cfg.max_seq_len,
@@ -396,6 +434,20 @@ class EODataset(Dataset):
         labels[attention_mask == 0] = -100
 
         return input_ids, attention_mask, labels
+
+    @staticmethod
+    def _limit_image_slots(text: str, allowed: int) -> Tuple[str, int]:
+        """Keep the first ``allowed`` image placeholders of ``text`` and drop the rest.
+
+        Returns:
+            The new text and how many placeholders may still be used by later turns.
+        """
+        pieces = text.split(IMAGE_TOKEN)
+        found = len(pieces) - 1
+        kept = min(found, allowed)
+        # Re-join with a placeholder after each of the first ``kept`` pieces only.
+        limited = IMAGE_TOKEN.join(pieces[: kept + 1]) + "".join(pieces[kept + 1 :])
+        return limited, allowed - kept
 
     def _mask_human_turns(
         self,
@@ -443,16 +495,16 @@ class EODataset(Dataset):
         labels = torch.full((1,), -100, dtype=torch.long)
         return ids, mask, labels
 
-    # --------------------------------------------------------- actions
+    # actions
     def _process_actions(
         self, sample: Dict
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
-        Process robot action chunks — no zero-padding, original sizes.
+        Process robot action chunks - no zero-padding, original sizes.
 
         EO-Data format:
             action       : [num_chunks, steps_per_chunk, action_dim]
-                           e.g. (1, 16, 32) — may also be 1-D or 2-D
+                           e.g. (1, 16, 32) - may also be 1-D or 2-D
             action_is_pad: optional mask indicating padded steps
 
         Returns:
@@ -464,21 +516,23 @@ class EODataset(Dataset):
         if raw is None:
             return torch.zeros(0, self.cfg.action_dim), torch.zeros(0, dtype=torch.long)
 
+        # 1. Convert to a float array; missing or empty data gives an empty tensor.
         arr = self._to_numpy(raw)
         if arr is None or arr.size == 0:
             return torch.zeros(0, self.cfg.action_dim), torch.zeros(0, dtype=torch.long)
 
-        # Flatten 3-D [num_chunks, steps, dim] → [total_steps, dim]
+        # 2. Flatten chunks to [timesteps, dim].
         if arr.ndim == 3:
             arr = arr.reshape(-1, arr.shape[-1])
         elif arr.ndim == 1:
             arr = arr.reshape(1, -1)
 
+        # 3. Keep at most action_dim values per step; every step starts out valid.
         D = min(arr.shape[1], self.cfg.action_dim)
         actions = torch.tensor(arr[:, :D], dtype=torch.float32)    # [T, D]
         action_mask = torch.ones(actions.shape[0], dtype=torch.long)
 
-        # Honour action_is_pad if present
+        # 4. Mark padded steps as invalid if the dataset says so.
         pad_flag = sample.get("action_is_pad")
         if pad_flag is not None:
             pad_arr = self._to_numpy(pad_flag)
@@ -490,12 +544,12 @@ class EODataset(Dataset):
 
         return actions, action_mask
 
-    # ---------------------------------------------------------- states
+    # states
     def _process_states(
         self, sample: Dict
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
-        Process robot proprioceptive state — no zero-padding, original sizes.
+        Process robot proprioceptive state - no zero-padding, original sizes.
 
         Returns:
             states     : FloatTensor [T, state_dim]  (actual timesteps)
@@ -506,10 +560,12 @@ class EODataset(Dataset):
         if raw is None:
             return torch.zeros(0, self.cfg.state_dim), torch.zeros(0, dtype=torch.long)
 
+        # 1. Convert to a float array.
         arr = self._to_numpy(raw)
         if arr is None or arr.size == 0:
             return torch.zeros(0, self.cfg.state_dim), torch.zeros(0, dtype=torch.long)
 
+        # 2. Make it [timesteps, dim] and keep at most state_dim values.
         if arr.ndim == 1:
             arr = arr.reshape(1, -1)
         elif arr.ndim == 3:
@@ -521,7 +577,7 @@ class EODataset(Dataset):
 
         return states, state_mask
 
-    # ---------------------------------------------------------- utils
+    # utils
     @staticmethod
     def _to_numpy(raw) -> Optional[np.ndarray]:
         """Convert various action/state representations to numpy."""

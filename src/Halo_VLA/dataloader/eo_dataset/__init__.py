@@ -4,11 +4,11 @@ Supports the IPEC-COMMUNITY/EO-Data1.5M dataset from HuggingFace,
 including all 17 subsets (5 interleaved + 12 QA).
 
 Dataset schema per sample:
-    source       : str   — source dataset identifier
-    conversation : list  — multi-turn dicts [{"from": ..., "value": ...}, ...]
-    image        : PIL.Image or list[PIL.Image] — visual observations
-    action       : list/ndarray or None — robot action chunks (continuous)
-    state        : list/ndarray or None — robot proprioceptive state
+    source       : str   - source dataset identifier
+    conversation : list  - multi-turn dicts [{"from": ..., "value": ...}, ...]
+    image        : PIL.Image or list[PIL.Image] - visual observations
+    action       : list/ndarray or None - robot action chunks (continuous)
+    state        : list/ndarray or None - robot proprioceptive state
 
 Reference: https://huggingface.co/datasets/IPEC-COMMUNITY/EO-Data1.5M"""
 

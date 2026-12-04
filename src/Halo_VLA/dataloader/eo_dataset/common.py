@@ -10,9 +10,7 @@ from torch.utils.data import DataLoader
 from .eo_dataset import EODataset
 from .eo_dataset_config import EODatasetConfig
 
-# ---------------------------------------------------------------------------
 # All available subsets
-# ---------------------------------------------------------------------------
 INTERLEAVE_SUBSETS = [
     "interleave-free_chat",
     "interleave-random_qa",
@@ -41,9 +39,7 @@ QA_SUBSETS = [
 ALL_SUBSETS = INTERLEAVE_SUBSETS + QA_SUBSETS
 
 
-# ---------------------------------------------------------------------------
 # Collate function for variable-length image sequences
-# ---------------------------------------------------------------------------
 def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
     Custom collate that pads images, actions, and states to the
@@ -60,9 +56,10 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
         states        : [B, max_T_state, state_dim]
         state_mask    : [B, max_T_state]
     """
+    # Pad every field to the largest size in this batch.
     B = len(batch)
 
-    # --- Images (variable count per sample) ---
+    # 1. Work out the padded shapes of images, actions and states.
     max_n_images = max(b["num_images"] for b in batch)
     C = batch[0]["images"].size(1)
     H = batch[0]["images"].size(2)
@@ -70,14 +67,14 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     padded_images = torch.zeros(B, max_n_images, C, H, W)
     image_mask = torch.zeros(B, max_n_images, dtype=torch.long)
 
-    # --- Actions (variable timesteps per sample) ---
+    # Actions (variable timesteps per sample)
     action_dim = batch[0]["actions"].size(-1) if batch[0]["actions"].dim() == 2 else 0
     max_t_act = max(b["actions"].size(0) for b in batch)
     max_t_act = max(max_t_act, 1)  # at least 1 to avoid empty tensors
     padded_actions = torch.zeros(B, max_t_act, action_dim)
     padded_action_mask = torch.zeros(B, max_t_act, dtype=torch.long)
 
-    # --- States (variable timesteps per sample) ---
+    # States (variable timesteps per sample)
     state_dim = batch[0]["states"].size(-1) if batch[0]["states"].dim() == 2 else 0
     max_t_state = max(b["states"].size(0) for b in batch)
     max_t_state = max(max_t_state, 1)
@@ -88,6 +85,7 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     attention_masks = []
     labels_list = []
 
+    # 2. Copy each sample into the padded tensors and mark what is real.
     for i, b in enumerate(batch):
         # Images
         n = b["num_images"]
@@ -111,7 +109,8 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
             padded_states[i, :t_state] = b["states"]
             padded_state_mask[i, :t_state] = b["state_mask"]
 
-    # --- Text (dynamic padding to per-batch max) ---
+    # 3. Pad the text to the longest sequence; padded labels are -100 so the loss skips them.
+    # Text (dynamic padding to per-batch max)
     pad_token_id = batch[0].get("pad_token_id", 0)
     max_text_len = max(ids.size(0) for ids in input_ids)
     padded_input_ids = torch.full((B, max_text_len), pad_token_id, dtype=torch.long)
@@ -123,6 +122,7 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
         padded_attention_mask[i, :L] = attention_masks[i]
         padded_labels[i, :L] = labels_list[i]
 
+    # 4. Assemble the batch.
     out = {
         "images": padded_images,                          # [B, max_N, 3, H, W]
         "image_mask": image_mask,                         # [B, max_N]
@@ -144,9 +144,7 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Convenience builder
-# ---------------------------------------------------------------------------
 def build_eo_dataloader(
     subset: str = "interleave-temporal",
     split: str = "train",

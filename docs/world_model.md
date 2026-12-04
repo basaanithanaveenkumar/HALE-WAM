@@ -1,7 +1,7 @@
-# Halo-VLA World Model — Technical Reference
+# Halo-VLA World Model - Technical Reference
 
 This document covers the full design of the DiT-based visual world model in Halo-VLA:
-per-frame conditioning, Classifier-Free Guidance, the Heun ODE solver, auxiliary training
+per-frame conditioning, Classifier-Free Guidance, MeanFlow sampling, auxiliary training
 losses, gradient accumulation, and the bug fixes applied to make it all work correctly.
 
 ---
@@ -15,9 +15,9 @@ losses, gradient accumulation, and the bug fixes applied to make it all work cor
    - [Context Frame Pixel Encoder](#context-frame-pixel-encoder)
    - [Gated DiT Conditioning](#gated-dit-conditioning)
    - [Classifier-Free Guidance Dropout](#classifier-free-guidance-dropout)
-3. [Inference: Heun's 2nd-Order ODE Solver](#inference-heunsm-2nd-order-ode-solver)
+3. [MeanFlow: training and sampling](#meanflow-training-and-sampling)
 4. [Training Losses](#training-losses)
-   - [Conditional Flow Matching (CFM)](#conditional-flow-matching-cfm)
+   - [Flow loss](#flow-loss)
    - [VGG Perceptual Loss](#vgg-perceptual-loss)
    - [SSIM Loss](#ssim-loss)
    - [Temporal Smoothness Loss](#temporal-smoothness-loss)
@@ -33,7 +33,7 @@ losses, gradient accumulation, and the bug fixes applied to make it all work cor
 The world model predicts a sequence of `num_predict_frames` future RGB frames from:
 
 - `N` observed context frames (processed by ViT + decoder transformer)
-- The hidden state at each `<halo_world_video>` token position — one token per predicted frame
+- The hidden state at each `<halo_world_video>` token position - one token per predicted frame
 - An optional last observed frame for pixel-level scene anchoring
 
 Each frame is generated independently by a shared Diffusion Transformer (DiT) conditioned on a
@@ -46,8 +46,8 @@ Each frame is generated independently by a shared Diffusion Transformer (DiT) co
 | `RGBFramePredictor` | `models/visual_prediction/rgb_frame_predictor.py` | Top-level predictor; owns cross-attention, world action tokens, DiT |
 | `DiT` | `nn/backbones/dit.py` | Core transformer with adaLN-Zero modulation blocks |
 | `_create_all_frame_contexts` | `rgb_frame_predictor.py` | Builds per-frame conditioning vectors (batched) |
-| `compute_loss` | `rgb_frame_predictor.py` | CFM + perceptual + SSIM + temporal loss |
-| `predict_future_frames` | `rgb_frame_predictor.py` | Heun ODE + CFG inference |
+| `compute_loss` | `rgb_frame_predictor.py` | MeanFlow + perceptual + SSIM + temporal loss |
+| `predict_future_frames` | `rgb_frame_predictor.py` | MeanFlow sampling + CFG |
 
 ---
 
@@ -86,7 +86,7 @@ nn.init.normal_(self.world_action_tokens, std=0.02 * (num_predict_frames ** 0.5)
 ```
 
 One learnable token per predicted frame. The higher init std (`0.02 * sqrt(F)`) ensures tokens
-start distinguishable from each other — critical for per-frame diversity before training gives the
+start distinguishable from each other - critical for per-frame diversity before training gives the
 model another source of separation.
 
 At training and inference, `frame_offset` selects the correct token range:
@@ -126,7 +126,7 @@ The embedding is projected through a learned linear layer (`frame_pos_proj`) and
 ### Context Frame Pixel Encoder
 
 Production video diffusion models (SVD, VideoLDM) condition the denoiser on the last observed
-frame at the pixel level. Without this, the DiT has no direct scene anchor — it must reconstruct
+frame at the pixel level. Without this, the DiT has no direct scene anchor - it must reconstruct
 the current state entirely from a pooled transformer embedding, which is a much harder task.
 
 ```python
@@ -142,7 +142,7 @@ self.context_frame_enc = nn.Sequential(
 )
 ```
 
-The encoder is deliberately lightweight — two strided convs into a global average pool —
+The encoder is deliberately lightweight - two strided convs into a global average pool -
 so it does not dominate the conditioning vector. Its output is added directly to `base_cond`.
 
 During multi-frame generation the context frame for frame `i` is the previously predicted (or
@@ -170,8 +170,8 @@ ctx  = self.context_embed(context)                 # [B, D]
 c    = gate * t_emb + ctx
 ```
 
-`context_gate.bias` is initialised to zero so `sigmoid(0) = 0.5` at the start —
-equal weighting of timestep and context — and the gate is free to specialise during training.
+`context_gate.bias` is initialised to zero so `sigmoid(0) = 0.5` at the start -
+equal weighting of timestep and context - and the gate is free to specialise during training.
 
 ### Classifier-Free Guidance Dropout
 
@@ -195,73 +195,37 @@ cond = torch.where(drop_flat.unsqueeze(1), null, cond)
 `cfg_null_context` is a learned `nn.Parameter` (not fixed zeros) so the model can find the
 most informative null embedding for its specific distribution.
 
-**Inference (Heun step):**
-```python
-if use_cfg:
-    v1_null = self.dit_rgb(x, t, cond_null)
-    v1 = v1_null + guidance_scale * (v1 - v1_null)
-```
+**Inference:** see [MeanFlow: training and sampling](#meanflow-training-and-sampling).
 
 ---
 
-## Inference: Heun's 2nd-Order ODE Solver
+## MeanFlow: training and sampling
 
-The Euler solver used previously accumulates `O(dt)` error per step, leading to visible
-drift at low step counts. Heun's method (the explicit trapezoidal rule) uses a predictor-corrector
-that reduces the local truncation error to `O(dt²)`:
+Time runs from noise (`t = 0`) to the frame (`t = 1`) along `z_t = (1 - t) x0 + t x1`, with
+velocity `v = x1 - x0`. The DiT predicts the **average** velocity over `[r, t]` at the point `z_r`:
 
 ```
-x_pred  = x  + v(x, t)  · dt          # Euler predictor
-v2      = v(x_pred, t + dt)            # corrector velocity at the predicted point
-x_next  = x  + (v(x, t) + v2) / 2 · dt   # trapezoidal average
+u(z_r, r, t) = (z_t - z_r) / (t - r)
+target       = v + (t - r) * du/dr          du/dr: JVP along (dz, dr, dt) = (v, 1, 0)
 ```
 
-**Implementation in `predict_future_frames`:**
-
-```python
-for i in range(num_steps):
-    t_val = i * dt
-    t     = torch.full((BF,), t_val, device=x.device)
-
-    v1 = self.dit_rgb(x, t, cond)
-    if use_cfg:
-        v1_null = self.dit_rgb(x, t, cond_null)
-        v1 = v1_null + guidance_scale * (v1 - v1_null)
-
-    x_next = x + v1 * dt
-    t_next = torch.full((BF,), min(t_val + dt, 1.0 - 1e-5), device=x.device)  # ← clipped
-
-    v2 = self.dit_rgb(x_next, t_next, cond)
-    if use_cfg:
-        v2_null = self.dit_rgb(x_next, t_next, cond_null)
-        v2 = v2_null + guidance_scale * (v2 - v2_null)
-
-    x = x + (v1 + v2) * 0.5 * dt
-```
-
-`t_next` is clipped to `1.0 - 1e-5` on the last step to avoid querying the model at `t=1`,
-which is outside the training distribution (`t ~ Uniform(0, 1)`).
-
-With CFG enabled, each Heun step requires **4 DiT forward passes** (v1_cond, v1_null, v2_cond,
-v2_null). For fast inference, disable CFG (`guidance_scale=1.0`) to halve the compute cost.
-
----
+* The DiT is conditioned on `r` and on the interval length `t - r`.
+* A share `meanflow_ratio` (0.25) of samples have `r < t`; the rest have `r = t`, which is plain
+  flow matching. Times are logit-normal.
+* Each sample's squared error is weighted by `1 / (error + 1e-3)^0.5` (half-strength adaptive
+  weight); follow `loss_rgb_flow_mse` to see progress.
+* Defaults were chosen by measurement: narrow logit-normal times (mean 0.4, std 1.0) or the
+  full-strength weight gave clearly worse frames, because times near the noise end were rarely trained.
+* The SSIM and VGG losses use the `r = t` samples, whose clean frame is exactly `z_r + (1 - r) u`.
+* Sampling takes `dit_num_sample_steps` (4) jumps `x = x + (t - r) u(x, r, t)`; one jump also works.
+  Classifier-free guidance, when requested, mixes the conditional and unconditional `u`.
+* World-model weights trained with the earlier flow-matching objective must be retrained.
 
 ## Training Losses
 
-### Conditional Flow Matching (CFM)
+### Flow loss
 
-The primary loss. The model learns the velocity field `v*(x_t, t) = x₁ - x₀` along the optimal
-transport path from Gaussian noise to the target frame:
-
-```
-x₀ ~ N(0, I)
-t  ~ U(0, 1)
-x_t = (1 - t) · x₀ + t · x₁
-v*  = x₁ - x₀
-
-L_cfm = MSE( DiT(x_t, t, cond), v* )
-```
+The MeanFlow loss described above (`loss_rgb_flow`; `loss_rgb_flow_mse` is its unweighted value).
 
 ### VGG Perceptual Loss
 
@@ -305,7 +269,7 @@ kernel = kernel.expand(C, 1, window_size, window_size).contiguous()
 ### Temporal Smoothness Loss
 
 When predicting a sequence of frames, independent per-frame optimisation can produce
-flickering motion — large velocity swings from frame to frame. The temporal loss penalises
+flickering motion - large velocity swings from frame to frame. The temporal loss penalises
 this by requiring consecutive velocity fields to be similar:
 
 ```python
@@ -397,7 +361,7 @@ T_max = epochs * len(train_loader) // accum_steps   # in optimizer steps
 Training can be resumed from any saved checkpoint:
 
 ```bash
-python scripts/train.py --resume checkpoints/run1/halo_vla_epoch10.pt ...
+hale-wam-train --resume checkpoints/run1/halo_vla_epoch10.pt ...
 ```
 
 The checkpoint stores: model weights, optimizer state, scheduler state, AMP scaler state,
@@ -419,7 +383,7 @@ with torch.serialization.safe_globals([HaloVLMConfig]):
 
 The following bugs were identified by code review and fixed.
 
-### 1 — CPU tensor device mismatch in `_frame_pos_embedding`
+### 1 - CPU tensor device mismatch in `_frame_pos_embedding`
 
 **Location:** `rgb_frame_predictor.py`, `_frame_pos_embedding`
 
@@ -437,7 +401,7 @@ with `frame_indices` on GPU, PyTorch raises a device mismatch error.
 `math.log` returns a Python float and participates in the tensor computation without
 materialising a CPU tensor.
 
-### 2 — Non-contiguous SSIM kernel in grouped `F.conv2d`
+### 2 - Non-contiguous SSIM kernel in grouped `F.conv2d`
 
 **Location:** `models/visual_prediction/losses.py`, `_ssim_loss`
 
@@ -455,7 +419,7 @@ kernel = kernel.expand(C, 1, window_size, window_size)
 kernel = kernel.expand(C, 1, window_size, window_size).contiguous()
 ```
 
-### 3 — Dtype mismatch between VGG weights and AMP inputs
+### 3 - Dtype mismatch between VGG weights and AMP inputs
 
 **Location:** `rgb_frame_predictor.py`, `compute_loss`
 
@@ -470,7 +434,7 @@ perc_loss = vgg(x1_hat, x1_tgt)
 perc_loss = vgg(x1_hat.float(), x1_tgt.float())
 ```
 
-### 4 — `F` variable shadowed `torch.nn.functional` in `compute_loss`
+### 4 - `F` variable shadowed `torch.nn.functional` in `compute_loss`
 
 **Location:** `rgb_frame_predictor.py`, `compute_loss`
 
@@ -487,23 +451,8 @@ B, F, C, H, W = future_rgb.shape
 B, nF, C, H, W = future_rgb.shape
 ```
 
-### 5 — Heun solver queries model at `t = 1.0`
 
-**Location:** `rgb_frame_predictor.py`, `predict_future_frames`
-
-**Problem:** On the last Heun step, `t_next = t_val + dt = 1.0`. The model was trained with
-`t ~ Uniform(0, 1)` — querying at `t=1` is outside the training distribution, producing
-garbage velocity estimates that corrupt the final integration step.
-
-```python
-# Before
-t_next = torch.full((BF,), t_val + dt, device=x.device)
-
-# After
-t_next = torch.full((BF,), min(t_val + dt, 1.0 - 1e-5), device=x.device)
-```
-
-### 6 — Mixed batch `future_frames` in `eo_collate_fn`
+### 6 - Mixed batch `future_frames` in `eo_collate_fn`
 
 **Location:** `src/Halo_VLA/dataloader/eo_dataset/`, `eo_collate_fn`
 
@@ -513,11 +462,11 @@ lacked `future_frames` but later samples had it, those frames were silently drop
 if `batch[0]` had it but a later sample did not, stacking raised `KeyError`.
 
 ```python
-# Before — only checks batch[0]
+# Before - only checks batch[0]
 if "future_frames" in batch[0]:
     out["future_frames"] = torch.stack([b["future_frames"] for b in batch], dim=0)
 
-# After — only stacks when ALL items have the key (guarantees uniform shapes)
+# After - only stacks when ALL items have the key (guarantees uniform shapes)
 items_with_future = [b["future_frames"] for b in batch if "future_frames" in b]
 if len(items_with_future) == B:
     out["future_frames"] = torch.stack(items_with_future, dim=0)
@@ -551,4 +500,4 @@ Training-time weights for auxiliary losses are passed as CLI arguments and forwa
 | `--ssim_weight` | 0.4 | SSIM loss coefficient |
 | `--temporal_weight` | 0.2 | Temporal smoothness loss coefficient |
 | `--grad_accum_steps` | 1 | Gradient accumulation depth |
-| `--resume` | — | Checkpoint path to resume from |
+| `--resume` | - | Checkpoint path to resume from |

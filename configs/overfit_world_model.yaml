@@ -1,0 +1,23 @@
+# ============================================================
+# Halo-VLA  -  smoke test with the world model on: a few samples, small DiT, MeanFlow sampling
+#   hale-wam-train --config configs/overfit_world_model.yaml
+# ============================================================
+inherits: overfit.yaml
+variant: halo_vla_overfit_world_model
+
+model:
+  world_model:
+    enabled: true
+    num_predict_frames: 5         # at least 5 is required
+    dit:
+      patch_size: 8
+      hidden_size: 256            # at least patch_size^2 * 3 = 192, or noise cannot pass through
+      depth: 4
+      num_heads: 4
+      num_sample_steps: 4         # MeanFlow steps per predicted frame
+
+train:
+  epochs: 10
+
+viz:
+  every_n_steps: 100              # a GIF now and then, to see the predicted frames

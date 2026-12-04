@@ -1,4 +1,4 @@
-"""LanguageLatent: last-layer states of the instruction tokens only (DexVLA's language latent)."""
+"""Last-layer states of the instruction tokens only (DexVLA's language latent)."""
 
 from __future__ import annotations
 

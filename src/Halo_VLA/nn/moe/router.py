@@ -19,11 +19,6 @@ class Router(nn.Module, ABC):
         super().__init__()
         self.best_k = best_k
 
-    @property
-    @abstractmethod
-    def gate_layer(self) -> nn.Linear:
-        """The noise-free ``token -> expert logits`` layer (used by export)."""
-
     @abstractmethod
     def logits(self, x: torch.Tensor) -> torch.Tensor:
         """Expert logits ``[..., E]`` for tokens ``x [..., D]``."""

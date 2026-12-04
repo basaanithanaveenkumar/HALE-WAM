@@ -51,19 +51,6 @@ VISION_ENCODERS.register_module(name="siglip", module=_build_hub("siglip"))
 VISION_ENCODERS.register_module(name="clip", module=_build_hub("clip"))
 
 
-@VISION_ENCODERS.register_module(name="local")
-def _build_local(config, freeze: bool) -> tuple[nn.Module, None]:
-    """Any ``hale_core.nn.vision`` backbone by name (``config.vision_backbone``)."""
-    from Halo_VLA.models.vision_backbone import HaloVisionBackbone
-
-    encoder = HaloVisionBackbone(
-        backbone_name=config.vision_backbone, img_size=config.img_size, freeze_encoder=freeze,
-        freeze_up_to_stage=config.vision_freeze_up_to_stage,
-        pretrained_path=config.vision_pretrained_path,
-    )
-    return encoder, None
-
-
 #: every registered encoder name
 ENCODER_TYPES = tuple(VISION_ENCODERS)
 
@@ -73,22 +60,22 @@ def build_vision_encoder(config) -> tuple[nn.Module, VisionEncoderInfo]:
 
     * ``vit`` (default): the built-in ``VisTransformer`` - trained from scratch, ``emb_dim`` wide.
     * ``siglip`` / ``clip``: pretrained Hub towers (frozen by default).
-    * ``local``: any ``hale_core.nn.vision`` backbone by name (frozen by default; optional
-      ``vision_freeze_up_to_stage`` and ``vision_pretrained_path``).
 
     When the builder cannot state the token count it is measured with one dummy forward pass,
-    so it is exact for every architecture (patch tokens for ViTs, the finest feature-map grid
-    for CNNs). New encoders are added by registering a builder in :data:`VISION_ENCODERS`.
+    so it is exact. New encoders are added by registering a builder in :data:`VISION_ENCODERS`.
 
     Raises:
         HaloVLAConfigError: for an unregistered ``vision_encoder``.
     """
+    # 1. Look up the builder for the configured encoder.
     kind = config.vision_encoder
     if kind not in VISION_ENCODERS:
         raise HaloVLAConfigError(f"vision_encoder must be one of {ENCODER_TYPES}, got {kind!r}")
+    # 2. Build it; some builders already know their output shape.
     encoder, info = VISION_ENCODERS.get(kind)(config, config.resolved_vision_freeze)
     if info is not None:
         return encoder, info
+    # 3. Otherwise run one blank image to measure token width and count.
     with torch.no_grad():
         was_training = encoder.training
         encoder.eval()

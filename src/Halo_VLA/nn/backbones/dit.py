@@ -32,9 +32,10 @@ class DiT(nn.Module):
         self.max_res = config.dit_max_resolution
         num_patches = (self.max_res // patch_size) ** 2
         self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, hidden_size), requires_grad=True)
-        self.time_embed = ScalarTimestepEmbedder(
-            hidden_size, frequency_embedding_size=getattr(config, "dit_time_freq_dim", 256)
-        )
+        frequencies = getattr(config, "dit_time_freq_dim", 256)
+        self.time_embed = ScalarTimestepEmbedder(hidden_size, frequency_embedding_size=frequencies)
+        # MeanFlow predicts an average velocity, so the network also needs the interval length.
+        self.interval_embed = ScalarTimestepEmbedder(hidden_size, frequency_embedding_size=frequencies)
         # The context gates the time embedding, so it modulates rather than only shifts it.
         self.context_embed = nn.Linear(config.emb_dim, hidden_size)
         self.context_gate = nn.Linear(config.emb_dim, hidden_size)
@@ -57,6 +58,9 @@ class DiT(nn.Module):
             nn.init.constant_(block.adaLN_modulation[-1].weight, 0)
             nn.init.constant_(block.adaLN_modulation[-1].bias, 0)
         nn.init.constant_(self.context_gate.bias, 0)
+        # The interval starts with no effect: u(z, r, t) begins as the plain velocity at r.
+        nn.init.constant_(self.interval_embed.mlp[-1].weight, 0)
+        nn.init.constant_(self.interval_embed.mlp[-1].bias, 0)
         nn.init.constant_(self.unpatch_embed.weight, 0)
 
     def _positions(self, rows: int, cols: int) -> torch.Tensor:
@@ -68,21 +72,31 @@ class DiT(nn.Module):
         grid = F.interpolate(grid, size=(rows, cols), mode="bilinear", align_corners=False)  # [1, D, rows, cols]
         return grid.flatten(2).permute(0, 2, 1)  # [1, rows*cols, D]
 
-    def _conditioning(self, t: torch.Tensor, context: torch.Tensor | None) -> torch.Tensor:
+    def _conditioning(
+        self, t: torch.Tensor, interval: torch.Tensor | None, context: torch.Tensor | None
+    ) -> torch.Tensor:
         """The per-sample conditioning vector ``[B, D]``."""
-        time = self.time_embed(t)  # [B, D]
+        interval = torch.zeros_like(t) if interval is None else interval  # [B]
+        time = self.time_embed(t) + self.interval_embed(interval)  # [B, D]
         if context is None:
             return time
         gate = torch.sigmoid(self.context_gate(context))  # [B, D]
         return gate * time + self.context_embed(context)  # [B, D]
 
-    def forward(self, x: torch.Tensor, t: torch.Tensor, context: torch.Tensor | None = None) -> torch.Tensor:
-        """Predict noise / velocity.
+    def forward(
+        self,
+        x: torch.Tensor,
+        t: torch.Tensor,
+        context: torch.Tensor | None = None,
+        interval: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Predict a velocity.
 
         Args:
-            x: noisy input ``[B, C, H, W]``.
-            t: timesteps ``[B]``.
+            x: noisy input ``[B, C, H, W]`` at time ``t``.
+            t: timesteps ``[B]``: the start of the interval.
             context: conditioning ``[B, emb_dim]`` or ``None``.
+            interval: interval lengths ``[B]``; ``None`` means 0, the instantaneous velocity.
 
         Returns:
             ``[B, out_C, H, W]``.
@@ -95,7 +109,7 @@ class DiT(nn.Module):
         tokens = grid.flatten(2).transpose(1, 2)  # [B, N, D]
         tokens = tokens + self._positions(rows, cols)  # [B, N, D]
         # 2. Conditioning from time and context.
-        condition = self._conditioning(t, context)  # [B, D]
+        condition = self._conditioning(t, interval, context)  # [B, D]
         # 3. The adaLN blocks.
         for block in self.blocks:
             tokens = block(tokens, condition)  # [B, N, D]

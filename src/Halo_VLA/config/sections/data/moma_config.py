@@ -1,4 +1,4 @@
-"""MomaConfig: a local AIRoA MoMa clone (``dataset: moma``)."""
+"""A local AIRoA MoMa clone (``dataset: moma``)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""DROIDConfig: dROIDConfig."""
+"""DROID Config."""
 
 from __future__ import annotations
 
@@ -13,12 +13,10 @@ DROID_ACTION_DIM = 7
 DROID_STATE_DIM = 14
 
 
-# ---------------------------------------------------------------------------
 # Configuration
-# ---------------------------------------------------------------------------
 @dataclass
 class DROIDConfig:
-    """Hyper-parameters for DROID → Halo-VLA batches."""
+    """Hyper-parameters for DROID -> Halo-VLA batches."""
 
     data_root: str  # local clone root
 
@@ -29,6 +27,7 @@ class DROIDConfig:
 
     max_seq_len: int = 512
     max_action_len: int = 256
+    action_horizon: int = 16      # actions to predict from the current moment (the model's chunk)
     action_dim: int = DROID_ACTION_DIM
     state_dim: int = DROID_STATE_DIM
 
@@ -54,5 +53,5 @@ class DROIDConfig:
     max_samples: Optional[int] = None
     seed: int = 42
 
-    # Internal — populated from meta/info.json
+    # Internal - populated from meta/info.json
     fps: float = 15.0

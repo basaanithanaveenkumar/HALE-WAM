@@ -1,4 +1,4 @@
-"""StepOutput: losses of one micro-step (``total`` is what gets back-propagated)."""
+"""Losses of one micro-step (``total`` is what gets back-propagated)."""
 
 from __future__ import annotations
 

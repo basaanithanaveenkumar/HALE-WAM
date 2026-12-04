@@ -1,4 +1,4 @@
-"""GatedCrossAttentionConfig: flamingo-style gated cross-attention, used when ``projector_type: gated_cross_attention``."""
+"""Flamingo-style gated cross-attention, used when ``projector_type: gated_cross_attention``."""
 
 from __future__ import annotations
 

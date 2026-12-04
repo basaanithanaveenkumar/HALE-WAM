@@ -1,4 +1,4 @@
-"""VLALoggingConfig: vLALoggingConfig."""
+"""VLA Logging Config."""
 
 from __future__ import annotations
 

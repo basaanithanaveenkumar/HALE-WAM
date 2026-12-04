@@ -1,4 +1,4 @@
-"""LatentExtractor: base class; subclasses implement :meth:`forward` for one latent type."""
+"""Base class; subclasses implement :meth:`forward` for one latent type."""
 
 from __future__ import annotations
 

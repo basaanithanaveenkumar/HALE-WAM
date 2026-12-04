@@ -1,4 +1,4 @@
-"""PooledLatent: multi-head attention pooling (MAP) of the last-layer states into one token (HiRT)."""
+"""Multi-head attention pooling (MAP) of the last-layer states into one token (HiRT)."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class PooledLatent(LatentExtractor):
 
     def forward(self, enc):
         hidden, mask = enc["hidden"], enc["mask"]
+        # A learned probe attends to all real tokens and summarises them into one.
         probe = self.probe.expand(hidden.size(0), -1, -1)
         pooled, _ = self.attn(probe, hidden, hidden, key_padding_mask=mask == 0)
         return self.norm(pooled), torch.ones(hidden.size(0), 1, device=hidden.device, dtype=mask.dtype)

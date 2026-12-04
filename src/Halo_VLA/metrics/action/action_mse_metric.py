@@ -1,4 +1,4 @@
-"""ActionMSEMetric: mean squared error and RMSE between predicted and target action sequences."""
+"""Mean squared error and RMSE between predicted and target action sequences."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class ActionMSEMetric(RoboticsMetricBase):
         safety-critical mistakes (e.g. a 30° joint-limit overshoot matters
         far more than its linear magnitude suggests).  Track both L1 and MSE:
         - If MSE >> L1²:  occasional large errors (dangerous outliers).
-        - If MSE ≈ L1²:  errors are roughly uniform (normal regression noise).
+        - If MSE ~ L1²:  errors are roughly uniform (normal regression noise).
 
     Args:
         action_dim: number of action dimensions.

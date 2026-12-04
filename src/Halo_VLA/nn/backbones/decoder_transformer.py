@@ -7,6 +7,7 @@ from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from Halo_VLA.nn.blocks import TransformerBlock
+from Halo_VLA.nn.positional import PositionalEncoding
 
 
 class DecoderTransformer(nn.Module):
@@ -56,14 +57,25 @@ class DecoderTransformer(nn.Module):
         )
         self.norm = nn.LayerNorm(emb_dim)
 
-    def forward(self, inputs: torch.Tensor, pad_mask: torch.Tensor | None = None) -> torch.Tensor:
-        """``inputs [B, S, D]`` -> hidden states ``[B, S, D]`` (after the final norm)."""
+    def forward(
+        self,
+        inputs: torch.Tensor,
+        pad_mask: torch.Tensor | None = None,
+        positional: PositionalEncoding | None = None,
+    ) -> torch.Tensor:
+        """``inputs [B, S, D]`` -> hidden states ``[B, S, D]`` (after the final norm).
+
+        ``positional`` is applied inside attention (RoPE rotates the queries and keys).
+        """
         x = inputs  # [B, S, D]
+        # Checkpointing is skipped on Apple GPUs: torch does not replay their random state, so
+        # the recomputed pass would route tokens to other experts and the backward pass fails.
+        recompute = self.gradient_checkpointing and self.training and x.device.type != "mps"
         # 1. The blocks, each keeping the shape.
         for layer in self.layers:
-            if self.gradient_checkpointing and self.training:
-                x = checkpoint(layer, x, pad_mask, use_reentrant=False)  # [B, S, D]
+            if recompute:
+                x = checkpoint(layer, x, pad_mask, positional, use_reentrant=False)  # [B, S, D]
             else:
-                x = layer(x, pad_mask=pad_mask)  # [B, S, D]
+                x = layer(x, pad_mask=pad_mask, positional=positional)  # [B, S, D]
         # 2. The final norm.
         return self.norm(x)  # [B, S, D]

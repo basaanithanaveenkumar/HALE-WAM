@@ -1,0 +1,87 @@
+"""Turn the training arguments into the model that gets trained."""
+
+from __future__ import annotations
+
+import argparse
+
+import torch
+from loguru import logger
+from torch import nn
+
+from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.config.overrides import apply_model_overrides, parse_model_options
+from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
+from Halo_VLA.dual_system.config import parse_overrides
+from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.utils import log_module_parameters
+
+
+class ModelFactory:
+    """Builds ``HaloVLMConfig``, the ``HaloVLM`` and, if asked for, the dual system around it.
+
+    Args:
+        args: parsed training arguments.
+    """
+
+    #: fewest future frames a training run may predict
+    MIN_PREDICT_FRAMES = 5
+
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+
+    def config(self) -> HaloVLMConfig:
+        """The model config: flags first, then YAML / ``--model_option`` fields without a flag."""
+        args = self.args
+        # 1. Fields that have their own flag.
+        config = HaloVLMConfig(
+            action_dim=args.action_dim,
+            state_dim=args.state_dim,
+            action_chunk_size=args.action_chunk_size,
+            num_visual_predict_frames=args.num_predict_frames,
+            proj_type=args.projector_type,
+        )
+        if args.num_query_tokens is not None:
+            config.qformer_num_queries = args.num_query_tokens
+            config.gated_xattn_num_latents = args.num_query_tokens
+        if args.visual_loss_weight is not None:
+            config.visual_loss_weight = args.visual_loss_weight
+        # 2. Vision encoder.
+        config.vision_encoder = args.vision_encoder
+        config.vision_model_id = args.vision_model_id
+        config.vision_freeze = args.vision_freeze
+        # 3. Optional pretrained LLM decoder.
+        config.llm_backbone = args.llm_backbone
+        config.llm_model_id = args.llm_model_id
+        config.llm_checkpoint = args.llm_checkpoint
+        config.llm_finetune = args.llm_finetune
+        config.llm_lora_r, config.llm_lora_alpha = args.llm_lora_r, args.llm_lora_alpha
+        config.llm_lora_dropout = args.llm_lora_dropout
+        config.llm_lora_train_embeddings = not args.llm_freeze_embeddings
+        config.llm_dtype = args.llm_dtype
+        config.llm_gradient_checkpointing = args.llm_gradient_checkpointing
+        config.llm_attn_implementation = args.llm_attn_implementation
+        # 4. Dual system.
+        config.dual_system = args.dual_system
+        config.dual_system_options = parse_overrides(args.dual_system_option) or None
+        # 5. Everything else, from the YAML (--config) and --model_option KEY=VALUE.
+        overrides = {**getattr(args, "model_overrides", {}), **parse_model_options(args.model_option)}
+        if overrides:
+            apply_model_overrides(config, overrides)
+            logger.info("HaloVLMConfig overrides: {}", overrides)
+        if config.enable_visual_dit and config.num_visual_predict_frames < self.MIN_PREDICT_FRAMES:
+            raise HaloVLAConfigError(
+                f"the world model must predict at least {self.MIN_PREDICT_FRAMES} frames, "
+                f"got num_predict_frames={config.num_visual_predict_frames}"
+            )
+        return config
+
+    def build(self, config: HaloVLMConfig, device: torch.device) -> tuple[HaloVLM, nn.Module | None]:
+        """``(model, dual)``; ``dual`` is ``None`` for the single-system VLA."""
+        model = HaloVLM(config=config).to(device)
+        log_module_parameters(model, model_name="HaloVLM", logger_fn=logger)
+        dual_config = resolve_dual_system_config(config.dual_system, config.dual_system_options)
+        if dual_config is None:
+            return model, None
+        logger.info("dual-system VLA: {} ({})", dual_config.name, dual_config.notes or "custom")
+        return model, DualSystemVLA(model, dual_config).to(device)

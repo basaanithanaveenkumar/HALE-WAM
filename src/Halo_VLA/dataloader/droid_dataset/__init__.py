@@ -12,7 +12,7 @@ Expected local layout after ``huggingface-cli download lerobot/droid_100``::
       meta/
         info.json          # dataset-level metadata (fps, features, camera keys)
         episodes.parquet   # episode-level rows: episode_index, length, task_index
-        tasks.parquet      # task_index → task string
+        tasks.parquet      # task_index -> task string
       data/
         chunk-000/
           episode_000000.parquet   # per-frame rows: action, observation.state, …
@@ -29,10 +29,10 @@ Expected local layout after ``huggingface-cli download lerobot/droid_100``::
           …
 
 Each training item is one **sliding window** of frames from one episode:
-  - ``num_sample_frames`` context frames  → ``images`` [n, 3, H, W]
-  - ``num_predict_frames`` future targets → ``future_frames`` [p, 3, H, W]
-  - Per-frame actions from the parquet    → ``actions`` [T, action_dim]
-  - Proprioceptive state                  → ``states``  [T, state_dim]
+  - ``num_sample_frames`` context frames  -> ``images`` [n, 3, H, W]
+  - ``num_predict_frames`` future targets -> ``future_frames`` [p, 3, H, W]
+  - Per-frame actions from the parquet    -> ``actions`` [T, action_dim]
+  - Proprioceptive state                  -> ``states``  [T, state_dim]
 
 The output dict is fully compatible with ``eo_collate_fn`` and ``scripts/train.py``.
 

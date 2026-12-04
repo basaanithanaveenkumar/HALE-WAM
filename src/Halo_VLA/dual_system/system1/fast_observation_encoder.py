@@ -1,4 +1,4 @@
-"""FastObservationEncoder: a light convolutional encoder for the *current* camera frame (runs at control rate)."""
+"""A light convolutional encoder for the *current* camera frame (runs at control rate)."""
 
 from __future__ import annotations
 
@@ -25,5 +25,6 @@ class FastObservationEncoder(nn.Module):
         nn.init.trunc_normal_(self.pos, std=0.02)
 
     def forward(self, image: torch.Tensor) -> torch.Tensor:
+        # Convolve the frame into a small grid of tokens and add positions.
         tokens = self.stem(image).flatten(2).transpose(1, 2)  # (B, N, dim)
         return tokens + self.pos[:, : tokens.size(1)]

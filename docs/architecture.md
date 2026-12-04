@@ -1,14 +1,14 @@
 # Architecture
 
 Mermaid diagrams (render on GitHub). They match Section 3 of the
-[paper](../paper/main.tex) and the [project page](../project-page/index.html).
+[technical report](../technical_report/main.tex).
 For the world model implementation details, see [world_model.md](world_model.md).
 
 ---
 
 ## 1. End-to-end overview
 
-One causal decoder reads camera patches, proprioceptive state, and language tokens — then three independent heads read specific hidden states to produce text, actions, and future frames.
+One causal decoder reads camera patches, proprioceptive state, and language tokens - then three independent heads read specific hidden states to produce text, actions, and future frames.
 
 ```mermaid
 flowchart TB
@@ -26,10 +26,10 @@ flowchart TB
   end
 
   subgraph SEQUENCE["Sequence assembly"]
-    SEQ["[N·196 visual patches | text tokens with state injected]\n+ sinusoidal position embeddings\ntotal length S = N·196 + L_text"]
+    SEQ["[N·196 visual patches | text tokens with state injected]\nRoPE positions inside decoder attention\ntotal length S = N·196 + L_text"]
   end
 
-  subgraph DECODER["Causal decoder — 8 layers"]
+  subgraph DECODER["Causal decoder - 8 layers"]
     MHA["Multi-head attention\n8 heads, dim 512\ncausal mask (padding-aware)"]
     MOE["DeepSeekMoE FFN\n6 routed + 2 shared experts\ntop-2 routing, expert dim 2048"]
     LN["LayerNorm before each sub-layer"]
@@ -139,7 +139,7 @@ flowchart LR
 
 ---
 
-## 5. DiT world model — per-frame conditioning
+## 5. DiT world model - per-frame conditioning
 
 Each future frame gets a unique conditioning vector built from four stacked signals, which modulates every DiT block via adaLN-Zero.
 
@@ -157,7 +157,7 @@ flowchart TB
     GATE["gated fusion\nc̃ = σ(W_g · c_i) ⊙ emb(t) + W_c · c_i\n[B, 512]"]
   end
 
-  subgraph DIT["DiT — 8 blocks"]
+  subgraph DIT["DiT - 8 blocks"]
     BLK["DiT block:\nadaLN-Zero(c̃) → self-attn → adaLN-Zero(c̃) → FFN\n(same c̃ for all 8 blocks of frame i)"]
     OUT["predicted frame\n[B, 3, 224, 224]"]
   end
@@ -170,25 +170,17 @@ flowchart TB
 
 ---
 
-## 6. Heun sampler (ODE integration for world model)
+## 6. MeanFlow sampling (world model)
 
 ```mermaid
 flowchart LR
-  NOISE["x₀ ~ N(0, I)\n[B, 3, 224, 224]"]
-  subgraph HEUN["Heun 2nd-order integration\nT steps (default 50)"]
-    PRED1["k₁ = v_θ(xₜ, t, c)\n(evaluate velocity at tₙ)"]
-    STEP1["x̂ₙ₊₁ = xₙ + k₁ · Δt\n(Euler predictor step)"]
-    PRED2["k₂ = v_θ(x̂ₙ₊₁, t+Δt, c)\n(evaluate at corrected point)"]
-    CORRECT["xₙ₊₁ = xₙ + (k₁ + k₂)/2 · Δt\n(average — halves truncation error)"]
-  end
-  FRAME["predicted frame\n[B, 3, 224, 224]"]
-
-  NOISE --> PRED1 --> STEP1 --> PRED2 --> CORRECT
-  CORRECT -->|"repeat T times"| PRED1
-  CORRECT --> FRAME
+  N["noise x at t = 0"] --> S["for each of K steps [r, t]:<br/>x = x + (t - r) * u(x, r, t)"]
+  C["per-frame condition"] --> S
+  S --> F["predicted frame at t = 1"]
 ```
 
----
+With `K = 1` a frame is produced by a single network call. See
+`models/visual_prediction/mean_flow.py`.
 
 ## 7. Training step (all losses combined)
 
@@ -206,11 +198,10 @@ sequenceDiagram
 
   L->>L: CE loss on text tokens (offset by N·196 patch positions)
   L->>L: flow-matching MSE on action chunk (via action_hiddens)
-  L->>L: x̂₁ = xₜ + (1-t)·v_θ  (clean-frame estimate — free from flow formula)
-  L->>L: visual CFM(frames) = MSE(v_θ, x₁ - x₀)
+  L->>L: x̂₁ = xₜ + (1-t)·v_θ  (clean-frame estimate - free from flow formula)
+  L->>L: visual MeanFlow(frames) = MSE(u_θ(z_r, r, t), v + (t - r) du/dr)
   L->>L: + 0.1 × VGG perceptual on x̂₁
   L->>L: + 0.4 × (1 - SSIM) on x̂₁
-  L->>L: + 0.2 × temporal smoothness on x̂₁
   L->>L: total = 1·CE + 1·act_flow + 8·visual  (÷ grad_accum_steps)
 
   O->>M: unscale gradients, clip norm ≤ 1.0
@@ -245,11 +236,11 @@ LM loss is applied only to `AST` tokens. The `<halo_action>` hidden state feeds 
 ## Code layout
 
 One installable package, `Halo_VLA`. Arrows point from a layer to the layers it imports;
-`tests/unit/test_package_layout.py` fails if `nn` imports anything above it.
+`nn` never imports anything above it.
 
 ```mermaid
 flowchart TB
-  S["scripts/"] --> T["training, rl, deploy, dual_system"]
+  S["cli/"] --> T["training, inference, dual_system"]
   T --> M["models<br/>HaloVLM, visual prediction, vision encoders"]
   S --> D["dataloader"]
   M --> B["nn/backbones, nn/projectors, nn/heads"]
@@ -265,6 +256,7 @@ Swappable parts are chosen by name from a registry:
 | Registry | Where | Selected by |
 |---|---|---|
 | `ROUTERS` | `nn/moe/registry.py` | `HaloVLMConfig.moe_router` (`noisy_best_k`, `best_k`) |
+| `POSITIONAL_ENCODINGS` | `nn/positional/registry.py` | `HaloVLMConfig.pos_encoding` (`rope`, `learned`) |
 | `IMAGE_PROJECTORS` | `nn/projectors/registry.py` | `HaloVLMConfig.proj_type` |
 | `VISION_ENCODERS` | `models/vision_encoders/` | `HaloVLMConfig.vision_encoder` |
 | `TRAIN_DATALOADERS` | `training/train_dataloaders.py` | `--dataset` |

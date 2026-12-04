@@ -1,4 +1,4 @@
-"""ActionChunkAccuracyMetric: fraction of action chunks with maximum per-step L1 error below a threshold."""
+"""Fraction of action chunks with maximum per-step L1 error below a threshold."""
 
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ class ActionChunkAccuracyMetric(RoboticsMetricBase):
     WHY chunk-level accuracy:
         A chunk is the full action sequence the robot commits to executing.
         If *any* step in the chunk exceeds the threshold, the robot will
-        deviate from the plan — so it is natural to evaluate the chunk
+        deviate from the plan - so it is natural to evaluate the chunk
         atomically rather than averaging per-step errors.
 
         Three thresholds capture:
-          0.05  — tight tolerance (precision tasks: peg insertion, screw driving)
-          0.10  — medium tolerance (pick-and-place, folding)
-          0.20  — loose tolerance (navigation, coarse manipulation)
+          0.05  - tight tolerance (precision tasks: peg insertion, screw driving)
+          0.10  - medium tolerance (pick-and-place, folding)
+          0.20  - loose tolerance (navigation, coarse manipulation)
 
     Args:
         thresholds: L1 thresholds at which to report accuracy.

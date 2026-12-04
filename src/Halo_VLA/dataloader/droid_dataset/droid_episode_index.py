@@ -19,7 +19,8 @@ class DroidEpisodeIndexMixin:
         """Read meta/info.json, meta/episodes.parquet, meta/tasks.parquet."""
         meta_dir = self.root / "meta"
 
-        # info.json — fps + feature list
+        # info.json - fps + feature list
+        # 1. info.json: frame rate and camera names.
         info_path = meta_dir / "info.json"
         if info_path.is_file():
             with open(info_path) as f:
@@ -37,23 +38,33 @@ class DroidEpisodeIndexMixin:
                 )
                 self.cfg.camera = cam_keys[0]
         else:
-            logger.warning("meta/info.json not found — using defaults (fps={}).",
+            logger.warning("meta/info.json not found - using defaults (fps={}).",
                            self.cfg.fps)
 
-        # tasks.parquet — task_index → task string
+        # 2. Task texts and the per-episode table.
+        # tasks.parquet - task_index -> task string
         self._task_map: Dict[int, str] = self._load_task_map(meta_dir)
 
-        # episodes.parquet — episode_index, length, task_index
+        # episodes.parquet - episode_index, length, task_index
         self._episode_meta: List[Dict[str, Any]] = self._load_episodes_parquet(meta_dir)
+
+    @staticmethod
+    def _read_json_lines(path: Path) -> List[Dict[str, Any]]:
+        """The records of a ``.jsonl`` file, or ``[]`` when it does not exist."""
+        if not path.is_file():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
     def _load_task_map(self, meta_dir: Path) -> Dict[int, str]:
         tasks_pq = meta_dir / "tasks.parquet"
         if not tasks_pq.is_file():
-            return {}
+            # LeRobot v2.x lists tasks as JSON lines.
+            return {int(row["task_index"]): str(row["task"]) for row in self._read_json_lines(meta_dir / "tasks.jsonl")}
         try:
             import pyarrow.parquet as pq
             table = pq.read_table(tasks_pq)
             names = table.schema.names
+            # The column names differ between exports, so pick whichever is present.
             idx_col = next(
                 (c for c in ("task_index", "index") if c in names), None
             )
@@ -75,8 +86,14 @@ class DroidEpisodeIndexMixin:
     def _load_episodes_parquet(self, meta_dir: Path) -> List[Dict[str, Any]]:
         eps_pq = meta_dir / "episodes.parquet"
         if not eps_pq.is_file():
-            logger.warning("meta/episodes.parquet not found — will discover from data/.")
-            return []
+            # LeRobot v2.x lists episodes as JSON lines, with the task texts inline.
+            rows = []
+            for row in self._read_json_lines(meta_dir / "episodes.jsonl"):
+                tasks = row.get("tasks") or []
+                rows.append({**row, "task": str(tasks[0]) if tasks else ""})
+            if not rows:
+                logger.warning("no episode table in {} - will discover from data/.", meta_dir)
+            return sorted(rows, key=lambda r: int(r.get("episode_index", 0)))
         try:
             import pyarrow.parquet as pq
             table = pq.read_table(eps_pq)
@@ -102,6 +119,7 @@ class DroidEpisodeIndexMixin:
         """
         rows = list(self._episode_meta)
 
+        # 1. Without an episode table, discover episodes from the data files.
         # If parquet gave us nothing, scan the data/ directory
         if not rows:
             rows = self._scan_data_dir()
@@ -110,6 +128,7 @@ class DroidEpisodeIndexMixin:
         for rec in rows:
             ep_idx = int(rec.get("episode_index", 0))
 
+            # 2. For each episode: file paths, task text and length.
             data_path = self._data_path(ep_idx)
             video_path = self._video_path(ep_idx)
 
@@ -122,6 +141,7 @@ class DroidEpisodeIndexMixin:
             # Prefer parquet-reported length; fall back to zero (probed on first access)
             length = int(rec.get("length", 0) or 0)
 
+            # 3. Skip episodes with no files or too few frames.
             if not data_path.is_file() and not video_path.is_file():
                 continue  # skip episodes with no data at all
 

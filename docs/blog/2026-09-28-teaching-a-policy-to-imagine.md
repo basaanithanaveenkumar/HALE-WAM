@@ -1,5 +1,7 @@
 # Teaching a robot policy to imagine: inside HALE-WAM
 
+> This post describes the earlier flow-matching world model; it is now trained with MeanFlow.
+
 *2026-09-28 · B A NaveenKumar*
 
 > **Summary.** HALE-WAM is a 176M-parameter model that looks at a few camera frames, says
@@ -96,8 +98,7 @@ high-frequency dimension. This is one qualitative sample, not a benchmark.
 
 ## What's next
 
-- Move the DiT into the latent space of the included `VideoVAE`, for sharper frames at
-  lower cost.
+- Move the DiT into a latent space, for sharper frames at lower cost.
 - Temporal attention across predicted frames.
 - Depth and optical-flow heads (their config fields are already there).
 - Quantitative evaluation: action error on held-out episodes, PSNR/SSIM/LPIPS against

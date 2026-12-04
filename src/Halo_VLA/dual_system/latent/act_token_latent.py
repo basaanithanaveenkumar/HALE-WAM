@@ -1,4 +1,4 @@
-"""ActTokenLatent: actTokenLatent."""
+"""Act Token Latent."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ class ActTokenLatent(LatentExtractor):
         self.with_language = with_language
 
     def forward(self, enc):
+        # The <ACT> queries sit after the text, so slice them from the end of the sequence.
         tokens = enc["hidden"][:, _act_slice(enc)]
         mask = enc["mask"][:, _act_slice(enc)]
         if self.with_language:  # RoboDual: task latent (instruction states) + action latent

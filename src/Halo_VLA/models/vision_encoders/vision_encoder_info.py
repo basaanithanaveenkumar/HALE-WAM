@@ -1,4 +1,4 @@
-"""VisionEncoderInfo: what the rest of the VLA needs to know about the encoder."""
+"""What the rest of the VLA needs to know about the encoder."""
 
 from __future__ import annotations
 

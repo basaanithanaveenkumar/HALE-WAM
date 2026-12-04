@@ -11,9 +11,7 @@ from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 from .droid_config import DROID_ACTION_DIM, DROID_STATE_DIM, DROIDConfig
 from .droid_dataset import DROIDDataset
 
-# ---------------------------------------------------------------------------
 # Known DROID camera view keys (lerobot v2 naming)
-# ---------------------------------------------------------------------------
 DROID_CAMERA_KEYS = [
     "observation.images.exterior_image_1_left",
     "observation.images.exterior_image_2_left",
@@ -38,6 +36,7 @@ def build_droid_dataloader(
     split: str = "train",
     shuffle: bool = True,
     max_samples: Optional[int] = None,
+    action_horizon: int = 16,
     pin_memory: bool = True,
     **kwargs,
 ) -> DataLoader:
@@ -70,6 +69,7 @@ def build_droid_dataloader(
         num_predict_frames=num_predict_frames,
         frame_stride=frame_stride,
         max_samples=max_samples,
+        action_horizon=action_horizon,
         **{k: v for k, v in kwargs.items()
            if k in DROIDConfig.__dataclass_fields__},
     )

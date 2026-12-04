@@ -1,4 +1,4 @@
-"""StubHaloVLA: full VLA stub: ViT → projector → decoder → action head."""
+"""Full VLA stub: ViT -> projector -> decoder -> action head."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .stub_vit import StubViT
 
 
 class StubHaloVLA(nn.Module):
-    """Full VLA stub: ViT → projector → decoder → action head."""
+    """Full VLA stub: ViT -> projector -> decoder -> action head."""
 
     def __init__(
         self,

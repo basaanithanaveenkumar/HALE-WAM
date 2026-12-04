@@ -1,0 +1,5 @@
+# Mixture of Transformers as the decoder:  hale-wam-train --config configs/examples/mot.yaml
+inherits: ../base.yaml
+variant: halo_vla_mot
+model:
+  mot: {enabled: true}

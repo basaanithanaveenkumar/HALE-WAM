@@ -1,4 +1,4 @@
-"""StubPatchEmbed: stubPatchEmbed."""
+"""Stub Patch Embed."""
 
 from __future__ import annotations
 

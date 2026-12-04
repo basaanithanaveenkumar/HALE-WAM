@@ -8,6 +8,7 @@ from torch import nn
 from Halo_VLA.nn.attention import MultiHeadAttn
 from Halo_VLA.nn.blocks.feed_forward import FeedForward
 from Halo_VLA.nn.moe import DeepseekMoE
+from Halo_VLA.nn.positional import PositionalEncoding
 
 
 class TransformerBlock(nn.Module):
@@ -58,9 +59,14 @@ class TransformerBlock(nn.Module):
             self.ffn = FeedForward(emb_dim, mlp_dim, drop_fact)
         self.norm2 = nn.LayerNorm(emb_dim)
 
-    def forward(self, inputs: torch.Tensor, pad_mask: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self,
+        inputs: torch.Tensor,
+        pad_mask: torch.Tensor | None = None,
+        positional: PositionalEncoding | None = None,
+    ) -> torch.Tensor:
         """``inputs [B, S, D]`` -> ``[B, S, D]``; ``pad_mask [B, S]`` is 1 for real tokens."""
         # 1. Attention block, with a residual connection.
-        x = inputs + self.attn(self.norm1(inputs), pad_mask=pad_mask)  # [B, S, D]
+        x = inputs + self.attn(self.norm1(inputs), pad_mask=pad_mask, positional=positional)  # [B, S, D]
         # 2. Feed-forward block, with a residual connection.
         return x + self.ffn(self.norm2(x))  # [B, S, D]

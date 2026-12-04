@@ -1,4 +1,4 @@
-"""ActionL1Metric: mean absolute error between predicted and target action sequences."""
+"""Mean absolute error between predicted and target action sequences."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class ActionL1Metric(RoboticsMetricBase):
 
     WHY L1 over L2:
         Robot action errors from grasping failures or collisions tend to be
-        large and sparse — outliers in the MSE sense. L1 is more robust to
+        large and sparse - outliers in the MSE sense. L1 is more robust to
         these tail events and gives a better picture of *typical* error.
 
     Per-dimension breakdown reveals which DoFs are hardest (e.g. wrist yaw
@@ -35,7 +35,7 @@ class ActionL1Metric(RoboticsMetricBase):
         self.reset()
 
     def reset(self) -> None:
-        # Total absolute error and count — used for the overall mean
+        # Total absolute error and count - used for the overall mean
         self._total_err = torch.zeros(self.action_dim)   # [D]
         self._n = 0
 
@@ -47,16 +47,16 @@ class ActionL1Metric(RoboticsMetricBase):
         self,
         pred: Tensor,           # [B, T, action_dim]
         target: Tensor,         # [B, T, action_dim]
-        mask: Optional[Tensor] = None,  # [B, T] — True where timestep is valid
+        mask: Optional[Tensor] = None,  # [B, T] - True where timestep is valid
     ) -> None:
         err = (pred - target).abs().detach().cpu()  # [B, T, D]
 
-        # ── overall ──────────────────────────────────────────────────────────
+        # overall
         flat_err = _apply_mask(err, mask)           # [N_valid, D]
         self._total_err += flat_err.sum(0)
         self._n += flat_err.shape[0]
 
-        # ── per-timestep (first 3 steps) ─────────────────────────────────────
+        # per-timestep (first 3 steps)
         T = err.shape[1]
         for ti in range(min(T, 3)):
             if mask is not None:

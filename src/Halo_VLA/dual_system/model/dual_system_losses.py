@@ -1,4 +1,4 @@
-"""DualSystemLosses: loss terms of one training step (``total`` is back-propagated)."""
+"""Loss terms of one training step (``total`` is back-propagated)."""
 
 from __future__ import annotations
 

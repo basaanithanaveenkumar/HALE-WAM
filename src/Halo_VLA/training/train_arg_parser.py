@@ -1,25 +1,15 @@
-"""Command-line arguments of scripts/train.py (model, data, optimisation, distributed, YAML)."""
+"""Command-line arguments of ``hale-wam-train`` (model, data, optimisation, distributed, YAML)."""
 
 import argparse
 import sys
 
-import torch
 from Halo_VLA.device import get_device
 from Halo_VLA.dual_system import PRESETS as DUAL_PRESETS
 
-from Halo_VLA.training import (
-    RayCliOptions,
-    WebDatasetCliOptions,
-)
-from Halo_VLA.training.training_visualization import (  # noqa: F401 - moved; re-exported for callers
-    draw_overlays,
-    generate_training_visualization,
-)
+from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 
-# ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """The CLI; with ``--config run.yaml`` the YAML supplies the defaults and flags still win."""
     p = argparse.ArgumentParser(description="Train Halo-VLA")
@@ -133,16 +123,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--temporal_weight",
         type=float,
-        default=0.2,
-        help="Weight for inter-frame temporal smoothness loss (0 = disabled)",
+        default=0.0,
+        help="weight of the loss that makes neighbouring frames' velocities similar; it compares "
+             "independently noised velocities and lowered quality when measured, so it is off",
     )
+
+    # Distributed training: DDP, one process per GPU
+    p.add_argument("--nproc", type=int, default=0,
+                   help="DDP processes: 0 = every visible CUDA GPU (1 on CPU / Apple GPU); ignored under torchrun")
 
     # Device
     p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
 
     # Logging & checkpoints
     p.add_argument("--log_every", type=int, default=10)
-    p.add_argument("--save_every", type=int, default=100)
+    p.add_argument("--save_every", type=int, default=100,
+                   help="save at the end of the epoch in which another N optimizer steps passed (0 = only at the end)")
     p.add_argument("--keep_ckpts", type=int, default=3,
                     help="Keep only the last N checkpoints (0 = keep all)")
     p.add_argument("--ckpt_dir", default="checkpoints")
@@ -177,23 +173,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Visualisation during training
     p.add_argument("--vis_every", type=int, default=10,
                     help="Generate vis videos every N steps (0 = disabled)")
+    p.add_argument("--vis_diffusion_steps", type=int, default=None,
+                   help="MeanFlow steps in the training GIFs (default: dit_num_sample_steps); more = smoother GIF")
     p.add_argument("--vis_max_videos", type=int, default=4,
                     help="Max videos per visualisation round")
-    p.add_argument("--vis_min_frames", type=int, default=3,
-                    help="Only visualise samples with >= N frames")
-    p.add_argument("--vis_fps_future_frames", type=int, default=2,
-                    help="FPS for the future-frame prediction window in training GIFs (lower = slower)")
+    p.add_argument("--vis_pace", type=float, default=1.0, help="training GIF speed; above 1 is slower")
 
     # Vision encoder (mirrors Hale-VLM's vision.encoder)
     vis = p.add_argument_group("Vision encoder")
-    vis.add_argument("--vision_encoder", default="vit", choices=("vit", "siglip", "clip", "local"),
-                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower; local: hale_core.nn.vision backbone")
+    vis.add_argument("--vision_encoder", default="vit", choices=("vit", "siglip", "clip"),
+                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower")
     vis.add_argument("--vision_model_id", default=None, help="siglip/clip repo (default: *-base-patch16-224)")
-    vis.add_argument("--vision_backbone", default="dino_vit_small", help="backbone name for --vision_encoder local")
     vis.add_argument("--vision_freeze", default=None, action=argparse.BooleanOptionalAction,
                      help="freeze the encoder (default: frozen for pretrained encoders, trained for vit)")
-    vis.add_argument("--vision_freeze_up_to_stage", type=int, default=-1, help="local: freeze stages 0..N")
-    vis.add_argument("--vision_pretrained_path", default=None, help="local: backbone checkpoint")
 
     # Validation (mirrors Hale-VLM's evaluator): held-out losses + action metrics
     val = p.add_argument_group("Validation")
@@ -233,8 +225,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     llm.add_argument("--llm_attn_implementation", default="sdpa",
                      help="sdpa / eager / flash_attention_2 (Gemma: eager)")
 
-    # Distributed launch and data format (both optional; need HaleBlocks extras)
-    RayCliOptions.add_arguments(p)
+    # Optional data format (needs HaleBlocks' webdataset extra)
     WebDatasetCliOptions.add_arguments(p)
 
     known, _ = p.parse_known_args(argv)

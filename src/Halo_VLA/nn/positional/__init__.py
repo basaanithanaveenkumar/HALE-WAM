@@ -1,7 +1,18 @@
-"""Sinusoidal embeddings of positions and of continuous diffusion / flow times."""
+"""Decoder positional encodings (RoPE by default) and the sinusoidal time embeddings."""
 
+from Halo_VLA.nn.positional.learned_positional_encoding import LearnedPositionalEncoding
+from Halo_VLA.nn.positional.positional_encoding import PositionalEncoding
+from Halo_VLA.nn.positional.registry import POSITIONAL_ENCODINGS, build_positional_encoding
+from Halo_VLA.nn.positional.rotary_positional_encoding import RotaryPositionalEncoding
 from Halo_VLA.nn.positional.scalar_timestep_embedder import ScalarTimestepEmbedder
-from Halo_VLA.nn.positional.sinusoidal_positional_embedding import SinusoidalPositionalEmbedding
 from Halo_VLA.nn.positional.sinusoidal_time_embedding import SinusoidalTimeEmbedding
 
-__all__ = ["ScalarTimestepEmbedder", "SinusoidalPositionalEmbedding", "SinusoidalTimeEmbedding"]
+__all__ = [
+    "POSITIONAL_ENCODINGS",
+    "LearnedPositionalEncoding",
+    "PositionalEncoding",
+    "RotaryPositionalEncoding",
+    "ScalarTimestepEmbedder",
+    "SinusoidalTimeEmbedding",
+    "build_positional_encoding",
+]

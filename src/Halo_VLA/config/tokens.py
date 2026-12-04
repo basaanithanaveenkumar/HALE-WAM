@@ -25,7 +25,7 @@ def load_special_tokens() -> Dict[str, Any]:
         return json.load(f)
 
 
-# Module-level singleton — loaded once on import
+# Module-level singleton - loaded once on import
 SPECIAL_TOKENS: Dict[str, Any] = load_special_tokens()
 
 

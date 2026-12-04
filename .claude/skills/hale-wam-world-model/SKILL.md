@@ -1,6 +1,6 @@
 ---
 name: hale-wam-world-model
-description: Modify or extend the HALE-WAM DiT world model (future-frame prediction) or the flow-matching action head — conditioning, samplers (Euler/Heun), classifier-free guidance, auxiliary losses, adding depth/optical-flow heads or moving the DiT to VideoVAE latents. Use for any change to rgb_frame_predictor.py, DiT.py or flow_action_decoder.py.
+description: Modify or extend the HALE-WAM DiT world model (future-frame prediction) or the flow-matching action head — conditioning, samplers (Euler for actions, MeanFlow for frames), classifier-free guidance, auxiliary losses, adding depth/optical-flow heads. Use for any change to rgb_frame_predictor.py, DiT.py or flow_action_decoder.py.
 ---
 
 # Working on the world model and flow head
@@ -25,31 +25,19 @@ frames or scene drift.
 ## Invariants
 
 - Flow convention: `x_t = (1−t)·x₀ + t·x₁`, target `v* = x₁ − x₀`, `t ~ U(0,1)`, and
-  sampling goes from t=0 (noise) to t=1 (data). Actions and frames use the same convention.
-- The Heun sampler must never evaluate the model at exactly `t = 1` (clamp to `1 − 1e-5`).
+  sampling goes from t=0 (noise) to t=1 (data). Actions (flow matching) and frames (MeanFlow) use the same time direction.
+- Frames use MeanFlow (`mean_flow.py`): `u` is the average velocity at the interval **start** `r`; the JVP
+  tangent is `(v, 1, 0)`. Keep that convention, or samples degrade without any error.
 - `x1_hat = x_t + (1−t)·v_pred` is the clean-frame estimate used by the SSIM/VGG losses.
-  Clamp it to `[0, 1]`.
+  Frames are normalised: map them back to `[0, 1]` pixels (`_to_pixels`) before those losses.
 - Don't name a local variable `F` inside modules that import `torch.nn.functional as F`
   (bug #4 in the docs).
 - New tensors created inside `forward` must use the input's `device`/`dtype` (bugs #1 and #3).
 
 ## Recipes
 
-- **Add a depth or optical-flow head.** The config already has `depth_channels`,
-  `flow_channels`, `dit_depth_in_channels` and loss weights. Build a second
-  `DiT(make_dit_config(config, 1, 1))`, reuse the same per-frame context, and add its
-  CFM loss to `compute_visual_prediction_loss`'s returned dict.
-- **Latent DiT.** Encode frames with `VideoVAE.encode` (8× down, 4 channels), set
-  `dit_max_resolution=28`, `dit_patch_size=2` and `dit_in_channels=4`, and decode samples
-  with `VideoVAE.decode`. Pretrain or freeze the VAE first.
-- **Better action sampler.** `sample_actions` is Euler. A Heun variant mirrors
-  `predict_future_frames`. Keep `num_steps` configurable via `flow_num_ode_steps`.
+- **Better action sampler.** `sample_actions` is Euler. A Heun variant is the natural next step;
+  `MeanFlow.trajectory`. Keep `num_steps` configurable via `flow_num_ode_steps`.
 - **Stronger flow head.** `FlowActionDecoder` is a 4-layer ReLU MLP on
   `[x_t, t_emb, cond]`. A DiT-style or cross-attention head must keep the call
   `flow_decoder(x_t[B, chunk·dim], t[B], cond[B, emb_dim]) -> [B, chunk·dim]`.
-
-## Test
-
-```bash
-pytest tests/unit/test_visual_prediction_multi_step.py -q
-```

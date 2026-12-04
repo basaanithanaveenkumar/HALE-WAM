@@ -1,4 +1,4 @@
-"""TrajectorySmoothnessMetric: mean squared second-order finite difference (jerk proxy) of trajectories."""
+"""Mean squared second-order finite difference (jerk proxy) of trajectories."""
 
 from __future__ import annotations
 

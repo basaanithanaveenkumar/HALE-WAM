@@ -60,6 +60,7 @@ uv.lock
 
 # Directories
 checkpoints/
+outputs/
 runs/
 dataset_downloader/
 
@@ -74,4 +75,3 @@ __pycache__/
 # Logs
 *.log
 # Project page preview copies (populated by the Pages workflow)
-project-page/static/

@@ -1,4 +1,4 @@
-"""QFormerConfig: bLIP-2 Q-Former settings, used when ``projector_type: qformer``."""
+"""BLIP-2 Q-Former settings, used when ``projector_type: qformer``."""
 
 from __future__ import annotations
 

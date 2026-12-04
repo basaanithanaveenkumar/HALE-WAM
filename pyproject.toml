@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "halo-vla"
 version = "0.1.0"
-description = "Vision-Language Assistant model implementation"
+description = "HALE-WAM: a compact vision-language-action world model"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
-    {name = "Your Name", email = "your.email@example.com"}
+    {name = "B A NaveenKumar"}
 ]
-keywords = ["vla", "vision", "language", "model", "transformer"]
+keywords = ["world-model", "vla", "robotics", "flow-matching", "diffusion-transformer"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -50,8 +50,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.4.0",
-    "pytest-cov>=4.1.0",
     "black>=23.0.0",
     "ruff>=0.8",
     "mypy>=1.4.0",
@@ -62,44 +60,23 @@ docs = [
     "sphinx>=7.0.0",
     "sphinx-rtd-theme>=1.3.0",
 ]
-# Ray Train launcher (scripts/train.py --ray) and WebDataset shards (--webdataset), from HaleBlocks.
-ray = ["hale-blocks[ray]"]
+# WebDataset shards (--webdataset), from HaleBlocks.
 webdataset = ["hale-blocks[webdataset]"]
-distributed = ["hale-blocks[ray,webdataset]"]
 # Pretrained LLM decoder (--llm_backbone): registry, LoRA (transformers + peft) from HaleBlocks.
 finetune = ["hale-blocks[finetune]"]
-# YAML run configs (scripts/train.py --config): HaleBlocks' pydantic schemas + YAML loader.
+# YAML run configs (hale-wam-train --config): HaleBlocks' pydantic schemas + YAML loader.
 config = ["hale-blocks"]
-# Deployment (hale-wam-deploy, docs/deploy.md): HaleBlocks' hale_core.deploy + ONNX tooling.
-deploy = ["hale-blocks", "onnx>=1.17", "onnxruntime>=1.20", "onnxscript>=0.2", "safetensors>=0.4", "numpy>=1.24"]
-# NVIDIA: TensorRT 10/11, ModelOpt (AutoCast / PTQ / LLM PTQ), Torch-TensorRT. TensorRT-LLM is
-# installed from NVIDIA's wheels / containers (see docs/deploy.md).
-deploy-nvidia = [
-    "halo-vla[deploy]",
-    "tensorrt>=10.0; sys_platform == 'linux'",
-    "nvidia-modelopt[onnx,torch]>=0.30; sys_platform == 'linux'",
-    "torch-tensorrt>=2.5; sys_platform == 'linux'",
-]
-# Apple Silicon: MLX (ATen -> MLX bridge) and mlx-lm for the System-2 LLM.
-deploy-apple = [
-    "halo-vla[deploy]",
-    "mlx>=0.30; sys_platform == 'darwin'",
-    "mlx-lm>=0.30; sys_platform == 'darwin'",
-]
-# AMD: Quark (Ryzen AI NPU quantization); MIGraphX ships with ROCm (python3-migraphx).
-deploy-amd = ["halo-vla[deploy]", "amd-quark"]
-# Qualcomm: AI Hub client (cloud compile / profile on real devices). ExecuTorch + QNN SDK are
-# built from source (ext_pkgs/executorch, QAIRT SDK).
-deploy-qualcomm = ["halo-vla[deploy]", "qai-hub"]
 
 [project.scripts]
-hale-wam-deploy = "Halo_VLA.deploy.cli:main"
+hale-wam-train = "Halo_VLA.cli.train:main"
+hale-wam-infer = "Halo_VLA.cli.inference:main"
+hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
+hale-wam-profile = "Halo_VLA.cli.profile:main"
+hale-wam-showcase = "Halo_VLA.cli.showcase:main"
+hale-wam-meanflow-film = "Halo_VLA.cli.meanflow_film:main"
 
 [project.urls]
-Homepage = "https://github.com/yourusername/halo-vla"
-Repository = "https://github.com/yourusername/halo-vla.git"
-Documentation = "https://halo-vla.readthedocs.io"
-Issues = "https://github.com/yourusername/halo-vla/issues"
+Repository = "https://github.com/basaanithanaveenkumar/HALE-WAM"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -131,11 +108,6 @@ warn_unused_configs = true
 disallow_untyped_defs = false
 ignore_missing_imports = true
 
-[tool.pytest.ini_options]
-addopts = "--cov=Halo_VLA --cov-report=html --cov-report=term-missing"
-testpaths = ["tests"]
-python_files = ["test_*.py", "*_test.py"]
-
 [tool.uv.sources]
-# The shared core (hale_core.exceptions, deploy, distributed) lives on this branch, not on main.
+# The shared core (hale_core.exceptions, WebDataset adapter) lives on this branch, not on main.
 hale-blocks = { git = "https://github.com/basaanithanaveenkumar/HaleBlocks.git", branch = "refactor/production-spec" }

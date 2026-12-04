@@ -1,4 +1,4 @@
-"""AiroaMomaConfig: hyper-parameters for MoMa → Halo-VLA batches."""
+"""Hyper-parameters for MoMa -> Halo-VLA batches."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Optional, Tuple
 
 @dataclass
 class AiroaMomaConfig:
-    """Hyper-parameters for MoMa → Halo-VLA batches."""
+    """Hyper-parameters for MoMa -> Halo-VLA batches."""
 
     data_root: str  # directory containing episodes.jsonl and videos/
 

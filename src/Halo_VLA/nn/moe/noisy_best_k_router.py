@@ -25,10 +25,6 @@ class NoiseBestKRouter(Router):
         self.bestk_layer = nn.Linear(emb_dim, num_exprts)
         self.noise_linear = nn.Linear(emb_dim, num_exprts)
 
-    @property
-    def gate_layer(self) -> nn.Linear:
-        return self.bestk_layer
-
     def logits(self, x: torch.Tensor) -> torch.Tensor:
         # 1. The clean scores.
         logits = self.bestk_layer(x)  # [..., E]
