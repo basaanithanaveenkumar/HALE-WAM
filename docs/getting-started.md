@@ -33,6 +33,8 @@ The default model has 176.3M parameters.
 
 ## Training
 
+All experiments, configs and flags are described in [Running experiments](experiments.md).
+
 ```bash
 # EO-Data1.5M from the Hugging Face Hub
 hale-wam-train --config configs/base.yaml --max_samples 200
