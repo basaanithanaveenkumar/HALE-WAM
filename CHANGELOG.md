@@ -10,6 +10,7 @@
 - `hale-wam-visualize`, `hale-wam-visualize-moma` and their renderers: `hale-wam-showcase` is the one visualisation.
 
 ### Changed
+- README: new animation (`assets/hale_wam_droid.gif`) in place of the old GIFs; decoder choice, DROID one-episode run and current behaviour documented.
 - The animation no longer has a comparison step and draws no recorded values; it shows only what the model does.
 - The animation shows the predicted text: a WRITE step and a panel with the reply written word by word beside the recorded one. The page is taller.
 - Training requires at least 5 predicted frames. Animations print the sampling steps of the frames and the action chunk.

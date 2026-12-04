@@ -1,6 +1,6 @@
 # ============================================================
 # Halo-VLA  -  long smoke test: overfit ONE EO-Data1.5M sample (its 3 question-answer pairs) with
-# the world model on, at 224 px, and write GIFs like the ones in assets/.
+# the world model on, at 224 px, and write a training GIF now and then.
 #   hale-wam-train --config configs/smoke_one_sample.yaml
 # EO-Data has no future frames, so this trains language and actions; about 4 hours on an Apple GPU.
 # ============================================================
