@@ -251,6 +251,30 @@ flowchart TB
   L --> C
 ```
 
+```
+src/Halo_VLA/
+  cli/            command-line entry points (hale-wam-*)
+  nn/             building blocks: attention, blocks, moe, mot, positional (RoPE), backbones, projectors, heads
+  models/         HaloVLM, frame predictor (MeanFlow), vision encoders, LLM decoder
+  training/       lean trainer, DDP launcher and session, losses, validation, checkpoints
+  inference/      checkpoint loading, generation, chat, dataset evaluation
+  dataloader/     EO-Data1.5M, DROID, AIRoA MoMa
+  config/         HaloVLMConfig and the YAML run-config schema
+  dual_system/    slow System 2 + fast System 1 variants
+  profiling/      latency / FLOP profiling with stand-in modules
+  visualization/  showcase (the architecture animation), meanflow (the explainer), decoding helpers
+  metrics/ exceptions/ utils/
+configs/          run configs
+docs/             documentation
+technical_report/ LaTeX source of the report
+```
+
+Profile a component without trained weights:
+
+```bash
+hale-wam-profile --component vla       # or vit, action, decoder; see --help
+```
+
 Swappable parts are chosen by name from a registry:
 
 | Registry | Where | Selected by |

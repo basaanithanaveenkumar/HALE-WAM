@@ -7,6 +7,8 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | Page | Contents |
 |---|---|
 | [Getting started](getting-started.md) | install, smoke test, first runs |
+| [Running experiments](experiments.md) | base config, DROID run, variants, your own config, flags |
+| [Mixture of Transformers](mixture_of_transformers.md) | the three-expert decoder |
 | [Architecture](architecture.md) | Mermaid diagrams: system, token routing, flow head, DiT conditioning, training step |
 | [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
 | [World model reference](world_model.md) | detailed write-up of the DiT head, losses and bug fixes |
