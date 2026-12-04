@@ -6,10 +6,10 @@ principles, then expresses each published design surveyed by **OpenHelix** (Cui 
 selected with one setting, and `none` (the default) keeps the single-system Halo-VLA:
 
 ```bash
-python scripts/train.py ... --dual_system none        # default: single-system Halo-VLA
-python scripts/train.py ... --dual_system basic       # first-principles dual system
-python scripts/train.py ... --dual_system openhelix --dual_system_option async_steps=60
-python scripts/train.py ... --dual_system custom \
+hale-wam-train ... --dual_system none        # default: single-system Halo-VLA
+hale-wam-train ... --dual_system basic       # first-principles dual system
+hale-wam-train ... --dual_system openhelix --dual_system_option async_steps=60
+hale-wam-train ... --dual_system custom \
     --dual_system_option latent=pooled --dual_system_option policy=diffusion
 ```
 
@@ -25,7 +25,7 @@ model:
     async_steps: 60               # any DualSystemConfig field overrides the preset
 ```
 
-`python scripts/train.py --config configs/dual_system/openhelix.yaml`. Every preset has a
+`hale-wam-train --config configs/dual_system/openhelix.yaml`. Every preset has a
 config, and `configs/dual_system/custom_middle_layer.yaml` builds a custom design with a
 Qwen3.5 System 2.
 
@@ -299,7 +299,7 @@ flowchart LR
 ## 4. Training and evaluation
 
 * Losses: System 1 policy loss, plus `align_weight` × alignment, `aux_weight` × auxiliary, and
-  `lm_weight` × System 2 language modelling (0 by default). In `scripts/train.py` they appear as
+  `lm_weight` × System 2 language modelling (0 by default). In `hale-wam-train` they appear as
   `act` (policy), `lang` (LM) and `vis_sub` (`loss_aux`, `loss_align`).
 * System 1 replaces Halo-VLA's own flow-matching and DiT video heads: those are frozen and unused
   in dual-system mode, and training GIFs (which visualise them) are disabled.
@@ -327,8 +327,3 @@ flowchart LR
 * LCB's alignment target is System 2's own instruction embedding, not a CLIP text encoder.
 * RoboDual's depth and tactile inputs are not modelled (the datasets provide RGB +
   proprioception).
-
-Tests: `tests/integration/test_dual_system.py` covers presets and overrides, every latent type (built-in and
-LLM System 2), that the `<ACT>` latent responds to the image, the trainable sets per training mode,
-that every preset trains, prompt tuning, the pre-alignment stage, the frame delay, that each policy
-head overfits a batch, both controllers, and an end-to-end `scripts/train.py` run.

@@ -1,4 +1,4 @@
-"""HFVisionEncoder: hFVisionEncoder."""
+"""HF Vision Encoder."""
 
 from __future__ import annotations
 
@@ -32,21 +32,25 @@ class HFVisionEncoder(nn.Module):
         super().__init__()
         from transformers import AutoImageProcessor, CLIPVisionModel, SiglipVisionModel  # lazy
 
+        # 1. Load the pretrained tower and check it accepts this image size.
         cls = SiglipVisionModel if encoder == "siglip" else CLIPVisionModel
         self.model = cls.from_pretrained(model_id)
         native = int(self.model.config.image_size)
         if native != img_size:
             raise HaloVLAConfigError(f"{model_id} expects {native}px images but img_size={img_size}; set img_size={native}")
+        # 2. Find the normalisation the tower was trained with.
         try:
             proc = AutoImageProcessor.from_pretrained(model_id)
             mean, std = proc.image_mean, proc.image_std
         except (OSError, ValueError):  # no processor config: SigLIP's convention
             mean, std = (0.5, 0.5, 0.5), (0.5, 0.5, 0.5)
+        # 3. The datasets normalise differently, so precompute a scale and shift that converts.
         # x_enc = (x_data * std_d + mean_d - mean_e) / std_e  ==  x_data * scale + shift
         scale = torch.tensor(DATASET_STD) / torch.tensor(std)
         shift = (torch.tensor(DATASET_MEAN) - torch.tensor(mean)) / torch.tensor(std)
         self.register_buffer("scale", scale.view(1, 3, 1, 1), persistent=False)
         self.register_buffer("shift", shift.view(1, 3, 1, 1), persistent=False)
+        # 4. Optionally freeze it.
         self.frozen = freeze
         if freeze:
             self.model.requires_grad_(False)
@@ -63,6 +67,7 @@ class HFVisionEncoder(nn.Module):
         return self
 
     def forward(self, images: torch.Tensor) -> torch.Tensor:
+        # Re-normalise, run the tower, return fp32 tokens.
         pixel_values = images * self.scale + self.shift
         with torch.set_grad_enabled(torch.is_grad_enabled() and not self.frozen):
             return self.model(pixel_values=pixel_values.to(self.model.dtype)).last_hidden_state.float()

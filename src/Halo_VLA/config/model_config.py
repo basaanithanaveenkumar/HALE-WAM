@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from Halo_VLA.config.tokens import get_vocab_size, get_token_id
 from Halo_VLA.exceptions import HaloVLAConfigError
 
 
@@ -16,7 +15,7 @@ class HaloVLMConfig:
 
     # Tokenizer / vocabulary (auto-set from special_tokens.json)
     # Using HuggingFaceTB/cosmo2-tokenizer (SmolLM tokenizer, 49152 base vocab)
-    # which uses the same ChatML format as Qwen2.5 but is 3× smaller.
+    # which uses the same ChatML format as Qwen2.5 but is 3x smaller.
     vocab_size: int = 49156  # cosmo2-tokenizer (49152) + 4 custom tokens
 
     # Special token IDs (from src/Halo_VLA/config/special_tokens.json)
@@ -27,13 +26,6 @@ class HaloVLMConfig:
 
     # Shared embedding dimension
     emb_dim: int = 512
-
-    # Factored-embedding bottleneck (ALBERT-style).
-    # token_emb: vocab × emb_factor_dim   (shared with lm_head)
-    # emb_proj:  emb_factor_dim → emb_dim (input side)
-    # lm_proj:   emb_dim → emb_factor_dim (output side)
-    # With emb_factor_dim=128: ~19.5M params vs ~155M for a full table.
-    emb_factor_dim: int = 128
 
     # Vision encoder (ViT)
     img_size: int = 224
@@ -47,13 +39,9 @@ class HaloVLMConfig:
     # Vision encoder selection (mirrors Hale-VLM's vision.encoder):
     #   "vit"    the built-in VisTransformer above (trained from scratch; default)
     #   "siglip" / "clip"  pretrained Hub towers (vision_model_id; img_size must match)
-    #   "local"  any hale_core.nn.vision backbone by name (vision_backbone)
     vision_encoder: str = "vit"
     vision_model_id: str | None = None          # siglip/clip repo (default: base-patch16-224)
-    vision_backbone: str = "dino_vit_small"     # for vision_encoder="local"
     vision_freeze: bool | None = None           # None: frozen for pretrained encoders, trained for "vit"
-    vision_freeze_up_to_stage: int = -1         # "local": freeze stages 0..N, fine-tune the rest
-    vision_pretrained_path: str | None = None   # "local": checkpoint for the backbone
     vision_num_tokens: int | None = None        # set by the encoder when the model is built
 
     # Decoder transformer
@@ -62,8 +50,8 @@ class HaloVLMConfig:
     dec_mlp_dim: int = 512
     dec_drop: float = 0.0
 
-    # MoE (DeepseekMoE) — used inside each TransformerBlock
-    use_moe: bool = True                  # False → standard MLP FFN
+    # MoE (DeepseekMoE) - used inside each TransformerBlock
+    use_moe: bool = True                  # False -> standard MLP FFN
     moe_hid_scale: float = 1.2            # hidden dim = round(emb_dim * scale)
     moe_num_routed_experts: int = 6
     moe_top_k: int = 2
@@ -71,9 +59,14 @@ class HaloVLMConfig:
     moe_router: str = "noisy_best_k"      # "noisy_best_k" or "best_k" (nn/moe/registry.py)
 
     # Positional embeddings
-    max_position_embeddings: int = 2000
+    # Positions of the built-in decoder: "rope" (rotary, in attention) or "learned" (added table;
+    # checkpoints from before RoPE). A pretrained LLM brings its own.
+    use_mot: bool = False                 # True: Mixture of Transformers (nn/mot) instead of the single decoder
+    pos_encoding: str = "rope"
+    rope_theta: float = 10000.0
+    max_position_embeddings: int = 2000   # table size for "learned" only
 
-    # Language backbone. None keeps the built-in decoder above (token_emb + DecoderTransformer +
+    # Language backbone. None keeps the built-in decoder above (token_embedding + causal_decoder +
     # lm_head, cosmo2 tokenizer). Any name from hale_core.nn.llm.list_llm_backbones() - e.g.
     # "smollm2-360m", "qwen3-1.7b", "smollm3-3b", or the text tower of a natively multimodal model
     # ("qwen3.5-4b-base", "gemma4-e4b", "ministral3-3b", "cosmos-reason2-2b", "lfm2.5-vl-1.6b"),
@@ -142,56 +135,65 @@ class HaloVLMConfig:
     # Flow matching action decoder
     flow_hidden_dim: int = 1024          # hidden dim in flow velocity network
     flow_time_embed_dim: int = 128       # dim of sinusoidal time embedding
+    flow_prediction: str = "data"        # what the head outputs: "data" (clean chunk) or "velocity"
     flow_num_ode_steps: int = 24        # Euler integration steps at inference
 
-    # DiT visual heads (frame / depth / flow) — used by models.dit_frame_prediction
+    # DiT world model (models/visual_prediction)
     dit_in_channels: int = 3               # default RGB; overridden per head when needed
     dit_out_channels: int = 3                # velocity has same layout as x (flow matching)
     
-    # Visual prediction channels
+    # RGB channels of the predicted frames
     rgb_channels: int = 3
-    depth_channels: int = 1
-    flow_channels: int = 2
 
-    dit_time_freq_dim: int = 512      # sinusoidal timestep embedding size — matches dit_hidden_size
-    dit_patch_size: int = 8            # 224/8 = 28×28 = 784 tokens (4× finer than patch=16)
-    dit_hidden_size: int = 512          # matches emb_dim — no context compression loss
+    dit_time_freq_dim: int = 512      # sinusoidal timestep embedding size - matches dit_hidden_size
+    dit_patch_size: int = 8            # 224/8 = 28x28 = 784 tokens (4x finer than patch=16)
+    dit_hidden_size: int = 512          # matches emb_dim - no context compression loss
     dit_depth: int = 8                  # twice the velocity-field capacity
     dit_num_heads: int = 8              # hidden/heads = 64 (same ratio as before)
     dit_mlp_ratio: float = 4.0
     dit_max_resolution: int = 224        # pixel resolution of the DiT input (same as img_size)
     dit_rgb_in_channels: int = 3         # convenience mirrors for make_dit_config
-    dit_depth_in_channels: int = 1
-    dit_flow_in_channels: int = 2
-    dit_flow_smooth_weight: float = 0.1
-    dit_depth_recon_weight: float = 1.0
-    dit_flow_photo_weight: float = 0.5
-    dit_num_sample_steps: int = 75      # more Euler steps at inference → better quality
+    dit_num_sample_steps: int = 4       # MeanFlow network evaluations per predicted frame
+    # MeanFlow (models/visual_prediction/mean_flow.py)
+    meanflow_ratio: float = 0.25        # share of samples with r < t; the rest are plain flow matching
+    meanflow_time_mean: float = 0.0     # logit-normal times; positive leans towards the data end
+    meanflow_time_std: float = 1.6      # broad, so that times near the noise end are trained too
+    meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
+    meanflow_adaptive_eps: float = 1e-3
 
-    # Gradient checkpointing — recomputes activations on backward instead of storing them.
+    # Gradient checkpointing - recomputes activations on backward instead of storing them.
     # Saves ~40% activation memory on the decoder at ~33% extra compute cost.
     gradient_checkpointing: bool = True
 
-    # HaloVLM integration: DiT RGB / depth / flow heads (``VisualDiTPredictor``)
-    enable_visual_dit: bool = True      # False → omit heads (e.g. old checkpoints)
+    # World model (``VisualDiTPredictor``)
+    enable_visual_dit: bool = True      # False -> omit heads (e.g. old checkpoints)
     visual_loss_weight: float = 8.0      # increased to push more training signal into DiT head
     # Number of future frames the DiT head is asked to predict (configurable).
     # The dataloader samples num_sample_frames (context) + num_visual_predict_frames
     # (targets) and returns them as "images" and "future_frames" respectively.
     num_visual_predict_frames: int = 5   # focus capacity on near-future frames
 
-    # System prompt
+    # Statistics the datasets normalise images with; image-space losses undo them.
+    img_mean: tuple = (0.485, 0.456, 0.406)
+    img_std: tuple = (0.229, 0.224, 0.225)
+
+    # System prompt. It must not spell out a special token: every <halo_action> in the
+    # sequence is treated as a place to predict actions.
     system_prompt: str = (
         "You are a robotic VLA assistant. Given images and states, "
-        "describe observations or output <halo_action> with a predicted trajectory."
+        "describe observations or predict the action trajectory."
     )
 
     def __post_init__(self) -> None:
         valid = ("mlp", "qformer", "gated_cross_attention")
         if self.proj_type not in valid:
             raise HaloVLAConfigError(f"proj_type must be one of {valid}, got {self.proj_type!r}")
-        if self.vision_encoder not in ("vit", "siglip", "clip", "local"):
-            raise HaloVLAConfigError(f"vision_encoder must be vit, siglip, clip or local, got {self.vision_encoder!r}")
+        if self.vision_encoder not in ("vit", "siglip", "clip"):
+            raise HaloVLAConfigError(f"vision_encoder must be vit, siglip or clip, got {self.vision_encoder!r}")
+        if self.pos_encoding not in ("rope", "learned"):
+            raise HaloVLAConfigError(f"pos_encoding must be rope or learned, got {self.pos_encoding!r}")
+        if self.use_mot and self.llm_backbone is not None:
+            raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
 

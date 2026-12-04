@@ -35,10 +35,10 @@ The default model has 176.3M parameters.
 
 ```bash
 # EO-Data1.5M from the Hugging Face Hub
-python scripts/train.py --dataset eo --subset interleave-temporal --max_samples 200
+hale-wam-train --config configs/base.yaml --max_samples 200
 
 # AIRoA MoMa (local clone with episodes.jsonl + videos/)
-python scripts/train.py --dataset moma --moma_data_root /path/to/moma \
+hale-wam-train --dataset moma --moma_data_root /path/to/moma \
   --moma_num_frames 5 --num_predict_frames 5 --batch_size 1 --grad_accum_steps 8
 ```
 
@@ -48,6 +48,7 @@ written every `--vis_every` steps.
 ## Visualise
 
 ```bash
-python scripts/visualize.py --checkpoint checkpoints/model_best.pt \
-  --moma_data_root /path/to/moma --output_dir vis_output --diffusion_steps 50
+hale-wam-showcase --checkpoint checkpoints/model_best.pt --output outputs/showcase/run
+# a DROID checkpoint, six moments of one episode:
+hale-wam-showcase --checkpoint <file.pt> --dataset droid --droid_data_root <clone> --output outputs/showcase/droid
 ```

@@ -1,0 +1,91 @@
+"""Console and TensorBoard records of a training run."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+from pathlib import Path
+
+import torch
+from loguru import logger
+
+
+class TrainingLogger:
+    """Writes step, epoch and validation values. Only rank 0 opens a TensorBoard writer.
+
+    Args:
+        args: parsed training arguments (``log_every``, ``tensorboard_dir``, ...).
+        is_main: True on rank 0.
+    """
+
+    LOSS_PARTS = ("loss_rgb_flow_mse", "loss_rgb_perceptual", "loss_rgb_ssim", "loss_rgb_temporal")
+
+    def __init__(self, args: argparse.Namespace, is_main: bool) -> None:
+        self.log_every = args.log_every
+        self.image_every = args.tb_image_every
+        self.is_main = is_main
+        self.writer = None
+        if args.tensorboard_dir and is_main:
+            from torch.utils.tensorboard import SummaryWriter
+
+            root = Path(args.tensorboard_dir) / (args.tb_run_name or datetime.now().strftime("%Y%m%d_%H%M%S"))
+            self.writer = SummaryWriter(log_dir=str(root))
+            logger.info("TensorBoard log dir: {}  (tensorboard --logdir {})", root, root.parent)
+
+    def first_sample(self, batch: dict, tokenizer) -> None:
+        """Print one decoded sample, to check the prompt format at the start of a run."""
+        if not self.is_main:
+            return
+        ids, mask = batch["input_ids"][0].cpu(), batch["attention_mask"][0].cpu()
+        logger.info(
+            "first sample: {} tokens, {} real\n{}",
+            ids.numel(), int(mask.sum()), tokenizer.decode(ids, skip_special_tokens=False),
+        )
+
+    def step(self, epoch: int, step: int, batches: int, global_step: int, out, lr: float, images: torch.Tensor) -> None:
+        """Record one optimizer step; ``out`` is the :class:`StepOutput` of its last micro-batch."""
+        if not self.is_main:
+            return
+        parts = {name: float(out.vis_sub.get(name, 0.0)) for name in self.LOSS_PARTS}
+        if global_step % self.log_every == 0:
+            logger.info(
+                "Epoch {} | Step {}/{} | lang={:.4f} act={:.4f} vis={:.4f} "
+                "(flow_mse={:.4f} perc={:.4f} ssim={:.4f} temp={:.4f}) total={:.4f} | lr={:.2e}",
+                epoch, step, batches, out.lang.item(), out.act.item(), out.vis.item(),
+                *parts.values(), out.total.item(), lr,
+            )
+        if self.writer is None:
+            return
+        scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
+                   "loss/total": out.total, **{f"loss/{k}": v for k, v in out.vis_sub.items()},
+                   "optim/lr": lr, "epoch": epoch}
+        for name, value in scalars.items():
+            self.writer.add_scalar(name, float(value), global_step)
+        if self.image_every > 0 and global_step % self.image_every == 0:
+            frames = images[0, :8].detach().cpu()  # [N, 3, H, W] of the first sample
+            frames = (frames - frames.min()) / (frames.max() - frames.min() + 1e-8)
+            self.writer.add_images("train/input_frames", frames, global_step, dataformats="NCHW")
+
+    def epoch(self, epoch: int, seconds: float, micro_steps: int, global_step: int, averages: dict[str, float]) -> None:
+        """Summary of one epoch (averages over all ranks)."""
+        logger.info(
+            "=== Epoch {} done in {:.1f}s  micro-steps={}  opt-steps={}  | avg lang={:.4f}  act={:.4f}  "
+            "vis={:.4f}  total={:.4f} ===",
+            epoch, seconds, micro_steps, global_step,
+            averages["lang"], averages["act"], averages["vis"], averages["total"],
+        )
+        if self.writer is not None:
+            for name, value in averages.items():
+                self.writer.add_scalar(f"epoch_avg/{name}", value, epoch)
+
+    def validation(self, epoch: int, metrics: dict[str, float]) -> None:
+        logger.info("=== Epoch {} validation | {} ===", epoch,
+                    "  ".join(f"{k.removeprefix('val/')}={v:.4f}" for k, v in metrics.items()))
+        if self.writer is not None:
+            for name, value in metrics.items():
+                self.writer.add_scalar(name, value, epoch)
+
+    def close(self) -> None:
+        if self.writer is not None:
+            self.writer.flush()
+            self.writer.close()

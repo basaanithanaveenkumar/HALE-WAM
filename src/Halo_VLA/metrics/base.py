@@ -4,9 +4,9 @@ Base class for all HALE-WAM evaluation metrics.
 Design
 ------
 All metrics follow a stateful accumulator pattern:
-  1. ``reset()``  — clear accumulators at the start of each eval epoch.
-  2. ``update()`` — receive one batch of predictions/targets and accumulate.
-  3. ``compute()``— flush accumulators into a ``{name: float}`` dict.
+  1. ``reset()``  - clear accumulators at the start of each eval epoch.
+  2. ``update()`` - receive one batch of predictions/targets and accumulate.
+  3. ``compute()``- flush accumulators into a ``{name: float}`` dict.
 
 This matches the pattern used across HaleBlocks, HaloDiffusionLLM, and
 Halos-lift so metrics can be composed uniformly in trainer eval loops.
@@ -21,7 +21,7 @@ class RoboticsMetricBase(ABC):
     """Abstract base for HALE-WAM evaluation metrics.
 
     Every concrete metric must implement the three lifecycle methods below.
-    Subclasses should document their ``update`` signature explicitly — the
+    Subclasses should document their ``update`` signature explicitly - the
     kwargs are intentionally open so heterogeneous metrics can be mixed in a
     single eval loop without needing a shared batch schema.
     """

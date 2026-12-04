@@ -1,0 +1,183 @@
+"""The lean trainer: the whole training run in one function you can read from top to bottom.
+
+    1. join the process group (DDP when there is more than one process) and pick the device
+    2. build the model
+    3. build the data loaders
+    4. optimizer, learning-rate schedule, loss scaling
+    5. resume, if asked to
+    6. loop: accumulate gradients over micro-batches, clip, update, log
+    7. after every epoch: summary, validation, checkpoint
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import time
+from contextlib import nullcontext
+
+import torch
+from loguru import logger
+from torch import nn
+from torch.amp import GradScaler, autocast
+from torch.optim import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+
+from Halo_VLA.training.checkpoint_manager import CheckpointManager
+from Halo_VLA.training.ddp_session import DDPSession
+from Halo_VLA.training.dual_system_step import DualSystemTrainingStep
+from Halo_VLA.training.evaluator import VLAEvaluator
+from Halo_VLA.training.model_factory import ModelFactory
+from Halo_VLA.training.train_dataloaders import build_train_dataloader
+from Halo_VLA.training.training_logger import TrainingLogger
+from Halo_VLA.training.training_step import HaloVLATrainingStep
+from Halo_VLA.training.training_visualization import generate_training_visualization
+from Halo_VLA.training.validation_split import split_validation
+from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
+
+
+def train_lean(args: argparse.Namespace) -> None:
+    """Train as described by ``args`` (see :func:`~Halo_VLA.training.train_arg_parser.parse_args`)."""
+    # 1. Process group and device. Only rank 0 prints.
+    session = DDPSession.start(args.device)
+    device = session.device
+    amp = device.type == "cuda"  # fp16 autocast with loss scaling
+    if not session.is_main:
+        logger.remove()
+    logger.info("Device: {}  |  processes: {}", device, session.world_size)
+
+    # 2. Model (HaloVLM, or a dual system around it). ``network`` is what is optimised and saved.
+    factory = ModelFactory(args)
+    config = factory.config()
+    model, dual = factory.build(config, device)
+    network = dual if dual is not None else model
+    if dual is not None and args.vis_every > 0:
+        logger.warning("training GIFs need Halo-VLA's own heads; disabled for --dual_system")
+        args.vis_every = 0
+
+    # 3. Data. A pretrained LLM brings its own tokenizer, which the datasets must then use.
+    language = getattr(model, "language", None)
+    train_loader = build_train_dataloader(args, config.img_size, language.tokenizer if language else None)
+    tokenizer = train_loader.dataset.tokenizer
+    val_loader = None
+    if args.val_fraction > 0:
+        train_loader, val_loader = split_validation(train_loader, args.val_fraction, seed=args.val_seed)
+        logger.info("validation split: {} train / {} val samples", len(train_loader.dataset), len(val_loader.dataset))
+    train_loader = WebDatasetCliOptions.prepare_loader(train_loader, args)  # optional shards
+    train_loader = session.shard_loader(train_loader, shuffle=True)         # each process its own part
+    logger.info("Dataset size: {}  |  Batches per process: {}", len(train_loader.dataset), len(train_loader))
+
+    # 4. Optimizer over trainable weights only. The schedule advances once per weight update.
+    accumulate = max(1, args.grad_accum_steps)
+    trainable = (dual.optimizer_parameters() if dual is not None
+                 else [p for p in model.parameters() if p.requires_grad])
+    logger.info("trainable parameters: {:,} / {:,}", sum(p.numel() for p in trainable),
+                sum(p.numel() for p in network.parameters()))
+    logger.info("effective batch: {} per process x {} accumulation steps x {} processes = {}",
+                args.batch_size, accumulate, session.world_size, args.batch_size * accumulate * session.world_size)
+    optimizer = AdamW(trainable, lr=args.lr, weight_decay=args.weight_decay)
+    updates_per_epoch = math.ceil(len(train_loader) / accumulate)
+    scheduler = CosineAnnealingLR(optimizer, T_max=max(1, args.epochs * updates_per_epoch))
+    scaler = GradScaler(device.type, enabled=amp)
+
+    # 5. Output folder, a copy of the resolved config, and an optional resume.
+    checkpoints = CheckpointManager(args.ckpt_dir, keep_last=args.keep_ckpts)
+    if args.config and session.is_main:
+        from Halo_VLA.config.run_config import save_resolved_config
+
+        save_resolved_config(args.config, checkpoints.directory / "run_config.yaml", argv=getattr(args, "argv", None))
+    start_epoch, global_step = 1, 0
+    if args.resume:
+        start_epoch, global_step = checkpoints.resume(
+            args.resume, device, config, network, optimizer, scheduler, scaler
+        )
+
+    # Forward pass and all losses live in one module, so DDP sees every parameter that is used.
+    if dual is not None:
+        dual.set_training_step(global_step)
+        step_module: nn.Module = DualSystemTrainingStep(dual)
+    else:
+        step_module = HaloVLATrainingStep(
+            model,
+            action_loss_weight=args.action_loss_weight,
+            visual_loss_weight=config.visual_loss_weight,
+            perceptual_weight=args.perceptual_weight,
+            ssim_weight=args.ssim_weight,
+            temporal_weight=args.temporal_weight,
+        )
+    train_step = session.wrap(step_module, find_unused_parameters=True)  # batches may skip a head
+    records = TrainingLogger(args, session.is_main)
+    evaluator = VLAEvaluator(max_batches=args.eval_max_batches, flow_steps=args.eval_flow_steps)
+
+    # 6. Training loop.
+    model.train()
+    saved_at = global_step  # optimizer steps at the last checkpoint (or at the start)
+    for epoch in range(start_epoch, args.epochs + 1):
+        session.set_epoch(train_loader, epoch)  # new shuffle every epoch
+        sums = dict.fromkeys(("lang", "act", "vis", "total"), 0.0)
+        micro_steps = 0
+        started = time.time()
+        optimizer.zero_grad()
+
+        for number, batch in enumerate(train_loader, 1):
+            batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
+            if number == 1 and epoch == 1:
+                records.first_sample(batch, tokenizer)
+
+            # 6a. Forward and backward. Gradients are only synchronised on the updating micro-batch.
+            update = number % accumulate == 0 or number == len(train_loader)
+            sync = train_step.no_sync() if session.distributed and not update else nullcontext()
+            with sync:
+                with autocast(device.type, enabled=amp):
+                    out = train_step(batch)
+                scaler.scale(out.total / accumulate).backward()  # so the sum is an average
+            micro_steps += 1
+            for name in sums:
+                sums[name] += getattr(out, name).item()
+            if not update:
+                continue
+
+            # 6b. Clip, update, advance the schedule.
+            if args.grad_clip > 0:
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(trainable, args.grad_clip)
+            if dual is not None:
+                dual.mask_frozen_gradients()  # pre-alignment stage: System 1 does not move yet
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
+            optimizer.zero_grad()
+            global_step += 1
+            if dual is not None:
+                dual.set_training_step(global_step)
+
+            # 6c. Records, and now and then a GIF of what the model predicts.
+            records.step(epoch, number, len(train_loader), global_step, out,
+                         optimizer.param_groups[0]["lr"], batch["images"])
+            if args.vis_every > 0 and global_step % args.vis_every == 0 and session.is_main:
+                generate_training_visualization(
+                    model=model, batch=batch, tokenizer=tokenizer, device=device,
+                    output_dir=checkpoints.directory, global_step=global_step, epoch=epoch,
+                    max_videos=args.vis_max_videos, pace=args.vis_pace,
+                    diffusion_steps=args.vis_diffusion_steps,
+                )
+
+        # 7. End of epoch: summary over all processes, then validation and checkpoint on rank 0.
+        averages = {name: session.mean(total / max(micro_steps, 1)) for name, total in sums.items()}
+        records.epoch(epoch, time.time() - started, micro_steps, global_step, averages)
+        if val_loader is not None and epoch % args.eval_every == 0:
+            if session.is_main:  # the unwrapped step, so it does not wait for the other processes
+                records.validation(epoch, evaluator.run(step_module, val_loader, device, amp=amp))
+            session.barrier()
+        # Checkpoints are written at the end of an epoch, so a resumed run starts on a whole one:
+        # as soon as another ``save_every`` optimizer steps have passed, and after the last epoch.
+        due = args.save_every > 0 and global_step // args.save_every > saved_at // args.save_every
+        if (due or epoch == args.epochs) and session.is_main:
+            checkpoints.save(epoch, global_step, config, network, optimizer, scheduler, scaler)
+        if due:
+            saved_at = global_step
+
+    logger.info("Training complete.")
+    records.close()
+    session.barrier()
+    session.close()

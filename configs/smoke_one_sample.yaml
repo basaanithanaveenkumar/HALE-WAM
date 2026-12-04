@@ -1,0 +1,36 @@
+# ============================================================
+# Halo-VLA  -  long smoke test: overfit ONE EO-Data1.5M sample (its 3 question-answer pairs) with
+# the world model on, at 224 px, and write GIFs like the ones in assets/.
+#   hale-wam-train --config configs/smoke_one_sample.yaml
+# EO-Data has no future frames, so this trains language and actions; about 4 hours on an Apple GPU.
+# ============================================================
+inherits: overfit_world_model.yaml
+variant: halo_vla_smoke_one_sample
+
+model:
+  vision:
+    image_size: 224
+    vit: {patch_size: 16}
+  world_model:
+    temporal_weight: 0.0       # on this sample 0.2 lowered every predicted frame by 0.5 to 1.8 dB
+    dit:
+      patch_size: 8
+      hidden_size: 256            # at least 8 * 8 * 3 = 192
+      depth: 4
+      num_heads: 4
+
+train:
+  epochs: 25000                   # 3 pairs in one batch: one step per epoch
+  batch_size: 3
+  checkpoint: {dir: outputs/experiments/smoke_one_sample, every_n_steps: 2500, keep_last: 1}
+
+data:
+  max_samples: 1
+
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/smoke_one_sample/tb
+
+viz:
+  every_n_steps: 2500
+  max_videos: 1                   # the pair that asks for an action is drawn first

@@ -1,4 +1,4 @@
-"""MoEConfig: deepSeekMoE feed-forwards inside the built-in decoder."""
+"""DeepSeekMoE feed-forwards inside the built-in decoder."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 # ============================================================
 # Halo-VLA  -  base run config (schema: config/run_config.py::VLARunConfig)
 #
-#   python scripts/train.py --config configs/base.yaml [--flag value ...]
+#   hale-wam-train --config configs/base.yaml [--flag value ...]
 #
 # Same layout as Hale-VLM (model.vision / model.llm sections, `inherits:`). Every value below is
 # the default; inheriting configs override only what they change. Command-line flags still win.
@@ -13,8 +13,9 @@ device: null                      # null = cuda if available, else cpu
 
 model:
   emb_dim: 512                    # width of the vision / action / video spaces
-  emb_factor_dim: 128             # ALBERT-style factored token embedding (built-in decoder)
-  max_position_embeddings: 2000
+  pos_encoding: rope              # rope | learned (built-in decoder only)
+  rope_theta: 10000.0
+  max_position_embeddings: 2000   # table size when pos_encoding is learned
   gradient_checkpointing: true
 
   decoder:                        # built-in decoder (ignored when llm.backbone is set)
@@ -30,7 +31,7 @@ model:
     num_shared_experts: 2
 
   vision:
-    encoder: vit                  # vit | siglip | clip | local
+    encoder: vit                  # vit | siglip | clip
     model_id: null                # siglip / clip repo (default *-base-patch16-224)
     image_size: 224
     freeze_encoder: null          # null: frozen for pretrained encoders, trained for vit
@@ -59,10 +60,13 @@ model:
       ffn_mult: 4
       dropout: 0.0
       gate_init: 1.0
-    local_backbone:
-      backbone_name: dino_vit_small
-      freeze_up_to_stage: -1
-      pretrained_path: null
+
+  # The decoder is one of three; set at most one of mot.enabled and llm.backbone:
+  #   built-in single causal transformer   (default: both off)
+  #   mixture of transformers              mot.enabled: true
+  #   a pretrained LLM                     llm.backbone: <name>
+  mot:
+    enabled: false                # context, world and action experts with one joint attention
 
   llm:
     backbone: null                # null = built-in decoder; or any HaleBlocks backbone, e.g.
@@ -94,6 +98,7 @@ model:
       hidden_dim: 1024
       time_embed_dim: 128
       num_ode_steps: 24
+      prediction: data            # the head outputs the clean chunk ("velocity": older checkpoints)
 
   world_model:                    # DiT future-frame predictor (docs/world_model.md)
     enabled: true
@@ -101,14 +106,19 @@ model:
     num_predict_frames: 5
     perceptual_weight: 0.1
     ssim_weight: 0.4
-    temporal_weight: 0.2
+    temporal_weight: 0.0
     dit:
       patch_size: 8
       hidden_size: 512
       depth: 8
       num_heads: 8
       mlp_ratio: 4.0
-      num_sample_steps: 75
+      num_sample_steps: 4         # MeanFlow steps per predicted frame (1 = one jump)
+      meanflow_ratio: 0.25        # share of samples with r < t; the rest are flow matching
+      meanflow_time_mean: 0.0     # logit-normal times
+      meanflow_time_std: 1.6      # broad, so times near the noise end are trained too
+      meanflow_adaptive_power: 0.5   # loss weight 1/(error+eps)^power; 0 = plain MSE
+      meanflow_adaptive_eps: 1.0e-3
 
   dual_system:                    # docs/dual_system.md; configs/dual_system/*.yaml
     preset: none                  # none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
@@ -119,21 +129,14 @@ train:
   lr: 1.0e-4
   weight_decay: 0.01
   grad_clip: 1.0
-  grad_accum_steps: 1
-  action_loss_weight: 1.0
+  grad_accum_steps: 32
+  action_loss_weight: 2.0
   resume: null                    # checkpoint .pt
   checkpoint:
     dir: checkpoints
-    every_n_steps: 100
+    every_n_steps: 100            # counted in epochs; the last epoch is always saved
     keep_last: 3                  # 0 = keep all
-  ray:                            # docs/distributed.md
-    enabled: false
-    address: null
-    num_workers: 1
-    use_gpu: false
-    cpus_per_worker: null
-    storage_path: ray_results
-    max_failures: 0
+  nproc: 0                        # DDP processes: 0 = every visible CUDA GPU (docs/distributed.md)
 
 data:
   dataset: eo                     # eo | moma | droid
@@ -175,5 +178,5 @@ logging:
 viz:
   every_n_steps: 10               # training GIFs; 0 = off
   max_videos: 4
-  min_frames: 3
-  fps_future_frames: 2
+  pace: 1.0                       # above 1 is slower
+  diffusion_steps: null           # MeanFlow steps in the GIFs (null = world_model.dit.num_sample_steps)

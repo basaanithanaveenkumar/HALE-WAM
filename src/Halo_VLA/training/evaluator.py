@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 import torch
+from loguru import logger
 from torch.amp import autocast
 
 from Halo_VLA.metrics import ActionChunkAccuracyMetric, ActionL1Metric, ActionMSEMetric, TrajectorySmoothnessMetric
@@ -50,13 +51,16 @@ class VLAEvaluator:
         per_dim: bool = False,
     ) -> dict[str, float]:
         """Metrics over ``loader`` (call on rank 0 with the *unwrapped* training step)."""
+        # 1. Evaluate in eval mode and restore the previous mode afterwards.
         model = step.model
         was_training = model.training
         model.eval()
         metrics: list = []  # built on the first batch, sized from its actions
         sums: dict[str, float] = defaultdict(float)
         batches = 0
+        self._scored_steps = 0  # valid action steps seen in this run
         try:
+            # 2. Add up the losses and action metrics over the validation batches.
             for index, batch in enumerate(loader):
                 if self.max_batches is not None and index >= self.max_batches:
                     break
@@ -71,9 +75,14 @@ class VLAEvaluator:
                 self._score_actions(model, out.action_hiddens, batch, metrics)
         finally:
             model.train(was_training)
+        # 3. Average the losses and collect the metric results.
         if batches == 0:
             raise EvaluationError("the validation loader produced no batches")
         result = {f"val/{k}": v / batches for k, v in sums.items()}
+        # With no valid step, the metrics would read as perfect (error 0, accuracy 1): leave them out.
+        if metrics and self._scored_steps == 0:
+            logger.warning("validation data has no valid actions; action metrics are not reported")
+            metrics = []
         for metric in metrics:
             for key, value in metric.compute().items():
                 if per_dim or "_dim_" not in key:
@@ -88,18 +97,27 @@ class VLAEvaluator:
 
     def _score_actions(self, model, action_hiddens, batch: dict, metrics: list) -> None:
         """Sample action chunks and update the metrics on the valid (unpadded) timesteps."""
+        # 1. Predict action chunks (the dual system has its own path).
         if hasattr(model, "predict_actions"):  # dual-system VLA: System 2 -> latent -> System 1
             preds = model.predict_actions(batch).unsqueeze(1)
         elif action_hiddens is None:
             return
         else:
             preds = model.sample_actions(action_hiddens.float(), num_steps=self.flow_steps)  # [B, n, chunk, D]
+        # 2. Lay the chunks end to end and trim to the length of the targets.
         b = preds.shape[0]
         preds = preds.reshape(b, -1, preds.shape[-1])  # [B, n * chunk, D]
         target = batch["actions"].float()
         steps = min(preds.shape[1], target.shape[1])
         pred, target = preds[:, :steps], target[:, :steps]
         mask = batch["action_mask"][:, :steps].bool()
+        # Samples without a single valid step are left out of the chunk-level metrics.
+        has_actions = mask.any(dim=1)
+        if not has_actions.any():
+            return
+        pred, target, mask = pred[has_actions], target[has_actions], mask[has_actions]
+        self._scored_steps += int(mask.sum())
+        # 3. Update every metric.
         l1, mse, chunk, smooth = metrics
         l1.update(pred=pred, target=target, mask=mask)
         mse.update(pred=pred, target=target, mask=mask)

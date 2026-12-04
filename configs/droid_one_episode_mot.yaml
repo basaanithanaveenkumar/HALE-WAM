@@ -1,0 +1,12 @@
+# The DROID one-episode run with the Mixture of Transformers decoder:
+#   hale-wam-train --config configs/droid_one_episode_mot.yaml
+inherits: droid_one_episode.yaml
+variant: halo_vla_droid_one_episode_mot
+
+model:
+  mot: {enabled: true}
+
+train:
+  checkpoint: {dir: outputs/experiments/droid_with_mot, every_n_steps: 1000, keep_last: 1}
+logging:
+  tensorboard_dir: outputs/experiments/droid_with_mot/tb

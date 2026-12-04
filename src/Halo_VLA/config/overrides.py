@@ -14,6 +14,7 @@ _FIELDS = {f.name: str(f.type) for f in dataclasses.fields(HaloVLMConfig)}
 
 def _parse(kind: str, raw: str) -> Any:
     """``raw`` typed by the dataclass annotation ``kind`` (``"int | None"``, ``"tuple[int, ...]"`` ...)."""
+    # Convert a command-line string to the type of the config field.
     if raw.lower() in ("none", "null"):
         return None
     if kind.startswith(("tuple", "list")):
@@ -36,6 +37,7 @@ def _parse(kind: str, raw: str) -> Any:
 def parse_model_options(items: list[str] | None) -> dict[str, Any]:
     """``["emb_dim=256", "use_moe=false"]`` -> typed ``{field: value}`` for :class:`HaloVLMConfig`."""
     out: dict[str, Any] = {}
+    # Each item is KEY=VALUE and KEY must be a config field.
     for item in items or []:
         key, sep, raw = item.partition("=")
         if not sep or key not in _FIELDS:
@@ -46,6 +48,7 @@ def parse_model_options(items: list[str] | None) -> dict[str, Any]:
 
 def apply_model_overrides(config: HaloVLMConfig, overrides: dict[str, Any]) -> HaloVLMConfig:
     """Set ``overrides`` on ``config`` (lists become tuples for tuple fields) and re-validate it."""
+    # 1. Reject unknown names. 2. Set the values. 3. Re-run the config's own validation.
     unknown = set(overrides) - set(_FIELDS)
     if unknown:
         raise HaloVLAConfigError(f"unknown HaloVLMConfig fields: {sorted(unknown)}")

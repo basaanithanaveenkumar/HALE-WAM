@@ -1,4 +1,4 @@
-"""MiddleLayerLatent: states of a middle decoder layer (GR00T-N1 style: more visual detail, cheaper)."""
+"""States of a middle decoder layer (GR00T-N1 style: more visual detail, cheaper)."""
 
 from __future__ import annotations
 

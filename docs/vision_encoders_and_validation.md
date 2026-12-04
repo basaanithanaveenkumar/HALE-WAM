@@ -1,6 +1,6 @@
 # Vision encoders, validation and trainable-only optimisation
 
-These bring Halo-VLA to parity with Hale-VLM. Together with Ray Train / WebDataset
+These bring Halo-VLA to parity with Hale-VLM. Together with DDP / WebDataset
 (`docs/distributed.md`) and pretrained LLM backbones (`docs/llm_backbone.md`), the VLA now has
 every training feature the VLM has.
 
@@ -10,15 +10,13 @@ every training feature the VLM has.
 | `model.llm.backbone` + LoRA / full / frozen | `--llm_backbone` + `--llm_finetune` |
 | `VLMEvaluator` / metrics at eval epochs | `VLAEvaluator`: `--val_fraction`, `--eval_every` |
 | `VLMTrainer`: optimiser over trainable parameters only | `AdamW` over `requires_grad` parameters only |
-| Ray Train, WebDataset | `--ray*`, `--webdataset*` |
+| DDP, WebDataset | `--nproc`, `--webdataset*` |
 
 ## Vision encoder
 
 ```bash
-python scripts/train.py --vision_encoder siglip                       # google/siglip-base-patch16-224, frozen
-python scripts/train.py --vision_encoder clip --no-vision_freeze      # fine-tune CLIP ViT-B/16
-python scripts/train.py --vision_encoder local --vision_backbone dino_vit_base \
-    --vision_freeze_up_to_stage 8 --vision_pretrained_path ckpt/dinov2_b.pt
+hale-wam-train --vision_encoder siglip                       # google/siglip-base-patch16-224, frozen
+hale-wam-train --vision_encoder clip --no-vision_freeze      # fine-tune CLIP ViT-B/16
 ```
 
 * `vit` (default): the built-in `VisTransformer`, trained from scratch, unchanged.
@@ -26,18 +24,16 @@ python scripts/train.py --vision_encoder local --vision_backbone dino_vit_base \
   datasets normalise with ImageNet statistics; the encoder re-normalises to its own statistics
   (read from the repo's image processor), so pretrained features are not distorted. `img_size`
   must equal the tower's native resolution (checked).
-* `local`: any `hale_core.nn.vision` backbone by name (ViT / DINOv2 / EVA-02 / Swin / ConvNeXt / …),
-  through `models/vision_backbone.py`, which was already in the repo but never used.
 * Pretrained encoders are frozen by default (`--no-vision_freeze` trains them); a frozen encoder
   stays in eval mode under `model.train()` (no dropout, fixed BatchNorm statistics).
 * The encoder's token width sets the image projector's input, and its token count (measured with
   one dummy forward) sets `num_image_tokens_per_image`. The language loss uses that count to
-  offset the text positions, so CNN grids and other patch sizes stay correct.
+  offset the text positions, so other patch sizes stay correct.
 
 ## Validation
 
 ```bash
-python scripts/train.py ... --val_fraction 0.05 --eval_every 1 --eval_max_batches 50
+hale-wam-train ... --val_fraction 0.05 --eval_every 1 --eval_max_batches 50
 ```
 
 `--val_fraction` holds out a fixed random share of the training samples (same on every rank and
@@ -49,7 +45,7 @@ on resume; the WebDataset fingerprint includes it). After every `--eval_every` e
   unpadded steps: `val/action_l1` (+ `_t1.._t3`), `val/action_mse`, `val/action_rmse`,
   `val/chunk_acc_{0.05,0.10,0.20}`, `val/pred_smoothness` vs `val/target_smoothness`.
 
-The metrics are logged, written to TensorBoard and included in Ray Train reports.
+The metrics are logged and written to TensorBoard.
 
 Two fixes came with this:
 
@@ -65,6 +61,3 @@ Two fixes came with this:
 so frozen encoders and frozen / LoRA-adapted LLM weights get no optimiser state. Resuming a
 checkpoint written before this change keeps its weights and restarts the optimiser moments, with
 a warning.
-
-Tests: `tests/integration/test_vision_encoders_and_eval.py`,
-`tests/integration/test_training_runtime.py::test_validation_split_runs_the_evaluator_each_epoch`.

@@ -34,8 +34,10 @@ class PretrainedLanguageDecoder(nn.Module):
         super().__init__()
         from hale_core.nn.llm import build_language_backbone  # lazy: optional HaleBlocks extra
 
+        # 1. Load the LLM and add the VLA's special tokens to its tokenizer.
         tokens = get_all_custom_tokens()  # <image>, <halo_action>, <state>, <halo_world_video>
         self.llm, ids = build_language_backbone(config.llm_backbone_config(), special_tokens=tokens)
+        # 2. Write the ids the tokenizer assigned back into the config, which the rest of the model reads.
         config.image_token_id, config.action_token_id, config.state_token_id, config.world_video_token_id = (
             ids[t] for t in tokens
         )
@@ -81,8 +83,10 @@ class PretrainedLanguageDecoder(nn.Module):
         Returns:
             ``logits (B, T, V)`` and hidden states mapped back to ``(B, T, emb_dim)``.
         """
+        # 1. Run the LLM in its own precision.
         dtype = self.llm.embedding_parameters()[0].dtype  # the LLM's weight dtype (e.g. bfloat16)
         out = self.llm(inputs_embeds=inputs_embeds.to(dtype), attention_mask=attention_mask, token_ids=token_ids)
+        # 2. Map hidden states back to emb_dim; return logits in fp32.
         hidden = out.hidden_states
         if isinstance(self.from_llm, nn.Linear):
             hidden = hidden.to(self.from_llm.weight.dtype)

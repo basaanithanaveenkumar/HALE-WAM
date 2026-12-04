@@ -1,4 +1,4 @@
-"""EODatasetConfig: configuration for the EO-Dataset dataloader."""
+"""Configuration for the EO-Dataset dataloader."""
 
 from __future__ import annotations
 
@@ -6,9 +6,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 
-# ---------------------------------------------------------------------------
 # Configuration dataclass
-# ---------------------------------------------------------------------------
 @dataclass
 class EODatasetConfig:
     """Configuration for the EO-Dataset dataloader."""

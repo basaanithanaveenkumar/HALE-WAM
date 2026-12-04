@@ -1,4 +1,4 @@
-"""StubViT: stubViT."""
+"""Stub Vi T."""
 
 from __future__ import annotations
 

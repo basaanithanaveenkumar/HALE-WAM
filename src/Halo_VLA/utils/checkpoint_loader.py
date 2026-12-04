@@ -14,6 +14,7 @@ from loguru import logger
 import Halo_VLA.config
 import Halo_VLA.config.model_config
 from Halo_VLA.exceptions import CheckpointNotFoundError
+from Halo_VLA.utils.legacy_state_names import rename_legacy_keys
 
 
 class CheckpointLoader:
@@ -45,7 +46,23 @@ class CheckpointLoader:
         config_class = Halo_VLA.config.model_config.HaloVLMConfig
         allowed = [config_class, (config_class, "config.model_config.HaloVLMConfig")]
         with cls._legacy_modules(), torch.serialization.safe_globals(allowed):
-            return torch.load(path, map_location=map_location, weights_only=weights_only)
+            checkpoint = torch.load(path, map_location=map_location, weights_only=weights_only)
+        cls._restore_old_defaults(checkpoint)
+        return checkpoint
+
+    @staticmethod
+    def _restore_old_defaults(checkpoint: Any) -> None:
+        """Read old module names, and give configs saved before a field existed the value they were trained with."""
+        if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
+            checkpoint["model_state_dict"] = rename_legacy_keys(checkpoint["model_state_dict"])
+        config = checkpoint.get("config") if isinstance(checkpoint, dict) else None
+        # Unpickling skips __init__, so a missing field would silently read today's default.
+        if config is not None and "pos_encoding" not in vars(config):
+            config.pos_encoding = "learned"
+            logger.info("checkpoint predates RoPE: using pos_encoding=learned")
+        if config is not None and "flow_prediction" not in vars(config):
+            config.flow_prediction = "velocity"
+            logger.info("checkpoint's action head outputs the velocity: using flow_prediction=velocity")
 
     @classmethod
     @contextmanager

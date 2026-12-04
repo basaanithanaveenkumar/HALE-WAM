@@ -1,4 +1,4 @@
-"""DroidConfig: a local ``lerobot/droid_100`` clone (``dataset: droid``)."""
+"""A local ``lerobot/droid_100`` clone (``dataset: droid``)."""
 
 from __future__ import annotations
 

@@ -23,9 +23,5 @@ class BestKRouter(Router):
         super().__init__(best_k)
         self.expert_proj = nn.Linear(emb_dim, num_exprts)
 
-    @property
-    def gate_layer(self) -> nn.Linear:
-        return self.expert_proj
-
     def logits(self, x: torch.Tensor) -> torch.Tensor:
         return self.expert_proj(x)  # [..., E]

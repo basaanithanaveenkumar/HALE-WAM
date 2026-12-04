@@ -17,28 +17,28 @@ HALE-WAM extends the Hale-VLA design with a **flow-matching action decoder** and
 ```bash
 uv venv && source .venv/bin/activate
 uv pip install -e '.[dev]'
-pytest tests -q          # tests/unit is seconds; tests/integration is about 10 minutes on a laptop
 ```
 
 ## Code map (`src/Halo_VLA/`)
 
 | Path | What it is |
 |---|---|
-| `nn/attention`, `nn/blocks`, `nn/moe`, `nn/positional` | attention, `TransformerBlock` / `DiTBlock`, `DeepseekMoE` + routers, sinusoidal embeddings |
-| `nn/backbones`, `nn/projectors`, `nn/heads`, `nn/video_vae` | decoder / ViT / DiT, vision connectors, LM / state / flow-action heads, `VideoVAE` (not wired into training) |
+| `nn/attention`, `nn/blocks`, `nn/moe`, `nn/positional` | attention, `TransformerBlock` / `DiTBlock`, `DeepseekMoE` + routers, RoPE (default) and time embeddings |
+| `nn/mot` | Mixture of Transformers decoder (`use_mot`, off by default) |
+| `nn/backbones`, `nn/projectors`, `nn/heads` | decoder / ViT / DiT, vision connectors, LM / state / flow-action heads |
 | `models/halo_vla/` | `HaloVLM.forward` -> `(logits, action_hiddens, visual_context_emb, world_video_query_hiddens)`; `compute_flow_loss`, `sample_actions`, `compute_visual_prediction_loss`, `predict_visual_future` |
-| `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, Heun sampler, CFM + VGG + SSIM + temporal losses |
+| `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, MeanFlow (`mean_flow.py`), VGG + SSIM + temporal losses |
 | `config/` | `HaloVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 
-**Rule:** `nn` never imports `models`, `training`, `rl`, `deploy` or `dual_system`.
-`scripts/train.py` does the joint training; `docs/world_model.md` is the DiT reference.
+**Rule:** `nn` never imports `models`, `training` or `dual_system`. RL and tests live on `backup/rl-and-tests`.
+`training/lean_trainer.py` (`hale-wam-train`, DDP by default) does the joint training; `docs/world_model.md` is the DiT reference.
 
 ## Smoke test (CPU, about 30 s)
 
 ```bash
-PYTHONPATH=src python - <<'PY'
+python - <<'PY'
 import torch
 from Halo_VLA.config import HaloVLMConfig
 from Halo_VLA.models.halo_vla import HaloVLM
@@ -59,18 +59,13 @@ token embedding and LM head 25.2M each, flow head 3.0M).
 
 - `forward` does **not** return actions. Train with `compute_flow_loss(action_hiddens, ...)`
   and sample with `sample_actions(action_hiddens, num_steps)` (Euler, 24 steps by default).
-- `emb_factor_dim` (ALBERT-style factored embeddings) exists in the config but is **not
-  implemented**: `token_emb` and `lm_head` are full `vocab × emb_dim` matrices.
 - The ViT here is **dense** (`use_moe=False`); only the decoder uses MoE (6 routed + 2 shared, top-2).
-- The DiT runs in **pixel space** at 224×224 with patch 8 (784 tokens), and frames are in `[0, 1]`.
-- `visual_context_emb` averages decoder hidden states at image-patch positions over all frames
-  **before** the last valid one (`pool_past_frame_embeddings_for_visual_dit`).
-- `--dataset` in `train.py` accepts `eo` and `moma`; the DROID loader exists but isn't wired to the CLI.
-- `tests/unit/test_models.py` is empty; `tests/unit/test_visual_prediction_multi_step.py` covers the DiT head.
-- `scripts/visualize_visual_prediction.py` does not import: it needs `backward_warp`, removed with the depth / flow heads.
+- The DiT runs in **pixel space** at 224×224 with patch 8 (784 tokens), and frames are ImageNet-normalised like the inputs.
+- `visual_context_emb` averages decoder hidden states at the image positions of all input frames.
+- `--dataset` in `hale-wam-train` accepts `eo`, `moma` and `droid`.
 
 ## Before committing
 
 ```bash
-pytest tests && black --check . && ruff check .
+black --check . && ruff check .
 ```

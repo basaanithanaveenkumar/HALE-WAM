@@ -67,6 +67,7 @@ class WebDatasetCliOptions:
     @staticmethod
     def fingerprint(args: argparse.Namespace) -> str:
         """Hash of the arguments that change the dataset's samples."""
+        # Hash every argument that changes the samples, so stale shards are not reused.
         spec = {name: getattr(args, name, None) for name in DATA_ARGUMENTS}
         # Image size can come from the YAML / --model_option instead of a flag (only added when
         # set, so shards written before these options existed keep their fingerprint).
@@ -86,6 +87,7 @@ class WebDatasetCliOptions:
             return loader
         from hale_core.data.webdataset import WebDatasetAdapter
 
+        # 1. Convert the dataset to shards (or reuse matching ones) and get a stream.
         fingerprint = cls.fingerprint(args)
         stream = WebDatasetAdapter(cls.build_config(args)).prepare(
             loader.dataset,
@@ -94,6 +96,7 @@ class WebDatasetCliOptions:
             loader_workers=loader.num_workers,
             fingerprint=fingerprint,
         )
+        # 2. Wrap the stream in a loader with the same settings.
         return DataLoader(
             stream,
             batch_size=loader.batch_size,

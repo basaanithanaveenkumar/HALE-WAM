@@ -1,4 +1,4 @@
-"""VLADataConfig: training data."""
+"""Training data."""
 
 from __future__ import annotations
 

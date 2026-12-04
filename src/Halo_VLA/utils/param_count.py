@@ -2,7 +2,6 @@
 Utility functions for counting and logging model parameters.
 """
 
-from typing import Optional
 
 import torch.nn as nn
 
@@ -30,7 +29,7 @@ def log_module_parameters(
         logger_fn:  Logger instance; uses module-level logger if None.
 
     Returns:
-        Dictionary mapping module name → {"total": ..., "trainable": ...}
+        Dictionary mapping module name -> {"total": ..., "trainable": ...}
     """
     log = logger_fn or logger
 
@@ -38,11 +37,12 @@ def log_module_parameters(
     trainable_all = count_parameters(model, trainable_only=True)
 
     log.info("=" * 60)
-    log.info("  {} — Parameter Summary", model_name)
+    log.info("  {} - Parameter Summary", model_name)
     log.info("=" * 60)
     log.info("  {:<30s} {:>12s} {:>12s}", "Module", "Total", "Trainable")
     log.info("-" * 60)
 
+    # One table row per top-level submodule, then the total.
     stats: dict[str, dict[str, int]] = {}
 
     for name, child in model.named_children():

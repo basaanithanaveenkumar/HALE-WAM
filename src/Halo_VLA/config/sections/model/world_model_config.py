@@ -1,4 +1,4 @@
-"""WorldModelConfig: the DiT world model that predicts future frames (docs/world_model.md)."""
+"""The DiT world model that predicts future frames (docs/world_model.md)."""
 
 from __future__ import annotations
 
@@ -22,5 +22,5 @@ class WorldModelConfig(VLASection):
     num_predict_frames: int = 5
     perceptual_weight: float = 0.1
     ssim_weight: float = 0.4
-    temporal_weight: float = 0.2
+    temporal_weight: float = 0.0
     dit: DiTConfig = Field(default_factory=DiTConfig)

@@ -57,6 +57,7 @@ class VLARunConfig(StrictModel):
 
     def train_arguments(self) -> dict[str, Any]:
         """``{scripts/train.py argparse dest: value}`` for every key the YAML sets."""
+        # Each YAML section contributes its command-line equivalents.
         out: dict[str, Any] = {}
         for section in self.sections():
             out.update(section.train_arguments())
@@ -86,6 +87,7 @@ def save_resolved_config(source: str | Path, destination: str | Path, argv: list
     defaults, and an unset dual-system option must stay unset rather than become ``null``).
     ``argv`` (the command line) is stored as a comment: flags given there override the YAML.
     """
+    # Load, validate and write the config back with a note of where it came from.
     cfg = load_vla_config(source)
     header = f"# resolved from {Path(source).resolve()}\n"
     if argv:

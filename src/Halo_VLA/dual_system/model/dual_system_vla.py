@@ -1,4 +1,4 @@
-"""DualSystemVLA: the newest real frame of every sample: ``(B, N, 3, H, W) -> (B, 3, H, W)``."""
+"""The dual-system policy: a slow vision-language System 2 conditions a fast System 1."""
 
 from __future__ import annotations
 
@@ -59,17 +59,20 @@ class DualSystemVLA(nn.Module):
         vcfg = system2_model.config
         self.state_dim = vcfg.state_dim
         self.chunk, self.action_dim = vcfg.action_chunk_size, vcfg.action_dim
+        # 1. System 2, the latent read from it, the bridge to System 1's width, and System 1.
         self.system2 = System2(system2_model, config)
         self.latent = build_latent_extractor(config, vcfg.emb_dim, system2_model.layer_width)
         self.bridge = LatentBridge(self.latent.width, config.system1_dim, config, self.chunk * self.action_dim)
         self.system1 = System1Policy(config, vcfg.img_size, vcfg.state_dim, self.chunk, vcfg.action_dim)
+        # 2. Optionally start System 1 from a checkpoint.
         if config.system1_checkpoint:
             state = torch.load(config.system1_checkpoint, map_location="cpu", weights_only=True)
             self.system1.load_state_dict(state.get("system1", state))
+        # 3. Start in the first training stage.
         self._stage = None
         self.set_training_step(0)
 
-    # ------------------------------------------------------------------ staging
+    # staging
     @property
     def in_prealignment(self) -> bool:
         return self._stage == "prealign"
@@ -93,7 +96,7 @@ class DualSystemVLA(nn.Module):
         """Parameters that train in any stage (frozen System 2 weights excluded)."""
         return [p for p in self.parameters() if p.requires_grad]
 
-    # ------------------------------------------------------------------ forward pieces
+    # forward pieces
     def encode_latent(self, batch: dict) -> tuple[torch.Tensor, torch.Tensor, dict]:
         """System 2 -> latent tokens projected to System 1's width (+ the raw encoding)."""
         enc = self.system2(batch)
@@ -106,14 +109,18 @@ class DualSystemVLA(nn.Module):
         state = latest_state(batch["states"], self.state_dim)
         return self.system1.condition(latent, latent_mask, image, state)
 
-    # ------------------------------------------------------------------ training
+    # training
     def forward(self, batch: dict) -> DualSystemLosses:
         """All loss terms for one batch (``images, input_ids, attention_mask, labels, states,
         actions, action_mask`` and optional ``image_mask``)."""
+        # 1. Slow path: System 2 produces the latent.
         latent, latent_mask, enc = self.encode_latent(batch)
+        # 2. Fast path: condition System 1 on the latent, the newest frame and the newest state.
         cond, cond_mask = self.system1_condition(latent, latent_mask, batch)
         actions, mask = action_targets(batch["actions"].float(), batch["action_mask"].float(), self.chunk)
+        # 3. Main loss: System 1 predicts the action chunk.
         policy = self.system1.loss(cond, cond_mask, actions, mask)
+        # 4. Optional extra losses, each skipped when its weight is 0.
         zero = policy.new_zeros(())
         aux = align = lm = zero
         cfg = self.config
@@ -125,6 +132,7 @@ class DualSystemVLA(nn.Module):
             align = self.bridge.alignment_loss(enc["latent_tokens"].float(), enc["latent_mask"], enc)
         if cfg.lm_weight > 0:
             lm = self._language_loss(enc, batch["labels"])
+        # 5. Weighted total.
         total = policy + cfg.aux_weight * aux + cfg.align_weight * align + cfg.lm_weight * lm
         return DualSystemLosses(total=total, policy=policy, aux=aux, align=align, lm=lm)
 
@@ -136,10 +144,11 @@ class DualSystemVLA(nn.Module):
         return nn.functional.cross_entropy(
             logits[:, :-1].reshape(-1, logits.size(-1)).float(), labels[:, 1:].reshape(-1), ignore_index=-100)
 
-    # ------------------------------------------------------------------ inference
+    # inference
     @torch.no_grad()
     def predict_actions(self, batch: dict, latent: tuple[torch.Tensor, torch.Tensor] | None = None) -> torch.Tensor:
         """Action chunk ``(B, chunk, action_dim)``; pass a cached ``(latent, mask)`` to skip System 2."""
+        # Reuse a cached latent between System 2 updates.
         if latent is None:
             latent_tokens, latent_mask, _ = self.encode_latent(batch)
         else:

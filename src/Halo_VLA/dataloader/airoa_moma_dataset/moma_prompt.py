@@ -16,6 +16,7 @@ class MomaPromptMixin:
     """
 
     def _setup_tokenizer(self, tokenizer):
+        # 1. Use the caller's tokenizer or load the default one.
         if tokenizer is not None:
             self.tokenizer = tokenizer
         else:
@@ -28,6 +29,7 @@ class MomaPromptMixin:
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
+        # 2. Register the VLA's special tokens if they are missing.
         additional_special: List[str] = []
         for tok in get_all_custom_tokens():
             if tok not in self.tokenizer.get_vocab():
@@ -47,11 +49,13 @@ class MomaPromptMixin:
 
     def _build_text(self, meta: Dict[str, Any], num_images: int) -> Tuple[str, str]:
         """User string (with placeholders) and assistant string."""
+        # 1. The task sentence for this episode.
         tasks = meta.get("tasks") or []
         task_txt = tasks[0] if tasks else meta.get("short_horizon_task", "manipulation")
         if not isinstance(task_txt, str):
             task_txt = str(task_txt)
 
+        # 2. User turn: one <image> per frame, then <state>, then the task.
         img_tags = " ".join([self._image_tok] * num_images)
         user_body = (
             f"{img_tags} {self._state_tok} Task: {task_txt}\n"
@@ -69,6 +73,7 @@ class MomaPromptMixin:
     def _tokenise_turns(self, user_body: str, assistant_body: str):
         from Halo_VLA.config import HaloVLMConfig
 
+        # 1. Wrap the system, user and assistant turns in the chat template.
         model_cfg = HaloVLMConfig()
         system_msg = (
             f"{self.cfg.system_prefix}{model_cfg.system_prompt}{self.cfg.turn_end}"
@@ -77,6 +82,7 @@ class MomaPromptMixin:
         asst_msg = f"{self.cfg.assistant_prefix}{assistant_body}{self.cfg.turn_end}"
         full_text = system_msg + human_msg + asst_msg
 
+        # 2. Tokenise.
         encoding = self.tokenizer(
             full_text,
             max_length=self.cfg.max_seq_len,
@@ -102,6 +108,8 @@ class MomaPromptMixin:
         role_is_assistant: List[bool],
         labels: torch.Tensor,
     ) -> torch.Tensor:
+        # For every non-assistant part, find its token range by tokenising the text before it
+        # and after it, then set those labels to -100 so the loss skips them.
         cursor = 0
         for part, is_assistant in zip(text_parts, role_is_assistant):
             start_char = full_text.find(part, cursor)

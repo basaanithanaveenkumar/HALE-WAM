@@ -54,6 +54,7 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         num_sample_frames=args.moma_num_frames,
         num_predict_frames=args.num_predict_frames,
         frame_stride=args.moma_frame_stride,
+        action_horizon=args.action_chunk_size,
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,

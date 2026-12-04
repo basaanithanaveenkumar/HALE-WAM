@@ -10,7 +10,7 @@ description: Train, resume, visualise and debug HALE-WAM on EO-Data1.5M or AIRoA
 ```
 total = CE(assistant text)
       + action_loss_weight · FlowMatchingMSE(v_θ(x_t, t, h_action), x₁ − x₀)
-      + visual_loss_weight · [ CFM_rgb + perceptual·VGG + ssim·(1−SSIM) + temporal·smooth ]
+      + visual_loss_weight · [ MeanFlow_rgb + perceptual·VGG + ssim·(1−SSIM) + temporal·smooth ]
 ```
 
 `visual_loss_weight` defaults to the config value (8.0) when `--visual_loss_weight` is unset.
@@ -29,22 +29,22 @@ stride `--moma_frame_stride`; without `states/*.npy` the action and state tensor
 
 ```bash
 # Overfit one clip (sanity check: GIFs should converge within a few thousand steps)
-python scripts/train.py --dataset moma --moma_data_root $MOMA --max_samples 1 \
+hale-wam-train --dataset moma --moma_data_root $MOMA --max_samples 1 \
   --epochs 5000 --batch_size 1 --lr 1e-4 --vis_every 100
 
 # Full run
-python scripts/train.py --dataset moma --moma_data_root $MOMA --batch_size 4 --epochs 100 \
+hale-wam-train --dataset moma --moma_data_root $MOMA --batch_size 4 --epochs 100 \
   --lr 3e-4 --moma_num_frames 5 --num_predict_frames 5 \
   --ckpt_dir checkpoints/run1 --tensorboard_dir runs/run1
 
 # 8 GB GPU: effective batch 16
-python scripts/train.py --dataset moma --moma_data_root $MOMA --batch_size 1 --grad_accum_steps 16 --lr 4e-4
+hale-wam-train --dataset moma --moma_data_root $MOMA --batch_size 1 --grad_accum_steps 16 --lr 4e-4
 
 # Resume (restores model, optimiser, scheduler and AMP scaler)
-python scripts/train.py --dataset moma --moma_data_root $MOMA --resume checkpoints/run1/halo_vla_epoch10.pt --epochs 50
+hale-wam-train --dataset moma --moma_data_root $MOMA --resume checkpoints/run1/halo_vla_epoch10.pt --epochs 50
 
 # Visualise a checkpoint
-python scripts/visualize.py --checkpoint checkpoints/run1/model_best.pt --moma_data_root $MOMA \
+hale-wam-visualize --checkpoint checkpoints/run1/model_best.pt --moma_data_root $MOMA \
   --output_dir vis_output --diffusion_steps 50
 ```
 

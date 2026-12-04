@@ -1,4 +1,4 @@
-"""StubActionDecoder: stubActionDecoder."""
+"""Stub Action Decoder."""
 
 from __future__ import annotations
 

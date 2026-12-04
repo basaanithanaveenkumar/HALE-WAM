@@ -52,9 +52,7 @@ class DeviceError(RuntimeError):
     """A strictly requested device is unavailable, or the request is not a device name."""
 
 
-# --------------------------------------------------------------------------------------------------
 # detection
-# --------------------------------------------------------------------------------------------------
 def _cuda_usable() -> bool:
     return bool(torch.cuda.is_available())
 
@@ -84,9 +82,7 @@ def detect_backend() -> str:
     return available_backends()[0]
 
 
-# --------------------------------------------------------------------------------------------------
 # resolution
-# --------------------------------------------------------------------------------------------------
 def _fallback(reason: str, strict: bool) -> torch.device:
     if strict:
         raise DeviceError(reason)
@@ -107,6 +103,7 @@ def resolve_device(requested: str | torch.device | None = None, *, strict: bool 
     Raises:
         DeviceError: ``strict`` and unavailable, or an unknown device name.
     """
+    # 1. "auto" picks the best backend present.
     if isinstance(requested, torch.device):
         requested = str(requested)
     name = (requested or "").strip().lower()
@@ -115,11 +112,13 @@ def resolve_device(requested: str | torch.device | None = None, *, strict: bool 
         if backend in ("cuda", "rocm"):
             return torch.device("cuda")
         return torch.device(backend)
+    # 2. "gpu" means any accelerator.
     if name in _GPU_NAMES:
         backend = detect_backend()
         if backend == "cpu":
             return _fallback("a GPU was requested but none is present", strict)
         return torch.device("cuda" if backend in ("cuda", "rocm") else backend)
+    # 3. Explicit CPU or Apple GPU.
     if name == "cpu":
         return torch.device("cpu")
     if name == "mps":
@@ -128,6 +127,7 @@ def resolve_device(requested: str | torch.device | None = None, *, strict: bool 
         os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # ops MPS lacks run on the CPU, not crash
         return torch.device("mps")
 
+    # 4. CUDA or ROCm, optionally with an index. ROCm builds of torch use the "cuda" device name.
     base, _, index = name.partition(":")
     if base in _ROCM_NAMES:
         if not (_cuda_usable() and _is_hip_build()):
@@ -161,9 +161,7 @@ def add_device_argument(parser: Any, default: str = "auto", *, flag: str = "--de
     )
 
 
-# --------------------------------------------------------------------------------------------------
 # helpers that differ per backend
-# --------------------------------------------------------------------------------------------------
 def dist_backend(device: str | torch.device | None = None) -> str:
     """``torch.distributed`` backend for ``device``: ``nccl`` (CUDA and ROCm/RCCL) or ``gloo`` (CPU, MPS)."""
     dev = resolve_device(device)

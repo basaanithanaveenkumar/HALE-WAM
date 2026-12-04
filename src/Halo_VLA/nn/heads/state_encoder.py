@@ -54,7 +54,7 @@ class StateEncoder(nn.Module):
             layers.append(nn.Dropout(dropout))
             prev_dim = h_dim
 
-        # Final projection → embedding space
+        # Final projection -> embedding space
         layers.append(nn.Linear(prev_dim, out_dim))
 
         self.mlp = nn.Sequential(*layers)

@@ -7,7 +7,9 @@ import torch.nn.functional as F
 from torch import nn
 
 from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.nn.attention.attention_mask import build_attention_mask
 from Halo_VLA.nn.attention.head_attention import HeadAttn
+from Halo_VLA.nn.positional import PositionalEncoding
 
 
 class MultiHeadAttn(nn.Module):
@@ -39,31 +41,29 @@ class MultiHeadAttn(nn.Module):
         self.proj = nn.Linear(emb_dim, emb_dim)
         self.dropout = nn.Dropout(drop_fact)
 
-    def _attention_mask(self, pad_mask: torch.Tensor | None, length: int, device: torch.device) -> torch.Tensor | None:
-        """Boolean mask (True = may attend) broadcastable to ``[B, H, S, S]``, or ``None``."""
-        mask = None
-        if self.causal_mask:
-            mask = torch.ones(length, length, dtype=torch.bool, device=device).tril()[None, None]  # [1, 1, S, S]
-        if pad_mask is not None:
-            keys = pad_mask.bool()[:, None, None, :]  # [B, 1, 1, S]
-            mask = keys if mask is None else mask & keys  # [B, 1, S, S]
-        return mask
-
-    def forward(self, inputs: torch.Tensor, pad_mask: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self,
+        inputs: torch.Tensor,
+        pad_mask: torch.Tensor | None = None,
+        positional: PositionalEncoding | None = None,
+    ) -> torch.Tensor:
         """``inputs [B, S, D]`` -> ``[B, S, D]``; ``pad_mask [B, S]`` is 1 for real tokens."""
         batch, length, width = inputs.shape
         # 1. Project every head and stack them on a head axis.
         query = torch.stack([head.query_proj(inputs) for head in self.heads], dim=1)  # [B, H, S, D/H]
         key = torch.stack([head.key_proj(inputs) for head in self.heads], dim=1)  # [B, H, S, D/H]
         value = torch.stack([head.val_proj(inputs) for head in self.heads], dim=1)  # [B, H, S, D/H]
-        # 2. Attention over all heads at once.
+        # 2. Add position information to queries and keys (RoPE); other schemes leave them as is.
+        if positional is not None:
+            query, key = positional.rotate(query, key)  # [B, H, S, D/H]
+        # 3. Attention over all heads at once.
         output = F.scaled_dot_product_attention(
             query,
             key,
             value,
-            attn_mask=self._attention_mask(pad_mask, length, inputs.device),
+            attn_mask=build_attention_mask(pad_mask, length, self.causal_mask, inputs.device),
             dropout_p=self.dropout.p if self.training else 0.0,
         )  # [B, H, S, D/H]
-        # 3. Concatenate the heads and mix them.
+        # 4. Concatenate the heads and mix them.
         output = output.transpose(1, 2).reshape(batch, length, width)  # [B, S, D]
         return self.dropout(self.proj(output))  # [B, S, D]

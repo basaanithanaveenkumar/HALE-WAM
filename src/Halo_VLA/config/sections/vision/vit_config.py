@@ -1,4 +1,4 @@
-"""ViTConfig: the built-in ViT, trained from scratch (``encoder: vit``)."""
+"""The built-in ViT, trained from scratch (``encoder: vit``)."""
 
 from __future__ import annotations
 

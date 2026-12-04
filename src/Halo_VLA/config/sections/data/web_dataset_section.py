@@ -1,4 +1,4 @@
-"""WebDatasetSection: convert the dataset to WebDataset tar shards once, then stream them (docs/distributed.md)."""
+"""Convert the dataset to WebDataset tar shards once, then stream them (docs/distributed.md)."""
 
 from __future__ import annotations
 

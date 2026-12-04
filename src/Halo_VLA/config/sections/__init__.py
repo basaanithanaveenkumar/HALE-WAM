@@ -14,10 +14,9 @@ from Halo_VLA.config.sections.model import (
     WorldModelConfig,
 )
 from Halo_VLA.config.sections.monitoring import VLALoggingConfig, VLAVizConfig
-from Halo_VLA.config.sections.train import CheckpointConfig, RaySection, VLATrainConfig
+from Halo_VLA.config.sections.train import CheckpointConfig, VLATrainConfig
 from Halo_VLA.config.sections.vision import (
     GatedCrossAttentionConfig,
-    LocalBackboneConfig,
     QFormerConfig,
     VisionConfig,
     ViTConfig,
@@ -25,7 +24,7 @@ from Halo_VLA.config.sections.vision import (
 
 __all__ = [
     "ActionConfig", "CheckpointConfig", "DecoderConfig", "DiTConfig", "DroidConfig", "DualSystemSection",
-    "FlowConfig", "GatedCrossAttentionConfig", "LLMConfig", "LocalBackboneConfig", "MoEConfig", "MomaConfig",
-    "QFormerConfig", "RaySection", "VLADataConfig", "VLAEvalConfig", "VLALoggingConfig", "VLAModelConfig",
+    "FlowConfig", "GatedCrossAttentionConfig", "LLMConfig", "MoEConfig", "MomaConfig",
+    "QFormerConfig", "VLADataConfig", "VLAEvalConfig", "VLALoggingConfig", "VLAModelConfig",
     "VLATrainConfig", "VLAVizConfig", "ViTConfig", "VisionConfig", "WebDatasetSection", "WorldModelConfig",
 ]

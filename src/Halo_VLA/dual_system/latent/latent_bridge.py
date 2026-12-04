@@ -1,4 +1,4 @@
-"""LatentBridge: projects the latent into System 1's space; hosts the two integration losses."""
+"""Projects the latent into System 1's space; hosts the two integration losses."""
 
 from __future__ import annotations
 
@@ -27,10 +27,12 @@ class LatentBridge(nn.Module):
 
     def __init__(self, in_dim: int, out_dim: int, config: DualSystemConfig, action_flat: int) -> None:
         super().__init__()
+        # 1. Project the latent to System 1's width.
         if config.projector == "linear":
             self.projector: nn.Module = nn.Linear(in_dim, out_dim)
         else:
             self.projector = nn.Sequential(nn.Linear(in_dim, out_dim), nn.GELU(), nn.Linear(out_dim, out_dim))
+        # 2. Extra head for the auxiliary action loss, only when that loss is on.
         self.aux_head = (
             nn.Sequential(nn.Linear(in_dim, in_dim), nn.GELU(), nn.Linear(in_dim, action_flat))
             if config.aux_weight > 0 else None
@@ -46,6 +48,8 @@ class LatentBridge(nn.Module):
         return (tokens * weights).sum(1) / weights.sum(1).clamp_min(1.0)
 
     def alignment_loss(self, tokens, mask, enc: dict) -> torch.Tensor:
+        # 1. Average the instruction embeddings. 2. They must be as wide as the latent.
+        # 3. The loss is one minus the cosine similarity of the two averages.
         text = enc["reference_embeds"][:, _text_slice(enc)]
         text_mask = enc["mask"][:, _text_slice(enc)]
         target = self.pool(text, text_mask)
@@ -54,6 +58,7 @@ class LatentBridge(nn.Module):
         return 1.0 - nn.functional.cosine_similarity(self.pool(tokens, mask), target.to(tokens.dtype), dim=-1).mean()
 
     def auxiliary_loss(self, tokens, mask, target_flat, target_mask_flat) -> torch.Tensor:
+        # Predict the action chunk from the pooled latent; masked L1 error.
         pred = self.aux_head(self.pool(tokens, mask))
         err = (pred - target_flat).abs() * target_mask_flat
         return err.sum() / target_mask_flat.sum().clamp_min(1.0)

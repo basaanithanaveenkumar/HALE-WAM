@@ -2,6 +2,7 @@
 
 import torch
 from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 
 
 class VisualPredictionMixin:
@@ -10,9 +11,7 @@ class VisualPredictionMixin:
     Mixed into :class:`HaloVLM`; relies on the attributes its ``__init__`` sets.
     """
 
-    # ------------------------------------------------------------------ #
-    # Visual DiT — conditional flow matching on frames (see dit_frame_prediction)
-    # ------------------------------------------------------------------ #
+    # Training loss and sampling for the world model (models/visual_prediction).
     def compute_visual_prediction_loss(
         self,
         images: torch.Tensor,
@@ -29,12 +28,13 @@ class VisualPredictionMixin:
 
         Returns:
             (total_loss, sub_losses_dict) where sub_losses_dict contains
-            loss_rgb_cfm, loss_rgb_perceptual, loss_rgb_ssim, loss_rgb_temporal.
+            loss_rgb_flow, loss_rgb_perceptual, loss_rgb_ssim, loss_rgb_temporal.
         """
+        # 1. Nothing to train without the world model or without target frames.
         zero = torch.tensor(0.0, device=images.device)
         empty: dict = {}
 
-        if self.visual_predictor is None or future_frames is None:
+        if self.meanflow_visual_predictor is None or future_frames is None:
             return zero, empty
 
         if visual_context_emb is None:
@@ -42,23 +42,20 @@ class VisualPredictionMixin:
                 "visual_context_emb is required by compute_visual_prediction_loss."
             )
 
+        # 2. Predict as many frames as we have both queries and targets for.
         B, P, _, H, W = future_frames.shape
         if world_video_query_hiddens is not None:
             n_wv = world_video_query_hiddens.size(1)
         else:
-            n_wv = self.visual_predictor.num_predict_frames
-        p_predict = min(n_wv, P, self.visual_predictor.num_predict_frames)
+            n_wv = self.meanflow_visual_predictor.num_predict_frames
+        p_predict = min(n_wv, P, self.meanflow_visual_predictor.num_predict_frames)
         future_targets = future_frames[:, :p_predict]
 
-        # Last context frame = final frame of the observed window (images[:, -1] or
-        # the last real frame when image_mask is provided).
-        if image_mask is not None:
-            last_idx = (image_mask.sum(dim=1) - 1).clamp(min=0).long()  # [B]
-            last_ctx = images[torch.arange(B, device=images.device), last_idx]
-        else:
-            last_ctx = images[:, -1]  # [B, 3, H, W]
+        # 3. The last observed frame anchors the prediction.
+        last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
 
-        out = self.visual_predictor.compute_loss(
+        # 4. MeanFlow loss plus the image-space losses.
+        out = self.meanflow_visual_predictor.compute_loss(
             future_targets, visual_context_emb,
             num_frames=p_predict,
             world_video_query_hiddens=world_video_query_hiddens,
@@ -76,41 +73,46 @@ class VisualPredictionMixin:
         visual_context_emb: torch.Tensor | None = None,
         num_frames: int = 3,
         world_video_query_hiddens: torch.Tensor | None = None,
-        num_ode_steps: int = 20,
+        num_ode_steps: int | None = None,
+        image_mask: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """
         Sample future RGB frames from the DiT head autoregressively.
 
         Args:
             past_rgb: [B, T, 3, H, W] or [B, 3, H, W]
-            visual_context_emb: [B, emb_dim] — pooled decoder hidden states (3rd return of
-                ``forward``). Recomputed from ViT if None or step > 0.
+            visual_context_emb: [B, emb_dim], the third return of ``forward``; pooled from the
+                vision encoder when ``None``.
             num_frames: number of future frames to generate (default: 3).
-            world_video_query_hiddens: [B, n_wv, emb_dim] optional — 4th return of
+            world_video_query_hiddens: [B, n_wv, emb_dim] optional - 4th return of
                 ``forward``; supplies per-frame DiT query conditioning.
-            num_ode_steps: Euler integration steps (more → better quality, slower).
+            num_ode_steps: MeanFlow steps per frame; ``config.dit_num_sample_steps`` when ``None``.
+
+            image_mask: ``[B, T]``, 1 for real frames; needed when ``past_rgb`` holds batch padding.
 
         Returns:
-            dict with key ``"rgb"`` → [B, num_frames, 3, H, W], or {} if DiT disabled.
+            dict with key ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like ``past_rgb``,
+            or {} if the world model is disabled.
         """
-        if self.visual_predictor is None:
+        if self.meanflow_visual_predictor is None:
             return {}
 
         if past_rgb.dim() == 4:
             past_rgb = past_rgb.unsqueeze(1)
 
+        # Training conditions every frame on the same decoder context, so inference does too. Only
+        # without one is the context pooled from the vision encoder.
+        if visual_context_emb is None:
+            visual_context_emb = self.encode_visual_context_from_past_vit(past_rgb)
+
+        # Roll out one frame at a time, feeding each prediction back as the previous frame.
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
-        vp = self.visual_predictor
-        current_past = past_rgb
+        vp = self.meanflow_visual_predictor
+        previous = last_observed_frame(past_rgb, image_mask)  # [B, 3, H, W]
         preds_rgb = []
 
         for step in range(num_frames):
-            ctx_emb = (
-                visual_context_emb
-                if step == 0 and visual_context_emb is not None
-                else self.encode_visual_context_from_past_vit(current_past)
-            )
-
+            # 1. The query that belongs to this frame, if forward() produced one.
             wv_step = (
                 world_video_query_hiddens[:, step : step + 1, :]
                 if world_video_query_hiddens is not None
@@ -118,22 +120,17 @@ class VisualPredictionMixin:
                 else None
             )
 
-            # The pixel-level context frame: last observed frame for step 0,
-            # previously predicted frame for step > 0.
-            context_frame = current_past[:, -1]  # [B, 3, H, W]
-
+            # 2. Sample the next frame, anchored on the previous one (observed at first, predicted later).
             # Returns [B, 1, C, H, W]; take frame 0
-            pred_frame = vp.predict_future_frames(
-                H, W, ctx_emb,
+            previous = vp.predict_future_frames(
+                H, W, visual_context_emb,
                 num_frames=1,
                 num_steps=num_ode_steps,
                 world_video_query_hiddens=wv_step,
                 frame_offset=step,
-                context_frame=context_frame,
+                context_frame=previous,
             )[:, 0]  # [B, 3, H, W]
-
-            preds_rgb.append(pred_frame)
-            current_past = torch.cat([current_past, pred_frame.unsqueeze(1)], dim=1)
+            preds_rgb.append(previous)
 
         return {
             "rgb": torch.stack(preds_rgb, dim=1),  # [B, num_frames, 3, H, W]

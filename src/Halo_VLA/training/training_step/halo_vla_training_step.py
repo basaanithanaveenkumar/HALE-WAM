@@ -1,4 +1,4 @@
-"""HaloVLATrainingStep: cross-entropy loss on the text portion of the sequence."""
+"""Cross-entropy loss on the text portion of the sequence."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def compute_language_loss(logits, labels, num_prepended):
     Args:
         logits:        [B, total_len, vocab_size]
         labels:        [B, seq_len]       (−100 for masked positions)
-        num_prepended: int — number of image-patch tokens prepended
+        num_prepended: int - number of image-patch tokens prepended
     """
     # The logits for text tokens start after the prepended image patches.
     # Shift by 1 for next-token prediction: predict token t+1 from position t.

@@ -1,4 +1,4 @@
-"""StubTransformerBlock: stubTransformerBlock."""
+"""Stub Transformer Block."""
 
 from __future__ import annotations
 

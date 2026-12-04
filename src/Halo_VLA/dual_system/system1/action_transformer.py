@@ -1,4 +1,4 @@
-"""ActionTransformer: sinusoidal embedding of a continuous / integer timestep ``t`` (``(B,)`` -> ``(B, dim)``)."""
+"""Sinusoidal embedding of a continuous / integer timestep ``t`` (``(B,)`` -> ``(B, dim)``)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import torch.nn.functional as F
 def timestep_embedding(t: torch.Tensor, dim: int) -> torch.Tensor:
     """Sinusoidal embedding of a continuous / integer timestep ``t`` (``(B,)`` -> ``(B, dim)``)."""
     half = dim // 2
+    # Log-spaced frequencies, then cosine and sine features.
     freqs = torch.exp(-math.log(10000.0) * torch.arange(half, device=t.device, dtype=torch.float32) / half)
     args = t.float()[:, None] * freqs[None]
     emb = torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
@@ -41,8 +42,11 @@ class ActionTransformer(nn.Module):
     def forward(self, cond: torch.Tensor, cond_mask: torch.Tensor, noisy: torch.Tensor | None = None,
                 t: torch.Tensor | None = None) -> torch.Tensor:
         b = cond.size(0)
+        # 1. Start from learned queries (regression) or from the noisy chunk (generative).
         x = self.queries.expand(b, -1, -1) if noisy is None else self.action_in(noisy)
+        # 2. Add the timestep and position information.
         if t is not None:
             x = x + self.time(timestep_embedding(t, self.dim)).unsqueeze(1)
         x = x + self.pos
+        # 3. Attend to the condition tokens and map each token to an action.
         return self.out(self.decoder(x, cond, memory_key_padding_mask=cond_mask == 0))

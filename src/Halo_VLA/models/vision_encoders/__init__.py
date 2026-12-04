@@ -1,6 +1,6 @@
-"""Configurable vision encoder for Halo-VLA: built-in ViT, SigLIP / CLIP, or any HaleBlocks backbone.
+"""Configurable vision encoder for Halo-VLA: built-in ViT, SigLIP or CLIP.
 
-Mirrors Hale-VLM's ``vision.encoder: siglip | clip | local`` so both models can use the same
+Mirrors Hale-VLM's ``vision.encoder: siglip | clip`` so both models can use the same
 pretrained towers. Every encoder maps ``(B, 3, H, W)`` images (normalised with the datasets'
 ImageNet statistics) to ``(B, N, D)`` tokens; the image projector then maps ``D -> emb_dim``."""
 

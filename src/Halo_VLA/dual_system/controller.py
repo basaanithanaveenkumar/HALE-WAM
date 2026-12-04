@@ -48,18 +48,23 @@ class DualSystemController:
 
     def _refresh(self, batch: dict) -> None:
         self.system2_calls += 1
+        # Inline when not threaded, and for the very first latent.
         if not self.threaded or self.latent is None:
             self.latent = self._encode(batch)  # the first latent is always computed inline
             return
+        # Otherwise start a new encode in the background if the last one has finished.
         if self.pending is None or self.pending.done():
             self.pending = self._pool.submit(self._encode, batch)
 
     def act(self, batch: dict) -> torch.Tensor:
         """One control step: an action chunk ``(B, chunk, action_dim)`` for the observation."""
+        # 1. Pick up a finished background latent.
         if self.pending is not None and self.pending.done():
             self.latent, self.pending = self.pending.result(), None
+        # 2. Refresh it every async_steps control steps.
         if self.latent is None or self.step % self.async_steps == 0:
             self._refresh(batch)
+        # 3. System 1 acts on the latest latent we have.
         self.step += 1
         return self.model.predict_actions(batch, latent=self.latent)
 

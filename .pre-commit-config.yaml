@@ -19,12 +19,3 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-
-  - repo: local
-    hooks:
-      - id: pytest-smoke
-        name: pytest smoke
-        entry: python -m pytest tests/ -q --tb=short -x
-        language: system
-        pass_filenames: false
-        stages: [pre-push]

@@ -60,9 +60,11 @@ class MomaEpisodeIndexMixin:
             logger.warning("pyarrow not available; skipping parquet load.")
             return []
 
-        # Load optional task index → task string mapping
+        # Task texts are stored in a separate table.
+        # Load optional task index -> task string mapping
         task_map: Dict[int, str] = self._load_task_map()
 
+        # One dict per episode row, across all parquet files.
         rows: List[Dict[str, Any]] = []
         for pq_file in sorted(parquet_dir.rglob("*.parquet")):
             try:
@@ -76,10 +78,12 @@ class MomaEpisodeIndexMixin:
                 for col in names:
                     val = table[col][i].as_py()
                     rec[col] = val
+                # Older lerobot versions call the index column "index".
                 # Normalise episode_index field name
                 if "episode_index" not in rec:
                     # lerobot v2 may call it 'index'
                     rec["episode_index"] = rec.get("index", i)
+                # Work out which video file holds this episode.
                 # Attach video_rel_path so _video_path() can resolve it
                 ep_idx = int(rec["episode_index"])
                 chunk = ep_idx // self.cfg.episodes_per_chunk
@@ -88,6 +92,7 @@ class MomaEpisodeIndexMixin:
                     f"videos/observation.image.{self.cfg.camera}"
                     f"/chunk-{chunk:03d}/file-{file_num:03d}.mp4"
                 )
+                # Attach the task text.
                 # Attach task text
                 task_idx = rec.get("task_index", None)
                 if task_idx is not None and task_idx in task_map:
@@ -100,12 +105,13 @@ class MomaEpisodeIndexMixin:
         return rows
 
     def _load_task_map(self) -> Dict[int, str]:
-        """Load meta/tasks.parquet → {task_index: task_string}. Best-effort."""
+        """Load meta/tasks.parquet -> {task_index: task_string}. Best-effort."""
         tasks_pq = self.root / "meta" / "tasks.parquet"
         if not tasks_pq.is_file():
             return {}
         try:
             import pyarrow.parquet as pq  # type: ignore
+            # Read the table and guess the column names, which differ between exports.
             table = pq.read_table(tasks_pq)
             task_map: Dict[int, str] = {}
             names = table.schema.names
@@ -133,6 +139,7 @@ class MomaEpisodeIndexMixin:
         if not videos_root.is_dir():
             return []
         rows: List[Dict[str, Any]] = []
+        # Walk chunk-*/file-*.mp4 and rebuild the episode index from the two numbers.
         for chunk_dir in sorted(videos_root.glob("chunk-*")):
             m = re.search(r"chunk-(\d+)", chunk_dir.name)
             if not m:
@@ -166,6 +173,7 @@ class MomaEpisodeIndexMixin:
         return rows
 
     def _filter_episodes(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        # Keep only episodes whose video file exists.
         ok = []
         for m in rows:
             ep = int(m.get("episode_index", -1))
@@ -176,7 +184,7 @@ class MomaEpisodeIndexMixin:
                 ok.append(m)
         if not ok:
             logger.warning(
-                "No episodes found — video files not matched. "
+                "No episodes found - video files not matched. "
                 "Run scripts/generate_episodes_jsonl.py to rebuild episodes.jsonl."
             )
         else:
@@ -189,7 +197,7 @@ class MomaEpisodeIndexMixin:
             return self.root / meta["video_rel_path"]
         # Fallback: reconstruct from episode_index using the template
         chunk = int(episode_index) // self.cfg.episodes_per_chunk
-        file_num = int(episode_index) % self.cfg.episodes_per_chunk   # 0–999 per chunk
+        file_num = int(episode_index) % self.cfg.episodes_per_chunk   # 0-999 per chunk
         rel = self.cfg.video_rel_template.format(
             chunk=chunk,
             camera=self.cfg.camera,

@@ -1,0 +1,194 @@
+"""MeanFlow (Geng et al., 2025, arXiv:2505.13447): learn the *average* velocity of a flow.
+
+Time runs from noise at ``t = 0`` to data at ``t = 1`` along ``z_t = (1 - t) x0 + t x1``, whose
+velocity is ``v = x1 - x0``.
+
+Flow matching learns the velocity at one instant, so sampling needs many small steps. MeanFlow
+learns the average velocity over an interval ``[r, t]``, written for the point ``z_r`` at its
+start::
+
+    u(z_r, r, t) = (z_t - z_r) / (t - r)        so that        z_t = z_r + (t - r) u(z_r, r, t)
+
+With ``r = 0`` and ``t = 1`` this jumps from noise to data in one step.
+
+``u`` cannot be measured directly, but differentiating ``(t - r) u`` with respect to ``r``
+(``t`` fixed) gives an identity the network can be trained on::
+
+    u = v + (t - r) du/dr,      du/dr = v . du/dz + du/dr (partial)
+
+The total derivative ``du/dr`` is one forward-mode derivative (JVP) of the network along the
+direction ``(dz, dr, dt) = (v, 1, 0)``. When ``r = t`` the identity reads ``u = v``: ordinary
+flow matching.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import torch
+
+from Halo_VLA.exceptions import HaloVLAConfigError
+
+#: ``u(z, r, t) -> average velocity``; ``z [B, ...]``, ``r, t [B]``.
+VelocityFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+class MeanFlow:
+    """Time sampling, training loss and sampler of MeanFlow. It has no weights.
+
+    Args:
+        ratio: share of training samples with ``r < t``. The others use ``r = t``, which is plain
+            flow matching and anchors the instantaneous velocity.
+        time_mean: mean of the normal draw behind the logit-normal times. Positive values put
+            more times near the data end (``t = 1``).
+        time_std: standard deviation of that draw. It has to be broad enough to train times near
+            0: sampling starts there, and a narrow distribution gave clearly worse frames.
+        adaptive_power: per-sample loss weight ``1 / (error + eps) ** power``, which damps samples
+            with large errors (the paper uses 1). 0 gives the plain mean-squared error.
+        adaptive_eps: keeps that weight finite when the error is near zero.
+
+    Raises:
+        HaloVLAConfigError: for settings outside their valid range.
+    """
+
+    def __init__(
+        self,
+        ratio: float = 0.25,
+        time_mean: float = 0.0,
+        time_std: float = 1.6,
+        adaptive_power: float = 0.5,
+        adaptive_eps: float = 1e-3,
+    ) -> None:
+        if not 0.0 <= ratio <= 1.0:
+            raise HaloVLAConfigError(f"meanflow_ratio must be in [0, 1], got {ratio}")
+        if time_std <= 0 or adaptive_eps <= 0 or adaptive_power < 0:
+            raise HaloVLAConfigError("meanflow needs time_std > 0, adaptive_eps > 0 and adaptive_power >= 0")
+        self.ratio = ratio
+        self.time_mean = time_mean
+        self.time_std = time_std
+        self.adaptive_power = adaptive_power
+        self.adaptive_eps = adaptive_eps
+
+    @classmethod
+    def from_config(cls, config: Any) -> MeanFlow:
+        """Read the ``meanflow_*`` fields of a ``HaloVLMConfig``."""
+        return cls(
+            ratio=config.meanflow_ratio,
+            time_mean=config.meanflow_time_mean,
+            time_std=config.meanflow_time_std,
+            adaptive_power=config.meanflow_adaptive_power,
+            adaptive_eps=config.meanflow_adaptive_eps,
+        )
+
+    def sample_times(self, batch: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+        """Interval ends ``r <= t``, both ``[B]`` in ``(0, 1)``."""
+        # 1. Two logit-normal draws per sample: a sigmoid of a shifted, scaled normal.
+        draws = torch.randn(batch, 2, device=device) * self.time_std + self.time_mean  # [B, 2]
+        times = torch.sigmoid(draws)  # [B, 2]
+        # 2. Choose which samples train an interval; the others train a single instant.
+        interval = torch.rand(batch, device=device) < self.ratio  # [B]
+        # 3. An interval runs from the smaller draw to the larger one. An instant uses one draw
+        #    on its own, so its time keeps the plain logit-normal distribution.
+        r = torch.where(interval, times.min(dim=1).values, times[:, 0])  # [B]
+        t = torch.where(interval, times.max(dim=1).values, times[:, 0])  # [B]
+        return r, t
+
+    @staticmethod
+    def target(
+        velocity_fn: VelocityFn,
+        z_r: torch.Tensor,
+        r: torch.Tensor,
+        t: torch.Tensor,
+        v: torch.Tensor,
+    ) -> torch.Tensor:
+        """The training target ``v + (t - r) du/dr``, without gradients.
+
+        Args:
+            velocity_fn: the network ``u(z, r, t)``.
+            z_r: ``[B, ...]`` points at time ``r``.
+            r, t: ``[B]`` interval ends.
+            v: ``[B, ...]`` velocity of the straight path, ``x1 - x0``.
+        """
+        # 1. Without any real interval the target is simply the velocity.
+        if not bool((t > r).any()):
+            return v.detach()
+        # 2. du/dr along the path: move z with v, r with 1, keep t fixed. Computed in full
+        #    precision, because a derivative loses too many bits under mixed precision.
+        with torch.no_grad(), torch.autocast(z_r.device.type, enabled=False):
+            _, du_dr = torch.func.jvp(
+                lambda z, start: velocity_fn(z, start, t),
+                (z_r.float(), r.float()),
+                (v.float(), torch.ones_like(r, dtype=torch.float32)),
+            )  # [B, ...]
+        # 3. The identity. For r = t the second term vanishes.
+        length = (t - r).view(-1, *[1] * (z_r.dim() - 1))  # [B, 1, ...]
+        return (v + length * du_dr).detach()  # [B, ...]
+
+    def loss(self, velocity_fn: VelocityFn, x1: torch.Tensor) -> dict[str, torch.Tensor]:
+        """MeanFlow training loss for a batch of data.
+
+        Args:
+            velocity_fn: the network ``u(z, r, t)``.
+            x1: ``[B, ...]`` data.
+
+        Returns:
+            ``loss`` (what to back-propagate), ``mse`` (unweighted, for logging), and the
+            ``prediction`` with its ``z_r``, ``r`` and ``t`` for further losses.
+        """
+        batch = x1.shape[0]
+        # 1. Noise, interval, and the point on the straight path at the interval start.
+        x0 = torch.randn_like(x1)  # [B, ...]
+        r, t = self.sample_times(batch, x1.device)  # [B], [B]
+        start = r.view(-1, *[1] * (x1.dim() - 1))  # [B, 1, ...]
+        z_r = (1.0 - start) * x0 + start * x1  # [B, ...]
+        v = x1 - x0  # [B, ...]
+        # 2. What the network says, and what the identity says it should say.
+        prediction = velocity_fn(z_r, r, t)  # [B, ...]
+        target = self.target(velocity_fn, z_r, r, t, v)  # [B, ...]
+        # 3. Squared error per sample.
+        error = (prediction.float() - target.float()).pow(2).flatten(1).mean(dim=1)  # [B]
+        # 4. Optionally down-weight the samples with large errors. The weight takes no gradient.
+        weight = (error.detach() + self.adaptive_eps).pow(-self.adaptive_power)  # [B]
+        return {
+            "loss": (weight * error).mean(),
+            "mse": error.mean().detach(),
+            "prediction": prediction,
+            "z_r": z_r,
+            "r": r,
+            "t": t,
+        }
+
+    @staticmethod
+    @torch.no_grad()
+    def trajectory(velocity_fn: VelocityFn, noise: torch.Tensor, steps: int) -> list[tuple[float, torch.Tensor]]:
+        """Walk from noise to data in ``steps`` equal intervals.
+
+        Args:
+            velocity_fn: the network ``u(z, r, t)``.
+            noise: ``[B, ...]`` starting points (``t = 0``).
+            steps: network evaluations; 1 jumps straight to the data.
+
+        Returns:
+            ``steps + 1`` pairs ``(time, points [B, ...])``; the last one is the sample.
+
+        Raises:
+            HaloVLAConfigError: when ``steps`` is not positive.
+        """
+        if steps < 1:
+            raise HaloVLAConfigError(f"sampling needs at least 1 step, got {steps}")
+        times = torch.linspace(0.0, 1.0, steps + 1, device=noise.device)  # [steps + 1]
+        x = noise  # [B, ...]
+        path = [(0.0, x)]
+        for k in range(steps):
+            # 1. The interval of this step, the same for every sample.
+            r = times[k].expand(noise.shape[0])  # [B]
+            t = times[k + 1].expand(noise.shape[0])  # [B]
+            # 2. Move by the average velocity times the interval length.
+            x = x + (times[k + 1] - times[k]) * velocity_fn(x, r, t)  # [B, ...]
+            path.append((float(times[k + 1]), x))
+        return path
+
+    def sample(self, velocity_fn: VelocityFn, noise: torch.Tensor, steps: int = 1) -> torch.Tensor:
+        """Data ``[B, ...]`` generated from ``noise [B, ...]`` in ``steps`` network evaluations."""
+        return self.trajectory(velocity_fn, noise, steps)[-1][1]

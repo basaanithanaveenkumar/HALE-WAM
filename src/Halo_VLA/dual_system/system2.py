@@ -34,14 +34,16 @@ class System2(nn.Module):
         super().__init__()
         self.model = model
         self.config = config
+        # Learnable <ACT> queries, when the latent is read from them.
         emb_dim = model.config.emb_dim
         n = config.num_act_tokens if config.uses_act_queries else 0
         self.act_queries = nn.Parameter(torch.randn(n, emb_dim) * 0.02) if n else None
         # System 1 replaces Halo-VLA's own action (flow) and video (DiT) heads: they take no part.
-        for head in ("flow_decoder", "visual_predictor"):
+        for head in ("flow_matching_action_decoder", "meanflow_visual_predictor"):
             module = getattr(model, head, None)
             if module is not None:
                 module.requires_grad_(False)
+        # Freeze the trunk in the modes that only train the queries or nothing.
         mode = config.system2_training
         if mode in ("frozen", "prompt_tuning"):
             self.model.requires_grad_(False)
@@ -64,6 +66,7 @@ class System2(nn.Module):
         Slot ``i`` gets frame ``max(i - delay, 0)``, i.e. System 2 reasons about an older
         observation than the one System 1 acts on - the latency it has at deployment.
         """
+        # Shift the frames back to imitate System 2 running behind System 1.
         delay = self.config.system2_frame_delay
         if delay == 0 or images.size(1) == 1:
             return images
@@ -72,12 +75,15 @@ class System2(nn.Module):
 
     def forward(self, batch: dict) -> dict:
         """Encode ``batch`` (images, input_ids, attention_mask, states) with the ``<ACT>`` queries."""
+        # 1. One copy of the queries per sample.
         b = batch["input_ids"].size(0)
         extra = None if self.act_queries is None else self.act_queries.unsqueeze(0).expand(b, -1, -1)
+        # 2. The middle-layer latent needs that layer's output captured.
         layer = None
         if self.config.latent == "middle_layer":
             depth = len(self.model.decoder_layers())
             layer = self.config.middle_layer if self.config.middle_layer is not None else depth // 2
+        # 3. Encode, without building gradients when nothing here can train.
         with torch.set_grad_enabled(torch.is_grad_enabled() and not (self.frozen and extra is None)):
             out = self.model.encode_sequence(
                 self.view_images(batch["images"]), batch["input_ids"], batch["attention_mask"],
@@ -86,6 +92,7 @@ class System2(nn.Module):
         out["input_ids"] = batch["input_ids"]
         # Instruction reference for the alignment loss, in the latent's space (emb_dim): the
         # decoder inputs, mapped through the same bridge as the hidden states when an LLM is used.
+        # 4. Reference embeddings for the alignment loss, in the same space as the latent.
         ref = out["input_embeds"]
         language = getattr(self.model, "language", None)
         if language is not None and isinstance(language.from_llm, nn.Linear):

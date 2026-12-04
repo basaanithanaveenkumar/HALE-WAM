@@ -1,119 +1,65 @@
-"""Load a Halo-VLA checkpoint and generate/compare answers for visualisation."""
+"""Greedy decoding of a reply, and making it readable."""
 
-from typing import Dict, Tuple
+from __future__ import annotations
 
 import torch
-from loguru import logger
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-from Halo_VLA.visualization.action_plots import (  # noqa: F401 - moved; re-exported for callers
-    action_comparison_image,
-    tensor_to_display_image,
-    unnormalise_image,
-)
-from Halo_VLA.visualization.drawing import (  # noqa: F401 - moved; re-exported for callers
-    _FONT_CACHE,
-    _FONT_CANDIDATES_BOLD,
-    _FONT_CANDIDATES_REGULAR,
-    _PRAI_BAR_H,
-    _PRAI_PHASES,
-    _bgr_to_pil,
-    _import_cv2,
-    _import_matplotlib,
-    _import_pil,
-    _pil_to_bgr,
-    add_divider,
-    compose_frame,
-    draw_correctness_badge,
-    draw_header,
-    draw_panel,
-    draw_prai_bar,
-    get_font,
-    wrap_text,
-)
+#: tokens that close an assistant turn in the ChatML prompts (the tokenizer's eos is added to them)
+END_OF_TURN = "<|im_end|>"
 
 
-# ---------------------------------------------------------------------------
-# Checkpoint / model helpers (optional — used when --checkpoint is given)
-# ---------------------------------------------------------------------------
-def load_model(ckpt_path: str, device: torch.device):
-    from Halo_VLA.models.halo_vla import HaloVLM
+def stop_token_ids(tokenizer) -> set[int]:
+    """Ids at which a reply is over: end-of-sequence and the ChatML end of turn."""
+    ids = {tokenizer.eos_token_id}
+    end = tokenizer.convert_tokens_to_ids(END_OF_TURN)
+    if end is not None and end != tokenizer.unk_token_id:
+        ids.add(end)
+    return ids
 
-    ckpt = CheckpointLoader.load(ckpt_path, map_location=device, weights_only=False)
-    config = ckpt.get("config", HaloVLMConfig())
-    model = HaloVLM(config=config).to(device)
-    miss, _ = model.load_state_dict(ckpt["model_state_dict"], strict=False)
-    if miss:
-        logger.warning(
-            "{} missing keys after load (random init), e.g. {}",
-            len(miss),
-            miss[:5],
-        )
-    model.eval()
-    logger.info(
-        "Loaded checkpoint {}  (epoch {})", ckpt_path, ckpt.get("epoch", -1)
-    )
-    return model, config
+
+def readable_answer(text: str) -> str:
+    """A reply for display: turn markers removed, the VLA's special tokens spelled out."""
+    frames = text.count("<halo_world_video>")
+    action = "<halo_action>" in text
+    for token in ("<halo_world_video>", "<halo_action>", "<image>", "<state>", END_OF_TURN, "<|endoftext|>"):
+        text = text.replace(token, "")
+    markers = ([f"[{frames} future frames]"] if frames else []) + (["[action]"] if action else [])
+    return " ".join([text.strip(), *markers]).strip()
 
 
 @torch.no_grad()
 def generate_text(model, tokenizer, images, input_ids, attention_mask, states,
                   max_new_tokens=128, device="cpu"):
-    """Greedy auto-regressive generation. Returns decoded string + action preds."""
-    eos_id = tokenizer.eos_token_id
-    action_preds = None
+    """Greedy auto-regressive generation. Returns the readable reply and the sampled actions."""
+    stop_ids = stop_token_ids(tokenizer)
     original_len = input_ids.size(1)
+    latest_hiddens = None  # decoder states at the <halo_action> tokens seen so far
 
-    for _ in range(max_new_tokens):
+    # 1. Greedy decoding. The extra last pass reads a token appended by the final step.
+    for step in range(max_new_tokens + 1):
         logits, action_hiddens, _, _ = model(
             images=images, input_ids=input_ids,
             attention_mask=attention_mask, states=states,
         )
-        next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
-        token_id = next_token.item()
-        if token_id == eos_id:
+        # 2. Remember the action states before deciding whether to stop: a reply usually ends
+        #    with <halo_action> followed directly by end-of-sequence.
+        if action_hiddens is not None:
+            latest_hiddens = action_hiddens
+        if step == max_new_tokens:
             break
+        # 3. Most likely next token.
+        next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
+        if next_token.item() in stop_ids:
+            break
+        # 4. Append it to the sequence.
         input_ids = torch.cat([input_ids, next_token], dim=1)
         attention_mask = torch.cat(
             [attention_mask, torch.ones(1, 1, dtype=torch.long, device=device)],
             dim=1,
         )
-        if action_hiddens is not None:
-            act = model.sample_actions(action_hiddens)
-        else:
-            act = None
-        if act is not None:
-            action_preds = act
 
+    # 5. Sample the actions once, and decode only the new tokens.
+    action_preds = model.sample_actions(latest_hiddens) if latest_hiddens is not None else None
     gen_ids = input_ids[0, original_len:].cpu().tolist()
-    text = tokenizer.decode(gen_ids, skip_special_tokens=True)
+    text = readable_answer(tokenizer.decode(gen_ids, skip_special_tokens=False))
     return text, action_preds
-
-
-# ---------------------------------------------------------------------------
-# Text extraction helpers
-# ---------------------------------------------------------------------------
-def extract_question_answer(sample: Dict) -> Tuple[str, str]:
-    """Pull the first user question and assistant answer from raw conversation."""
-    conv = sample.get("conversation", [])
-    question, answer = "", ""
-    for turn in conv:
-        role = turn.get("from", turn.get("role", "")).lower()
-        value = turn.get("value", turn.get("content", ""))
-        if role in ("human", "user") and not question:
-            question = value.strip()
-        elif role not in ("human", "user", "system") and question and not answer:
-            answer = value.strip()
-            break
-    return question, answer
-
-
-def simple_match(gt: str, pred: str, threshold: float = 0.5) -> bool:
-    """Rough word-overlap correctness heuristic."""
-    gt_words = set(gt.lower().split())
-    pred_words = set(pred.lower().split())
-    if not gt_words:
-        return True
-    overlap = len(gt_words & pred_words) / len(gt_words)
-    return overlap >= threshold

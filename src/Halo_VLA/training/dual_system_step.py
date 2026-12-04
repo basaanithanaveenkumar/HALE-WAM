@@ -10,7 +10,7 @@ from Halo_VLA.training.training_step import StepOutput
 class DualSystemTrainingStep(nn.Module):
     """``forward(batch) -> StepOutput`` for a :class:`dual_system.DualSystemVLA`.
 
-    Field mapping (so the training loop, logging and Ray reports stay unchanged): ``act`` = System 1
+    Field mapping (so the training loop and logging stay unchanged): ``act`` = System 1
     policy loss, ``lang`` = System 2 language loss (0 unless ``lm_weight > 0``), ``vis`` = 0 (the
     dual system has no video head), ``vis_sub`` = ``{"aux": ..., "align": ...}``.
     """
@@ -20,6 +20,7 @@ class DualSystemTrainingStep(nn.Module):
         self.model = model
 
     def forward(self, batch: dict) -> StepOutput:
+        # Run the dual system and report its losses in the shape the training loop expects.
         losses = self.model(batch)
         zero = losses.policy.new_zeros(())
         return StepOutput(total=losses.total, lang=losses.lm, act=losses.policy, vis=zero,

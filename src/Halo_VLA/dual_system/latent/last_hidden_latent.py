@@ -1,4 +1,4 @@
-"""LastHiddenLatent: every last-layer state, vision and language (DP-VLA)."""
+"""Every last-layer state, vision and language (DP-VLA)."""
 
 from __future__ import annotations
 

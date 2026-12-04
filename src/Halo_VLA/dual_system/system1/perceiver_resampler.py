@@ -1,4 +1,4 @@
-"""PerceiverResampler: compress a variable token set to ``num_latents`` learned queries (Alayrac et al., 2022)."""
+"""Compress a variable token set to ``num_latents`` learned queries (Alayrac et al., 2022)."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class PerceiverResampler(nn.Module):
         self.norm = nn.LayerNorm(dim)
 
     def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+        # The learned queries read the tokens, then pass a feed-forward block.
         q = self.latents.expand(tokens.size(0), -1, -1)
         x = q + self.attn(q, self.norm(tokens), self.norm(tokens))[0]
         return x + self.ff(x)
