@@ -4,10 +4,10 @@ A compact world-action model (WAM). One causal transformer reads camera frames, 
 instruction, and produces three things: a text reply, a 16-step action chunk (flow matching) and
 predictions of future frames (a Diffusion Transformer trained with MeanFlow).
 
-![HALE-WAM predicting on a DROID episode](assets/hale_wam_droid.gif)
+![HALE-WAM predicting on a DROID episode](assets/hale_wam_droid.webp)
 
 *What the model does, step by step: observe, decode, write, imagine, act. Real model output at
-training step 5,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on.
+training step 8,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on.
 Only predictions are shown, and the future frames still have blocky patches. It is an
 illustration, not a benchmark.*
 
@@ -53,7 +53,7 @@ future frames, so it trains only language and actions.
 |---|---|
 | `hale-wam-train` | train (DDP on every CUDA GPU by default) |
 | `hale-wam-infer` | chat with a checkpoint, or evaluate it |
-| `hale-wam-showcase` | the animation above for a checkpoint |
+| `hale-wam-showcase` | the animation above for a checkpoint (`--webp` for the sharp version) |
 | `hale-wam-meanflow-film` | animation explaining MeanFlow |
 | `hale-wam-moma-episodes` | build `episodes.jsonl` for a MoMa clone |
 | `hale-wam-profile` | latency and FLOPs per component |
