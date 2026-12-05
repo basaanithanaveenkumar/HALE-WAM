@@ -1,4 +1,4 @@
-"""Saves a film as a looping GIF and as an MP4."""
+"""Saves a film as a looping GIF, an MP4 and, on request, a sharp animated WebP."""
 
 from __future__ import annotations
 
@@ -20,19 +20,24 @@ class FilmWriter:
         gif_width: width of the GIF.
         fps: frame rate of the MP4; longer durations repeat a frame.
         video: write the MP4 too.
+        webp: also write a lossless animated WebP at full size. A GIF has 255 colours, so photos
+            turn grainy and, once scaled down, small text blurs; use the WebP for pages people read.
     """
 
-    def __init__(self, gif_width: int = 1380, fps: int = 20, video: bool = True) -> None:
+    def __init__(self, gif_width: int = 1380, fps: int = 20, video: bool = True,
+                 webp: bool = False) -> None:
         self.gif_width = gif_width
         self.fps = fps
         self.video = video
+        self.webp = webp
 
     def save(self, frames: Iterable[tuple[Image.Image, int]], path: Path) -> float:
-        """Write ``path`` with the suffixes ``.gif`` and ``.mp4``; returns the length in seconds."""
+        """Write ``path`` with the suffixes ``.gif``, ``.mp4`` and ``.webp``; returns the length in seconds."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         movie = None
         small: list[Image.Image] = []
+        full: list[Image.Image] = []  # kept only for the WebP: full frames take much memory
         durations: list[int] = []
         owed = 0.0  # video frames not yet written, so rounding does not drift
         for picture, milliseconds in frames:
@@ -47,9 +52,13 @@ class FilmWriter:
             height = round(picture.height * self.gif_width / picture.width)
             small.append(picture.resize((self.gif_width, height), Image.Resampling.LANCZOS))
             durations.append(milliseconds)
+            if self.webp:
+                full.append(picture)
         if movie is not None:
             movie.release()
         self._save_gif(small, durations, path.with_suffix(".gif"))
+        if self.webp:
+            self._save_webp(full, durations, path.with_suffix(".webp"))
         return sum(durations) / 1000
 
     def _open(self, path: Path, size: tuple[int, int]):
@@ -60,6 +69,10 @@ class FilmWriter:
                 return movie
         logger.warning("no MP4 encoder available: only the GIF is written")
         return None
+
+    def _save_webp(self, frames: list[Image.Image], durations: list[int], path: Path) -> None:
+        """Every pixel as drawn: true colour, no dithering, no scaling."""
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, lossless=True)
 
     def _save_gif(self, frames: list[Image.Image], durations: list[int], path: Path) -> None:
         """One shared palette from sample frames and the diagram's own colours, so nothing flickers."""
