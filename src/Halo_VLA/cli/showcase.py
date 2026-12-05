@@ -36,6 +36,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--steps", type=int, default=None, help="MeanFlow steps (default: the checkpoint's)")
     parser.add_argument("--pace", type=float, default=1.0, help="above 1 is slower")
     parser.add_argument("--note", default=None, help="provenance line on every frame")
+    parser.add_argument("--webp", action="store_true", help="also write a full-size lossless animated WebP")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None)
     return parser.parse_args(argv)
@@ -105,8 +106,8 @@ def main(argv: list[str] | None = None) -> None:
     note = args.note or f"checkpoint {Path(args.checkpoint).stem}"
     build = _droid_episode if args.dataset == "droid" else _eo_episode
     episode = build(args, model, config, device, note)
-    seconds = FilmWriter().save(ArchitectureFilm(episode, args.pace).frames(), Path(args.output))
-    logger.info("saved {}.gif and .mp4 ({:.0f} s)", args.output, seconds)
+    seconds = FilmWriter(webp=args.webp).save(ArchitectureFilm(episode, args.pace).frames(), Path(args.output))
+    logger.info("saved {}.gif, .mp4{} ({:.0f} s)", args.output, " and .webp" if args.webp else "", seconds)
 
 
 if __name__ == "__main__":

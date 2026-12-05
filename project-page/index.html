@@ -52,8 +52,8 @@
         <h2 id="model-title">What is <em>HALE-WAM?</em></h2>
         <p class="lead">A compact world-action model. Camera frames, robot state and an instruction become one token sequence, and each head reads the transformer's output at its own tokens.</p>
         <figure class="card demo">
-          <img src="./assets/hale_wam_droid.gif" width="1100" height="739" loading="lazy" alt="Animation of HALE-WAM on a DROID episode: it observes three frames, writes a reply, imagines five future frames and predicts the next 16 actions.">
-          <figcaption>Real model output at training step 5,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on. Future frames still show blocky patches. An illustration, not a benchmark.</figcaption>
+          <a href="./assets/hale_wam_droid.webp" title="Open at full size"><img src="./assets/hale_wam_droid.webp" width="1840" height="1236" loading="lazy" alt="Animation of HALE-WAM on a DROID episode: it observes three frames, writes a reply, imagines five future frames and predicts the next 16 actions."></a>
+          <figcaption>Real model output at training step 8,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on. Future frames still show blocky patches. An illustration, not a benchmark. Click to open at full size.</figcaption>
         </figure>
         <ol class="stages">
           <li><b>01</b><h3>Observe</h3><p>A vision encoder, a state encoder and a token embedding turn the inputs into tokens.</p></li>
