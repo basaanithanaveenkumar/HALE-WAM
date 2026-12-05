@@ -6,7 +6,17 @@ import { SamplingDemo } from './sampling_demo.js';
 
 const byId = (id) => document.getElementById(id);
 
-new HeroStream(byId('hero-canvas'));
+const stream = new HeroStream(byId('hero-canvas'));
+const pause = byId('pause');
+const showPause = () => {
+  pause.textContent = stream.paused ? 'Play' : 'Pause';
+  pause.setAttribute('aria-pressed', String(stream.paused));
+};
+pause.addEventListener('click', () => {
+  stream.setPaused(!stream.paused);
+  showPause();
+});
+showPause();
 
 const demos = [new SamplingDemo(byId('euler-canvas'), 'euler'), new SamplingDemo(byId('mean-canvas'), 'mean')];
 byId('steps').addEventListener('input', (event) => {

@@ -1,29 +1,52 @@
 import { CanvasScene } from './canvas_scene.js';
+import { FlowField } from './flow_field.js';
 
-const LANES = [-1, 0, 1]; // three inputs on the left, three heads on the right
-const COLORS = ['#701329', '#b81d2c', '#e2674f'];
-const PARTICLES = 210;
+const NARROW = 700; // px; below this the stream is thinned
 
-/** Particles from three input streams merge into one sequence and fan out to three heads. */
+/** Draws a FlowField behind the hero: dots, a trail on every third and a halo on every twelfth. */
 export class HeroStream extends CanvasScene {
+  constructor(canvas, field = new FlowField()) {
+    super(canvas);
+    this.field = field;
+  }
+
   draw() {
-    const { context, width, height } = this;
-    for (let i = 0; i < PARTICLES; i += 1) {
-      const progress = (i * 0.618034 + this.time * 0.055) % 1;
-      const source = LANES[i % 3];
-      const target = LANES[Math.floor(i / 3) % 3];
-      // 0 at the centre of the page, 1 at either edge.
-      const spread = Math.min(Math.abs(progress - 0.5) * 2.2, 1) ** 1.7;
-      const lane = progress < 0.5 ? source : target;
-      const wobble = Math.sin(i * 12.9 + this.time * 1.3 + progress * 9) * (4 + 15 * spread);
-      const x = progress * width;
-      const y = height / 2 + lane * spread * height * 0.36 + wobble;
-      context.globalAlpha = 0.25 + 0.5 * Math.sin(progress * Math.PI);
-      context.fillStyle = COLORS[(lane + 1) % 3];
-      context.beginPath();
-      context.arc(x, y, 1.6 + (i % 4) * 0.6, 0, Math.PI * 2);
-      context.fill();
+    // The base class may draw once while it is still constructing, before the field exists.
+    if (!this.field) return;
+    const { colors } = this.field.config;
+    const narrow = this.width < NARROW;
+    this.field.particles.forEach((particle, i) => {
+      if (narrow && i % 2 === 1) return; // half the dots on phones, so they do not clump
+      const color = colors[i % colors.length];
+      const progress = this.field.progress(particle, this.time);
+      const head = this.field.position(particle, progress);
+      const size = (1.1 + 1.5 * progress) * (narrow ? 0.7 : 1);
+      if (i % 3 === 0) this.trail(particle, progress, color); // shows the direction of flow
+      if (i % 12 === 0) this.dot(head, size * 3, color, 0.18); // bright "signals"
+      this.dot(head, size, color, 0.6 + 0.4 * progress);
+    });
+    this.context.globalAlpha = 1;
+  }
+
+  dot(point, radius, color, alpha) {
+    const { context } = this;
+    context.globalAlpha = alpha;
+    context.fillStyle = color;
+    context.beginPath();
+    context.arc(point.x * this.width, point.y * this.height, radius, 0, 2 * Math.PI);
+    context.fill();
+  }
+
+  trail(particle, progress, color) {
+    const { context } = this;
+    context.globalAlpha = 0.4;
+    context.strokeStyle = color;
+    context.lineWidth = 1.2;
+    context.beginPath();
+    for (let k = 0; k <= 8; k += 1) {
+      const point = this.field.position(particle, Math.max(0, progress - 0.018 * k));
+      context.lineTo(point.x * this.width, point.y * this.height);
     }
-    context.globalAlpha = 1;
+    context.stroke();
   }
 }

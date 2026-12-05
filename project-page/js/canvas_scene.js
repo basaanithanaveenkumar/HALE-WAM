@@ -10,9 +10,23 @@ export class CanvasScene {
     this.time = 0;
     this.frame = 0;
     this.last = 0;
+    // A still frame if motion is reduced; a page may offer a button that overrides this.
+    this.paused = this.reducedMotion;
+    this.visible = false;
     new ResizeObserver(() => this.resize()).observe(canvas);
     // Off-screen scenes stop their loop so the page stays cheap to scroll.
-    new IntersectionObserver(([entry]) => (entry.isIntersecting ? this.start() : this.stop())).observe(canvas);
+    new IntersectionObserver((entries) => {
+      this.visible = entries.at(-1).isIntersecting;
+      if (this.visible) this.start();
+      else this.stop();
+    }).observe(canvas);
+  }
+
+  /** Pause or resume at the visitor's request. */
+  setPaused(paused) {
+    this.paused = paused;
+    if (paused) this.stop();
+    else if (this.visible) this.start();
   }
 
   resize() {
@@ -26,7 +40,7 @@ export class CanvasScene {
   }
 
   start() {
-    if (this.reducedMotion || this.frame) return;
+    if (this.paused || this.frame) return;
     this.last = performance.now();
     const tick = (now) => {
       // Cap the step so a background tab does not jump ahead on return.

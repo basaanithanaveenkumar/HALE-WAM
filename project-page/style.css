@@ -51,7 +51,7 @@ img { max-width: 100%; height: auto; }
     radial-gradient(ellipse 30% 28% at 52% 6%, #ffd9a88a, transparent);
   animation: drift 19s ease-in-out infinite alternate;
 }
-#hero-canvas { position: absolute; left: 0; bottom: 40px; z-index: -1; width: 100%; height: 38%; }
+#hero-canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
 .site-header, .hero-footer { width: min(100% - 40px, 1320px); }
 .site-header { height: 72px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; }
 .brand { display: flex; align-items: center; gap: 9px; font: 750 16px var(--display); }
@@ -81,6 +81,7 @@ h1 { margin: 0; display: grid; }
 .resources small { display: block; margin-top: 4px; font: 470 12px var(--sans); }
 
 .hero-footer { padding-bottom: 20px; }
+#pause { display: block; margin: 10px 0 0 auto; border: 0; background: none; color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
 .flow-labels { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 0; font: 550 12px var(--mono); color: var(--muted); }
 .flow-labels a { font: 600 13px var(--sans); color: var(--ink); }
 .flow-labels a:hover { color: var(--red); }
