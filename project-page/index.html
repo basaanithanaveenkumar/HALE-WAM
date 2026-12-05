@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="HALE-WAM: a compact world-action model. One causal transformer writes a reply, samples an action chunk and predicts future frames.">
+  <meta name="theme-color" content="#fdf6f4">
+  <title>HALE-WAM: A Compact World-Action Model</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <main>
+    <section class="hero" id="top" aria-labelledby="project-title">
+      <canvas id="hero-canvas" aria-hidden="true"></canvas>
+      <header class="site-header">
+        <a class="brand" href="#top"><img src="./assets/favicon.svg" alt="" width="30" height="30"><span>HALE-WAM</span></a>
+        <nav aria-label="Page navigation">
+          <a href="#model">Model</a>
+          <a href="#meanflow">MeanFlow</a>
+          <a href="#results">Results</a>
+          <a href="#citation">Cite</a>
+        </nav>
+      </header>
+
+      <div class="hero-copy">
+        <h1 id="project-title">
+          <span class="wordmark">HALE-WAM</span>
+          <span class="paper-title"><strong>One Transformer</strong> that reads, acts <span class="nowrap">and <strong>imagines</strong></span></span>
+        </h1>
+        <p class="author">B A NaveenKumar <span>· Independent researcher</span></p>
+        <nav class="resources" aria-label="Project resources">
+          <a class="primary" href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub<small>Source code</small></a>
+          <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex">Report<small>LaTeX source</small></a>
+          <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/README.md">Docs<small>Run and extend</small></a>
+        </nav>
+      </div>
+
+      <div class="hero-footer">
+        <p class="flow-labels"><span>Vision · State · Instruction</span><a href="#model">Explore the model ↓</a><span>Reply · Actions · Future frames</span></p>
+      </div>
+    </section>
+
+    <section class="band" id="model" aria-labelledby="model-title">
+      <div class="inner">
+        <p class="kicker">One causal sequence, three heads</p>
+        <h2 id="model-title">What is <em>HALE-WAM?</em></h2>
+        <p class="lead">A compact world-action model. Camera frames, robot state and an instruction become one token sequence, and each head reads the transformer's output at its own tokens.</p>
+        <figure class="card demo">
+          <img src="./assets/hale_wam_droid.gif" width="1100" height="739" loading="lazy" alt="Animation of HALE-WAM on a DROID episode: it observes three frames, writes a reply, imagines five future frames and predicts the next 16 actions.">
+          <figcaption>Real model output at training step 5,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on. Future frames still show blocky patches. An illustration, not a benchmark.</figcaption>
+        </figure>
+        <ol class="stages">
+          <li><b>01</b><h3>Observe</h3><p>A vision encoder, a state encoder and a token embedding turn the inputs into tokens.</p></li>
+          <li><b>02</b><h3>Decode</h3><p>One causal multimodal transformer reads the whole sequence. It can be swapped for a Mixture of Transformers or a pretrained LLM.</p></li>
+          <li><b>03</b><h3>Imagine</h3><p>A Diffusion Transformer predicts future frames, <strong>4 MeanFlow steps</strong> each, conditioned on the previous frame.</p></li>
+          <li><b>04</b><h3>Act</h3><p>A flow-matching head samples a <strong>16-step action chunk</strong> in 24 steps.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="band tinted" id="meanflow" aria-labelledby="meanflow-title">
+      <div class="inner">
+        <p class="kicker">How the world model samples frames</p>
+        <h2 id="meanflow-title">Why <em>MeanFlow?</em></h2>
+        <p class="lead">Flow matching learns the velocity at one instant, so large steps drift off a curved path. MeanFlow learns the average velocity over an interval, so one jump can cover the whole interval.</p>
+        <div class="comparison">
+          <figure class="card">
+            <figcaption><h3>Instantaneous velocity</h3><p class="formula">x ← x + Δt · v(x, t)</p></figcaption>
+            <canvas id="euler-canvas" role="img" aria-label="Particles take straight Euler steps along the tangent of curved paths and miss their targets when steps are large."></canvas>
+          </figure>
+          <figure class="card">
+            <figcaption><h3>Average velocity</h3><p class="formula">x ← x + (t − r) · u(x, r, t)</p></figcaption>
+            <canvas id="mean-canvas" role="img" aria-label="Particles jump along chords of the curved paths and land on their targets for any number of steps."></canvas>
+          </figure>
+        </div>
+        <div class="controls">
+          <button type="button" id="replay">Replay</button>
+          <label for="steps">Sampling steps <output id="steps-value" for="steps">4</output></label>
+          <input type="range" id="steps" min="1" max="12" value="4">
+        </div>
+        <p class="note">A 2-D illustration with exact velocities. A trained network only approximates them.</p>
+      </div>
+    </section>
+
+    <section class="band" id="results" aria-labelledby="results-title">
+      <div class="inner">
+        <p class="kicker">One DROID episode · training loss</p>
+        <h2 id="results-title">Early <em>results</em></h2>
+        <p class="lead">Two small models overfit the same episode for 8,000 steps: 3 past frames and the robot state in, 5 future frames and 16 actions out. These are training losses, <strong>not a benchmark</strong>; held-out metrics are not yet measured.</p>
+        <div class="results-grid">
+          <figure class="card chart">
+            <div class="chart-head">
+              <div class="legend"><span class="single"><i></i>Single decoder</span><span class="mot"><i></i>Mixture of Transformers</span></div>
+              <div class="tabs" role="group" aria-label="Loss shown">
+                <button type="button" data-metric="video" aria-pressed="true">Video</button>
+                <button type="button" data-metric="action" aria-pressed="false">Action</button>
+                <button type="button" data-metric="language" aria-pressed="false">Language</button>
+              </div>
+            </div>
+            <svg id="loss-chart" viewBox="0 0 640 300" role="img" aria-label="Training loss against training step for both decoders."></svg>
+            <figcaption>Per-epoch average loss (log scale) against optimizer step.</figcaption>
+          </figure>
+          <div class="card table-card">
+            <h3>At step 8,000</h3>
+            <table>
+              <thead><tr><th scope="col">Training run</th><th scope="col">Single</th><th scope="col">MoT</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Parameters</th><td>21.73M</td><td>22.26M</td></tr>
+                <tr><th scope="row">Language loss</th><td>0.0008</td><td>0.0008</td></tr>
+                <tr><th scope="row">Action loss</th><td>0.0448</td><td>0.0400</td></tr>
+                <tr><th scope="row">Video loss</th><td>0.3544</td><td>0.3573</td></tr>
+              </tbody>
+            </table>
+            <p class="note">One seed each, on one episode. The differences do not show that either decoder is better.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band tinted" id="start" aria-labelledby="start-title">
+      <div class="inner narrow">
+        <h2 id="start-title">Quick <em>start</em></h2>
+        <pre><code>git clone https://github.com/basaanithanaveenkumar/HALE-WAM.git
+cd HALE-WAM
+uv venv --python 3.12 &amp;&amp; source .venv/bin/activate
+uv pip install -e .
+
+hale-wam-train --config configs/overfit.yaml   # smoke test</code></pre>
+      </div>
+    </section>
+
+    <section class="band" id="citation" aria-labelledby="citation-title">
+      <div class="inner narrow">
+        <div class="citation-head">
+          <h2 id="citation-title">Citation</h2>
+          <button type="button" id="copy">Copy BibTeX</button>
+        </div>
+        <pre><code id="bibtex">@misc{naveenkumar2026halewam,
+  title  = {{HALE-WAM}: A Compact World-Action Model},
+  author = {B A NaveenKumar},
+  year   = {2026},
+  url    = {https://github.com/basaanithanaveenkumar/HALE-WAM}
+}</code></pre>
+        <span class="visually-hidden" id="copy-status" role="status"></span>
+      </div>
+    </section>
+  </main>
+  <footer>MIT License · HALE-WAM</footer>
+</body>
+</html>
