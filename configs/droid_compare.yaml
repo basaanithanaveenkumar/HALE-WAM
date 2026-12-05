@@ -1,0 +1,21 @@
+# Compare the finished one-episode DROID runs, and a VITA action head trained on the first one.
+#   hale-wam-droid-compare --config configs/droid_compare.yaml
+runs:
+  - name: without_mot
+    checkpoint: outputs/experiments/droid_without_mot/halo_vla_epoch250.pt
+    run_config: configs/droid_one_episode.yaml
+  - name: with_mot
+    checkpoint: outputs/experiments/droid_with_mot/halo_vla_epoch250.pt
+    run_config: configs/droid_one_episode_mot.yaml
+data_root: outputs/data/droid_one_episode
+output_dir: outputs/experiments/droid_compare
+devices: [mps, cpu]
+score_device: mps
+vita_rollout_steps: [1]
+vita_seeds: [0, 1]
+vita_train:
+  steps: 3000
+  batch_size: 32
+  log_every: 500
+vita_model:
+  decoder_channels: [64, 64, 48, 32]   # 2 time steps doubled 3 times = the 16-step chunk
