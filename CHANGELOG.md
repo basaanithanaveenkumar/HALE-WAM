@@ -6,7 +6,7 @@
 - `nn/vita`, `models/vita`: the action path of VITA-WAM (Q-Former source, action autoencoder, single-token action transformer, flow with Flow Latent Alignment), following ucd-dare/VITA-WAM at `63b1396`.
 - `hale-wam-vita-toy` with `configs/vita/*.yaml`: trains and scores it on a made-up dot-reaching task on a laptop CPU. It is not part of the HALE-WAM policy and has no video loss.
 - `docs/vita_wam_walkthrough.md`: beginner walkthrough, paper-versus-code notes and replication guide.
-- `tests/`: unit tests, a short training smoke run, and parity tests against a local VITA-WAM checkout (`VITA_UPSTREAM`).
+- `llm_generated_tests/`: unit tests, a short training smoke run, and parity tests against a local VITA-WAM checkout (`VITA_UPSTREAM`).
 
 ## [Unreleased] - action head and training GIF fixes
 
