@@ -1,0 +1,6 @@
+# The same run without Flow Latent Alignment.
+#   hale-wam-vita-toy --config configs/vita/toy_no_fla.yaml
+inherits: toy.yaml
+name: toy_without_fla
+train:
+  fla_weight: 0.0

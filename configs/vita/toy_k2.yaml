@@ -1,0 +1,7 @@
+# Two Euler steps, in training (the FLA rollout) and at run time; like the released k1/k2 models,
+# each step count is its own training run.
+#   hale-wam-vita-toy --config configs/vita/toy_k2.yaml
+inherits: toy.yaml
+name: toy_with_fla_k2
+train:
+  rollout_steps: 2

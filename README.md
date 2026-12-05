@@ -69,6 +69,7 @@ future frames, so it trains only language and actions.
 | [World model](docs/world_model.md) | the DiT frame predictor and its losses |
 | [Mixture of Transformers](docs/mixture_of_transformers.md) | the three-expert decoder |
 | [Dual system](docs/dual_system.md) | System 2 / System 1 variants |
+| [VITA-WAM walkthrough](docs/vita_wam_walkthrough.md) | VITA flow matching explained, with a CPU toy (`hale-wam-vita-toy`) |
 | [LLM backbones](docs/llm_backbone.md) | pretrained LLM decoders with LoRA |
 | [Vision encoders and validation](docs/vision_encoders_and_validation.md) | SigLIP / CLIP, held-out metrics |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
