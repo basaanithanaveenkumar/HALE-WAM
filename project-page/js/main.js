@@ -1,0 +1,39 @@
+/** Entry point: wires the page's elements to their classes. */
+import { CitationCopier } from './citation_copier.js';
+import { HeroStream } from './hero_stream.js';
+import { LossChart } from './loss_chart.js';
+import { SamplingDemo } from './sampling_demo.js';
+
+const byId = (id) => document.getElementById(id);
+
+new HeroStream(byId('hero-canvas'));
+
+const demos = [new SamplingDemo(byId('euler-canvas'), 'euler'), new SamplingDemo(byId('mean-canvas'), 'mean')];
+byId('steps').addEventListener('input', (event) => {
+  const steps = Number(event.target.value);
+  byId('steps-value').textContent = steps;
+  demos.forEach((demo) => demo.restart(steps));
+});
+byId('replay').addEventListener('click', () => demos.forEach((demo) => demo.restart()));
+
+new CitationCopier(byId('copy'), byId('bibtex'), byId('copy-status'));
+
+async function loadChart() {
+  const svg = byId('loss-chart');
+  try {
+    const response = await fetch('./data/droid_losses.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const chart = new LossChart(svg, await response.json());
+    const buttons = document.querySelectorAll('[data-metric]');
+    buttons.forEach((button) => button.addEventListener('click', () => {
+      buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      chart.show(button.dataset.metric);
+    }));
+    chart.show('video');
+  } catch (error) {
+    console.error('Could not load the loss curves', error);
+    svg.closest('figure').querySelector('figcaption').textContent = 'The loss curves could not be loaded.';
+  }
+}
+
+loadChart();
