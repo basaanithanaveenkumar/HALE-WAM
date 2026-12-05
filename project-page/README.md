@@ -15,5 +15,5 @@ python3 -m http.server -d project-page 8000
 | Path | Contents |
 |---|---|
 | `index.html`, `style.css` | page and red theme |
-| `js/` | hero animation, MeanFlow toy, loss chart, BibTeX copy (one class per file) |
+| `js/` | hero particle flow, MeanFlow toy, loss chart, BibTeX copy (one class per file) |
 | `data/droid_losses.json` | per-epoch losses of the two one-episode DROID runs, read from their `train.log` |
