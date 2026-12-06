@@ -1,0 +1,65 @@
+"""Trains a fresh copy of the model's flow-matching action head on cached features."""
+
+from __future__ import annotations
+
+import torch
+
+from Halo_VLA.benchmark.episode_features import EpisodeFeatures
+from Halo_VLA.config.sections.vita import VitaTrainConfig
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.heads.flow_action_decoder import FlowActionDecoder
+
+
+class FlowHeadTrainer:
+    """A control for the VITA head: same frozen features, steps, batch size and optimiser.
+
+    The model's own loss and sampler are used, with its head swapped for a freshly initialised
+    one of the same shape.
+
+    Args:
+        model: the frozen model; it keeps its original head after :meth:`train`.
+        features: the episode's features.
+        config: steps, batch size and optimiser settings (the VITA loss weights do not apply).
+    """
+
+    def __init__(self, model: HaloVLM, features: EpisodeFeatures, config: VitaTrainConfig) -> None:
+        self.model, self.features, self.config = model, features, config
+
+    def _fresh_head(self) -> FlowActionDecoder:
+        trained = self.model.flow_matching_action_decoder
+        time_dim = trained.net[0].in_features - trained.action_dim_flat - trained.obs_dim
+        return FlowActionDecoder(
+            trained.action_dim_flat,
+            trained.obs_dim,
+            trained.hidden_dim,
+            time_dim,
+            trained.prediction,
+        ).to(self.features.actions.device)
+
+    def train(self) -> FlowActionDecoder:
+        """The trained replacement head."""
+        config, original = self.config, self.model.flow_matching_action_decoder
+        head = self._fresh_head().train()
+        optimizer = torch.optim.AdamW(
+            head.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay
+        )
+        schedule = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, config.steps, eta_min=config.min_learning_rate
+        )
+        device = self.features.actions.device
+        self.model.flow_matching_action_decoder = head
+        try:
+            for _ in range(config.steps):
+                rows = torch.randint(0, len(self.features), (config.batch_size,), device=device)
+                batch = self.features.select(rows)
+                loss = self.model.compute_flow_loss(
+                    batch["action_hiddens"], batch["actions"], batch["action_mask"]
+                )
+                optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(head.parameters(), config.grad_clip)
+                optimizer.step()
+                schedule.step()
+        finally:
+            self.model.flow_matching_action_decoder = original
+        return head.eval()

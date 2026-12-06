@@ -25,6 +25,7 @@ uv pip install -e '.[dev]'
 |---|---|
 | `nn/attention`, `nn/blocks`, `nn/moe`, `nn/positional` | attention, `TransformerBlock` / `DiTBlock`, `DeepseekMoE` + routers, RoPE (default) and time embeddings |
 | `nn/mot` | Mixture of Transformers decoder (`use_mot`, off by default) |
+| `nn/vita`, `models/vita` | VITA flow matching on a toy task (`hale-wam-vita-toy`); `docs/vita_wam_walkthrough.md` |
 | `nn/backbones`, `nn/projectors`, `nn/heads` | decoder / ViT / DiT, vision connectors, LM / state / flow-action heads |
 | `models/halo_vla/` | `HaloVLM.forward` -> `(logits, action_hiddens, visual_context_emb, world_video_query_hiddens)`; `compute_flow_loss`, `sample_actions`, `compute_visual_prediction_loss`, `predict_visual_future` |
 | `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, MeanFlow (`mean_flow.py`), VGG + SSIM + temporal losses |
