@@ -1,0 +1,11 @@
+# VITA flow matching on the toy task, with Flow Latent Alignment (paper loss weights).
+#   hale-wam-vita-toy --config configs/vita/toy.yaml
+name: toy_with_fla
+seed: 0
+device: cpu
+train:
+  steps: 3000
+  fm_weight: 1.0
+  ae_weight: 0.5
+  fla_weight: 0.25
+  rollout_steps: 1        # use the same number at run time

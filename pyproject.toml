@@ -51,6 +51,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "black>=23.0.0",
+    "pytest>=8",
     "ruff>=0.8",
     "mypy>=1.4.0",
     "isort>=5.12.0",
@@ -74,6 +75,8 @@ hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
 hale-wam-profile = "Halo_VLA.cli.profile:main"
 hale-wam-showcase = "Halo_VLA.cli.showcase:main"
 hale-wam-meanflow-film = "Halo_VLA.cli.meanflow_film:main"
+hale-wam-vita-toy = "Halo_VLA.cli.vita_toy:main"
+hale-wam-droid-compare = "Halo_VLA.cli.droid_compare:main"
 
 [project.urls]
 Repository = "https://github.com/basaanithanaveenkumar/HALE-WAM"
