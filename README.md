@@ -15,18 +15,7 @@ illustration, not a benchmark.*
 
 ## How it works
 
-```mermaid
-flowchart LR
-  CAM["camera frames"] --> VIT["vision encoder + projector"]
-  STATE["robot state"] --> SENC["state encoder"]
-  TEXT["instruction"] --> EMB["token embedding"]
-  VIT & SENC & EMB --> DEC["multimodal transformer (causal decoder)"]
-  DEC --> LM["language head: reply"]
-  DEC -- "state at the action query" --> FLOW["flow-matching head: action chunk"]
-  DEC -- "states at the frame queries and image tokens" --> DIT["DiT world model (MeanFlow): future frames"]
-  PREV["previous frame (observed, then predicted)"] --> DIT
-```
-
+The diagram is in [docs/architecture.md](docs/architecture.md#at-a-glance), with the detailed ones.
 All tokens form one causal sequence, and each head reads the decoder's output at its own tokens.
 The frame predictor samples a frame in 4 MeanFlow steps; the action head uses 24 flow-matching
 steps. The decoder can be swapped for a [Mixture of Transformers](docs/mixture_of_transformers.md)
