@@ -1,6 +1,7 @@
 /** Entry point: wires the page's elements to their classes. */
 import { CitationCopier } from './citation_copier.js';
 import { HeroStream } from './hero_stream.js';
+import { LensViewer } from './lens_viewer.js';
 import { LossChart } from './loss_chart.js';
 import { SamplingDemo } from './sampling_demo.js';
 
@@ -25,6 +26,8 @@ byId('steps').addEventListener('input', (event) => {
   demos.forEach((demo) => demo.restart(steps));
 });
 byId('replay').addEventListener('click', () => demos.forEach((demo) => demo.restart()));
+
+new LensViewer(byId('lens-frame'), byId('lens-open'), document.querySelectorAll('#lens [data-src]'));
 
 new CitationCopier(byId('copy'), byId('bibtex'), byId('copy-status'));
 
