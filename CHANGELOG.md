@@ -12,6 +12,7 @@
 ## [Unreleased] - action head and training GIF fixes
 
 ### Added
+- Technical report page (`project-page/report/`): architecture, the action head's data prediction, MeanFlow and the one-episode DROID experiment, with interactive figures. Parameter count corrected to 175.8M (DiT 43.0M) in the banner and docs.
 - Project page, MeanFlow demo: noise turns into a handwritten 2 from MNIST instead of abstract paths; the slider changes the step count and each panel reports how far the dots miss the mug.
 - Project banner (`assets/hale_wam_banner.png`, 5200 x 3940) at the top of the README and as the page's link preview; project page section "Inside the network" with the Hale-NeuralLens diagram of the model.
 - README and project page: the animation is now a full-size lossless WebP (`hale-wam-showcase --webp`) from the final checkpoint, replacing the grainy 1100 px GIF.

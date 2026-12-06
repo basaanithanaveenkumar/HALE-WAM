@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HALE-WAM technical report: reading, acting and imagining with one transformer</title>
+  <meta name="description" content="How HALE-WAM works: one causal transformer, a flow-matching action head and a MeanFlow world model, with what one DROID episode does and does not show.">
+  <meta property="og:title" content="HALE-WAM technical report">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/assets/hale_wam_banner.png">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./report.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}]})"></script>
+  <script type="module" src="./report.js"></script>
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Report links">
+      <a href="../#lens">Inside the network</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Technical report · December 2026</p>
+    <h1>Reading, acting and <em>imagining</em> with one transformer</h1>
+    <p class="dek">How HALE-WAM turns camera frames, a robot state and an instruction into a reply, a 16-step action chunk and five future frames, and what one DROID episode does and does not show.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Independent researcher</span><span>About 20 minutes</span></p>
+    <figure class="cover-figure">
+      <img src="../assets/hale_wam_banner.png" width="5200" height="3940" alt="The whole model in one picture: inputs, the multimodal transformer and its three heads, with real output of the one-episode run.">
+      <figcaption>The whole model in one picture. The photos, action curves and frames are real output of the run described in section 7.</figcaption>
+    </figure>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#problem">The problem</a></li>
+        <li><a href="#sequence">One sequence, three readouts</a></li>
+        <li><a href="#trunk">The trunk</a></li>
+        <li><a href="#actions">Actions</a></li>
+        <li><a href="#imagination">Imagination</a></li>
+        <li><a href="#training">Training it all together</a></li>
+        <li><a href="#results">What one episode shows</a></li>
+        <li><a href="#open">What is still open</a></li>
+        <li><a href="#reproduce">Reproduce it</a></li>
+        <li><a href="#refs">References</a></li>
+      </ol>
+    </aside>
+
+    <article>
+      <h2 id="problem"><span class="num">1</span>The problem: three outputs that do not look alike</h2>
+      <p class="lead-in">A robot that follows an instruction has to do three things at once. It has to <strong>read</strong> what it sees and what it was told, <strong>act</strong> by choosing the next motion, and, if we want it to understand its world, <strong>imagine</strong> what the scene will look like next.</p>
+      <p>These three outputs have nothing in common on the surface. A reply is a short sequence of tokens from a vocabulary of 49,156. An action chunk is 16 steps of 7 continuous numbers, 112 values in all. A predicted frame is 224 × 224 × 3 = 150,528 values. The usual answer is three separate models. We ask whether one trunk can serve all three, so that the language, the control and the prediction share what the model has understood about the scene.</p>
+      <p>The central difficulty is not the sharing. It is that two of the three outputs are <em>continuous</em>, and the standard way to produce continuous outputs, a diffusion or flow model, needs many network evaluations per sample. A robot that waits for 24 passes to move an arm and 4 more for every frame it imagines is a slow robot. Most of this report is about keeping those costs down without losing accuracy.</p>
+
+      <div class="box">
+        <b class="t">What we built</b>
+        <ul>
+          <li><strong>One causal transformer</strong> reads image patches, a robot-state token and the prompt as a single sequence. The reply, the action and the frames are all read from this sequence, at special query tokens (section 2).</li>
+          <li><strong>A flow-matching action head</strong> turns the decoder state at the action query into a 16 × 7 chunk. It predicts the clean action rather than the velocity, which matters more than it sounds (section 4).</li>
+          <li><strong>A DiT world model trained with MeanFlow</strong> turns the states at five frame queries into five future frames. MeanFlow learns the <em>average</em> velocity over a step, so a frame can be sampled in 4 steps, or 1 (section 5).</li>
+          <li><strong>One loss</strong> adds the three terms, trained together (section 6).</li>
+        </ul>
+      </div>
+
+      <div class="box warn">
+        <b class="t">Read this before the results</b>
+        <p>Every measured number in this report comes from <strong>one DROID episode</strong> that the model was trained on, for 8,000 steps, on a small model (21.7M weights, not the 175.8M default). It shows that the pieces train and run together. It does not show that the model generalises, and we have no robot or simulator success rate.</p>
+      </div>
+
+      <h2 id="sequence"><span class="num">2</span>One sequence, three readouts</h2>
+      <p>The model sees its inputs as one sequence of tokens. The image patches come first, because the vision encoder turns each 224 × 224 frame into 196 patch tokens (14 × 14 patches of 16 pixels). Three frames give 588 tokens. After them comes the chat prompt. On DROID it has this shape:</p>
+      <pre><code>system prompt
+user:       &lt;image&gt; &lt;image&gt; &lt;image&gt; &lt;state&gt; Task: put the marker in the pot
+            Predict the robot motion and describe the next action.
+assistant:  Executing: put the marker in the pot
+            &lt;halo_world_video&gt; ×5  &lt;halo_action&gt;</code></pre>
+      <p>The <code>&lt;state&gt;</code> slot is replaced by the output of a small state encoder. The <code>&lt;image&gt;</code> slots stay in the prompt as empty placeholders (their embedding is zero), and the patches themselves sit in front. The last six tokens are <strong>queries</strong>: five <code>&lt;halo_world_video&gt;</code>, one per future frame, and one <code>&lt;halo_action&gt;</code>. They carry no information of their own. They exist so the decoder has a place to put its answer.</p>
+      <p>Because the decoder is causal, a token reads only the tokens before it. Placing the queries at the end gives each of them the whole scene, the state, the instruction and the reply. It also gives the action query the five frame queries, so the action can use what the model has worked out about the future. The reverse does not hold. The frame queries never see the action query, and the language tokens never see either.<span class="sn"><sup>1</sup><span class="sn-body" data-n="1">The order is a choice, not a law. Putting the action query before the frame queries would let the frames depend on the action instead. We kept the images-state-words-frames-action order because it matches how the data are described: what was seen, what was said, what will be seen, what to do.</span></span></p>
+
+      <figure class="fig wide" id="attn">
+        <div class="card">
+          <div class="attn">
+            <div class="attn-grid">
+              <svg class="attn-map" role="img" aria-label="Block causal mask: each row of tokens reads the groups to its left"></svg>
+              <div class="attn-say" aria-live="polite"></div>
+            </div>
+            <noscript><p>JavaScript is off: each group of tokens reads itself and every group listed above it in the sequence, and nothing below.</p></noscript>
+          </div>
+        </div>
+        <figcaption>The causal mask, one block per group of tokens (the blocks are not drawn to scale; the image patches are 588 of the roughly 670 tokens). Click a row to see what it reads, and who reads it.</figcaption>
+      </figure>
+
+      <p>Each head then picks out its own tokens. The language head runs on every position, and is trained only on the reply. The flow-matching head takes the decoder state at <code>&lt;halo_action&gt;</code>. The world model takes the five states at <code>&lt;halo_world_video&gt;</code> as per-frame queries, plus a pooled summary of the image-patch states as context. Nothing else is shared: no head sees another head's output.</p>
+
+      <h2 id="trunk"><span class="num">3</span>The trunk</h2>
+      <p>The default model has <strong>175.8M weights</strong>.<span class="sn"><sup>2</sup><span class="sn-body" data-n="2">Counted with <code>sum(p.numel())</code> on <code>HaloVLM(HaloVLMConfig())</code>. Earlier notes in the repository said 176.3M; the code gives 175.76M, with the DiT at 43.04M.</span></span> Figure 2 shows where they sit. The decoder is the largest part, but the two vocabulary matrices (token embedding and language-model head, 25.2M each) together are almost as big, and the world model is a quarter of the whole.</p>
+      <figure class="fig"><img class="pad" src="figures/params.svg" alt="Stacked bar of parameters per component" width="780" height="230">
+        <figcaption>Weights per component of the default model, counted from the code.</figcaption></figure>
+
+      <h3>Seeing and sensing</h3>
+      <p>A six-layer vision transformer (16 heads, width 512, 16-pixel patches) turns each frame into 196 tokens, and a small MLP projector maps them to the decoder's width. The robot state, 32 numbers by default and 7 in the DROID run, goes through a two-hidden-layer MLP to become a single token. Words are looked up in an embedding table of 49,156 rows (the SmolLM tokenizer plus four special tokens).</p>
+
+      <h3>The decoder block</h3>
+      <p>The decoder has eight blocks. Each normalises, runs causal self-attention with 16 heads and rotary positions, adds the result back, normalises again, and runs a feed-forward network.<span class="sn"><sup>3</sup><span class="sn-body" data-n="3">The attention uses RoPE (Su et al., 2021) inside the attention. A learned position table is available instead (<code>pos_encoding: learned</code>).</span></span> The feed-forward network is a <strong>mixture of experts</strong> in the DeepSeek style: two shared experts that every token uses, and six routed experts of which a router picks two per token.</p>
+      <figure class="fig wide"><img class="pad" src="figures/block.svg" alt="Diagram of one decoder block" width="1110" height="210">
+        <figcaption>One block. The experts are small (614 wide), so the block is much cheaper than eight full-width feed-forward networks.</figcaption></figure>
+      <p>One thing to know about the experiment later: <strong>the one-episode run switches the experts off.</strong> It uses a dense two-layer decoder of width 128 with 4 heads, a two-layer vision transformer, and a DiT of width 256 and depth 4, which is 21.7M weights in all. Everything in section 7 is about that small model.</p>
+
+      <h3>Swapping the decoder</h3>
+      <p>The trunk is replaceable. Two alternatives share the same heads.</p>
+      <ul>
+        <li><strong>Mixture of Transformers.</strong> Image-and-text tokens, frame queries and the action query each get their own transformer weights (norms, query-key-value projections, feed-forward), and the three experts talk through <em>one</em> joint causal attention. The idea is that tokens of different kinds should not have to share every weight. It triples the decoder's weights.</li>
+        <li><strong>A pretrained language model with LoRA.</strong> The decoder is replaced by a pretrained causal LM, whose hidden states are projected back to the width the heads expect.</li>
+      </ul>
+      <p>We measured the first one. On this episode it was <em>slower and less accurate</em> on actions (section 7), so it stays off by default.</p>
+
+      <h2 id="actions"><span class="num">4</span>Actions: flow matching, and predicting the data</h2>
+      <p>The action head is a flow-matching model. It carries a random starting chunk \(x_0 \sim \mathcal{N}(0, I)\) to the demonstrated chunk \(x_1\) along a straight line, \(x_t = (1-t)\,x_0 + t\,x_1\), so the velocity along the line is constant, \(v = x_1 - x_0\). The network is trained to predict it, given the point \(x_t\), the time \(t\) and one condition vector, the decoder state \(h\) at the action query.</p>
+      <p>The head itself is an MLP: it takes the flattened noisy chunk (112 values), a 128-dimensional time embedding and the 512-dimensional condition, and passes them through three hidden layers of 1,024. At 3.0M weights it is 1.7% of the model. An MLP is enough because the whole observation has already been squeezed into one vector by the decoder, so there is nothing left for the head to attend to.</p>
+
+      <h3>What the head outputs</h3>
+      <p>Here a detail turned out to matter. The head's output is not the velocity. It is the <strong>clean chunk</strong> \(\hat x_1\), and the velocity is derived from it:</p>
+      <div class="eq">\[ \hat v \;=\; \frac{\hat x_1 - x_t}{\max(1-t,\;0.05)} \]</div>
+      <p>The loss is still the squared error on the velocity, \(\lVert \hat v - (x_1 - x_0) \rVert^2\), masked to the real action steps. We changed to this parametrisation after finding that a plain MLP asked for the velocity has to copy every noisy input and rescale it, which it does badly. Overfitting a single 512-value chunk, the velocity version left a sample error of 0.62; the data version left 0.006.<span class="sn"><sup>4</sup><span class="sn-body" data-n="4">From the docstring of <code>FlowActionDecoder</code>; it describes a one-chunk overfit test. The clamp at 0.05 keeps the division bounded when \(t\) approaches 1. Predicting the clean sample instead of the velocity or the noise is the choice Li &amp; He (2025) argue for in image generation.</span></span> The target is the same line; only the network's job changed from "write the difference" to "write the answer", and the answer is a smooth, low-variation chunk that an MLP can produce directly.</p>
+
+      <h3>Sampling</h3>
+      <p>At run time we start from noise and take equal Euler steps, \(x \leftarrow x + \hat v\,\Delta t\), 24 of them by default. The condition \(h\) is computed once; only the small MLP runs 24 times.</p>
+      <figure class="fig"><img class="pad" src="figures/sampler_tradeoffs.svg" alt="Bar charts of the sampler trade-offs" width="900" height="310">
+        <figcaption>Measured on the one-episode model (Apple M4, GPU, batch 1; one trained model, evaluated on its training data; action error averaged over 3 noise seeds). Left: the error of the action chunk hardly changes from 24 to 4 steps, and roughly doubles at 1. Right: see section 5.</figcaption></figure>
+      <p>So how many steps does the head need? On this model, almost none beyond 4. Going from 24 to 10 steps raised the error by 5%, to 4 steps by 16%, and to 1 step by 85%, as Figure 4 shows. The head costs 5.9 ms at 24 steps and 0.5 ms at 1 on the GPU, against a 19 ms backbone, so the saving is small in absolute terms: the action head is not where the time goes.</p>
+
+      <h2 id="imagination"><span class="num">5</span>Imagination: a world model that can jump</h2>
+      <p>The world model is a Diffusion Transformer that works directly on pixels. It splits a frame into 8 × 8 patches (28 × 28 = 784 tokens at 224 pixels), runs eight transformer blocks at width 512, and un-patches back to an image. It predicts five frames, one third of a second apart in the DROID run.</p>
+
+      <h3>What it is conditioned on</h3>
+      <figure class="fig wide"><img class="pad" src="figures/world_conditioning.svg" alt="Conditioning stack of the world model" width="1100" height="266">
+        <figcaption>The conditioning of one future frame. The stack runs once per frame, so each of the five frames gets its own vector.</figcaption></figure>
+      <p>Each frame has its own query, the decoder state at its <code>&lt;halo_world_video&gt;</code> token. A cross-attention and a small feed-forward network let it read a context vector: the decoder's image-patch states, mean-pooled per frame and then across frames. Because that context is <em>one</em> vector, the softmax inside this cross-attention runs over a single key, and the layer reduces to adding a projection of the context to the query. We note this because it means the frame's identity comes from the query and the frame-index embedding, and the scene from the context and from the previous frame.</p>
+      <p>The previous frame matters most for the picture. A small convolutional encoder turns it into a vector that is added to the condition, so the DiT does not have to rebuild the scene from nothing; it only has to decide what changes. At inference the frames are generated one after the other, and each predicted frame becomes the "previous frame" of the next. During training the true previous frame is used instead (teacher forcing), with a 20% dropout on its encoding so the model does not lean on perfect inputs.<span class="sn"><sup>5</sup><span class="sn-body" data-n="5">The gap between the true previous frame in training and the model's own previous frame at inference is the standard exposure problem of autoregressive models. We have not measured how much it costs here.</span></span> In 10% of training steps the whole condition is replaced by a learned null vector, which makes classifier-free guidance (Ho &amp; Salimans, 2022) available; sampling uses a guidance scale of 1 unless asked.</p>
+      <p>The condition then joins the time information. The DiT receives the start of the interval \(r\) and its length \(t - r\), embeds both, and combines them with the condition as \(\tilde c = \sigma(W c)\odot \mathrm{emb}(r, t-r) + W' c\). Every block turns \(\tilde c\) into a shift, a scale and a gate for its attention and its MLP.</p>
+
+      <h3>Why MeanFlow</h3>
+      <p>Flow matching learns the velocity at one instant, \(v(z_t, t)\). The true paths that carry noise to data are curved, so a big step along the tangent misses. That is why diffusion samplers need many small steps. <strong>MeanFlow</strong> (Geng et al., 2025) learns instead the <em>average</em> velocity over an interval \([r, t]\):</p>
+      <div class="eq">\[ u(z_r, r, t) \;=\; \frac{z_t - z_r}{t - r}, \qquad z_t = z_r + (t-r)\,u(z_r, r, t). \]</div>
+      <p>With \(r = 0\) and \(t = 1\) this jumps from noise to a frame in one evaluation. Try it below. Every dot has its own curved path from a noise sample to a point of a handwritten digit. The left panel takes Euler steps along the tangent; the right panel takes the chord, which is the exact average velocity.</p>
+
+      <figure class="fig wide demo-wrap" id="demo">
+        <div class="card">
+          <div class="comparison">
+            <div><p class="formula">Instantaneous velocity: x ← x + Δt · v(x, t)</p><canvas id="euler-canvas" role="img" aria-label="Dots take Euler steps towards a handwritten 2 and miss it when steps are large."></canvas></div>
+            <div><p class="formula">Average velocity: x ← x + (t − r) · u(x, r, t)</p><canvas id="mean-canvas" role="img" aria-label="Dots take chords and land exactly on the handwritten 2 for any number of steps."></canvas></div>
+          </div>
+          <div class="controls">
+            <button type="button" id="replay">Replay</button>
+            <label for="steps">Sampling steps <output id="steps-value" for="steps">4</output></label>
+            <input type="range" id="steps" min="1" max="12" value="4">
+          </div>
+          <noscript><p>JavaScript is off. With one Euler step the dots miss the digit by about half its width; with the average velocity they land on it for any number of steps.</p></noscript>
+        </div>
+        <figcaption>A toy with exact velocities, where the digit is image 25 of the MNIST training set. A trained network only approximates the average velocity; the toy shows why learning it is worth the trouble.</figcaption>
+      </figure>
+
+      <h3>How a network learns the average velocity</h3>
+      <p>The network cannot be trained on \(u\) directly, because nobody measures an average velocity. Differentiating \((t-r)\,u\) with respect to \(r\) gives an identity that only needs the instantaneous velocity \(v = x_1 - x_0\) of the straight path:</p>
+      <div class="eq">\[ u \;=\; v + (t-r)\,\frac{d u}{d r}, \qquad \frac{d u}{d r} = v\cdot\partial_z u + \partial_r u. \]</div>
+      <p>The total derivative \(du/dr\) is one forward-mode derivative (a Jacobian-vector product) of the network along the direction \((\dot z, \dot r, \dot t) = (v, 1, 0)\). The training target is \(v + (t-r)\,du/dr\) with the derivative detached, and the loss is the squared error between the network and that target. When \(r = t\) the identity reads \(u = v\): ordinary flow matching. We compute the product in full precision, because a derivative loses too many bits under mixed precision.</p>
+      <p>Three choices keep the training stable.</p>
+      <ul>
+        <li><strong>Mixing instants and intervals.</strong> 25% of samples train an interval (\(r &lt; t\)), and the rest train an instant (\(r = t\)), which anchors the network to the plain flow.</li>
+        <li><strong>Times from a broad logit-normal.</strong> The two times are sigmoids of normal draws with standard deviation 1.6. A narrower distribution gave clearly worse frames, because sampling starts near \(t = 0\) and those times were hardly trained.</li>
+        <li><strong>An adaptive weight.</strong> Each sample's loss is multiplied by \(1/(\text{error}+10^{-3})^{0.5}\), computed without gradient, which damps samples with large errors.</li>
+      </ul>
+      <p>On top of the MeanFlow loss we add image-space losses, a VGG perceptual loss (weight 0.1) and a structural-similarity loss (weight 0.4), because pure regression blurs. They need a clean image, which the network gives only for instants: \(\hat x_1 = z_r + (1-r)\,\hat u\) is correct when \(r = t\). So these two losses are computed on the instant samples only.</p>
+
+      <h3>What one step costs and gives</h3>
+      <p>On the one-episode model, sampling the five frames in <strong>1 step instead of 4</strong> took 88 ms instead of 341 ms on the GPU (3.8 times faster) and scored the same, 22.28 dB against 22.29 dB peak signal-to-noise ratio. Two cautions. PSNR favours blurry pictures, so look at the frames before relying on it. And the baseline of simply <em>copying the last observed frame</em> scores 21.65 dB, so the predictor is about 0.6 dB ahead of doing nothing (section 7).</p>
+
+      <h2 id="training"><span class="num">6</span>Training it all together</h2>
+      <p>One forward pass produces everything: the logits, the decoder state at the action query, the pooled image context and the five frame-query states. The loss is a weighted sum:</p>
+      <div class="eq">\[ \mathcal{L} \;=\; \mathcal{L}_{\text{lang}} \;+\; w_a\,\mathcal{L}_{\text{action}} \;+\; w_v\,\mathcal{L}_{\text{visual}} \]</div>
+      <table class="data">
+        <caption>The three terms and how they are set in the one-episode run</caption>
+        <thead><tr><th>Term</th><th>What it is</th><th class="n">Weight</th></tr></thead>
+        <tbody>
+          <tr><td>\(\mathcal{L}_{\text{lang}}\)</td><td>Next-token cross-entropy on the assistant reply only; the system prompt and the user turn are masked.</td><td class="n">1</td></tr>
+          <tr><td>\(\mathcal{L}_{\text{action}}\)</td><td>Flow-matching squared error on the velocity, over the real (unpadded) action steps.</td><td class="n">2</td></tr>
+          <tr><td>\(\mathcal{L}_{\text{visual}}\)</td><td>MeanFlow loss + 0.1 × VGG perceptual + 0.4 × (1 − SSIM) on the frames.</td><td class="n">8</td></tr>
+        </tbody>
+      </table>
+      <p>The weights are configuration values (2 for the action and 8 for the frames in this run), and we have not studied how sensitive the results are to them. Training uses AdamW with a cosine schedule, gradient clipping at 1.0 and gradient accumulation; the one-episode run uses a learning rate of 3e-4 and a batch of 4. It runs under DistributedDataParallel on every visible GPU by default.</p>
+      <p>The data come from three sources. <strong>EO-Data1.5M</strong> has images and language but no future frames, so it trains language and actions only. <strong>AIRoA MoMa</strong> and <strong>DROID</strong> are robot videos, and they train the world model as well. Each sample gives three past frames (the observation) and, for the video sources, the next five frames and the next 16 actions as targets.</p>
+
+      <h2 id="results"><span class="num">7</span>What one episode shows, and what it does not</h2>
+      <p>To check that the pieces fit together, we trained the small model on one episode of DROID (<code>lerobot/droid_100</code>): 131 moments, each with 3 past frames, 5 future frames and 16 actions. It trained for 8,000 steps (250 epochs) with and without Mixture of Transformers. All numbers below are on that episode, which the model has seen.</p>
+
+      <figure class="fig wide" id="loss">
+        <div class="card">
+          <div class="chart-head">
+            <div class="legend"><span class="single"><i></i>Single decoder</span><span class="mot"><i></i>Mixture of Transformers</span></div>
+            <div class="tabs" role="group" aria-label="Loss shown">
+              <button type="button" data-metric="video" aria-pressed="true">Video</button>
+              <button type="button" data-metric="action" aria-pressed="false">Action</button>
+              <button type="button" data-metric="language" aria-pressed="false">Language</button>
+            </div>
+          </div>
+          <svg id="loss-chart" viewBox="0 0 640 300" role="img" aria-label="Training loss against training step for both decoders."></svg>
+        </div>
+        <figcaption>Per-epoch training loss (log scale) against step. The two decoders end within noise of each other: language 0.0008 for both, action 0.0448 against 0.0400, video 0.3544 against 0.3573. The training loss alone would have favoured Mixture of Transformers on actions. Section 7.2 shows it does not.</figcaption>
+      </figure>
+
+      <h3>7.1 What the model predicts</h3>
+      <figure class="fig wide"><img src="figures/frames.jpg" alt="Observed, predicted and recorded frames" width="1832" height="556">
+        <figcaption>One moment 6.5 s into the episode. Top: the three observed frames. Middle: the five frames HALE-WAM predicted. Bottom: the five that were recorded at the same times. The prediction keeps the static scene (the table, the pot) but does not draw the arm, which is clear in the observed and recorded frames. Blocky patches appear where the arm should be.</figcaption></figure>
+      <p>The language head is exact: it writes "Executing: put the marker in the pot" with 100% next-token accuracy. The action chunk has a mean squared error of 0.0033 with 24 steps, against 0.0513 for always answering the average action, so it has learned the episode. The frames are the weak part: they keep the static scene, but the arm, the one thing that moves, is missing and leaves blocky patches. That is what a 0.6 dB gain over copying the last frame looks like.</p>
+
+      <h3>7.2 Mixture of Transformers did not help</h3>
+      <table class="data">
+        <caption>Single decoder against Mixture of Transformers, same data, 8,000 steps each (Apple M4; medians; actions averaged over 3 noise seeds)</caption>
+        <thead><tr><th>Measure</th><th class="n">Single</th><th class="n">MoT</th></tr></thead>
+        <tbody>
+          <tr><td>Weights</td><td class="n">21.73M</td><td class="n">22.26M</td></tr>
+          <tr class="hl"><td>Action MSE, 24 steps</td><td class="n">0.0033</td><td class="n">0.0054 (+66%)</td></tr>
+          <tr><td>Frame PSNR, 4 MeanFlow steps</td><td class="n">22.29 dB</td><td class="n">22.52 dB</td></tr>
+          <tr><td>Text next-token accuracy</td><td class="n">100%</td><td class="n">100%</td></tr>
+          <tr class="hl"><td>Policy latency, batch 1, GPU</td><td class="n">26.6 ms</td><td class="n">63.4 ms</td></tr>
+          <tr><td>Throughput, batch 16, GPU</td><td class="n">92 / s</td><td class="n">75 / s</td></tr>
+        </tbody>
+      </table>
+      <p>MoT lost 66% on action error and gained 0.2 dB on frames. It was 2.4 times slower per sample on the GPU. We have not profiled why; a likely cause, from reading the code, is that each expert picks its tokens with boolean masks, which this GPU handles poorly. The training loss had pointed the other way (action 0.0400 against 0.0448), a reminder that on one memorised episode training loss and held-out behaviour are different things.<span class="sn"><sup>6</sup><span class="sn-body" data-n="6">The full tables, and a comparison with a VITA-style one-step action head, are in <code>docs/droid_comparison.md</code> on the <code>feat/vita-wam-walkthrough</code> branch. The key result there: a plain MLP regression head matched most of that head's accuracy gain, so the gain came from predicting deterministically, not from the flow.</span></span></p>
+
+      <h3>7.3 What the experiment cannot tell us</h3>
+      <ul>
+        <li><strong>Generalisation.</strong> One episode, trained on. There is no held-out episode, so every accuracy is a fit, not a test.</li>
+        <li><strong>Control.</strong> We have no closed-loop success rate on a robot or in a simulator. A low action error on recorded actions does not mean the chunk would succeed when executed.</li>
+        <li><strong>Seeds.</strong> One training run per configuration. The 66% gap is large, but a single run each cannot separate a real effect from run-to-run noise.</li>
+        <li><strong>Frames.</strong> The predicted frames are only 0.6 dB better than copying the last one. That is a modest gain, and the current model is better described as keeping the scene still than as predicting how it moves.</li>
+        <li><strong>The default size.</strong> The 175.8M-weight model with the mixture-of-experts decoder was built and traced, but not trained on the video data in this report.</li>
+      </ul>
+
+      <h2 id="open"><span class="num">8</span>What is still open</h2>
+      <ul>
+        <li><strong>Held-out data.</strong> Train on many episodes and evaluate on others. This turns the experiment into a test, and is the first thing to do.</li>
+        <li><strong>Does the world model help the policy?</strong> The three heads share a trunk, but we have not ablated the frame loss to see whether imagining helps acting. It could as easily compete for capacity.</li>
+        <li><strong>A fair frame metric.</strong> PSNR rewards blur. A learned perceptual distance, or a downstream test such as whether the predicted frames let a controller do better, would say more.</li>
+        <li><strong>MeanFlow for actions.</strong> The action head needs 4 or more steps for its best accuracy, and a mean-velocity head could take one. Whether it keeps the accuracy is untested here.</li>
+        <li><strong>Mixture of Transformers at scale.</strong> On one episode it lost. With more data and a larger model the answer could change; the comparison is cheap to repeat.</li>
+      </ul>
+
+      <h2 id="reproduce"><span class="num">9</span>Reproduce it</h2>
+      <pre><code>git clone https://github.com/basaanithanaveenkumar/HALE-WAM.git
+cd HALE-WAM
+uv venv --python 3.12 &amp;&amp; source .venv/bin/activate
+uv pip install -e .
+
+# smoke test, about a minute on an Apple GPU
+hale-wam-train --config configs/overfit.yaml
+
+# the run of this report: one DROID episode, about five hours on an Apple GPU
+hale-wam-train --config configs/droid_one_episode.yaml
+
+# animate a checkpoint (add --webp for the sharp version used on the project page)
+hale-wam-showcase --checkpoint outputs/experiments/droid_without_mot/halo_vla_epoch250.pt \
+                  --dataset droid --droid_data_root outputs/data/droid_one_episode</code></pre>
+      <p>The interactive diagram of every layer, linked to its code, is on the <a href="../#lens">project page</a>; it is drawn by <a href="https://github.com/basaanithanaveenkumar/Hale-NeuralLens">Hale-NeuralLens</a>. The full configuration reference is in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a>, and the code layout in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/architecture.md"><code>docs/architecture.md</code></a>.</p>
+
+      <h2 id="refs"><span class="num">10</span>References</h2>
+      <ol class="refs">
+        <li>Geng, Deng, Bai, Kolter, He. <em>Mean Flows for One-step Generative Modeling.</em> arXiv:2505.13447, 2025.</li>
+        <li>Lipman, Chen, Ben-Hamu, Nickel, Le. <em>Flow Matching for Generative Modeling.</em> ICLR 2023.</li>
+        <li>Peebles, Xie. <em>Scalable Diffusion Models with Transformers (DiT).</em> ICCV 2023.</li>
+        <li>Su, Lu, Pan, Murtadha, Wen, Liu. <em>RoFormer: Enhanced Transformer with Rotary Position Embedding.</em> 2021.</li>
+        <li>Dai et al. <em>DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models.</em> 2024.</li>
+        <li>Ho, Salimans. <em>Classifier-Free Diffusion Guidance.</em> 2022.</li>
+        <li>Li, He. <em>Back to Basics: Let Denoising Generative Models Denoise.</em> 2025.</li>
+        <li>Khazatsky et al. <em>DROID: A Large-Scale In-the-Wild Robot Manipulation Dataset.</em> 2024.</li>
+        <li>LeCun, Bottou, Bengio, Haffner. <em>Gradient-based learning applied to document recognition.</em> (MNIST) 1998.</li>
+      </ol>
+    </article>
+  </div>
+  <footer class="report-foot">HALE-WAM is MIT licensed. The report's figures come from the code and from the runs it describes; the loss curves load from <code>data/droid_losses.json</code>. <a href="../">Back to the project page</a>.</footer>
+</body>
+</html>
