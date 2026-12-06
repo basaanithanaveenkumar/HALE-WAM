@@ -29,7 +29,7 @@ with torch.no_grad():
 print(logits.shape, actions.shape, frames.shape)
 ```
 
-The default model has 176.3M parameters.
+The default model has 175.8M parameters.
 
 ## Training
 
