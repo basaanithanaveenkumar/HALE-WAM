@@ -1,4 +1,4 @@
-"""Training dataloaders selectable by ``--dataset`` (EO-Data1.5M, DROID, AIRoA MoMa)."""
+"""Training dataloaders selectable by ``--dataset`` (EO-Data1.5M, DROID, AIRoA MoMa, language)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 from Halo_VLA.dataloader.airoa_moma_dataset import build_airoa_moma_dataloader
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
 from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.dataloader.language_dataset import build_language_dataloader
 
 #: ``--dataset`` -> builder ``(args, img_size, tokenizer) -> DataLoader``.
 TRAIN_DATALOADERS = NamedRegistry("training dataset")
@@ -83,6 +84,27 @@ def _build_moma_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) 
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
+    )
+
+
+@TRAIN_DATALOADERS.register_module(name="language")
+def _build_language_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
+    """A text dataset (TinyStories by default): the model reads text and dreams the next chunks."""
+    return build_language_dataloader(
+        batch_size=args.batch_size,
+        num_workers=args.num_workers,
+        tokenizer=tokenizer,
+        dataset_name=args.language_dataset,
+        text_column=args.language_text_column,
+        split=args.language_split,
+        streaming=args.language_streaming,
+        img_size=img_size,
+        max_seq_len=args.max_seq_len,
+        words_per_frame=args.language_words_per_frame,
+        num_context_chunks=args.language_context_chunks,
+        num_predict_frames=args.num_predict_frames,
+        max_samples=args.max_samples,
+        shuffle=True,
     )
 
 
