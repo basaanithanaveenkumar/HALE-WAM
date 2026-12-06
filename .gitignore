@@ -76,3 +76,4 @@ __pycache__/
 *.log
 # Project page preview copies (populated by the Pages workflow)
 project-page/assets/hale_wam_droid.webp
+project-page/assets/hale_wam_banner.png

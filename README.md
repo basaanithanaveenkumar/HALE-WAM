@@ -1,5 +1,7 @@
 # HALE-WAM
 
+![HALE-WAM: one transformer that reads, acts and imagines. Inputs, the multimodal transformer and its three heads, drawn with real model output.](assets/hale_wam_banner.png)
+
 A compact world-action model (WAM). One causal transformer reads camera frames, robot state and an
 instruction, and produces three things: a text reply, a 16-step action chunk (flow matching) and
 predictions of future frames (a Diffusion Transformer trained with MeanFlow).

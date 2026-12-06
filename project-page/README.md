@@ -6,7 +6,7 @@ on every push to `main` that touches it.
 ## Preview
 
 ```bash
-cp assets/hale_wam_droid.webp project-page/assets/   # the workflow does this when publishing
+cp assets/hale_wam_droid.webp assets/hale_wam_banner.png project-page/assets/   # the workflow does this when publishing
 python3 -m http.server -d project-page 8000
 ```
 
