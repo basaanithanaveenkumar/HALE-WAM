@@ -103,15 +103,15 @@
       <div class="inner">
         <p class="kicker">How the world model samples frames</p>
         <h2 id="meanflow-title">Why <em>MeanFlow?</em></h2>
-        <p class="lead">Sampling a frame means carrying a cloud of noise to the picture, one step at a time. Here the picture is a mug: every dot starts as noise on the left and has to end on its own point of the mug. Flow matching learns the velocity at one instant, so a large step runs straight along the tangent and misses the curved path. MeanFlow learns the average velocity over the step, so one jump lands on the mug.</p>
+        <p class="lead">Sampling a frame means carrying a cloud of noise to the picture, one step at a time. Here the picture is a handwritten 2 from the MNIST dataset: every dot starts as noise on the left and has to end on its own point of the digit. Flow matching learns the velocity at one instant, so a large step runs straight along the tangent and misses the curved path. MeanFlow learns the average velocity over the step, so one jump lands on the digit.</p>
         <div class="comparison">
           <figure class="card">
             <figcaption><h3>Instantaneous velocity</h3><p class="formula">x ← x + Δt · v(x, t)</p></figcaption>
-            <canvas id="euler-canvas" role="img" aria-label="A cloud of dots takes straight Euler steps along the tangent of curved paths towards a mug shape; with large steps the dots miss the mug."></canvas>
+            <canvas id="euler-canvas" role="img" aria-label="A cloud of dots takes straight Euler steps along the tangent of curved paths towards a handwritten 2; with large steps the dots miss the digit."></canvas>
           </figure>
           <figure class="card">
             <figcaption><h3>Average velocity</h3><p class="formula">x ← x + (t − r) · u(x, r, t)</p></figcaption>
-            <canvas id="mean-canvas" role="img" aria-label="The same cloud of dots jumps along chords of the curved paths and lands exactly on the mug shape for any number of steps."></canvas>
+            <canvas id="mean-canvas" role="img" aria-label="The same cloud of dots jumps along chords of the curved paths and lands exactly on the handwritten 2 for any number of steps."></canvas>
           </figure>
         </div>
         <div class="controls">
@@ -119,7 +119,7 @@
           <label for="steps">Sampling steps <output id="steps-value" for="steps">4</output></label>
           <input type="range" id="steps" min="1" max="12" value="4">
         </div>
-        <p class="note">A 2-D illustration with exact velocities, and the dashed lines are each dot's true path. A trained network only approximates them. Move the slider: with many Euler steps the mug sharpens, MeanFlow is right from one step.</p>
+        <p class="note">A 2-D illustration with exact velocities, and the dashed lines are each dot's true path. A trained network only approximates them. The digit is image 25 of the MNIST training set (LeCun et al.). Move the slider: with many Euler steps the 2 sharpens, MeanFlow is right from one step.</p>
       </div>
     </section>
 
