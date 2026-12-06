@@ -12,6 +12,7 @@
 ## [Unreleased] - action head and training GIF fixes
 
 ### Added
+- Project banner (`assets/hale_wam_banner.png`, 5200 x 3940) at the top of the README and as the page's link preview; project page section "Inside the network" with the Hale-NeuralLens diagram of the model.
 - README and project page: the animation is now a full-size lossless WebP (`hale-wam-showcase --webp`) from the final checkpoint, replacing the grainy 1100 px GIF.
 - `hale-wam-meanflow-film`: an animation explaining MeanFlow (a 2-D toy trained with the repo's `MeanFlow` class, the training steps, and optionally sampling paths of a checkpoint).
 - Mixture of Transformers decoder (`nn/mot`, `model.mot.enabled`, off by default); see `docs/mixture_of_transformers.md`.
