@@ -1,19 +1,30 @@
 import { CanvasScene } from './canvas_scene.js';
+import { MugShape } from './mug_shape.js';
 
-const PATHS = 9;
-const ZOOM = 0.72; // leaves room for Euler overshoot above and below the paths
-const SECONDS = 3.2; // time to run all sampling steps once
+const POINTS = 700;
+const SECONDS = 3.4; // time to run all sampling steps once
+const SAMPLED = 7; // particles whose full curved path is drawn
 
 /**
- * Toy sampler on curved 2-D paths.
- * "euler" steps along the tangent (instantaneous velocity); "mean" steps along the
- * chord (exact average velocity), which is what MeanFlow learns to predict.
+ * Turns a cloud of noise into a mug, to show why the size of a sampling step matters.
+ * Every dot follows its own curved path from noise to a point of the mug.
+ * "euler" steps along the tangent at the start of the step (instantaneous velocity);
+ * "mean" steps along the chord (the exact average velocity), which is what MeanFlow learns.
  */
 export class SamplingDemo extends CanvasScene {
   constructor(canvas, mode) {
     super(canvas);
     this.mode = mode;
     this.steps = 4;
+    this.mug = new MugShape(POINTS);
+    this.random = MugShape.generator(21);
+    // Each dot's noise start (unit offsets from the cloud centre) and the sign and size of its bend.
+    this.noise = this.mug.points.map(() => [this.gauss(), this.gauss()]);
+    this.bend = this.mug.points.map(() => (this.random() < 0.5 ? -1 : 1) * (0.05 + 0.05 * this.random()));
+  }
+
+  gauss() {
+    return Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
   }
 
   restart(steps = this.steps) {
@@ -22,57 +33,95 @@ export class SamplingDemo extends CanvasScene {
     this.redraw();
   }
 
-  /** Point on path `index` at time t, in unit coordinates. */
-  point(index, t) {
-    const lane = index / (PATHS - 1);
-    const angle = (lane - 0.5) * 2.1;
-    const start = [0.12 + 0.05 * Math.sin(index * 7), 0.5 + (lane - 0.5) * 0.28];
-    const end = [0.68 + 0.2 * Math.cos(angle), 0.5 + 0.4 * Math.sin(angle)];
-    const bend = (index % 2 ? 1 : -1) * 0.2;
-    return [
-      start[0] + (end[0] - start[0]) * t,
-      start[1] + (end[1] - start[1]) * t + bend * Math.sin(Math.PI * t),
-    ];
+  /** Where things sit on this canvas, in pixels. */
+  layout() {
+    const unit = this.height * 0.36;
+    return {
+      unit,
+      cloud: [this.width * 0.15, this.height * 0.6],
+      mug: [this.width * 0.74, this.height * 0.62],
+    };
   }
 
-  /** Positions after each of the sampling steps, starting from the noise sample. */
-  trajectory(index) {
+  /** Start, end and curved bend (all pixels) of the path of dot `index`. */
+  route(index, place) {
+    const start = [place.cloud[0] + this.noise[index][0] * place.unit * 0.42, place.cloud[1] + this.noise[index][1] * place.unit * 0.42];
+    const [x, y] = this.mug.points[index];
+    const end = [place.mug[0] + x * place.unit, place.mug[1] + y * place.unit];
+    const run = [end[0] - start[0], end[1] - start[1]];
+    const length = Math.hypot(run[0], run[1]);
+    const side = [-run[1] / length, run[0] / length];
+    return { start, end, run, side, bend: this.bend[index] * length };
+  }
+
+  /** Point of the true path at time t in [0, 1]. */
+  along(route, t) {
+    const swing = route.bend * Math.sin(Math.PI * t);
+    return [route.start[0] + route.run[0] * t + route.side[0] * swing, route.start[1] + route.run[1] * t + route.side[1] * swing];
+  }
+
+  /** Instantaneous velocity of the true path at time t (pixels per unit time). */
+  velocity(route, t) {
+    const swing = route.bend * Math.PI * Math.cos(Math.PI * t);
+    return [route.run[0] + route.side[0] * swing, route.run[1] + route.side[1] * swing];
+  }
+
+  /** Positions after each sampling step, from the noise sample to the final one. */
+  trajectory(route) {
     const dt = 1 / this.steps;
-    const points = [this.point(index, 0)];
+    const points = [route.start];
     for (let k = 0; k < this.steps; k += 1) {
-      const t = k * dt;
       if (this.mode === 'mean') {
-        points.push(this.point(index, t + dt));
-        continue;
+        points.push(this.along(route, (k + 1) * dt));
+      } else {
+        const v = this.velocity(route, k * dt);
+        points.push([points[k][0] + dt * v[0], points[k][1] + dt * v[1]]);
       }
-      const ahead = this.point(index, t + 1e-4);
-      const here = this.point(index, t);
-      const last = points[k];
-      points.push(last.map((value, axis) => value + (dt * (ahead[axis] - here[axis])) / 1e-4));
     }
     return points;
   }
 
   draw() {
+    const { context } = this;
+    const place = this.layout();
     // Loop with a short pause on the finished picture; a still frame if motion is reduced.
-    const done = this.reducedMotion ? 1 : Math.min((this.time % (SECONDS + 1.4)) / SECONDS, 1);
-    for (let index = 0; index < PATHS; index += 1) {
-      const truth = Array.from({ length: 41 }, (_, i) => this.point(index, i / 40));
-      this.line(truth, '#c99a9a', 1, [3, 5]);
-      this.dot(truth[40], 6, '#701329', false);
+    const done = this.reducedMotion ? 1 : Math.min((this.time % (SECONDS + 1.6)) / SECONDS, 1);
+    const position = done * this.steps;
+    const whole = Math.min(Math.floor(position), this.steps - 1);
+    const routes = this.mug.points.map((_, index) => this.route(index, place));
+    const stride = Math.floor(routes.length / SAMPLED);
 
-      const points = this.trajectory(index);
-      const position = done * this.steps;
-      const whole = Math.min(Math.floor(position), this.steps - 1);
+    // 1. The goal: the mug as faint dots.
+    routes.forEach((route) => this.dot(route.end, 2.6, '#ead0cb'));
+    routes.forEach((route) => this.dot(route.start, 1.8, '#e3cbc7'));
+    context.font = '600 12px ui-monospace, monospace';
+    context.fillStyle = '#6d4a4c';
+    context.textAlign = 'center';
+    context.fillText('noise: where every dot starts', place.cloud[0] + 40, this.height - 12);
+    context.fillText('goal: a mug', place.mug[0], this.height - 12);
+
+    // 2. A few true curved paths (dashed) and the steps taken along them.
+    let miss = 0;
+    routes.forEach((route, index) => {
+      const points = this.trajectory(route);
       const head = points[whole].map((v, axis) => v + (points[whole + 1][axis] - v) * (position - whole));
-      this.line([...points.slice(0, whole + 1), head], '#b81d2c', 2, []);
-      points.slice(0, whole + 1).forEach((p) => this.dot(p, 2.5, '#b81d2c', true));
-      this.dot(head, 4.5, '#e2674f', true);
-    }
-  }
+      if (index % stride === 0) {
+        const truth = Array.from({ length: 41 }, (_, i) => this.along(route, i / 40));
+        this.line(truth, '#d9b8b3', 1, [3, 5]);
+        this.line([...points.slice(0, whole + 1), head], '#701329', 1.3, []);
+      }
+      const last = points[this.steps];
+      miss += Math.hypot(last[0] - route.end[0], last[1] - route.end[1]);
+      this.dot(head, 2.5, this.mug.colors[index]);
+    });
 
-  pixel([x, y]) {
-    return [x * this.width, (0.5 + (y - 0.5) * ZOOM) * this.height];
+    // 3. The verdict, once every step has been taken.
+    const width = place.unit * 1.75;
+    const percent = Math.round((100 * miss) / routes.length / width);
+    context.textAlign = 'left';
+    context.font = '700 13px ui-monospace, monospace';
+    context.fillStyle = done >= 1 ? (percent === 0 ? '#2f7d4f' : '#b81d2c') : '#6d4a4c';
+    context.fillText(done >= 1 ? `average miss: ${percent}% of the mug's width` : `step ${Math.min(whole + 1, this.steps)} of ${this.steps}`, 12, 22);
   }
 
   line(points, color, width, dash) {
@@ -81,19 +130,16 @@ export class SamplingDemo extends CanvasScene {
     context.lineWidth = width;
     context.setLineDash(dash);
     context.beginPath();
-    points.forEach((p) => context.lineTo(...this.pixel(p)));
+    points.forEach((p) => context.lineTo(p[0], p[1]));
     context.stroke();
     context.setLineDash([]);
   }
 
-  dot(point, radius, color, filled) {
+  dot(point, radius, color) {
     const { context } = this;
     context.beginPath();
-    context.arc(...this.pixel(point), radius, 0, Math.PI * 2);
+    context.arc(point[0], point[1], radius, 0, Math.PI * 2);
     context.fillStyle = color;
-    context.strokeStyle = color;
-    context.lineWidth = 1.5;
-    if (filled) context.fill();
-    else context.stroke();
+    context.fill();
   }
 }

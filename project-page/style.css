@@ -112,7 +112,7 @@ h3 { margin: 0; font: 690 clamp(19px, 1.7vw, 25px)/1.2 var(--display); letter-sp
 .comparison, .results-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .comparison figcaption { color: var(--ink); }
 .formula { margin: 8px 0 0; font: 500 14px var(--mono); color: var(--muted); }
-.comparison canvas { display: block; width: 100%; height: 330px; }
+.comparison canvas { display: block; width: 100%; height: 360px; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 22px; font: 500 13px var(--mono); }
 .controls input { flex: 1; min-width: 180px; }
 .controls output { display: inline-block; min-width: 2ch; color: var(--red); font-weight: 700; }
