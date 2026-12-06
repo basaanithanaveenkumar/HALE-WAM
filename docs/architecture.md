@@ -6,6 +6,24 @@ For the world model implementation details, see [world_model.md](world_model.md)
 
 ---
 
+## At a glance
+
+The whole model in one picture; the sections below zoom into each part.
+
+```mermaid
+flowchart LR
+  CAM["camera frames"] --> VIT["vision encoder + projector"]
+  STATE["robot state"] --> SENC["state encoder"]
+  TEXT["instruction"] --> EMB["token embedding"]
+  VIT & SENC & EMB --> DEC["multimodal transformer (causal decoder)"]
+  DEC --> LM["language head: reply"]
+  DEC -- "state at the action query" --> FLOW["flow-matching head: action chunk"]
+  DEC -- "states at the frame queries and image tokens" --> DIT["DiT world model (MeanFlow): future frames"]
+  PREV["previous frame (observed, then predicted)"] --> DIT
+```
+
+---
+
 ## 1. End-to-end overview
 
 One causal decoder reads camera patches, proprioceptive state, and language tokens - then three independent heads read specific hidden states to produce text, actions, and future frames.
