@@ -95,3 +95,22 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
 - RL and the test suite are not on `main`; they live on the `backup/rl-and-tests` branch. Do not add them back to `main` unless asked.
 - Use loguru for logging, YAML configs with inheritance, registries for swappable parts, and MIT/Apache libraries only.
 - Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md`.
+
+## Spec-Driven Development
+
+**Write the spec before the code. If the spec has a hole, ask. Don't guess.**
+
+Before building anything non-trivial (a feature, module, notebook, pipeline or refactor), check that the request answers all five questions:
+
+1. **What is it?** The thing being built, in one or two sentences.
+2. **Who is it for?** The user or system that will use it.
+3. **What is it not?** The non-goals and out-of-scope items.
+4. **What does done look like?** Observable, checkable criteria (tests that pass, outputs produced, numbers reached).
+5. **What feature do I want in this?** The specific capabilities it must have.
+
+Rules:
+- If any answer is missing or vague, stop and ask for exactly the missing ones, in a single message. Don't ask about the ones already answered.
+- Once all five are known, write them as a short spec (in the reply, or in `docs/` for larger work) and get a go-ahead before implementing.
+- Turn "what does done look like" into the success criteria for Goal-Driven Execution: write the tests or checks first, then build until they pass.
+- Anything in "what is it not" is a hard boundary. If it seems needed, raise it instead of building it.
+- Skip this for trivial tasks (a typo, a rename, a one-line fix) and for requests that already state all five.
