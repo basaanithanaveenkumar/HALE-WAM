@@ -1,13 +1,13 @@
 import { CanvasScene } from './canvas_scene.js';
-import { MugShape } from './mug_shape.js';
+import { DigitShape } from './digit_shape.js';
 
 const POINTS = 700;
 const SECONDS = 3.4; // time to run all sampling steps once
 const SAMPLED = 7; // particles whose full curved path is drawn
 
 /**
- * Turns a cloud of noise into a mug, to show why the size of a sampling step matters.
- * Every dot follows its own curved path from noise to a point of the mug.
+ * Turns a cloud of noise into a handwritten digit, to show why the size of a sampling step matters.
+ * Every dot follows its own curved path from noise to a point of the digit.
  * "euler" steps along the tangent at the start of the step (instantaneous velocity);
  * "mean" steps along the chord (the exact average velocity), which is what MeanFlow learns.
  */
@@ -16,11 +16,11 @@ export class SamplingDemo extends CanvasScene {
     super(canvas);
     this.mode = mode;
     this.steps = 4;
-    this.mug = new MugShape(POINTS);
-    this.random = MugShape.generator(21);
+    this.digit = new DigitShape(POINTS);
+    this.random = DigitShape.generator(21);
     // Each dot's noise start (unit offsets from the cloud centre) and the sign and size of its bend.
-    this.noise = this.mug.points.map(() => [this.gauss(), this.gauss()]);
-    this.bend = this.mug.points.map(() => (this.random() < 0.5 ? -1 : 1) * (0.05 + 0.05 * this.random()));
+    this.noise = this.digit.points.map(() => [this.gauss(), this.gauss()]);
+    this.bend = this.digit.points.map(() => (this.random() < 0.5 ? -1 : 1) * (0.05 + 0.05 * this.random()));
   }
 
   gauss() {
@@ -35,19 +35,19 @@ export class SamplingDemo extends CanvasScene {
 
   /** Where things sit on this canvas, in pixels. */
   layout() {
-    const unit = this.height * 0.36;
+    const unit = this.height * 0.3;
     return {
       unit,
       cloud: [this.width * 0.15, this.height * 0.6],
-      mug: [this.width * 0.74, this.height * 0.62],
+      digit: [this.width * 0.74, this.height * 0.62],
     };
   }
 
   /** Start, end and curved bend (all pixels) of the path of dot `index`. */
   route(index, place) {
     const start = [place.cloud[0] + this.noise[index][0] * place.unit * 0.42, place.cloud[1] + this.noise[index][1] * place.unit * 0.42];
-    const [x, y] = this.mug.points[index];
-    const end = [place.mug[0] + x * place.unit, place.mug[1] + y * place.unit];
+    const [x, y] = this.digit.points[index];
+    const end = [place.digit[0] + x * place.unit, place.digit[1] + y * place.unit];
     const run = [end[0] - start[0], end[1] - start[1]];
     const length = Math.hypot(run[0], run[1]);
     const side = [-run[1] / length, run[0] / length];
@@ -88,17 +88,17 @@ export class SamplingDemo extends CanvasScene {
     const done = this.reducedMotion ? 1 : Math.min((this.time % (SECONDS + 1.6)) / SECONDS, 1);
     const position = done * this.steps;
     const whole = Math.min(Math.floor(position), this.steps - 1);
-    const routes = this.mug.points.map((_, index) => this.route(index, place));
+    const routes = this.digit.points.map((_, index) => this.route(index, place));
     const stride = Math.floor(routes.length / SAMPLED);
 
-    // 1. The goal: the mug as faint dots.
+    // 1. The goal: the digit as faint dots.
     routes.forEach((route) => this.dot(route.end, 2.6, '#ead0cb'));
     routes.forEach((route) => this.dot(route.start, 1.8, '#e3cbc7'));
     context.font = '600 12px ui-monospace, monospace';
     context.fillStyle = '#6d4a4c';
     context.textAlign = 'center';
     context.fillText('noise: where every dot starts', place.cloud[0] + 40, this.height - 12);
-    context.fillText('goal: a mug', place.mug[0], this.height - 12);
+    context.fillText('goal: a handwritten 2 (MNIST)', place.digit[0], this.height - 12);
 
     // 2. A few true curved paths (dashed) and the steps taken along them.
     let miss = 0;
@@ -112,16 +112,16 @@ export class SamplingDemo extends CanvasScene {
       }
       const last = points[this.steps];
       miss += Math.hypot(last[0] - route.end[0], last[1] - route.end[1]);
-      this.dot(head, 2.5, this.mug.colors[index]);
+      this.dot(head, 2.5, this.digit.colors[index]);
     });
 
     // 3. The verdict, once every step has been taken.
-    const width = place.unit * 1.75;
+    const width = place.unit * this.digit.width;
     const percent = Math.round((100 * miss) / routes.length / width);
     context.textAlign = 'left';
     context.font = '700 13px ui-monospace, monospace';
     context.fillStyle = done >= 1 ? (percent === 0 ? '#2f7d4f' : '#b81d2c') : '#6d4a4c';
-    context.fillText(done >= 1 ? `average miss: ${percent}% of the mug's width` : `step ${Math.min(whole + 1, this.steps)} of ${this.steps}`, 12, 22);
+    context.fillText(done >= 1 ? `average miss: ${percent}% of the digit's width` : `step ${Math.min(whole + 1, this.steps)} of ${this.steps}`, 12, 22);
   }
 
   line(points, color, width, dash) {
