@@ -52,7 +52,7 @@ with torch.no_grad():
 PY
 ```
 
-The default config has 176.3M parameters (decoder 68.8M, DiT world model 42.5M, ViT 10.0M,
+The default config has 175.8M parameters (decoder 68.8M, DiT world model 43.0M, ViT 10.0M,
 token embedding and LM head 25.2M each, flow head 3.0M).
 
 ## Gotchas
