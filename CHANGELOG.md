@@ -7,7 +7,7 @@
 - `hale-wam-vita-toy` with `configs/vita/*.yaml`: trains and scores it on a made-up dot-reaching task on a laptop CPU. It is not part of the HALE-WAM policy and has no video loss.
 - `hale-wam-droid-compare` (`benchmark/`, `configs/droid_compare.yaml`): speed and accuracy of finished DROID runs, and a VITA action head on a frozen model with three controls; results in `docs/droid_comparison.md`.
 - `docs/vita_wam_walkthrough.md`: beginner walkthrough, paper-versus-code notes and replication guide.
-- `llm_generated_tests/`: unit tests, a short training smoke run, and parity tests against a local VITA-WAM checkout (`VITA_UPSTREAM`).
+- `tests/ai_generated/`: unit tests, a short training smoke run, and parity tests against a local VITA-WAM checkout (`VITA_UPSTREAM`).
 
 ## [Unreleased] - action head and training GIF fixes
 

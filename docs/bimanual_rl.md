@@ -88,7 +88,7 @@ overrides some keys, then pass it with `--config`.
 ## Tests
 
 ```bash
-python -m pytest llm_generated_tests/rl
+python -m pytest tests/ai_generated/rl
 ```
 
 The integration tests are skipped when MuJoCo or the ALOHA model is missing.

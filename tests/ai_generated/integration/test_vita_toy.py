@@ -5,7 +5,7 @@ from pathlib import Path
 
 from Halo_VLA.cli.vita_toy import load_config, main, parse_args
 
-CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "vita"
+CONFIGS = Path(__file__).resolve().parents[3] / "configs" / "vita"
 
 
 def test_the_no_fla_config_inherits_and_only_drops_fla():
