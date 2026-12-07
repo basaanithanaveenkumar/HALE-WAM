@@ -53,5 +53,10 @@ class DROIDConfig:
     max_samples: Optional[int] = None
     seed: int = 42
 
+    # Behaviour cloning options; all off keeps the original behaviour.
+    normalize: bool = False       # standardise actions and states per joint (meta/joint_stats.json)
+    frame_cache_dir: Optional[str] = None   # decode videos once to disk instead of holding them in memory
+    all_moments: bool = False     # also use the first and last moments, with the window's ends repeated
+
     # Internal - populated from meta/info.json
     fps: float = 15.0

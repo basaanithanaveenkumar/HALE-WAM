@@ -25,11 +25,13 @@ uv pip install -e '.[dev]'
 |---|---|
 | `nn/attention`, `nn/blocks`, `nn/moe`, `nn/positional` | attention, `TransformerBlock` / `DiTBlock`, `DeepseekMoE` + routers, RoPE (default) and time embeddings |
 | `nn/mot` | Mixture of Transformers decoder (`use_mot`, off by default) |
+| `nn/vita`, `models/vita` | VITA flow matching on a toy task (`hale-wam-vita-toy`); `docs/vita_wam_walkthrough.md` |
 | `nn/backbones`, `nn/projectors`, `nn/heads` | decoder / ViT / DiT, vision connectors, LM / state / flow-action heads |
 | `models/halo_vla/` | `HaloVLM.forward` -> `(logits, action_hiddens, visual_context_emb, world_video_query_hiddens)`; `compute_flow_loss`, `sample_actions`, `compute_visual_prediction_loss`, `predict_visual_future` |
 | `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, MeanFlow (`mean_flow.py`), VGG + SSIM + temporal losses |
 | `config/` | `HaloVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
+| `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 
 **Rule:** `nn` never imports `models`, `training` or `dual_system`. RL and tests live on `backup/rl-and-tests`.

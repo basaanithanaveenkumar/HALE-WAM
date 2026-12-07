@@ -51,6 +51,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "black>=23.0.0",
+    "pytest>=8",
     "ruff>=0.8",
     "mypy>=1.4.0",
     "isort>=5.12.0",
@@ -62,6 +63,8 @@ docs = [
 ]
 # WebDataset shards (--webdataset), from HaleBlocks.
 webdataset = ["hale-blocks[webdataset]"]
+# Bimanual RL in simulation (hale-wam-bimanual); 3.3.1 matches ext_pkgs/robocasa.
+rl = ["mujoco==3.3.1"]
 # Pretrained LLM decoder (--llm_backbone): registry, LoRA (transformers + peft) from HaleBlocks.
 finetune = ["hale-blocks[finetune]"]
 # YAML run configs (hale-wam-train --config): HaleBlocks' pydantic schemas + YAML loader.
@@ -69,12 +72,16 @@ config = ["hale-blocks"]
 
 [project.scripts]
 hale-wam-train = "Halo_VLA.cli.train:main"
+hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
+hale-wam-rollout = "Halo_VLA.cli.rollout:main"
 hale-wam-infer = "Halo_VLA.cli.inference:main"
 hale-wam-dream = "Halo_VLA.cli.dream:main"
 hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
 hale-wam-profile = "Halo_VLA.cli.profile:main"
 hale-wam-showcase = "Halo_VLA.cli.showcase:main"
 hale-wam-meanflow-film = "Halo_VLA.cli.meanflow_film:main"
+hale-wam-vita-toy = "Halo_VLA.cli.vita_toy:main"
+hale-wam-droid-compare = "Halo_VLA.cli.droid_compare:main"
 
 [project.urls]
 Repository = "https://github.com/basaanithanaveenkumar/HALE-WAM"

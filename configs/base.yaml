@@ -147,6 +147,9 @@ data:
   droid:
     data_root: null
     camera: observation.images.exterior_image_1_left
+    normalize: false              # standardise actions and states per joint (behaviour cloning)
+    frame_cache_dir: null         # decode videos once into this folder instead of holding them in memory
+    all_moments: false            # include the first and last moments of each episode
   moma:
     data_root: null
     camera: head
