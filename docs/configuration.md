@@ -39,7 +39,7 @@ viz:    {every_n_steps: 100}
 |---|---|---|
 | `model` | `emb_dim`, `decoder`, `moe`, `vision` (`vit` / `qformer` / `gated_cross_attention`), `llm`, `action` (+ `flow`), `world_model` (+ `dit`), `dual_system` | CLI flags + `HaloVLMConfig` |
 | `train` | epochs, batch size, optimiser, `resume`, `checkpoint`, `nproc` | CLI flags |
-| `data` | `dataset` (`eo` / `moma` / `droid`), `droid`, `moma`, `webdataset` | CLI flags |
+| `data` | `dataset` (`eo` / `moma` / `droid`), `droid` (also `normalize`, `frame_cache_dir`, `all_moments`: [behaviour cloning](behaviour_cloning.md)), `moma`, `webdataset` | CLI flags |
 | `eval`, `logging`, `viz` | validation split, TensorBoard, training GIFs | CLI flags |
 
 Rules:

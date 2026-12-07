@@ -16,6 +16,8 @@ from Halo_VLA.dataloader.droid_dataset.droid_prompt import DroidPromptMixin
 from Halo_VLA.dataloader.eo_dataset import build_image_transform
 
 from .droid_config import DROIDConfig
+from .frame_store import FrameStore
+from .joint_scaler import JointScaler
 
 
 # Dataset
@@ -61,6 +63,11 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         # 4. Every moment with a full history and future is one item.
         self.moments = [(number, t) for number, ep in enumerate(self.episodes) for t in self._anchors(ep)]
         self._frame_cache: Dict[Path, List[torch.Tensor]] = {}
+        # 5. Optional: frames cached on disk, and per-joint scaling of actions and states.
+        self.frame_store = None
+        if config.frame_cache_dir:
+            self.frame_store = FrameStore(config.frame_cache_dir, config.img_size, config.img_mean, config.img_std)
+        self.action_scaler, self.state_scaler = self._fit_scalers() if config.normalize else (None, None)
 
         logger.info(
             "DROIDDataset: {} episodes  camera={}  frames={}/+{}  stride={}",
@@ -72,6 +79,14 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         )
 
     # Metadata loading
+
+    def _fit_scalers(self) -> Tuple[JointScaler, JointScaler]:
+        """Statistics over all chosen episodes, also written to ``meta/joint_stats.json``."""
+        loaded = [self._load_episode_parquet(ep["data_path"]) for ep in self.episodes]
+        action = JointScaler.fit(np.concatenate([acts for acts, _, _ in loaded]))
+        state = JointScaler.fit(np.concatenate([states for _, states, _ in loaded]))
+        JointScaler.save(self.root / "meta" / "joint_stats.json", action, state)
+        return action, state
 
 
     # Episode list construction
@@ -290,6 +305,8 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
     def _anchors(self, episode: Dict[str, Any]) -> List[int]:
         """The moments ``t`` of an episode whose history and future both fit inside it."""
         length = self._episode_length(episode)
+        if self.cfg.all_moments:  # a robot starting an episode has no history yet: train on that too
+            return list(range(max(length, 1)))
         first = (self.cfg.num_sample_frames - 1) * self.cfg.frame_stride
         last = length - 1 - self.cfg.num_predict_frames * self.cfg.frame_stride
         # An episode too short for a full window still gives one, with its ends repeated.
@@ -303,6 +320,8 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
 
     def _frames(self, video_path: Path, indices: Sequence[int]) -> torch.Tensor:
         """Frames of one episode; the video is decoded once and kept, since every item needs it."""
+        if self.frame_store is not None:
+            return self.frame_store.get(video_path, indices)
         if video_path not in self._frame_cache:
             length = self._get_video_length(video_path)
             if length == 0:  # never train on black frames in place of a video that is there
@@ -333,6 +352,9 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
 
         # 3. The state now, and the actions that come next.
         actions_all, states_all, _ = self._load_episode_parquet(ep["data_path"])
+        if self.action_scaler is not None:
+            actions_all = self.action_scaler.normalise(actions_all)
+            states_all = self.state_scaler.normalise(states_all)
         actions, action_mask, states, state_mask = self._slice_actions_states(actions_all, states_all, t)
 
         # 4. Conversation tokens.

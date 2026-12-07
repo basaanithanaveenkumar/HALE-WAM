@@ -1,0 +1,28 @@
+# Behaviour cloning on the generated aloha_bimanual demonstrations, normal world-action-model mode
+# (past frames + state + instruction -> future frames + actions). See docs/behaviour_cloning.md.
+#   hale-wam-train --config configs/aloha_bimanual_bc.yaml
+inherits: droid_one_episode.yaml
+variant: halo_vla_aloha_bimanual
+model:
+  world_model: {num_predict_frames: 5}
+  action: {action_dim: 14, state_dim: 14, chunk_size: 16}
+data:
+  dataset: droid                  # the generated data uses the DROID/LeRobot layout
+  droid:
+    data_root: outputs/data/aloha_bimanual
+    camera: observation.images.exterior_image_1_left
+    normalize: true               # joint targets differ widely in range
+    frame_cache_dir: outputs/data/frame_cache/aloha_bimanual
+    all_moments: true             # a rollout starts with no history
+  moma: {num_frames: 3, frame_stride: 5, num_workers: 2}   # window settings are shared with DROID
+  max_samples: null               # every episode
+train:
+  epochs: 2
+  batch_size: 4
+  checkpoint: {dir: outputs/experiments/aloha_bimanual_bc, every_n_steps: 1, keep_last: 2}
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/aloha_bimanual_bc/tb
+viz:
+  every_n_steps: 2000
+  max_videos: 1
