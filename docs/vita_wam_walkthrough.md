@@ -347,10 +347,10 @@ Without FLA its autoencoder error stayed at 0.16 for the whole run. Retraining t
 #### Tests
 
 ```bash
-pytest llm_generated_tests                     # unit tests and a 120-step smoke run
+pytest tests                     # unit tests and a 120-step smoke run
 git clone https://github.com/ucd-dare/VITA-WAM /some/folder/VITA-WAM
 pip install einops rich
-VITA_UPSTREAM=/some/folder/VITA-WAM pytest llm_generated_tests/integration/test_vita_upstream_parity.py
+VITA_UPSTREAM=/some/folder/VITA-WAM pytest tests/ai_generated/integration/test_vita_upstream_parity.py
 ```
 
 The parity tests copy this package's weights into the released classes and compare outputs on the same inputs. They cover the action encoder, the action decoder, the Q-Former at its released size (27.6 million weights), the action transformer without its text cross-attention, the training weight and the sampler. They passed against commit `63b1396`. The video transformer, VAE and text encoder are not reimplemented here, so nothing is claimed about them.

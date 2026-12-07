@@ -64,7 +64,7 @@ def test_predictions_come_back_in_dataset_units(features):
 
 
 def test_the_comparison_config_loads():
-    path = Path(__file__).resolve().parents[3] / "configs" / "droid_compare.yaml"
+    path = Path(__file__).resolve().parents[4] / "configs" / "droid_compare.yaml"
     config = validate_config(load_yaml_tree(path), DroidCompareConfig)
     assert [run.name for run in config.runs] == ["without_mot", "with_mot"]
     assert 2 * 2 ** (len(config.vita_model.decoder_channels) - 1) == 16
