@@ -1,0 +1,28 @@
+# Behaviour cloning on the generated g1_humanoid demonstrations, normal world-action-model mode
+# (past frames + state + instruction -> future frames + actions). See docs/behaviour_cloning.md.
+#   hale-wam-train --config configs/g1_humanoid_bc.yaml
+inherits: droid_one_episode.yaml
+variant: halo_vla_g1_humanoid
+model:
+  world_model: {num_predict_frames: 5}
+  action: {action_dim: 29, state_dim: 29, chunk_size: 16}
+data:
+  dataset: droid                  # the generated data uses the DROID/LeRobot layout
+  droid:
+    data_root: outputs/data/g1_humanoid
+    camera: observation.images.exterior_image_1_left
+    normalize: true               # joint targets differ widely in range
+    frame_cache_dir: outputs/data/frame_cache/g1_humanoid
+    all_moments: true             # a rollout starts with no history
+  moma: {num_frames: 3, frame_stride: 5, num_workers: 2}   # window settings are shared with DROID
+  max_samples: null               # every episode
+train:
+  epochs: 2
+  batch_size: 4
+  checkpoint: {dir: outputs/experiments/g1_humanoid_bc, every_n_steps: 1, keep_last: 2}
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/g1_humanoid_bc/tb
+viz:
+  every_n_steps: 2000
+  max_videos: 1

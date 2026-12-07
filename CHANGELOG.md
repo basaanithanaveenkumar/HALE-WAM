@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - behaviour cloning on ALOHA and G1 demonstrations
+
+### Added
+- `data.droid.normalize`, `frame_cache_dir`, `all_moments` (off by default): per-joint scaling, decoded frames on disk, and the first and last moments of every episode.
+- `inference/rollout` and `hale-wam-rollout`: closed-loop success rate per task in the MuJoCo scenes that produced the data.
+- `configs/aloha_bimanual_bc.yaml`, `configs/g1_humanoid_bc.yaml`, `docs/behaviour_cloning.md`.
+
 ## [Unreleased] - VITA flow matching
 
 ### Added
