@@ -73,6 +73,7 @@ config = ["hale-blocks"]
 [project.scripts]
 hale-wam-train = "Halo_VLA.cli.train:main"
 hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
+hale-wam-rollout = "Halo_VLA.cli.rollout:main"
 hale-wam-infer = "Halo_VLA.cli.inference:main"
 hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
 hale-wam-profile = "Halo_VLA.cli.profile:main"
