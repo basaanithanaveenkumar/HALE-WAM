@@ -77,3 +77,6 @@ __pycache__/
 # Project page preview copies (populated by the Pages workflow)
 project-page/assets/hale_wam_droid.webp
 project-page/assets/hale_wam_banner.png
+
+# Downloaded robot models (docs/bimanual_rl.md)
+mujoco_menagerie/

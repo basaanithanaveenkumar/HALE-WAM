@@ -1,0 +1,14 @@
+# Tiny run that only checks every stage works; the policy it makes is not meaningful.
+#   hale-wam-bimanual demos --config configs/rl/bimanual_smoke.yaml
+inherits: bimanual.yaml
+variant: bimanual_rl_smoke
+
+datagen: {episodes: 3, path: outputs/bimanual_smoke/demos.npz}
+bc: {epochs: 3, checkpoint: outputs/bimanual_smoke/bc.pt}
+ppo:
+  workers: 2
+  iterations: 2
+  episodes_per_iteration: 2
+  critic_warmup: 1
+  checkpoint: outputs/bimanual_smoke/rl.pt
+eval: {episodes: 2}
