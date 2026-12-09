@@ -96,6 +96,8 @@ class HaloVLATrainingStep(nn.Module):
             visual_context_emb,
             world_video_query_hiddens=world_video_query_hiddens,
             future_frames=batch.get("future_frames"),
+            future_geometry=batch.get("future_geometry"),
+            future_valid=batch.get("future_valid"),
             perceptual_weight=self.perceptual_weight,
             ssim_weight=self.ssim_weight,
             temporal_weight=self.temporal_weight,

@@ -141,6 +141,12 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     if len(items_with_future) == B:
         out["future_frames"] = torch.stack(items_with_future, dim=0)
 
+    # Teacher labels (depth + normals) of the future frames, same rule.
+    for key in ("future_geometry", "future_valid"):
+        items = [b[key] for b in batch if key in b]
+        if len(items) == B:
+            out[key] = torch.stack(items, dim=0)
+
     return out
 
 

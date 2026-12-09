@@ -54,6 +54,7 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         camera=args.droid_camera,
         normalize=args.droid_normalize,
         frame_cache_dir=args.droid_frame_cache_dir,
+        geometry_cache_dir=args.droid_geometry_cache_dir,
         all_moments=args.droid_all_moments,
         num_sample_frames=args.moma_num_frames,
         num_predict_frames=args.num_predict_frames,

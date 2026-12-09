@@ -11,12 +11,16 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from Halo_VLA.exceptions import ModelInputError
+
 import math
 
 import torch
 import torch.nn as nn
 
 from Halo_VLA.nn.backbones import DiT
+from Halo_VLA.data_gen.geometry_encoding import decode_depth
+from Halo_VLA.models.visual_prediction.geometry_loss import GeometryLoss
 from Halo_VLA.models.visual_prediction.losses import F_func_temporal, _get_vgg_loss, _ssim_loss, make_dit_config
 from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow, VelocityFn
 
@@ -55,8 +59,25 @@ class RGBFramePredictor(nn.Module):
         rgb_ch = getattr(config, "rgb_channels", getattr(config, "dit_rgb_in_channels", 3))
         context_dim = config.emb_dim
         
-        # Create the single DiT for RGB prediction
-        self.dit_rgb = DiT(make_dit_config(config, rgb_ch, rgb_ch))
+        # With geometry targets the same DiT also generates log-depth (1) and normals (3), so one
+        # flow denoises all seven channels together; RGB stays first and is the auxiliary signal.
+        self.rgb_channels = rgb_ch
+        self.geometry_channels = 4 if getattr(config, "world_model_geometry", False) else 0
+        total_ch = rgb_ch + self.geometry_channels
+        self.dit_rgb = DiT(make_dit_config(config, total_ch, total_ch))
+        self.geometry_loss: GeometryLoss | None = None
+        self.geometry_loss_weight = getattr(config, "geometry_loss_weight", 1.0)
+        if self.geometry_channels:
+            self.geometry_loss = GeometryLoss(
+                depth_weight=getattr(config, "depth_loss_weight", 1.0),
+                normal_weight=getattr(config, "normal_loss_weight", 1.0),
+                consistency_weight=getattr(config, "consistency_loss_weight", 0.1),
+            )
+            # Flow error weights: RGB lowest, normalised so the loss keeps the plain loss's scale.
+            weights = torch.tensor([getattr(config, "rgb_flow_weight", 0.25)] * rgb_ch + [1.0] * 4)
+            self.register_buffer("channel_weights", weights / weights.mean(), persistent=False)
+        else:
+            self.channel_weights = None
         
         # 2. One learned query per predicted frame.
         self.world_action_tokens = nn.Parameter(
@@ -302,6 +323,8 @@ class RGBFramePredictor(nn.Module):
         temporal_weight: float = 0.05,
         last_context_frame: Optional[torch.Tensor] = None,
         cfg_dropout_prob: float = 0.1,
+        future_geometry: Optional[torch.Tensor] = None,
+        geometry_valid: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
         """Training losses for multi-frame prediction.
 
@@ -316,6 +339,9 @@ class RGBFramePredictor(nn.Module):
             perceptual_weight, ssim_weight, temporal_weight: 0 turns a loss off.
             last_context_frame: newest observed frame, ``[B, 3, H, W]``.
             cfg_dropout_prob: chance of training a sample without its condition.
+            future_geometry: ``[B, F, 4, H, W]`` teacher log-depth and normals; required when the
+                predictor has geometry channels.
+            geometry_valid: ``[B, F, 1, H, W]`` pixels the teacher trusts.
 
         Returns:
             ``loss_rgb_flow`` (and its unweighted ``loss_rgb_flow_mse``), ``loss_rgb_perceptual``, ``loss_rgb_ssim``,
@@ -330,8 +356,16 @@ class RGBFramePredictor(nn.Module):
         num_frames = min(num_frames, future_rgb.size(1), self.num_predict_frames)
         future_rgb = future_rgb[:, :num_frames]
 
-        B, nF, C, H, W = future_rgb.shape
-        device = future_rgb.device
+        # The flow runs on RGB plus, when predicted, the teacher's depth and normals.
+        targets = future_rgb
+        if self.geometry_channels:
+            if future_geometry is None or geometry_valid is None:
+                raise ModelInputError("this world model predicts depth and normals; the batch has no future_geometry")
+            targets = torch.cat([future_rgb, future_geometry[:, :num_frames]], dim=2)  # [B, nF, 7, H, W]
+            geometry_valid = geometry_valid[:, :num_frames]
+
+        B, nF, C, H, W = targets.shape
+        device = targets.device
 
         # 2. The frame before each target: the last observed one, then the preceding target.
         if last_context_frame is not None:
@@ -355,10 +389,10 @@ class RGBFramePredictor(nn.Module):
             context_frames=prev_frames,
             cfg_drop_mask=cfg_drop,
         )
-        targets_flat = future_rgb.reshape(B * nF, C, H, W)
+        targets_flat = targets.reshape(B * nF, C, H, W)
 
         # 5. MeanFlow loss on the average velocity.
-        flow = self.mean_flow.loss(self.velocity_fn(cond_all), targets_flat)
+        flow = self.mean_flow.loss(self.velocity_fn(cond_all), targets_flat, self.channel_weights)
         v_pred = flow["prediction"]  # [B*F, C, H, W]
         out["loss_rgb_flow"] = flow["loss"]
         out["loss_rgb_flow_mse"] = flow["mse"]
@@ -372,8 +406,8 @@ class RGBFramePredictor(nn.Module):
             start = flow["r"][instant].view(-1, 1, 1, 1)  # [n, 1, 1, 1]
             estimate = flow["z_r"][instant] + (1.0 - start) * v_pred[instant]  # [n, C, H, W]
             # Frames are normalised; the image losses need real pixels in [0, 1].
-            x1_hat = self._to_pixels(estimate)
-            x1_tgt = self._to_pixels(targets_flat[instant])
+            x1_hat = self._to_pixels(estimate[:, : self.rgb_channels])
+            x1_tgt = self._to_pixels(targets_flat[instant][:, : self.rgb_channels])
             # 7. Feature-space (VGG) loss.
             if perceptual_weight > 0:
                 vgg = _get_vgg_loss(device)
@@ -384,6 +418,16 @@ class RGBFramePredictor(nn.Module):
                 ssim_loss = _ssim_loss(x1_hat, x1_tgt)
         out["loss_rgb_perceptual"] = perc_loss
         out["loss_rgb_ssim"] = ssim_loss
+
+        # 8b. Depth and normal terms on the same clean estimate.
+        geometry_total = torch.tensor(0.0, device=device)
+        if self.geometry_loss is not None and bool(instant.any()):
+            valid_flat = geometry_valid.reshape(B * nF, 1, H, W)[instant]  # [n, 1, H, W]
+            parts = self.geometry_loss(
+                estimate[:, self.rgb_channels :], targets_flat[instant][:, self.rgb_channels :], valid_flat
+            )
+            out.update(parts)
+            geometry_total = parts["loss_geometry"]
 
         # 9. Neighbouring frames should have similar velocities.
         temp_loss = torch.tensor(0.0, device=device)
@@ -398,6 +442,7 @@ class RGBFramePredictor(nn.Module):
             + perceptual_weight * perc_loss
             + ssim_weight       * ssim_loss
             + temporal_weight   * temp_loss
+            + self.geometry_loss_weight * geometry_total
         )
         out["loss_rgb_total"] = total
         return out
@@ -428,12 +473,13 @@ class RGBFramePredictor(nn.Module):
             guidance_scale: 1.0 means no guidance.
 
         Returns:
-            ``[B, num_frames, 3, height, width]``, normalised like the inputs.
+            ``[B, num_frames, C, height, width]``, normalised like the inputs: ``C`` is 3 (RGB), or
+            7 with geometry (RGB, encoded log-depth, normal xyz).
         """
         num_frames = min(num_frames, self.num_predict_frames)
         num_steps = num_steps or self.config.dit_num_sample_steps
         B = text_emb.size(0)
-        rgb_channels = getattr(self.config, "rgb_channels", 3)
+        rgb_channels = self.rgb_channels + self.geometry_channels
 
         # 1. Conditioning with the context.
         cond = self._create_all_frame_contexts(

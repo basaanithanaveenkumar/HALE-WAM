@@ -36,6 +36,10 @@ class FrameStore:
         picked = frames[[min(int(i), len(frames) - 1) for i in indices]]  # [n, H, W, 3] copy
         return self.normalise(picked)
 
+    def frames_uint8(self, video_path: Path) -> np.ndarray:
+        """All frames of a video as a memory-mapped ``uint8 [T, H, W, 3]`` array, decoding it first if needed."""
+        return self._array(Path(video_path))
+
     def normalise(self, frames: np.ndarray) -> torch.Tensor:
         """``uint8 [n, H, W, 3]`` -> the model's image scale ``[n, 3, H, W]``."""
         pixels = torch.from_numpy(np.ascontiguousarray(frames)).permute(0, 3, 1, 2).float() / 255.0
