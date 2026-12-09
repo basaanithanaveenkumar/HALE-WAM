@@ -47,6 +47,8 @@ def train_lean(args: argparse.Namespace) -> None:
     logger.info("Device: {}  |  processes: {}", device, session.world_size)
 
     # 2. Model (HaloVLM, or a dual system around it). ``network`` is what is optimised and saved.
+    if args.seed is not None:
+        torch.manual_seed(args.seed)  # before the weights are drawn and the loader shuffles
     factory = ModelFactory(args)
     config = factory.config()
     model, dual = factory.build(config, device)
