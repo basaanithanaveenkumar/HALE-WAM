@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] - depth and normal world-model targets
+
+### Added
+- `data_gen`: a teacher registry (`GEOMETRY_TEACHERS`, MoGe-2 as `moge2`; MIT, runs on CUDA, Apple GPU and CPU) and `GeometryCache`, which labels every video with metric depth, normals and a validity mask once, on the frames the model trains on.
+- `world_model.geometry: true` (default off): the DiT flows seven channels together (RGB, log-depth, normals) with RGB as the auxiliary; `GeometryLoss` adds masked depth L1 and gradient, normal cosine and depth-normal consistency. `predict_visual_future` then also returns `depth` (metres) and `normal`.
+- `data.droid.geometry_cache_dir`: labels are generated automatically when training starts if missing.
+- `configs/droid_one_episode_geometry.yaml`, `docs/geometry_targets.md`.
+
 ## [Unreleased] - flow matching against MeanFlow
 
 ### Added
