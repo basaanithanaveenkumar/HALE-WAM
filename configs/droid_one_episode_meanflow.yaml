@@ -1,0 +1,15 @@
+# Step study, MeanFlow side: the one-episode DROID run without MoT, written to its own folder so the
+# earlier droid_without_mot checkpoint is left alone. 25 % of the samples train an interval (r < t).
+#   hale-wam-train --config configs/droid_one_episode_meanflow.yaml --seed 0
+# Pair with droid_one_episode_flow_matching.yaml; docs/step_study.md compares the two.
+inherits: droid_one_episode.yaml
+variant: halo_vla_droid_one_episode_meanflow
+
+model:
+  world_model:
+    dit: {meanflow_ratio: 0.25}
+
+train:
+  checkpoint: {dir: outputs/experiments/step_study_meanflow, every_n_steps: 1000, keep_last: 1}
+logging:
+  tensorboard_dir: outputs/experiments/step_study_meanflow/tb
