@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - flow matching against MeanFlow
+
+### Added
+- `visualization/stepcompare` and `hale-wam-step-compare`: the same noise sampled by flow matching and by MeanFlow at 1 to 32 ODE steps from a checkpoint's frame predictor, as a grid, a closeness curve and a GIF/MP4 (`docs/step_compare.md`).
+- `visualization/stepstudy` and `hale-wam-step-study`: two models trained differently (`configs/droid_one_episode_flow_matching.yaml`, `configs/droid_one_episode_meanflow.yaml`) compared by score against ODE steps (`docs/step_study.md`).
+- `hale-wam-train --seed`: seeds torch before the model is built, so two runs start from the same weights and data order (off by default).
+
 ## [Unreleased] - behaviour cloning on ALOHA and G1 demonstrations
 
 ### Added

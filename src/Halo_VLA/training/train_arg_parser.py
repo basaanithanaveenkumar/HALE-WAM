@@ -139,6 +139,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="DDP processes: 0 = every visible CUDA GPU (1 on CPU / Apple GPU); ignored under torchrun")
 
     # Device
+    p.add_argument("--seed", type=int, default=None,
+                   help="seed torch before the model is built, so two runs start from the same weights and data order "
+                        "(default: unseeded)")
     p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
 
     # Logging & checkpoints
