@@ -1,0 +1,14 @@
+# ============================================================
+# Halo-VLA  -  language dreaming on a stream (no download, any size of text dataset)
+#   hale-wam-train --config configs/language_dream_streaming.yaml
+# ============================================================
+inherits: language_dream.yaml
+variant: halo_vla_language_dream_streaming
+
+data:
+  max_samples: 20000              # windows per epoch (a stream has no length of its own)
+  language:
+    streaming: true
+
+eval:
+  val_fraction: 0.0               # a validation split needs a map-style dataset

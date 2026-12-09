@@ -10,6 +10,7 @@ from Halo_VLA.config.sections.base import VLASection
 
 from .droid_config import DroidConfig
 from .moma_config import MomaConfig
+from .language_config import LanguageConfig
 from .web_dataset_section import WebDatasetSection
 
 
@@ -17,17 +18,19 @@ class VLADataConfig(VLASection):
     """Training data.
 
     ``dataset``: ``eo`` (EO-Data1.5M from the Hub, ``subset``), ``moma`` (``moma.data_root``)
-    or ``droid`` (``droid.data_root``).
+    or ``droid`` (``droid.data_root``),
+    or ``language`` (``language``: a text dataset, no robot data).
     """
 
     ARGS = {"dataset": "dataset", "subset": "subset", "num_workers": "num_workers", "max_seq_len": "max_seq_len",
             "max_samples": "max_samples"}
 
-    dataset: Literal["eo", "moma", "droid"] = "eo"
+    dataset: Literal["eo", "moma", "droid", "language"] = "eo"
     subset: str = "interleave-temporal"
     num_workers: int = 4
     max_seq_len: int = 256
     max_samples: int | None = 2000         # null = the whole dataset
     droid: DroidConfig = Field(default_factory=DroidConfig)
     moma: MomaConfig = Field(default_factory=MomaConfig)
+    language: LanguageConfig = Field(default_factory=LanguageConfig)
     webdataset: WebDatasetSection = Field(default_factory=WebDatasetSection)
