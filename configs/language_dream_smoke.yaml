@@ -1,0 +1,23 @@
+# ============================================================
+# Halo-VLA  -  language dreaming, small enough for a CPU smoke test
+#   hale-wam-train --config configs/language_dream_smoke.yaml
+# ============================================================
+inherits: overfit_world_model.yaml
+variant: halo_vla_language_dream_smoke
+
+model:
+  vision:
+    image_size: 224               # the pictures are 224 px; the overfit configs shrink this to 112
+
+data:
+  dataset: language
+  max_samples: 8                  # a handful of texts
+  num_workers: 0
+  max_seq_len: 512
+  language:
+    split: train
+    words_per_frame: 8
+    context_chunks: 8
+
+train:
+  epochs: 20

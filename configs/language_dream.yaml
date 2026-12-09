@@ -1,0 +1,27 @@
+# ============================================================
+# Halo-VLA  -  "dream the language": text in, the next words out, with no real images
+#   hale-wam-train --config configs/language_dream.yaml
+#
+# The text is read as ordinary tokens (next-token loss). With no real image, the MeanFlow world
+# model predicts the next 5 chunks of 8 words as pictures: the words typed on a white background.
+# No robot data, so the action head stays idle. See docs/language_dream.md.
+# ============================================================
+inherits: base.yaml
+variant: halo_vla_language_dream
+
+data:
+  dataset: language
+  max_samples: 2000               # texts read (windows per epoch when streaming); null = all
+  num_workers: 2                  # drawing the pictures runs in these processes
+  max_seq_len: 512
+  language:
+    dataset_name: roneneldan/TinyStories   # any Hugging Face text dataset
+    text_column: text
+    split: train
+    streaming: false
+    words_per_frame: 8
+    context_chunks: 8             # chunks read as text; world_model.num_predict_frames are dreamed
+
+train:
+  epochs: 5
+  batch_size: 4
