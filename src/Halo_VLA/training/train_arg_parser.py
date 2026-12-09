@@ -46,6 +46,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="standardise actions and states per joint; statistics go to meta/joint_stats.json")
     p.add_argument("--droid_frame_cache_dir", default=None,
                    help="decode videos once into this folder instead of holding all frames in memory")
+    p.add_argument("--droid_geometry_cache_dir", default=None,
+                   help="Label every video with depth and normals (MoGe teacher) into this folder before "
+                        "training; needed when the world model predicts geometry.")
     p.add_argument("--droid_all_moments", default=False, action=argparse.BooleanOptionalAction,
                    help="also train on the first and last moments of each episode")
     p.add_argument(
