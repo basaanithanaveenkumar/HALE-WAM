@@ -44,3 +44,13 @@ def test_geometry_model_without_labels_fails_clearly():
     rgb, _, _ = batch()
     with pytest.raises(ModelInputError):
         build(True).compute_loss(rgb, torch.randn(2, 32), num_frames=2)
+
+
+def test_showcase_sampler_draws_rgb_from_a_geometry_model():
+    # Regression: the training-time film crashed because it drew 3-channel noise for a 7-channel DiT.
+    from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
+
+    model = build(True).eval()
+    states = sample_frames_with_steps(model, torch.randn(1, 32), torch.randn(1, 3, 32, 32), num_frames=2, num_steps=2)
+    assert len(states) == 3
+    assert all(state.shape == (1, 2, 3, 32, 32) for state in states)
