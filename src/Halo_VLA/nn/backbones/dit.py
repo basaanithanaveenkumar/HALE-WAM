@@ -6,6 +6,7 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
+from loguru import logger
 from torch import nn
 
 from Halo_VLA.nn.blocks import DiTBlock
@@ -27,6 +28,15 @@ class DiT(nn.Module):
         self.hidden_size = hidden_size
         self.num_heads = config.dit_num_heads
         self.depth = config.dit_depth
+        # A token must hold every value of its patch, or the network cannot carry the noise through
+        # to cancel it and samples keep a grain that no number of steps removes.
+        patch_values = patch_size * patch_size * config.dit_in_channels
+        if patch_values > hidden_size:
+            logger.warning(
+                "DiT tokens are narrower than their patches ({} * {} * {} = {} > hidden_size {}): "
+                "samples will keep residual noise; raise hidden_size or lower patch_size",
+                patch_size, patch_size, config.dit_in_channels, patch_values, hidden_size,
+            )
         self.patch_embed = nn.Conv2d(config.dit_in_channels, hidden_size, kernel_size=patch_size, stride=patch_size)
         # Position table sized for the largest resolution; interpolated for smaller inputs.
         self.max_res = config.dit_max_resolution

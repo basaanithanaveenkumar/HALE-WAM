@@ -70,3 +70,30 @@ hale-wam-train --config configs/droid_one_episode_geometry.yaml --seed 0
 - The frames are resized to a square, so the teacher sees the squashed image the model sees. Its
   metric scale is therefore approximate; relative depth and normals are what the loss relies on.
 - Language dreaming stays RGB-only.
+
+## Result of the first run (one DROID episode, seed 0)
+
+`hale-wam-geometry-study` samples every checkpoint with 4 MeanFlow steps, from the same noise, on
+6 moments x 3 noise draws x 4 frames (72 frames), and scores RGB against the recorded frame and
+depth and normals against the teacher.
+
+| Model | RGB PSNR (dB) | Depth abs-rel | Normal error (deg) |
+|---|---|---|---|
+| RGB-only MeanFlow baseline, epoch 250 | 23.30 ± 0.18 | - | - |
+| Geometry, epoch 16 | 12.56 | 0.238 | 53.7 |
+| Geometry, epoch 63 | 15.34 | 0.117 | 48.3 |
+| Geometry, epoch 125 | 15.47 | 0.070 | 47.2 |
+| Geometry, epoch 250 | 15.51 ± 0.02 | 0.063 | 46.6 |
+
+**The run does not show a gain; its RGB is 7.8 dB worse.** Depth is learned (6 % relative error to
+the teacher); normals are not (47 degrees).
+
+The cause is the configuration, not the idea. The run used the one-episode DiT, whose tokens are
+256 wide with 8 x 8 patches. A patch of 7 channels holds 8 x 8 x 7 = 448 values, more than a token
+can carry, so the network cannot pass all of the noise through to cancel it. It kept the channels
+with the largest loss weight (depth) clean, and RGB and normals keep a grain that more steps do not
+remove (RGB stays at 15.5 dB from 1 to 32 steps, MeanFlow or Euler). The RGB-only model's
+8 x 8 x 3 = 192 values fit. The DiT now logs a warning when a patch does not fit its token.
+
+A fair rerun needs tokens of at least 448, which also makes the model bigger than the 256-wide
+baseline, so the baseline must be retrained at the same width.
