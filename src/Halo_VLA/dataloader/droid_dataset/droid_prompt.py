@@ -37,14 +37,21 @@ class DroidPromptMixin:
         self._action_tok = get_token("action_token")
         self._state_tok = get_token("state_token")
         self._world_video_tok = get_token("world_video_token")
+        self.action_vocab = None
+        if getattr(self.cfg, "action_tokens", False):
+            from Halo_VLA.action_tokens.action_token_vocab import ActionTokenVocab
+
+            self.action_vocab = ActionTokenVocab(self.cfg.action_token_bins)
+            self.action_vocab.add_to(self.tokenizer)
         self.pad_token_id = self.tokenizer.pad_token_id
 
-    def _build_text(self, task: str, num_images: int) -> Tuple[str, str]:
+    def _build_text(self, task: str, num_images: int, action_text: str = "") -> Tuple[str, str]:
         """
         Build the (user, assistant) string pair for one sample.
 
         One ``<image>`` token per context frame, one ``<state>`` token,
-        one ``<halo_world_video>`` per future frame, one ``<action>`` token.
+        one ``<halo_world_video>`` per future frame, one ``<action>`` token, then
+        ``action_text`` (the ground-truth action tokens, when they are used).
         """
         img_tags = " ".join([self._image_tok] * num_images)
         user_body = (
@@ -54,7 +61,7 @@ class DroidPromptMixin:
         wv_tokens = self._world_video_tok * self.cfg.num_predict_frames
         assistant_body = (
             f"Executing: {task}\n"
-            f"{wv_tokens}{self._action_tok}"
+            f"{wv_tokens}{self._action_tok}{action_text}"
         )
         return user_body, assistant_body
 
