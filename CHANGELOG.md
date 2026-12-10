@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased] - on-policy RL on MuJoCo tasks
+
+### Added
+- `rl/mujoco` and `hale-wam-rl`: one trainer for on-policy algorithms on any Gymnasium MuJoCo task and on the 9 ALOHA / G1 tasks (shaped reward, the generator's success test). Config `configs/rl_mujoco/base.yaml`, docs `docs/rl_mujoco.md`. The algorithms come on their own branches.
+- `gymnasium[mujoco]` in the `rl` extra.
+
 ## [Unreleased] - rollout videos
 
 ### Added
