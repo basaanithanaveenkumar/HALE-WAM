@@ -39,8 +39,11 @@ def sample_frames_with_steps(
             context_embedding, 1, query, frame_offset=index, context_frames=previous
         )  # [B, D]
         # 2. MeanFlow from noise, keeping the picture after every step.
-        noise = torch.randn_like(previous)
+        #    A geometry model denoises RGB plus depth and normals together, so the noise has all
+        #    channels; the animation draws the RGB ones and the next frame is anchored on them too.
+        channels = predictor.rgb_channels + predictor.geometry_channels
+        noise = torch.randn(previous.size(0), channels, *previous.shape[-2:], device=previous.device, dtype=previous.dtype)
         path = predictor.mean_flow.trajectory(predictor.velocity_fn(condition), noise, steps)
-        paths.append(path)
-        previous = path[-1][1]
+        paths.append([(r, state[:, : predictor.rgb_channels]) for r, state in path])
+        previous = paths[-1][-1][1]  # [B, 3, H, W]
     return [torch.stack([path[step][1] for path in paths], dim=1).cpu() for step in range(steps + 1)]
