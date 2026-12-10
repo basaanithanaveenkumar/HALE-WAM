@@ -2,7 +2,7 @@
 # (past frames + state + instruction -> future frames + actions). See docs/behaviour_cloning.md.
 #   hale-wam-train --config configs/g1_humanoid_bc.yaml
 inherits: droid_one_episode.yaml
-variant: halo_vla_g1_humanoid
+variant: halo_vla_pico_g1_humanoid    # pico: the 22M-parameter model (2-layer ViT and decoder)
 model:
   world_model: {num_predict_frames: 5}
   action: {action_dim: 29, state_dim: 29, chunk_size: 16}

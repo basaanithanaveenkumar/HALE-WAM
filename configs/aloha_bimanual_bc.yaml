@@ -2,7 +2,7 @@
 # (past frames + state + instruction -> future frames + actions). See docs/behaviour_cloning.md.
 #   hale-wam-train --config configs/aloha_bimanual_bc.yaml
 inherits: droid_one_episode.yaml
-variant: halo_vla_aloha_bimanual
+variant: halo_vla_pico_aloha_bimanual    # pico: the 22M-parameter model (2-layer ViT and decoder)
 model:
   world_model: {num_predict_frames: 5}
   action: {action_dim: 14, state_dim: 14, chunk_size: 16}

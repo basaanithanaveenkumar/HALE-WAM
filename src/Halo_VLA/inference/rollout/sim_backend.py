@@ -25,6 +25,10 @@ class SimBackend(ABC):
     """
 
     fps: int = 15
+    #: simulator and robot, as shown in videos
+    display_name: str
+    #: the scripted expert's commands ``[T, D]`` on the scene of the last reset
+    expert_actions: np.ndarray
     #: environment variable the generator reads, and the scene inside mujoco_menagerie
     scene_variable: str
     scene_file: str
@@ -39,6 +43,11 @@ class SimBackend(ABC):
         if str(sim_dir) not in sys.path:
             sys.path.insert(0, str(sim_dir))
         self.success_info: dict = {}
+
+    @property
+    def physics(self) -> tuple:
+        """The live MuJoCo ``(model, data)``, for cameras other than the policy's."""
+        return self._env.m, self._env.d
 
     @property
     @abstractmethod
