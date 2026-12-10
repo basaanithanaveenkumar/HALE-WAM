@@ -64,7 +64,7 @@ docs = [
 # WebDataset shards (--webdataset), from HaleBlocks.
 webdataset = ["hale-blocks[webdataset]"]
 # Bimanual RL in simulation (hale-wam-bimanual); 3.3.1 matches ext_pkgs/robocasa.
-rl = ["mujoco==3.3.1"]
+rl = ["mujoco==3.3.1", "gymnasium[mujoco]>=1.1"]
 # Pretrained LLM decoder (--llm_backbone): registry, LoRA (transformers + peft) from HaleBlocks.
 finetune = ["hale-blocks[finetune]"]
 # YAML run configs (hale-wam-train --config): HaleBlocks' pydantic schemas + YAML loader.
@@ -75,6 +75,7 @@ hale-wam-train = "Halo_VLA.cli.train:main"
 hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
 hale-wam-rollout = "Halo_VLA.cli.rollout:main"
 hale-wam-rollout-film = "Halo_VLA.cli.rollout_film:main"
+hale-wam-rl = "Halo_VLA.cli.rl_mujoco:main"
 hale-wam-infer = "Halo_VLA.cli.inference:main"
 hale-wam-dream = "Halo_VLA.cli.dream:main"
 hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
