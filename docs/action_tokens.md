@@ -50,3 +50,66 @@ Episodes listed in `meta/info.json` but missing on disk are reported and skipped
 Inside the bounds every value is within half a bin (below 0.004 rad). The mean error of a few
 joints, for example ALOHA's wrist rotation (3.3e-3 rad), is larger than half a bin because of
 the clipped 2%; widen the quantiles if the extremes of motion matter.
+
+## In the model (`model.action.decoding`)
+
+| `decoding` | Trained | Inference |
+|---|---|---|
+| `flow` (default) | flow-matching head | flow head; vocabulary and checkpoints unchanged |
+| `tokens` | action tokens through the language loss; the flow head is not trained | constrained greedy decoding of tokens |
+| `both` | both, sharing the decoder | either: `hale-wam-rollout --decoding flow \| tokens` |
+
+```bash
+hale-wam-action-tokens --data_root outputs/data/aloha_bimanual   # once per dataset
+hale-wam-train --config configs/aloha_bimanual_tokens.yaml        # decoding: both
+hale-wam-rollout --robot aloha --decoding tokens --checkpoint ... --data_root outputs/data/aloha_bimanual --out ...
+```
+
+- **Vocabulary.** With tokens the vocabulary grows by `token_bins` tokens `<act_0>` ...
+  `<act_255>`, ids 49156 to 49411, right after the four custom tokens
+  (`action_tokens/action_token_vocab.py`). Every tokenizer is checked to give them exactly
+  these ids. Not available with `llm_backbone`.
+- **Ground truth in the reply.** The assistant reply becomes
+  `Executing: <task> <halo_world_video> x5 <halo_action> <act_..> x (steps x D)`: the tokens of
+  the next `token_steps` actions (16 by default), step by step, value by value. The last action
+  is repeated past the end of an episode. They are labelled, so the existing language loss
+  learns them, with no extra loss term.
+- **Length.** ALOHA adds 16 x 14 = 224 tokens (prompt 319 in total), G1 16 x 29 = 464 (573).
+  `configs/*_tokens.yaml` set `data.max_seq_len` to 400 and 640. A sample whose tokens would be
+  cut raises an error instead of training on half a chunk.
+- **Decoding** (`inference/action_token_decoder.py`) cuts the prompt after `<halo_action>` and
+  takes the most likely of the 256 action tokens `steps x D` times, so the output always
+  decodes. There is no key-value cache, so a chunk costs `steps x D` forward passes
+  (224 for ALOHA).
+- **Units.** The tokens encode the recorded actions, not the normalised ones, so decoding gives
+  joint targets directly.
+
+```mermaid
+flowchart LR
+    P["prompt ... &lt;halo_action&gt;"] --> D[decoder]
+    D --> F["flow head (flow / both)"]
+    D --> T["next-token logits, restricted to &lt;act_0..255&gt;"] --> G["greedy x steps x D"] --> B[bins] --> A["ActionTokenizer.decode -> joint targets"]
+```
+
+## Short training check (ALOHA, 2026-12-11)
+
+`configs/aloha_bimanual_tokens.yaml` (`decoding: both`, the 22M pico model) trained from scratch
+on 10 episodes for 1 epoch: 573 steps of batch 4 on an Apple M4 GPU, 82 minutes. Measured on 64
+moments from those episodes and 64 from held-out episodes 130-139:
+
+| | Untrained | Trained, train episodes | Trained, held-out |
+|---|---|---|---|
+| cross-entropy on action tokens | 10.97 | 5.11 | 5.31 |
+| exact bin (teacher forcing) | 0.3% | 9.4% | 7.6% |
+| within 2 bins | 2.0% | 9.7% | 8.1% |
+| decoded chunk, mean error vs recorded (8 moments) | - | 0.52 rad | 0.53 rad |
+| holding the first recorded target, same moments | - | 0.017 rad | 0.023 rad |
+
+What this shows: the token path trains end to end, the loss falls (most of it within the first
+225 steps, then it levels off near 5.1, just under the 5.55 of guessing uniformly among 256 bins),
+and constrained decoding always returns in-range actions. What it does not show: useful actions.
+"Within 2 bins" is barely above "exact bin", so the model has mostly learned frequent bins (the
+clipped ends, the gripper states), not where a joint is going, and its chunks are about 25 times
+worse than standing still. The flow head reached 15/70 in the simulator only after about 16,000
+steps on all 140 episodes; the token path needs a comparable run before its rollouts mean
+anything.

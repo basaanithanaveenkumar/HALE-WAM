@@ -59,6 +59,9 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         num_predict_frames=args.num_predict_frames,
         frame_stride=args.moma_frame_stride,
         action_horizon=args.action_chunk_size,
+        action_tokens=args.action_decoding != "flow",
+        action_token_bins=args.action_token_bins,
+        action_token_steps=args.action_token_steps or args.action_chunk_size,
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
@@ -124,4 +127,8 @@ def build_train_dataloader(args: argparse.Namespace, img_size: int, tokenizer: A
     """
     if args.dataset not in TRAIN_DATALOADERS:
         raise HaloVLAConfigError(f"unknown --dataset {args.dataset!r}; choose one of {list(TRAIN_DATALOADERS)}")
+    if getattr(args, "action_decoding", "flow") != "flow" and args.dataset != "droid":
+        raise HaloVLAConfigError(
+            f"--action_decoding {args.action_decoding} needs LeRobot data (--dataset droid) with "
+            "ground-truth tokens from hale-wam-action-tokens")
     return TRAIN_DATALOADERS.get(args.dataset)(args, img_size, tokenizer)

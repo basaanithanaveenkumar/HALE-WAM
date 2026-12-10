@@ -89,7 +89,11 @@ class HaloVLATrainingStep(nn.Module):
         # (connector query counts, pretrained encoders' token counts) is handled.
         num_prepended = logits.size(1) - input_ids.size(1)
         lang = compute_language_loss(logits, batch["labels"], num_prepended)
-        act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
+        # With action tokens only, actions are learned by the language loss; the flow head rests.
+        if getattr(model.config, "action_decoding", "flow") == "tokens":
+            act = logits.new_zeros(())
+        else:
+            act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
         vis, vis_sub = model.compute_visual_prediction_loss(
             images,
             batch.get("image_mask"),

@@ -1,0 +1,16 @@
+# Behaviour cloning with RT-2-style action tokens next to the flow head (docs/action_tokens.md).
+# First write the ground-truth tokens: hale-wam-action-tokens --data_root outputs/data/aloha_bimanual
+#   hale-wam-train --config configs/aloha_bimanual_tokens.yaml
+inherits: aloha_bimanual_bc.yaml
+variant: halo_vla_pico_aloha_bimanual_tokens
+model:
+  action:
+    decoding: both            # flow | tokens | both
+    token_bins: 256           # must match meta/action_tokens.json
+    token_steps: null         # null = chunk_size (16)
+data:
+  max_seq_len: 400             # 319 measured: prompt + steps x action_dim tokens must fit
+train:
+  checkpoint: {dir: outputs/experiments/aloha_bimanual_tokens}
+logging:
+  tensorboard_dir: outputs/experiments/aloha_bimanual_tokens/tb
