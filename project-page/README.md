@@ -15,5 +15,6 @@ python3 -m http.server -d project-page 8000
 | Path | Contents |
 |---|---|
 | `index.html`, `style.css` | page and red theme |
-| `js/` | hero particle flow, MeanFlow toy, loss chart, BibTeX copy (one class per file) |
+| `js/` | hero particle flow, MeanFlow demo on real frames, loss chart, BibTeX copy (one class per file) |
+| `assets/meanflow/` | sprite sheets and manifest of the MeanFlow demo; regenerate with `tools/make_meanflow_frames.py` (needs the two trained checkpoints) |
 | `data/droid_losses.json` | per-epoch losses of the two one-episode DROID runs, read from their `train.log` |
