@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased] - action-token data
+
+### Added
+- `action_tokens/` and `hale-wam-action-tokens`: RT-2-style uniform binning of actions (256 bins per value between the 1st and 99th percentile) and a pipeline that writes the tokenizer, per-episode ground-truth tokens and a round-trip error report for any LeRobot dataset (`docs/action_tokens.md`).
+
 ## [Unreleased] - rollout videos
 
 ### Added
