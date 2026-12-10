@@ -54,3 +54,16 @@ def test_showcase_sampler_draws_rgb_from_a_geometry_model():
     states = sample_frames_with_steps(model, torch.randn(1, 32), torch.randn(1, 3, 32, 32), num_frames=2, num_steps=2)
     assert len(states) == 3
     assert all(state.shape == (1, 2, 3, 32, 32) for state in states)
+
+
+def test_dit_warns_when_tokens_are_narrower_than_patches():
+    # 8 * 8 * 7 = 448 values per patch do not fit a 32-wide token: samples would keep residual noise.
+    from loguru import logger
+
+    messages = []
+    handler = logger.add(messages.append, level="WARNING")
+    try:
+        build(True)
+    finally:
+        logger.remove(handler)
+    assert any("narrower than their patches" in str(m) for m in messages)
