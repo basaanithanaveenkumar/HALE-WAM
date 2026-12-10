@@ -1,0 +1,23 @@
+# PPO (Schulman et al., 2017) with the paper's MuJoCo settings. docs/rl_mujoco/ppo.md
+#   hale-wam-rl train --config configs/rl_mujoco/ppo.yaml --env Hopper-v5
+inherits: base.yaml
+variant: mujoco_rl_ppo
+algorithm:
+  type: ppo
+  gamma: 0.99
+  n_steps: 2048               # per environment, per rollout
+  gae_lambda: 0.95
+  epochs: 10
+  minibatch_size: 64
+  clip_range: 0.2
+  clip_range_value: null      # e.g. 0.2 to clip value changes too
+  value_coef: 0.5
+  entropy_coef: 0.0
+  policy_lr: 3.0e-4
+  value_lr: 3.0e-4
+  adam_eps: 1.0e-5
+  max_grad_norm: 0.5
+  normalize_advantage: true
+  target_kl: null             # e.g. 0.02 to stop epochs early
+train:
+  output_dir: outputs/rl_mujoco/ppo
