@@ -14,6 +14,7 @@ CAMERA = "observation.images.exterior_image_1_left"  # third-person view
 class G1Backend(SimBackend):
     """Two whole-upper-body tasks from the generator's ``g1_tasks`` module."""
 
+    display_name = "MuJoCo · Unitree G1"
     scene_variable = "G1_SCENE"
     scene_file = "unitree_g1/scene.xml"
 
@@ -46,6 +47,7 @@ class G1Backend(SimBackend):
         self._env.cy_cur = self._scene.cy
         self._tasks_module.setup(self._env, self._scene, rng)
         self.success_info = {"max_z": 0.0}
+        self.expert_actions = np.asarray(demo["actions"])
         return str(demo["instruction"]), len(demo["states"])
 
     def frame(self) -> np.ndarray:

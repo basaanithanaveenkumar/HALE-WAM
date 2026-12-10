@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - rollout videos
+
+### Added
+- `visualization/rollout` and `hale-wam-rollout-film` (ALOHA): for successful episodes, a 2x2 video (past frames, generated future frames, language, action chunk against the scripted expert) and a high-resolution two-camera task video.
+- `SimBackend.physics`, `display_name`, `expert_actions`; `AlohaBackend.hands`.
+- The behaviour-cloning configs name their model size: variants `halo_vla_pico_aloha_bimanual` and `halo_vla_pico_g1_humanoid`.
+
 ## [Unreleased] - behaviour cloning on ALOHA and G1 demonstrations
 
 ### Added
