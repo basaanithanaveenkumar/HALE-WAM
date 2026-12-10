@@ -1,0 +1,22 @@
+# REINFORCE (Williams, 1992) with a learned baseline. docs/rl_mujoco/reinforce.md
+#   hale-wam-rl train --config configs/rl_mujoco/reinforce.yaml --env InvertedPendulum-v5
+inherits: base.yaml
+variant: mujoco_rl_reinforce
+env:
+  num_envs: 4                 # episodes played side by side
+algorithm:
+  type: reinforce
+  gamma: 0.99
+  episodes_per_update: 16
+  reward_to_go: true
+  baseline: value             # none | moving_average | value
+  baseline_momentum: 0.9      # moving_average only
+  normalize_advantage: true
+  entropy_coef: 0.0
+  policy_lr: 5.0e-4
+  max_grad_norm: 1.0
+  value_lr: 1.0e-3            # value baseline only
+  value_epochs: 5
+  value_minibatch_size: 64
+train:
+  output_dir: outputs/rl_mujoco/reinforce
