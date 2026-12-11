@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] - depth and normal world-model targets
+
+### Added
+- `data_gen`: a teacher registry (`GEOMETRY_TEACHERS`, MoGe-2 as `moge2`; MIT, runs on CUDA, Apple GPU and CPU) and `GeometryCache`, which labels every video with metric depth, normals and a validity mask once, on the frames the model trains on.
+- `world_model.geometry: true` (default off): the DiT flows seven channels together (RGB, log-depth, normals) with RGB as the auxiliary; `GeometryLoss` adds masked depth L1 and gradient, normal cosine and depth-normal consistency. `predict_visual_future` then also returns `depth` (metres) and `normal`.
+- `data.droid.geometry_cache_dir`: labels are generated automatically when training starts if missing.
+- `configs/droid_one_episode_geometry.yaml`, `docs/geometry_targets.md`.
+
 ## [Unreleased] - flow matching against MeanFlow
 
 ### Added
@@ -26,6 +34,8 @@
 ## [Unreleased] - action head and training GIF fixes
 
 ### Added
+- Hale-NeuralLens as a git submodule in `ext_pkgs/Hale-NeuralLens` (draws the model linked to its code); README rewritten with a hero section, a "Dream the language" section and a NeuralLens screenshot (`assets/hale_wam_neurallens.png`).
+- Language dreaming (`--dataset language`, `configs/language_dream*.yaml`, `hale-wam-dream`, `docs/language_dream.md`): a text dataset (TinyStories by default, optionally streamed) read as ordinary tokens, while the MeanFlow world model predicts the next chunks as pictures of the words typed on white.
 - Technical report page (`project-page/report/`): architecture, the action head's data prediction, MeanFlow and the one-episode DROID experiment, with interactive figures. Parameter count corrected to 175.8M (DiT 43.0M) in the banner and docs.
 - Project page, MeanFlow demo: noise turns into a handwritten 2 from MNIST instead of abstract paths; the slider changes the step count and each panel reports how far the dots miss the mug.
 - Project banner (`assets/hale_wam_banner.png`, 5200 x 3940) at the top of the README and as the page's link preview; project page section "Inside the network" with the Hale-NeuralLens diagram of the model.

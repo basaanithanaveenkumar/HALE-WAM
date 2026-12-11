@@ -22,9 +22,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Data
     p.add_argument(
         "--dataset",
-        choices=("eo", "moma", "droid"),
+        choices=("eo", "moma", "droid", "language"),
         default="eo",
-        help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone",
+        help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
+             "language: text in, the model dreams the next chunks as words and as text-on-white pictures",
     )
     p.add_argument(
         "--droid_data_root",
@@ -45,6 +46,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="standardise actions and states per joint; statistics go to meta/joint_stats.json")
     p.add_argument("--droid_frame_cache_dir", default=None,
                    help="decode videos once into this folder instead of holding all frames in memory")
+    p.add_argument("--droid_geometry_cache_dir", default=None,
+                   help="Label every video with depth and normals (MoGe teacher) into this folder before "
+                        "training; needed when the world model predicts geometry.")
     p.add_argument("--droid_all_moments", default=False, action=argparse.BooleanOptionalAction,
                    help="also train on the first and last moments of each episode")
     p.add_argument(
@@ -52,6 +56,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Path to local airoa-moma clone (episodes.jsonl + videos/). Required for --dataset moma.",
     )
+    p.add_argument("--language_dataset", default="roneneldan/TinyStories",
+                   help="Hugging Face text dataset for --dataset language.")
+    p.add_argument("--language_text_column", default="text", help="Column holding the text.")
+    p.add_argument("--language_split", default="train", help="Split to read (train / validation).")
+    p.add_argument("--language_streaming", action="store_true",
+                   help="Stream the dataset instead of loading it; --max_samples is then the windows per epoch.")
+    p.add_argument("--language_words_per_frame", type=int, default=8,
+                   help="Words typed on one picture (--dataset language).")
+    p.add_argument("--language_context_chunks", type=int, default=8,
+                   help="Chunks of words the model reads as text (--dataset language); "
+                        "--num_predict_frames chunks are dreamed.")
     p.add_argument("--moma_camera", default="head", choices=("hand", "head"))
     p.add_argument(
         "--moma_num_frames",

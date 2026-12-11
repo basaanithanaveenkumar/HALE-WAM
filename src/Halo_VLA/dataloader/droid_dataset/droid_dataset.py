@@ -29,6 +29,9 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
     ``future_frames`` [p, 3, H, W]  - the ``num_predict_frames`` frames after ``t``
     ``actions``       [A, action_dim] - the next ``action_horizon`` actions from ``t``
     ``states``        [1, state_dim] - the robot state at ``t``
+
+    With a ``geometry_cache`` (a :class:`~Halo_VLA.data_gen.GeometryCache`) it also returns the
+    teacher's labels of the future frames: ``future_geometry`` [p, 4, H, W] and ``future_valid`` [p, 1, H, W].
     """
 
     def __init__(
@@ -36,6 +39,7 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         config: Optional[DROIDConfig] = None,
         tokenizer=None,
         split: str = "train",
+        geometry_cache=None,
         **kwargs,
     ):
         super().__init__()
@@ -63,6 +67,12 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         # 4. Every moment with a full history and future is one item.
         self.moments = [(number, t) for number, ep in enumerate(self.episodes) for t in self._anchors(ep)]
         self._frame_cache: Dict[Path, List[torch.Tensor]] = {}
+        # Depth and normal labels are generated here, before training starts, for every video not yet labelled.
+        self.geometry_cache = geometry_cache
+        if geometry_cache is not None:
+            for ep in self.episodes:
+                if ep["video_path"].is_file():
+                    geometry_cache.ensure(ep["video_path"])
         # 5. Optional: frames cached on disk, and per-joint scaling of actions and states.
         self.frame_store = None
         if config.frame_cache_dir:
@@ -361,7 +371,7 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=len(history))
         input_ids, attention_mask_tok, labels = self._tokenise(user_body, asst_body)
 
-        return {
+        item = {
             "images": images,                      # [n, 3, H, W]
             "future_frames": future_frames,        # [p, 3, H, W]
             "input_ids": input_ids,                # [seq_len]
@@ -374,6 +384,10 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
             "num_images": images.size(0),
             "pad_token_id": self.pad_token_id,
         }
+        # 5. The teacher's depth and normal labels of the same future frames.
+        if self.geometry_cache is not None and ep["video_path"].is_file():
+            item["future_geometry"], item["future_valid"] = self.geometry_cache.get(ep["video_path"], future)
+        return item
 
     def _slice_actions_states(
         self, acts: np.ndarray, sts: np.ndarray, t: int

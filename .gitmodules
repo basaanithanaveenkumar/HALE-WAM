@@ -1,3 +1,6 @@
 [submodule "ext_pkgs/robocasa"]
 	path = ext_pkgs/robocasa
 	url = https://github.com/robocasa/robocasa.git
+[submodule "ext_pkgs/Hale-NeuralLens"]
+	path = ext_pkgs/Hale-NeuralLens
+	url = https://github.com/basaanithanaveenkumar/Hale-NeuralLens.git
