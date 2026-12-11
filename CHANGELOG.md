@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased] - discrete action tokens in the model
+
+### Added
+- `model.action.decoding: flow | tokens | both` (`--action_decoding`), `token_bins`, `token_steps`: RT-2-style action tokens `<act_0..255>` written by the decoder after `<halo_action>`, learned by the language loss, next to or instead of the flow head. The default `flow` leaves the model and checkpoints unchanged.
+- `ActionTokenDecoder` (constrained greedy decoding), `ChunkPolicy` / `hale-wam-rollout --decoding tokens`, `configs/{aloha_bimanual,g1_humanoid}_tokens.yaml`.
+
 ## [Unreleased] - action-token data
 
 ### Added

@@ -4,8 +4,15 @@ See ``docs/action_tokens.md``.
 """
 
 from Halo_VLA.action_tokens.action_token_pipeline import ActionTokenPipeline
+from Halo_VLA.action_tokens.action_token_vocab import ActionTokenVocab
 from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
 from Halo_VLA.action_tokens.lerobot_episode_reader import LeRobotEpisodeReader
 from Halo_VLA.action_tokens.round_trip_report import RoundTripReport
 
-__all__ = ["ActionTokenPipeline", "ActionTokenizer", "LeRobotEpisodeReader", "RoundTripReport"]
+__all__ = [
+    "ActionTokenPipeline",
+    "ActionTokenVocab",
+    "ActionTokenizer",
+    "LeRobotEpisodeReader",
+    "RoundTripReport",
+]
