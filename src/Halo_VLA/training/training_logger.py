@@ -54,10 +54,13 @@ class TrainingLogger:
                 epoch, step, batches, out.lang.item(), out.act.item(), out.vis.item(),
                 *parts.values(), out.total.item(), lr,
             )
-            if "loss_depth" in out.vis_sub:  # the world model also predicts depth and normals
+            if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
+                names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
+                         "loss_normal_multiscale", "loss_consistency")
                 logger.info(
-                    "    geometry: depth={:.4f} depth_grad={:.4f} normal={:.4f} consistency={:.4f}",
-                    *(float(out.vis_sub[k]) for k in ("loss_depth", "loss_depth_grad", "loss_normal", "loss_consistency")),
+                    "    geometry: depth={:.4f} depth_grad={:.4f} depth_ms={:.4f} normal={:.4f} "
+                    "normal_ms={:.4f} consistency={:.4f}",
+                    *(float(out.vis_sub[k]) for k in names),
                 )
         if self.writer is None:
             return

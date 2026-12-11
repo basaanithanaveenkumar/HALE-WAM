@@ -10,9 +10,9 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
 from Halo_VLA.data_gen.geometry_encoding import encode_depth
-from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS, GeometryTeacher
+from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS, GeometryTeacher, TiledGeometryTeacher
+from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
 
 
 class GeometryCache:
@@ -28,21 +28,40 @@ class GeometryCache:
         img_size: frame size the model trains on.
         teacher: name in :data:`GEOMETRY_TEACHERS`.
         teacher_kwargs: forwarded to the teacher's constructor.
+        tile_scale: when 2 or more, wrap the teacher in :class:`TiledGeometryTeacher` with this
+            zoom (sharper edges, ``1 + tiles`` passes per frame); ``None`` or 1 runs it once.
+
+    Labels of different teachers or tilings are kept apart: the file names carry both.
     """
 
     def __init__(
-        self, cache_dir: str | Path, img_size: int, teacher: str = "moge2", teacher_kwargs: dict | None = None
+        self,
+        cache_dir: str | Path,
+        img_size: int,
+        teacher: str = "da3",
+        teacher_kwargs: dict | None = None,
+        tile_scale: int | None = None,
     ) -> None:
         self.cache_dir = Path(cache_dir)
         self.img_size = img_size
-        self.teacher_name = teacher
+        if teacher not in GEOMETRY_TEACHERS:
+            raise ValueError(
+                f"unknown geometry teacher {teacher!r}; choose from {list(GEOMETRY_TEACHERS)}"
+            )
+        self.tile_scale = tile_scale if tile_scale and tile_scale > 1 else None
+        self.teacher_name = teacher + (f"_tiled{self.tile_scale}" if self.tile_scale else "")
+        self._teacher_base = teacher
         self._teacher_kwargs = teacher_kwargs or {}
         self._teacher: GeometryTeacher | None = None  # built only if something is missing
         self._frames = FrameStore(self.cache_dir / "frames", img_size, (0.0,) * 3, (1.0,) * 3)
         self._open: dict[Path, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
 
     def _paths(self, video_path: Path) -> tuple[Path, Path, Path]:
-        base = self.cache_dir / video_path.parent.name / f"{video_path.stem}_{self.img_size}_{self.teacher_name}"
+        base = (
+            self.cache_dir
+            / video_path.parent.name
+            / f"{video_path.stem}_{self.img_size}_{self.teacher_name}"
+        )
         return Path(f"{base}_depth.npy"), Path(f"{base}_normal.npy"), Path(f"{base}_valid.npy")
 
     def is_complete(self, video_path: Path) -> bool:
@@ -56,10 +75,15 @@ class GeometryCache:
         if self.is_complete(video_path):
             return
         if self._teacher is None:
-            self._teacher = GEOMETRY_TEACHERS.get(self.teacher_name)(**self._teacher_kwargs)
+            self._teacher = GEOMETRY_TEACHERS.get(self._teacher_base)(**self._teacher_kwargs)
+            if self.tile_scale:
+                self._teacher = TiledGeometryTeacher(self._teacher, scale=self.tile_scale)
         frames = self._frames.frames_uint8(video_path)  # [T, H, W, 3]
-        logger.info("labelling {} frames of {} with {}", len(frames), video_path.name, self.teacher_name)
-        depth, normal, valid = self._teacher.infer(np.asarray(frames))
+        logger.info(
+            "labelling {} frames of {} with {}", len(frames), video_path.name, self.teacher_name
+        )
+        labels = self._teacher.infer(np.asarray(frames))
+        depth, normal, valid = labels.depth, labels.normal, labels.valid.copy()
         # The mask also drops pixels without a usable depth or normal.
         valid &= np.isfinite(depth) & np.isfinite(normal).all(axis=-1)
         encoded = np.where(valid, encode_depth(np.nan_to_num(depth, nan=1.0)), 0.0)
@@ -83,12 +107,20 @@ class GeometryCache:
         video_path = Path(video_path)
         if video_path not in self._open:
             self.ensure(video_path)
-            self._open[video_path] = tuple(np.load(p, mmap_mode="r") for p in self._paths(video_path))
+            self._open[video_path] = tuple(
+                np.load(p, mmap_mode="r") for p in self._paths(video_path)
+            )
         depth, normal, valid = self._open[video_path]
         picked = [min(int(i), len(depth) - 1) for i in indices]
-        d = torch.from_numpy(np.asarray(depth[picked], dtype=np.float32)).unsqueeze(1)  # [n, 1, H, W]
-        n = torch.from_numpy(np.asarray(normal[picked], dtype=np.float32) / 127.0).permute(0, 3, 1, 2)  # [n, 3, H, W]
-        v = torch.from_numpy(np.asarray(valid[picked], dtype=np.float32)).unsqueeze(1)  # [n, 1, H, W]
+        d = torch.from_numpy(np.asarray(depth[picked], dtype=np.float32)).unsqueeze(
+            1
+        )  # [n, 1, H, W]
+        n = torch.from_numpy(np.asarray(normal[picked], dtype=np.float32) / 127.0).permute(
+            0, 3, 1, 2
+        )  # [n, 3, H, W]
+        v = torch.from_numpy(np.asarray(valid[picked], dtype=np.float32)).unsqueeze(
+            1
+        )  # [n, 1, H, W]
         return torch.cat([d, n], dim=1), v
 
     @staticmethod

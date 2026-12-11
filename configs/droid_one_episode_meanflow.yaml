@@ -7,6 +7,7 @@ variant: halo_vla_droid_one_episode_meanflow
 
 model:
   world_model:
+    targets: [rgb]              # the RGB baseline of docs/step_study.md
     dit: {meanflow_ratio: 0.25}
 
 train:

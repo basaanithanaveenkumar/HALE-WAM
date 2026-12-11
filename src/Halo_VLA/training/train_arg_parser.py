@@ -46,8 +46,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="standardise actions and states per joint; statistics go to meta/joint_stats.json")
     p.add_argument("--droid_frame_cache_dir", default=None,
                    help="decode videos once into this folder instead of holding all frames in memory")
+    p.add_argument("--droid_geometry_teacher", default="da3", choices=("da3", "moge2"),
+                   help="Teacher that labels depth and normals: da3 (Apache-2.0) or moge2 (non-commercial weights).")
+    p.add_argument("--droid_geometry_tile_scale", type=int, default=None,
+                   help="Also label zoomed tiles at this scale (Depth-Pro style; about 15x slower).")
+    p.add_argument("--world_model_targets", nargs="+", default=["depth", "normal"],
+                   choices=("rgb", "depth", "normal"),
+                   help="What the world model predicts. RGB only when listed; depth/normal need "
+                        "--droid_geometry_cache_dir.")
     p.add_argument("--droid_geometry_cache_dir", default=None,
-                   help="Label every video with depth and normals (MoGe teacher) into this folder before "
+                   help="Label every video with depth and normals (--droid_geometry_teacher) into this folder before "
                         "training; needed when the world model predicts geometry.")
     p.add_argument("--droid_all_moments", default=False, action=argparse.BooleanOptionalAction,
                    help="also train on the first and last moments of each episode")

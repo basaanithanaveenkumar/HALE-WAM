@@ -34,7 +34,7 @@ hale-wam-rollout --robot aloha --data_root outputs/data/aloha_bimanual \
     --out outputs/experiments/aloha_bimanual_bc/rollout
 ```
 
-The rollout needs the dataset generator code (`code_and_configs.zip`, `--sim_dir`), a `mujoco_menagerie`
-checkout with `aloha` and `unitree_g1` (`--menagerie_dir`) and MuJoCo 4.1 on `PYTHONPATH`; older releases do not
+The rollout needs the dataset generator code (`code_and_configs.zip`, `--sim_dir`), the `ext_pkgs/mujoco_menagerie`
+submodule with `aloha` and `unitree_g1` (`--menagerie_dir`, the default) and MuJoCo 4.1 on `PYTHONPATH`; older releases do not
 compile these scenes. With MuJoCo 4.1 on macOS, replaying recorded ALOHA actions reproduces the recorded joint
 states and succeeds. Evaluation scenes use new seeds and only those the scripted expert can solve.

@@ -45,15 +45,14 @@ python3 -m venv .venv && source .venv/bin/activate   # skip if you already have 
 pip install "hale-blocks @ git+https://github.com/basaanithanaveenkumar/HaleBlocks.git@refactor/production-spec"
 pip install -e '.[rl]'
 
-# The ALOHA robot model (only that folder is downloaded; it is git-ignored)
-git clone --depth 1 --filter=blob:none --sparse https://github.com/google-deepmind/mujoco_menagerie.git
-git -C mujoco_menagerie sparse-checkout set aloha
+# The robot models: a submodule pinned to the tested commit (ext_pkgs/README.md)
+git submodule update --init ext_pkgs/mujoco_menagerie
 ```
 
 With `uv`, `uv sync --extra rl` does both installs, using the git source in `pyproject.toml`.
 
-Licences: MuJoCo is Apache-2.0. The ALOHA model in `mujoco_menagerie/aloha` is BSD-3-Clause
-(Trossen Robotics), so it is downloaded and not committed.
+Licences: MuJoCo is Apache-2.0. The ALOHA model in `ext_pkgs/mujoco_menagerie/aloha` is BSD-3-Clause
+(Trossen Robotics); it comes with the submodule and is not copied into this repository.
 
 ## Run
 

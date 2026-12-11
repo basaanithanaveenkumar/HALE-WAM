@@ -40,6 +40,7 @@ class ModelFactory:
             action_chunk_size=args.action_chunk_size,
             num_visual_predict_frames=args.num_predict_frames,
             proj_type=args.projector_type,
+            world_model_targets=tuple(args.world_model_targets),
         )
         if args.num_query_tokens is not None:
             config.qformer_num_queries = args.num_query_tokens

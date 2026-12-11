@@ -80,3 +80,6 @@ project-page/assets/hale_wam_banner.png
 
 # Downloaded robot models (docs/bimanual_rl.md)
 mujoco_menagerie/
+
+# MuJoCo 4 writes its warnings here
+MUJOCO_LOG.TXT

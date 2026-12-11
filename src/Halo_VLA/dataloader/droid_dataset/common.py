@@ -39,6 +39,8 @@ def build_droid_dataloader(
     action_horizon: int = 16,
     pin_memory: bool = True,
     geometry_cache_dir: Optional[str] = None,
+    geometry_teacher: str = "da3",
+    geometry_tile_scale: Optional[int] = None,
     **kwargs,
 ) -> DataLoader:
     """
@@ -59,6 +61,8 @@ def build_droid_dataloader(
         frame_stride: Temporal gap between sampled frames (larger = more motion).
         geometry_cache_dir: when set, the teacher labels every video with depth and normals (once,
             before the first batch) and each item carries them as ``future_geometry``/``future_valid``.
+        geometry_teacher: ``da3`` (Apache-2.0) or ``moge2``.
+        geometry_tile_scale: 2 or more adds Depth-Pro-style zoomed tiles (sharper, much slower).
     """
     cfg = DROIDConfig(
         data_root=data_root,
@@ -81,7 +85,7 @@ def build_droid_dataloader(
         # Imported here: data_gen reads frames through this package, so a top-level import would be circular.
         from Halo_VLA.data_gen import GeometryCache
 
-        geometry_cache = GeometryCache(geometry_cache_dir, img_size)
+        geometry_cache = GeometryCache(geometry_cache_dir, img_size, geometry_teacher, tile_scale=geometry_tile_scale)
     ds = DROIDDataset(config=cfg, tokenizer=tokenizer, split=split, geometry_cache=geometry_cache)
     return DataLoader(
         ds,

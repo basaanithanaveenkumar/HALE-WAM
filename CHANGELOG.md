@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased] - depth and normals by default, sharp labels
+
+### Changed
+- The world model predicts **depth and normals by default** (`model.world_model.targets: [depth, normal]`, `--world_model_targets`); RGB only when listed. Replaces `world_model.geometry`. Without RGB every predicted frame is conditioned on the last observed camera frame. Configs on data without labels (`base.yaml` and everything inheriting it, language dreaming, the RGB step-study baselines, MoT and the ALOHA/G1 behaviour-cloning configs) set `targets: [rgb]` explicitly; `droid_one_episode.yaml` uses the new default. Old checkpoints load with the targets they were trained on.
+- Default teacher is now **Depth Anything 3** (`da3`, Apache-2.0): metric depth from DA3Metric-Large with the focal length from DA3-Base, run at 2x and shrunk with an edge-preserving median pick; normals from the depth with edge-aware differences. `moge2` remains, with a licence warning (its weights are CC BY-NC-SA 4.0) and a fallback to a cached copy, since Hugging Face no longer serves the file.
+
+### Added
+- `data.droid.geometry_teacher`, `geometry_tile_scale` (Depth-Pro-style zoomed tiles, off by default), `data_gen/geometry/` (normals from depth, edge-preserving downsampling), `data_gen/benchmark/` and `hale-wam-teacher-benchmark` (teachers scored against simulator depth), `metrics/geometry/` (boundary F1 for depth and normals).
+- `MultiScaleDerivativeLoss`: first and second derivatives of depth and first derivatives of normals over 4 scales (`depth_multiscale_weight`, `normal_multiscale_weight`, `multiscale_levels`).
+- Submodules `ext_pkgs/Depth-Anything-3`, `MoGe`, `utils3d`, `mujoco_menagerie`, pinned.
+- Project page blog post `blog/sharp-geometry/`, with interactive figures and real outputs (`project-page/tools/make_geometry_blog_figures.py`).
+
 ## [Unreleased] - depth and normal world-model targets
 
 ### Added
