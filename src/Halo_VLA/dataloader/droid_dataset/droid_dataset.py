@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.exceptions import DatasetNotFoundError, HaloVLAConfigError
 from loguru import logger
 from torch.utils.data import Dataset
 
@@ -68,6 +68,9 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         if config.frame_cache_dir:
             self.frame_store = FrameStore(config.frame_cache_dir, config.img_size, config.img_mean, config.img_std)
         self.action_scaler, self.state_scaler = self._fit_scalers() if config.normalize else (None, None)
+        # 6. Optional: ground-truth action tokens written by hale-wam-action-tokens.
+        self.action_tokenizer = self._load_action_tokenizer() if config.action_tokens else None
+        self._token_cache: Dict[Path, np.ndarray] = {}
 
         logger.info(
             "DROIDDataset: {} episodes  camera={}  frames={}/+{}  stride={}",
@@ -79,6 +82,32 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         )
 
     # Metadata loading
+
+    def _load_action_tokenizer(self):
+        """The dataset's token bounds; their bins and size must match the model's."""
+        from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
+
+        tokenizer = ActionTokenizer.load(self.root / "meta" / "action_tokens.json")
+        if tokenizer.bins != self.cfg.action_token_bins or tokenizer.num_values != self.cfg.action_dim:
+            raise HaloVLAConfigError(
+                f"{self.root}/meta/action_tokens.json has {tokenizer.bins} bins x "
+                f"{tokenizer.num_values} values; the model expects {self.cfg.action_token_bins} x "
+                f"{self.cfg.action_dim}"
+            )
+        return tokenizer
+
+    def _action_token_text(self, data_path: Path, t: int) -> str:
+        """Tokens of the ``action_token_steps`` actions from ``t`` (the last one repeated past the
+        end of the episode), as text."""
+        relative = data_path.relative_to(self.root / "data").with_suffix(".npy")
+        path = self.root / "action_tokens" / relative
+        if path not in self._token_cache:
+            if not path.is_file():
+                raise HaloVLAConfigError(f"no action tokens at {path}; run hale-wam-action-tokens")
+            self._token_cache[path] = np.load(path)
+        tokens = self._token_cache[path]
+        rows = np.minimum(np.arange(t, t + self.cfg.action_token_steps), len(tokens) - 1)
+        return self.action_vocab.text(tokens[rows])
 
     def _fit_scalers(self) -> Tuple[JointScaler, JointScaler]:
         """Statistics over all chosen episodes, also written to ``meta/joint_stats.json``."""
@@ -358,8 +387,13 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         actions, action_mask, states, state_mask = self._slice_actions_states(actions_all, states_all, t)
 
         # 4. Conversation tokens.
-        user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=len(history))
+        action_text = self._action_token_text(ep["data_path"], t) if self.action_tokenizer else ""
+        user_body, asst_body = self._build_text(
+            ep["task"] or "robot manipulation", num_images=len(history), action_text=action_text
+        )
         input_ids, attention_mask_tok, labels = self._tokenise(user_body, asst_body)
+        if self.action_tokenizer is not None:
+            self._check_tokens_fit(input_ids)
 
         return {
             "images": images,                      # [n, 3, H, W]
@@ -374,6 +408,17 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
             "num_images": images.size(0),
             "pad_token_id": self.pad_token_id,
         }
+
+    def _check_tokens_fit(self, input_ids: torch.Tensor) -> None:
+        """Truncation must not cut the action tokens: that would silently train on half a chunk."""
+        vocab = self.action_vocab
+        found = int(((input_ids >= vocab.first_id) & (input_ids < vocab.end_id)).sum())
+        expected = self.cfg.action_token_steps * self.cfg.action_dim
+        if found != expected:
+            raise HaloVLAConfigError(
+                f"only {found} of {expected} action tokens fit in max_seq_len={self.cfg.max_seq_len}; "
+                "raise data.max_seq_len or lower model.action.token_steps"
+            )
 
     def _slice_actions_states(
         self, acts: np.ndarray, sts: np.ndarray, t: int

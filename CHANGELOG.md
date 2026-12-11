@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] - discrete action tokens in the model
+
+### Added
+- `model.action.decoding: flow | tokens | both` (`--action_decoding`), `token_bins`, `token_steps`: RT-2-style action tokens `<act_0..255>` written by the decoder after `<halo_action>`, learned by the language loss, next to or instead of the flow head. The default `flow` leaves the model and checkpoints unchanged.
+- `ActionTokenDecoder` (constrained greedy decoding), `ChunkPolicy` / `hale-wam-rollout --decoding tokens`, `configs/{aloha_bimanual,g1_humanoid}_tokens.yaml`.
+
+## [Unreleased] - action-token data
+
+### Added
+- `action_tokens/` and `hale-wam-action-tokens`: RT-2-style uniform binning of actions (256 bins per value between the 1st and 99th percentile) and a pipeline that writes the tokenizer, per-episode ground-truth tokens and a round-trip error report for any LeRobot dataset (`docs/action_tokens.md`).
+
 ## [Unreleased] - rollout videos
 
 ### Added
