@@ -4,7 +4,7 @@
 inherits: droid_one_episode.yaml
 variant: halo_vla_aloha_bimanual
 model:
-  world_model: {num_predict_frames: 5}
+  world_model: {num_predict_frames: 5, targets: [rgb]}   # the trained BC checkpoints are RGB; labelling 31,910 frames takes hours
   action: {action_dim: 14, state_dim: 14, chunk_size: 16}
 data:
   dataset: droid                  # the generated data uses the DROID/LeRobot layout

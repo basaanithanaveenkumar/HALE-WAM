@@ -26,3 +26,24 @@ def encode_depth(depth_m: np.ndarray) -> np.ndarray:
 def decode_depth(encoded: torch.Tensor) -> torch.Tensor:
     """Normalised log-depth (any shape) -> metric depth in metres."""
     return torch.exp(encoded * LOG_DEPTH_SCALE + LOG_DEPTH_CENTER).clamp(MIN_DEPTH_M, MAX_DEPTH_M)
+
+
+def depth_to_display(encoded: torch.Tensor, mean: tuple, std: tuple) -> torch.Tensor:
+    """Encoded log-depth ``[B, 1, H, W]`` -> a colour picture ``[B, 3, H, W]`` normalised with
+    ``mean``/``std`` like the camera frames, so tools that draw RGB frames can draw depth: near is
+    warm (yellow), far is cool (purple), on a fixed scale so frames are comparable."""
+    t = ((encoded.float() + 2.0) / 4.0).clamp(0, 1)  # encoded depth spans about -2 .. 2
+    # a three-stop gradient: yellow (near) -> magenta -> deep blue (far)
+    stops = torch.tensor(
+        [[0.99, 0.91, 0.15], [0.80, 0.18, 0.55], [0.11, 0.06, 0.40]], device=encoded.device
+    )
+    low = (t * 2).clamp(0, 1)
+    high = (t * 2 - 1).clamp(0, 1)
+    colour = torch.where(
+        t <= 0.5,
+        stops[0][None, :, None, None] * (1 - low) + stops[1][None, :, None, None] * low,
+        stops[1][None, :, None, None] * (1 - high) + stops[2][None, :, None, None] * high,
+    )
+    mean_t = torch.tensor(mean, device=encoded.device)[None, :, None, None]
+    std_t = torch.tensor(std, device=encoded.device)[None, :, None, None]
+    return (colour - mean_t) / std_t

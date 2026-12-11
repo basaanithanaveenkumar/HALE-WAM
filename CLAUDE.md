@@ -114,3 +114,14 @@ Rules:
 - Turn "what does done look like" into the success criteria for Goal-Driven Execution: write the tests or checks first, then build until they pass.
 - Anything in "what is it not" is a hard boundary. If it seems needed, raise it instead of building it.
 - Skip this for trivial tasks (a typo, a rename, a one-line fix) and for requests that already state all five.
+
+## Blog post per topic
+
+Every new topic (a feature, a model change, a study or an experiment) gets a blog post, written as part of the work, not afterwards:
+
+- **Where:** on the repository's project page, as a new post in the page's existing theme (same fonts, colours, layout and navigation), linked from the page's index. A repository without a project page gets the post under `docs/blog/`, styled like its nearest sibling project's page.
+- **Format:** every post opens with two short sections before any detail: **Why** (the problem, and why it matters, in plain words) and **What** (what was built or changed, and the headline result with its number). The details, figures and limits follow.
+- **Reader:** a beginner in deep learning. Build every idea from scratch: a picture or a tiny worked example first, then the definition, then how this project does it. Expand every acronym on first use; no unexplained jargon.
+- **Visuals:** clear, attractive figures and short looping animations that make the idea obvious at a glance (diagrams, before/after comparisons, step-by-step builds), each with a caption that says what to notice.
+- **Honesty:** real measured numbers against a named baseline; say plainly what failed and what is still open. No hype words.
+- Link the post from the pull request that introduces the topic.

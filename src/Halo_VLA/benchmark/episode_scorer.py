@@ -89,6 +89,8 @@ class EpisodeScorer:
             recorded = batch.get("future_frames")
             if recorded is None or model.meanflow_visual_predictor is None:
                 continue
+            if not model.meanflow_visual_predictor.targets.has_rgb:
+                continue  # a depth/normal world model has no picture to compare with the video
             truth = self._unit_rgb(recorded)  # [B, F, 3, H, W]
             for steps in frame_steps:
                 torch.manual_seed(self.noise_seeds[0])

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teaching a robot's imagination to see in 3-D, with sharp edges · HALE-WAM blog</title>
+  <meta name="description" content="Why HALE-WAM now imagines depth and surface directions instead of colours, where the labels come from, and how we made their edges sharp with open-source tools.">
+  <meta property="og:title" content="Teaching a robot's imagination to see in 3-D, with sharp edges">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/sharp-geometry/figures/sim_zoom.webp">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="./blog.css">
+  <script type="module" src="./blog.js"></script>
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Blog · December 2026 · for anyone new to deep learning</p>
+    <h1>Teaching a robot's imagination to see in <em>3-D</em>, with sharp edges</h1>
+    <p class="dek">HALE-WAM imagines what its camera will see next. It used to imagine colours. Now it imagines how far away everything is and which way every surface faces, and we went to some lengths to keep the edges of objects crisp.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Independent researcher</span><span>About 15 minutes</span></p>
+    <figure class="cover-figure">
+      <img class="hero-strip" src="figures/droid_hero.webp" width="868" height="320" alt="A real robot video: the camera picture, its depth map in warm colours and its surface directions in pastel colours, playing together.">
+      <figcaption>A real robot episode from the DROID dataset. Middle: how far each pixel is (bright is near). Right: which way each surface faces. Both were produced by the open-source model described below; the robot's world model learns to predict them.</figcaption>
+    </figure>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#imagine">What the robot imagines</a></li>
+        <li><a href="#geometry">Depth and normals</a></li>
+        <li><a href="#teacher">Where the answers come from</a></li>
+        <li><a href="#blur">Why edges blur</a></li>
+        <li><a href="#sharper">Sharper labels</a></li>
+        <li><a href="#measure">Measuring sharpness</a></li>
+        <li><a href="#normals">Normals, too</a></li>
+        <li><a href="#losses">Teaching sharp edges</a></li>
+        <li><a href="#channels">Geometry first, colour optional</a></li>
+        <li><a href="#run">What a short run learns</a></li>
+        <li><a href="#open">What is still open</a></li>
+        <li><a href="#try">Try it</a></li>
+      </ol>
+    </aside>
+
+    <article>
+      <h2 id="why">Why</h2>
+      <p class="lead-in">A robot's world model should learn <strong>where things are and how they move</strong>. Predicting colour pictures spends most of the effort on texture and lighting instead, and the depth labels we used to teach geometry were fuzzy exactly at object edges, which is where a gripper succeeds or fails. On top of that, the old teacher's weights could not be used outside research.</p>
+      <h2 id="what">What</h2>
+      <ul>
+        <li>The world model now predicts <strong>depth and surface directions by default</strong>; colour only when asked for.</li>
+        <li>The labels come from an <strong>open (Apache-2.0) teacher</strong>, Depth Anything 3, made sharper with two ideas from Apple's Depth Pro: look at the frame at twice the size, and shrink it back without inventing depths. On simulator frames with exact depth, edge accuracy (boundary F1) rose from 0.22 to 0.40 on one robot and from 0.45 to 0.53 on the other.</li>
+        <li>The model is trained with <strong>slope losses at several scales</strong>, so it is pushed towards sharp edges too.</li>
+        <li>A short training run shows that it all trains, and also that 640 steps are not yet enough to beat the simplest baseline.</li>
+      </ul>
+
+      <h2 id="imagine"><span class="num">1</span>What the robot imagines</h2>
+      <p class="lead-in">HALE-WAM is a <strong>world-action model</strong>: one neural network that looks at a few camera frames and a sentence such as "put the marker in the pot", then does two things. It chooses the next 16 motions of the arm, and it <strong>imagines</strong> the next five camera frames, about a third of a second apart.</p>
+      <p>Why imagine at all? A model that can predict what happens next has to have understood something about the scene: where the objects are, which ones the arm will push, what is in the way. Training it to predict the future is a way of forcing that understanding into the network, and the motion-choosing part shares it.</p>
+      <p>Until now the imagined frames were ordinary colour pictures. That has a cost. A colour picture spends most of its numbers on things that do not matter to a robot: the pattern of the wood grain, a reflection on a cup, how bright the lamp is. A world model that must reproduce all of that spends its effort on texture instead of on where things are going.</p>
+      <p class="takeaway">The change in one sentence: the world model now predicts <strong>depth</strong> and <strong>surface directions</strong> by default, and predicts colour only when a configuration asks for it.</p>
+
+      <h2 id="geometry"><span class="num">2</span>Depth and normals, in pictures</h2>
+      <p>A <strong>depth map</strong> is a picture where each pixel stores a distance instead of a colour: how many metres from the camera the surface at that pixel is. In the strip at the top, bright pixels are near and dark ones are far.</p>
+      <p>A <strong>normal map</strong> stores, for each pixel, the direction the surface faces, as an arrow of length 1 (a "unit normal"). An arrow has three numbers (left-right, up-down, towards-away), so it fits in the three colour channels of an image: left-right becomes red, up-down green and towards the camera blue. A wall facing the camera is one flat colour; a table seen from above is another; a curved cup shows a smooth rainbow.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="normal-sphere">
+          <canvas width="760" height="300" aria-label="Two balls: one coloured by its surface directions, one lit by a moving lamp"></canvas>
+          <p class="say"></p>
+        </div>
+        <figcaption>The same ball twice. Colours that come from light change whenever the light moves; the directions of the surface do not. That stability is exactly why geometry is an easier and more useful thing to predict.</figcaption>
+      </figure>
+      <p>Together, depth and normals describe the <strong>shape</strong> of the scene and nothing else: no lighting, no texture. When an arm moves a cup, the depth and normal maps change exactly where the cup and arm are, which is the part a robot needs to get right.</p>
+
+      <h2 id="teacher"><span class="num">3</span>Where the answers come from: a teacher</h2>
+      <p>To train a network to predict depth, we need the correct depth for every training frame. A camera does not record it. So we borrow it from a <strong>teacher</strong>: a separate, already-trained network that estimates depth from a single picture. The teacher runs once, before training, and its answers are stored on disk as <strong>labels</strong>; our model then learns to predict the labels of frames it has not seen yet.</p>
+      <p>The best-known sharp teacher is Apple's <a href="https://github.com/apple/ml-depth-pro">Depth Pro</a>. We cannot use it: its weights are licensed for research only. The teacher this project used before, MoGe-2, has the same problem: its code is MIT-licensed, but its released weights are non-commercial (CC BY-NC-SA 4.0), and the file has since been withdrawn from Hugging Face. This project only uses MIT- or Apache-licensed parts, so we switched to <strong>Depth Anything 3</strong> (DA3, <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">ByteDance Seed, 2025</a>), whose code and the two models we use are Apache-2.0.</p>
+      <div class="box">
+        <b class="t">Two DA3 networks, one answer</b>
+        <ul>
+          <li><strong>DA3Metric-Large</strong> predicts depth in metres, but only for a camera whose focal length is 300 pixels. Real depth is that number times <code>focal / 300</code>.</li>
+          <li><strong>DA3-Base</strong> estimates the camera itself, including its focal length. On a simulator frame where we know the true camera, its estimate was 231 pixels against the true 202 (14% off).</li>
+          <li>Normals are then computed from the depth with that focal length, so the depth and normal labels always describe one and the same surface.</li>
+        </ul>
+      </div>
+      <p>Labelling the 166 frames of our DROID episode took about 2 minutes on an Apple M4 laptop GPU, against about 15 minutes with MoGe-2.</p>
+
+      <h2 id="blur"><span class="num">4</span>Why edges blur</h2>
+      <p>Robots care most about <strong>edges</strong>: the rim of a cup, the gap between a gripper and a bar. Those are exactly where depth estimates are worst, and a tiny example shows why.</p>
+      <p>Suppose a robot arm 1 metre away stands in front of a wall 5 metres away. Our frames are 224 × 224 pixels, so the teacher's answer, computed at a higher resolution, has to be shrunk. The obvious way to shrink an image is to average neighbouring pixels. But a pixel that half-covers the arm and half-covers the wall then gets the average: (1 + 5) / 2 = <strong>3 metres</strong>. Nothing in the scene is 3 metres away. That point floats in empty air, and graphics people call it a <strong>flying pixel</strong>.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="flying-pixels">
+          <canvas width="760" height="350" aria-label="Bars showing depths before and after shrinking"></canvas>
+          <div class="row"><button data-method="average" aria-pressed="true">Average each pair</button><button data-method="pick" aria-pressed="false">Keep one real pixel (median pick)</button></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Shrinking a row of depths by two. Averaging invents a depth (orange) that belongs to no surface; keeping one of the real pixels never does.</figcaption>
+      </figure>
+      <p>Networks blur for a related reason: when a model is unsure whether a pixel is arm or wall, the error is smallest on average if it guesses something in between. Both the labels and the predictions drift towards soft, smeared edges unless something pushes back.</p>
+
+      <h2 id="sharper"><span class="num">5</span>Sharper labels: look closer, then shrink carefully</h2>
+      <p>Depth Pro (<a href="https://arxiv.org/abs/2410.02073">Bochkovskii et al., 2024</a>) gets its sharp edges partly by looking at the image at several scales, including enlarged patches. We cannot use its network, but the ideas are free to use, and we applied two of them around DA3:</p>
+      <ol>
+        <li><strong>Look closer.</strong> The frame is enlarged to twice its size (448 px) before DA3 sees it, so every edge is spread over twice as many pixels.</li>
+        <li><strong>Shrink carefully.</strong> The answer is brought back to 224 px with the <strong>median pick</strong> from the demo above: from each 2 × 2 block we keep the real pixel whose depth is closest to the block's middle value. No depth is invented, so edges stay one pixel sharp.</li>
+      </ol>
+      <div class="pair">
+        <figure class="fig">
+          <div class="compare" data-demo="compare">
+            <img src="figures/sim_plain.webp" alt="DA3 depth at the frame size: soft edges" width="448" height="448">
+            <img class="after" src="figures/sim_sharp.webp" alt="DA3 depth at twice the size with the median pick: crisper edges" width="448" height="448">
+            <span class="tag l">224 px</span><span class="tag r">2x + median pick</span>
+            <div class="handle"></div>
+          </div>
+          <figcaption>Drag across a simulator frame of the ALOHA robot. Left of the line: DA3 at the frame size. Right: twice the size, shrunk with the median pick. Look at the grippers and the bar.</figcaption>
+        </figure>
+        <figure class="fig">
+          <img src="figures/sim_truth.webp" alt="The simulator's exact depth for the same frame" width="448" height="448">
+          <figcaption>The answer: the simulator knows the exact depth of every pixel, so here we can check the teacher instead of trusting it.</figcaption>
+        </figure>
+      </div>
+      <figure class="fig wide">
+        <img src="figures/sim_zoom.webp" alt="Close-up of a gripper: camera, true depth, DA3 at 224 px, DA3 at 2x with median pick" width="1242" height="340">
+        <figcaption>A close-up of the gripper, each depth map scaled to the true depth of this crop. At 224 px the fingers melt into the background; at 2x their outlines are crisp. Both still make the gripper stand out less from the table than it really does: sharper edges did not fix the teacher's depth contrast.</figcaption>
+      </figure>
+      <p>Depth Pro's full recipe also runs enlarged <strong>tiles</strong> of the image and stitches them together. We built that too: each tile is aligned to the whole-frame answer (a tile on its own cannot know how far away the scene is), and the tiles are blended with weights that fade at their borders. It helped on one robot and hurt on the other, at 15 times the cost, so it stays an option and is off by default. The numbers are in the next section.</p>
+
+      <h2 id="measure"><span class="num">6</span>Measuring sharpness</h2>
+      <p>"Looks sharper" is not a measurement. Depth Pro introduced one, which we use too: <strong>boundary F1</strong>. For every pair of neighbouring pixels, there is an edge if one is more than, say, 10% farther than the other. We find the edges in the true depth and in the estimate, and ask two questions. <em>Precision</em>: of the edges the estimate drew, how many are real? <em>Recall</em>: of the real edges, how many did the estimate draw? F1 combines them into one number between 0 (no edge right) and 1 (every edge in exactly the right place), averaged over thresholds from 5% to 25%. An edge one pixel off counts as missed, so blur is punished even when the average error looks fine.</p>
+      <p>We measured on frames rendered by the simulator, where the true depth is known exactly: 16 frames of the two-armed ALOHA robot and 16 of the Unitree G1 humanoid, from the same scenes as our training data. MoGe-2 is included only as a reference point; we cannot ship it.</p>
+      <figure class="fig wide">
+        <div class="demo chart" data-demo="benchmark" data-src="figures/teacher_benchmark.json">
+          <div class="row">
+            <button data-metric="depth_boundary_f1" aria-pressed="true">Depth edges</button>
+            <button data-metric="normal_boundary_f1" aria-pressed="false">Normal edges</button>
+            <button data-metric="depth_abs_rel" aria-pressed="false">Depth error</button>
+            <button data-metric="normal_deg" aria-pressed="false">Normal error</button>
+            <button data-metric="seconds_per_frame" aria-pressed="false">Time</button>
+          </div>
+          <svg role="img" aria-label="Bar chart of teacher scores"></svg>
+          <div class="legend"><span><i style="background:#b81d2c"></i>ALOHA robot</span><span><i style="background:#4d5873"></i>G1 humanoid</span></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Four ways of labelling the same 32 simulator frames. Switch between the measures: the 2x pass raises depth edge F1 on both robots (ALOHA 0.22 → 0.40, G1 0.45 → 0.53), and pays for it with a larger average depth error (ALOHA 0.17 → 0.24).</figcaption>
+      </figure>
+      <table class="data">
+        <caption>The same results as a table (mean over 16 frames per robot)</caption>
+        <tr><th>Setup</th><th class="n">ALOHA depth edge F1</th><th class="n">G1 depth edge F1</th><th class="n">ALOHA depth error</th><th class="n">Seconds / frame</th></tr>
+        <tr><td>DA3 at 224 px</td><td class="n">0.224</td><td class="n">0.454</td><td class="n">0.170</td><td class="n">0.3</td></tr>
+        <tr class="hl"><td>DA3 at 2x + median pick (default)</td><td class="n">0.401</td><td class="n">0.525</td><td class="n">0.242</td><td class="n">0.8</td></tr>
+        <tr><td>DA3 at 2x + tiles</td><td class="n">0.486</td><td class="n">0.324</td><td class="n">0.238</td><td class="n">13</td></tr>
+        <tr><td>MoGe-2 (reference, non-commercial)</td><td class="n">0.617</td><td class="n">0.433</td><td class="n">0.166</td><td class="n">3</td></tr>
+      </table>
+      <p>Two honest readings. First, the 2x pass is a clear win on edges for both robots, which is why it is the default. Second, MoGe-2 is still sharper on ALOHA and more accurate on average; the licence, not the quality, is why it is no longer used.</p>
+
+      <h2 id="normals"><span class="num">7</span>Normals, too</h2>
+      <p>A normal map is computed from depth: turn every pixel into a 3-D point, then look at how the surface tilts between neighbours. The usual way compares a pixel's left and right neighbours, which at an edge mixes the arm and the wall, the same blending problem as before. So we applied the same idea: each pixel compares itself with the neighbour on <strong>its own side</strong> of the edge, whichever one has the smaller jump in depth. A pixel on the arm's rim gets the arm's direction, never a blend.</p>
+      <p>With that and the 2x pass, normal edge F1 rose from 0.265 to 0.331 on ALOHA and from 0.235 to 0.300 on G1. The average angle error barely moved (23.5° to 21.0° on ALOHA), and MoGe-2, which predicts normals directly, is far better there (9.4°).</p>
+      <figure class="fig wide">
+        <img src="figures/sim_zoom_normals.webp" alt="Close-up of normals: true, DA3 at 224 px, DA3 at 2x" width="928" height="340">
+        <figcaption>The same gripper close-up, as normal maps. The 2x labels draw the fingers' outlines more tightly, but their flat surfaces are noisier than the truth.</figcaption>
+      </figure>
+      <div class="box warn">
+        <b class="t">What did not work</b>
+        <p>We expected the noise in depth-derived normals to come from pixel-level jitter, and tried fitting a small plane through each pixel's same-surface neighbours (3 × 3 up to 9 × 9) instead. It made no difference worth having: 22.4° to 23.5° against 21.0° on ALOHA. The error comes from the shape of DA3's depth itself, which smoothing cannot repair, so we left the simple version in.</p>
+      </div>
+
+      <h2 id="losses"><span class="num">8</span>Teaching the model sharp edges</h2>
+      <p>Sharp labels are only half of the story: the world model must also be pushed to <em>predict</em> sharp edges. A plain error measure barely notices blur, and the demo below shows why. Blur a sharp step by a few pixels and the average error hardly changes, because only the few pixels near the edge are wrong. But look at the <strong>slope</strong> of the depth along the row (its first derivative): the target has one tall spike at the edge; the blurred prediction has a low, wide hill. The slopes disagree immediately.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="derivative">
+          <canvas width="760" height="290" aria-label="A sharp depth step and a blurred prediction, with their slopes"></canvas>
+          <div class="row"><label>blur <input type="range" min="0" max="20" value="6"></label></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Dashed: the target. Red: the prediction. Move the slider: the average depth error stays small while the slope error jumps.</figcaption>
+      </figure>
+      <p>So the world model's loss now also compares slopes. For depth it compares the first derivative and the second (the Laplacian, which measures how sharply the slope turns, largest exactly at edges and creases). It does this at the full size and at three halvings, so wide edges count as well as thin ones. This is the derivative loss Depth Pro trains with. For normals, which are already a slope of depth, it compares their first derivative at the same scales, so creases where a surface turns stay sharp too. Both terms have weights in the configuration (<code>depth_multiscale_weight</code>, <code>normal_multiscale_weight</code>, 0.5 each).</p>
+
+      <h2 id="channels"><span class="num">9</span>Geometry first, colour optional</h2>
+      <p>The world model is a diffusion transformer (DiT). It cuts each predicted frame into 8 × 8 patches and turns each patch into one "token" of 256 numbers. A patch of colour holds 8 × 8 × 3 = 192 numbers, which fits. The earlier experiment predicted colour, depth and normals together: 7 channels, 448 numbers per patch, which does <strong>not</strong> fit in 256. The network could not carry every value through, its colour frames kept a grain that no amount of sampling removed, and colour quality dropped by 7.8 dB.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="channel-fit">
+          <div class="row"><button data-target="rgb">colour (3)</button><button data-target="depth">depth (1)</button><button data-target="normal">normals (3)</button></div>
+          <div style="margin-top:14px;height:16px;border-radius:8px;background:#f6e4e0;position:relative;overflow:hidden"><div class="fill" style="height:100%;width:0;transition:width .4s,background .4s"></div><div style="position:absolute;top:0;bottom:0;left:57.1%;width:2px;background:#35171a" title="256: the token width"></div></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Choose what the world model predicts. The black line is the token's room, 256 numbers. Depth plus normals is exactly 256: it fits.</figcaption>
+      </figure>
+      <p>That is the second reason the default is now <strong>depth and normals</strong> (4 channels, 256 numbers, a perfect fit). Colour is added only when a configuration lists it: <code>world_model.targets: [rgb]</code>, or all three. Datasets that have no depth labels (the general vision-language data, the language-dreaming experiments) ask for colour explicitly, and training refuses to start if a configuration asks for depth on data without labels, with a message that says how to fix it. Old checkpoints keep working: they remember that they were trained on colour.</p>
+      <p>Without colour the model has nothing of its own to chain from frame to frame, so every imagined frame is anchored on the <strong>last real camera image</strong>. Nothing besides the robot's model runs at decision time: no depth teacher is needed once training is done.</p>
+
+      <h2 id="run"><span class="num">10</span>What a short run learns</h2>
+      <p>To check that everything trains together, we trained the small (pico) model on the DROID episode for 20 epochs (640 steps, 28 minutes on the laptop), predicting depth and normals only.</p>
+      <figure class="fig wide">
+        <div class="demo chart" data-demo="losses" data-src="figures/training_curves.json">
+          <svg role="img" aria-label="Training loss curves"></svg>
+          <div class="legend"></div>
+        </div>
+        <figcaption>The geometry losses during training, as logged every 25 steps. The depth error fell from 0.42 to about 0.08 and its multi-scale slope term from 1.29 to about 0.22; the normal terms fell much less (0.24 to about 0.15) and stay noisy.</figcaption>
+      </figure>
+      <figure class="fig wide">
+        <img src="figures/training_predictions.webp" alt="Next camera frame, teacher depth and normals, and the model's predicted depth and normals for several moments" width="1156" height="260">
+        <figcaption>For eight moments of the episode: the next camera frame, the teacher's depth and normals for it, and what the model predicted from the frames before. The predicted depth already has the layout (near table bright, far wall dark) but is grainy; the predicted normals are still mostly noise.</figcaption>
+      </figure>
+      <p>We also scored the predictions against the teacher's labels on 24 moments, 5 future frames each, next to the simplest possible guess: <strong>copy the current frame's labels</strong>, as if nothing moves. After 640 steps the model loses to that guess: depth error 0.181 against 0.074, normal error 55.9° against 14.4°. The losses fall, so everything trains together, but the model has not yet learned to predict geometry better than "nothing changes". The colour model in our earlier report needed about 8,000 steps before its frames were clean.</p>
+      <div class="box warn">
+        <b class="t">Read this before drawing conclusions</b>
+        <p>One episode, seen during training, on a 22M-parameter model. This shows that the pieces train and that the losses fall. It does not show that geometry targets make a better robot; that needs a longer run on many episodes and a test in the simulator.</p>
+      </div>
+
+      <h2 id="open"><span class="num">11</span>What is still open</h2>
+      <ul>
+        <li><strong>A better normal teacher.</strong> Depth-derived normals are 21° off on ALOHA; MoGe-2's direct normals are 9°. An Apache- or MIT-licensed normal model would close most of that gap.</li>
+        <li><strong>Depth contrast.</strong> Sharper edges did not fix how much DA3 understates the step between a gripper and the table.</li>
+        <li><strong>The real test.</strong> Whether predicting geometry instead of colour makes the robot succeed more often, measured in the simulator over many episodes.</li>
+        <li><strong>Labels for every dataset.</strong> Only the LeRobot-format data (DROID, ALOHA, G1) can be labelled so far.</li>
+      </ul>
+
+      <h2 id="try"><span class="num">12</span>Try it</h2>
+      <pre><code>git submodule update --init ext_pkgs/Depth-Anything-3 ext_pkgs/mujoco_menagerie
+uv pip install --no-deps -e ext_pkgs/Depth-Anything-3 && uv pip install omegaconf addict einops
+# labels are made automatically the first time; depth and normals are the default targets
+hale-wam-train --config configs/droid_one_episode.yaml --seed 0
+# score teachers on simulator frames with exact depth
+hale-wam-teacher-benchmark --robots aloha g1 --frames 16</code></pre>
+      <p>Everything here is in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/geometry_targets.md"><code>docs/geometry_targets.md</code></a>, with the commands to regenerate every figure.</p>
+
+      <ol class="refs">
+        <li>Bochkovskii et al., 2024. <a href="https://arxiv.org/abs/2410.02073">Depth Pro: Sharp Monocular Metric Depth in Less Than a Second.</a> The boundary F1 metric and the derivative losses.</li>
+        <li>ByteDance Seed, 2025. <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">Depth Anything 3: Recovering the Visual Space from Any Views.</a> The Apache-2.0 teacher.</li>
+        <li>Wang et al., 2025. <a href="https://github.com/microsoft/MoGe">MoGe-2.</a> The earlier teacher (MIT code, non-commercial weights).</li>
+      </ol>
+    </article>
+  </div>
+  <footer class="report-foot">HALE-WAM blog · <a href="../../">project page</a> · <a href="../../report/">technical report</a></footer>
+</body>
+</html>

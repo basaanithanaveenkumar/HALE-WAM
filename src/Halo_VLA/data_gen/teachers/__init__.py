@@ -2,11 +2,21 @@
 
 from hale_core.registry import NamedRegistry
 
+from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
 
-#: Name -> teacher class, e.g. ``"moge2"``.
+#: Name -> teacher class: ``"da3"`` (default), ``"moge2"``.
 GEOMETRY_TEACHERS = NamedRegistry("geometry teacher")
 
-from Halo_VLA.data_gen.teachers.moge_teacher import MoGeTeacher  # noqa: E402,F401  (registers "moge2")
+from Halo_VLA.data_gen.teachers.da3_teacher import DA3Teacher  # noqa: E402  (registers "da3")
+from Halo_VLA.data_gen.teachers.moge_teacher import MoGeTeacher  # noqa: E402  (registers "moge2")
+from Halo_VLA.data_gen.teachers.tiled_geometry_teacher import TiledGeometryTeacher  # noqa: E402
 
-__all__ = ["GEOMETRY_TEACHERS", "GeometryTeacher", "MoGeTeacher"]
+__all__ = [
+    "DA3Teacher",
+    "GEOMETRY_TEACHERS",
+    "GeometryLabels",
+    "GeometryTeacher",
+    "MoGeTeacher",
+    "TiledGeometryTeacher",
+]

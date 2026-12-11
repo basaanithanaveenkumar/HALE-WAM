@@ -1,0 +1,77 @@
+{
+ "frames_per_robot": 16,
+ "rows": [
+  {
+   "setup": "DA3, frame size (224)",
+   "robot": "aloha",
+   "depth_abs_rel": 0.17,
+   "depth_boundary_f1": 0.224,
+   "normal_deg": 23.502,
+   "normal_boundary_f1": 0.265,
+   "seconds_per_frame": 0.321
+  },
+  {
+   "setup": "DA3, frame size (224)",
+   "robot": "g1",
+   "depth_abs_rel": 0.159,
+   "depth_boundary_f1": 0.454,
+   "normal_deg": 14.473,
+   "normal_boundary_f1": 0.235,
+   "seconds_per_frame": 0.184
+  },
+  {
+   "setup": "DA3, 2x + edge-preserving",
+   "robot": "aloha",
+   "depth_abs_rel": 0.242,
+   "depth_boundary_f1": 0.401,
+   "normal_deg": 21.016,
+   "normal_boundary_f1": 0.331,
+   "seconds_per_frame": 0.863
+  },
+  {
+   "setup": "DA3, 2x + edge-preserving",
+   "robot": "g1",
+   "depth_abs_rel": 0.18,
+   "depth_boundary_f1": 0.525,
+   "normal_deg": 14.488,
+   "normal_boundary_f1": 0.3,
+   "seconds_per_frame": 0.814
+  },
+  {
+   "setup": "DA3, 2x + tiles (Depth-Pro style)",
+   "robot": "aloha",
+   "depth_abs_rel": 0.238,
+   "depth_boundary_f1": 0.486,
+   "normal_deg": 24.007,
+   "normal_boundary_f1": 0.332,
+   "seconds_per_frame": 12.89
+  },
+  {
+   "setup": "DA3, 2x + tiles (Depth-Pro style)",
+   "robot": "g1",
+   "depth_abs_rel": 0.216,
+   "depth_boundary_f1": 0.324,
+   "normal_deg": 26.52,
+   "normal_boundary_f1": 0.13,
+   "seconds_per_frame": 13.625
+  },
+  {
+   "setup": "MoGe-2 (reference)",
+   "robot": "aloha",
+   "depth_abs_rel": 0.166,
+   "depth_boundary_f1": 0.617,
+   "normal_deg": 9.448,
+   "normal_boundary_f1": 0.347,
+   "seconds_per_frame": 3.555
+  },
+  {
+   "setup": "MoGe-2 (reference)",
+   "robot": "g1",
+   "depth_abs_rel": 0.104,
+   "depth_boundary_f1": 0.433,
+   "normal_deg": 15.057,
+   "normal_boundary_f1": 0.597,
+   "seconds_per_frame": 2.856
+  }
+ ]
+}

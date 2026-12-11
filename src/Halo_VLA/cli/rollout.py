@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> None:
         "--data_root", required=True, help="training dataset; holds meta/joint_stats.json"
     )
     p.add_argument("--sim_dir", default="outputs/data/sim_code/code")
-    p.add_argument("--menagerie_dir", default="outputs/data/mujoco_menagerie")
+    p.add_argument("--menagerie_dir", default="ext_pkgs/mujoco_menagerie")
     p.add_argument("--out", required=True)
     p.add_argument("--episodes", type=int, default=10, help="per task")
     p.add_argument("--execute_steps", type=int, default=8)

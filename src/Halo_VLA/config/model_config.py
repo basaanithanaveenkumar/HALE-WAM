@@ -161,13 +161,17 @@ class HaloVLMConfig:
     meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
     meanflow_adaptive_eps: float = 1e-3
 
-    # Depth and normal prediction (teacher labels from data_gen); off keeps the RGB-only world model.
-    world_model_geometry: bool = False
-    rgb_flow_weight: float = 0.25         # RGB is the auxiliary target: its flow error counts least
+    # What the world model predicts: depth and normals by default (teacher labels from data_gen);
+    # RGB only when listed. Any non-empty subset of ("rgb", "depth", "normal").
+    world_model_targets: tuple = ("depth", "normal")
+    rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
     depth_loss_weight: float = 1.0
     normal_loss_weight: float = 1.0
     consistency_loss_weight: float = 0.1
+    depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid
+    normal_multiscale_weight: float = 0.5  # first derivatives of the normals over the same pyramid
+    multiscale_levels: int = 4
 
     # Gradient checkpointing - recomputes activations on backward instead of storing them.
     # Saves ~40% activation memory on the decoder at ~33% extra compute cost.
@@ -204,6 +208,17 @@ class HaloVLMConfig:
             raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
+        from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+
+        self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
+
+    def __setstate__(self, state: dict) -> None:
+        """Configs pickled in checkpoints from before ``world_model_targets`` keep their meaning:
+        ``world_model_geometry`` True meant RGB, depth and normals; absent or False meant RGB only."""
+        if "world_model_targets" not in state:
+            geometry = state.pop("world_model_geometry", False)
+            state["world_model_targets"] = ("rgb", "depth", "normal") if geometry else ("rgb",)
+        self.__dict__.update(state)
 
     @property
     def resolved_vision_freeze(self) -> bool:

@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from Halo_VLA.data_gen import GEOMETRY_TEACHERS, GeometryCache, decode_depth, encode_depth
-from Halo_VLA.data_gen.teachers import GeometryTeacher
+from Halo_VLA.data_gen.teachers import GeometryLabels, GeometryTeacher
 
 CALLS = []
 
@@ -38,7 +38,7 @@ class FakePlaneTeacher(GeometryTeacher):
         normal[..., 2] = -1.0
         valid = np.ones((n, h, w), bool)
         valid[:, 0, 0] = False
-        return depth, normal, valid
+        return GeometryLabels(depth, normal, valid, np.full(n, 0.6 * w, np.float32))
 
 
 @pytest.fixture
@@ -61,7 +61,9 @@ def test_labels_are_generated_once_and_aligned(tmp_path, video):
     assert not cache.is_complete(video)
     geometry, valid = cache.get(video, [0, 2, 99])  # 99 repeats the last frame
     assert geometry.shape == (3, 4, 32, 32) and valid.shape == (3, 1, 32, 32)
-    assert torch.allclose(decode_depth(geometry[:, :1, 1:, 1:]), torch.full((3, 1, 31, 31), 2.0), rtol=1e-2)
+    assert torch.allclose(
+        decode_depth(geometry[:, :1, 1:, 1:]), torch.full((3, 1, 31, 31), 2.0), rtol=1e-2
+    )
     assert torch.allclose(geometry[:, 3, 1:, 1:], torch.full((3, 31, 31), -1.0), atol=1e-2)
     assert valid[0, 0, 0, 0] == 0 and valid[0, 0, 1, 1] == 1
     # A second cache object (a new run) finds the files and never calls the teacher again.
@@ -71,7 +73,13 @@ def test_labels_are_generated_once_and_aligned(tmp_path, video):
     assert CALLS == [5]
 
 
-def test_unknown_teacher_is_reported(tmp_path, video):
-    cache = GeometryCache(tmp_path / "geo", img_size=32, teacher="nope")
-    with pytest.raises(Exception):
-        cache.ensure(video)
+def test_unknown_teacher_is_reported(tmp_path):
+    with pytest.raises(ValueError, match="unknown geometry teacher"):
+        GeometryCache(tmp_path / "geo", img_size=32, teacher="nope")
+
+
+def test_tiled_labels_are_kept_apart_from_plain_ones(tmp_path, video):
+    plain = GeometryCache(tmp_path / "geo", img_size=32, teacher="fake_plane")
+    tiled = GeometryCache(tmp_path / "geo", img_size=32, teacher="fake_plane", tile_scale=2)
+    assert plain.teacher_name == "fake_plane" and tiled.teacher_name == "fake_plane_tiled2"
+    assert plain._paths(video)[0] != tiled._paths(video)[0]

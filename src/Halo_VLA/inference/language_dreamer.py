@@ -68,9 +68,12 @@ class LanguageDreamer:
 
         # 2. One pass: the slot states are the queries of the world model. It draws the next pictures.
         _, _, context, queries = self.model(images, input_ids, attention_mask, states)
-        frames = self.model.predict_visual_future(
+        future = self.model.predict_visual_future(
             images, context, num_frames=self.num_frames, world_video_query_hiddens=queries
-        )["rgb"][0]  # [p, 3, H, W]
+        )
+        if "rgb" not in future:
+            raise ModelStateError("language dreaming draws pictures: the model must have world_model.targets [rgb]")
+        frames = future["rgb"][0]  # [p, 3, H, W]
 
         # 3. The words: greedy decoding after the slots.
         new_ids, _ = generate(self.model, tokenizer, images, input_ids, attention_mask, states,
