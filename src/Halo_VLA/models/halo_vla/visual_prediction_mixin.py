@@ -1,6 +1,7 @@
 """Visual DiT world-model head of HaloVLM: frame-prediction loss and future-frame sampling."""
 
 import torch
+from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.exceptions import ModelInputError
 from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 
@@ -19,6 +20,8 @@ class VisualPredictionMixin:
         visual_context_emb: torch.Tensor | None = None,
         world_video_query_hiddens: torch.Tensor | None = None,
         future_frames: torch.Tensor | None = None,
+        future_geometry: torch.Tensor | None = None,
+        future_valid: torch.Tensor | None = None,
         perceptual_weight: float = 0.1,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
@@ -63,6 +66,8 @@ class VisualPredictionMixin:
             ssim_weight=ssim_weight,
             temporal_weight=temporal_weight,
             last_context_frame=last_ctx,
+            future_geometry=None if future_geometry is None else future_geometry[:, :p_predict],
+            geometry_valid=None if future_valid is None else future_valid[:, :p_predict],
         )
         return out["loss_rgb_total"], out
 
@@ -91,8 +96,9 @@ class VisualPredictionMixin:
             image_mask: ``[B, T]``, 1 for real frames; needed when ``past_rgb`` holds batch padding.
 
         Returns:
-            dict with key ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like ``past_rgb``,
-            or {} if the world model is disabled.
+            dict with ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like ``past_rgb``; with
+            geometry targets also ``"depth"`` -> [B, num_frames, 1, H, W] (metres) and ``"normal"``
+            -> [B, num_frames, 3, H, W]; {} if the world model is disabled.
         """
         if self.meanflow_visual_predictor is None:
             return {}
@@ -109,7 +115,7 @@ class VisualPredictionMixin:
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
         previous = last_observed_frame(past_rgb, image_mask)  # [B, 3, H, W]
-        preds_rgb = []
+        preds_rgb, preds_geometry = [], []
 
         for step in range(num_frames):
             # 1. The query that belongs to this frame, if forward() produced one.
@@ -122,16 +128,23 @@ class VisualPredictionMixin:
 
             # 2. Sample the next frame, anchored on the previous one (observed at first, predicted later).
             # Returns [B, 1, C, H, W]; take frame 0
-            previous = vp.predict_future_frames(
+            sample = vp.predict_future_frames(
                 H, W, visual_context_emb,
                 num_frames=1,
                 num_steps=num_ode_steps,
                 world_video_query_hiddens=wv_step,
                 frame_offset=step,
                 context_frame=previous,
-            )[:, 0]  # [B, 3, H, W]
+            )[:, 0]  # [B, C, H, W]
+            previous = sample[:, : vp.rgb_channels]  # [B, 3, H, W]
             preds_rgb.append(previous)
+            preds_geometry.append(sample[:, vp.rgb_channels :])  # [B, 0 or 4, H, W]
 
-        return {
+        result = {
             "rgb": torch.stack(preds_rgb, dim=1),  # [B, num_frames, 3, H, W]
         }
+        if vp.geometry_channels:
+            geometry = torch.stack(preds_geometry, dim=1)  # [B, num_frames, 4, H, W]
+            result["depth"] = decode_depth(geometry[:, :, :1])  # [B, num_frames, 1, H, W] metres
+            result["normal"] = torch.nn.functional.normalize(geometry[:, :, 1:], dim=2)  # [B, num_frames, 3, H, W]
+        return result

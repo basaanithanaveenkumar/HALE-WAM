@@ -161,6 +161,14 @@ class HaloVLMConfig:
     meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
     meanflow_adaptive_eps: float = 1e-3
 
+    # Depth and normal prediction (teacher labels from data_gen); off keeps the RGB-only world model.
+    world_model_geometry: bool = False
+    rgb_flow_weight: float = 0.25         # RGB is the auxiliary target: its flow error counts least
+    geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
+    depth_loss_weight: float = 1.0
+    normal_loss_weight: float = 1.0
+    consistency_loss_weight: float = 0.1
+
     # Gradient checkpointing - recomputes activations on backward instead of storing them.
     # Saves ~40% activation memory on the decoder at ~33% extra compute cost.
     gradient_checkpointing: bool = True

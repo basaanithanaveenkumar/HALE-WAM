@@ -125,12 +125,16 @@ class MeanFlow:
         length = (t - r).view(-1, *[1] * (z_r.dim() - 1))  # [B, 1, ...]
         return (v + length * du_dr).detach()  # [B, ...]
 
-    def loss(self, velocity_fn: VelocityFn, x1: torch.Tensor) -> dict[str, torch.Tensor]:
+    def loss(
+        self, velocity_fn: VelocityFn, x1: torch.Tensor, channel_weights: torch.Tensor | None = None
+    ) -> dict[str, torch.Tensor]:
         """MeanFlow training loss for a batch of data.
 
         Args:
             velocity_fn: the network ``u(z, r, t)``.
-            x1: ``[B, ...]`` data.
+            x1: ``[B, C, ...]`` data.
+            channel_weights: ``[C]`` weight of each channel's squared error (mean 1 keeps the
+                scale of the plain loss); ``None`` weighs all channels equally.
 
         Returns:
             ``loss`` (what to back-propagate), ``mse`` (unweighted, for logging), and the
@@ -147,7 +151,10 @@ class MeanFlow:
         prediction = velocity_fn(z_r, r, t)  # [B, ...]
         target = self.target(velocity_fn, z_r, r, t, v)  # [B, ...]
         # 3. Squared error per sample.
-        error = (prediction.float() - target.float()).pow(2).flatten(1).mean(dim=1)  # [B]
+        squared = (prediction.float() - target.float()).pow(2)  # [B, C, ...]
+        if channel_weights is not None:
+            squared = squared * channel_weights.view(1, -1, *[1] * (squared.dim() - 2)).to(squared.device)
+        error = squared.flatten(1).mean(dim=1)  # [B]
         # 4. Optionally down-weight the samples with large errors. The weight takes no gradient.
         weight = (error.detach() + self.adaptive_eps).pow(-self.adaptive_power)  # [B]
         return {
