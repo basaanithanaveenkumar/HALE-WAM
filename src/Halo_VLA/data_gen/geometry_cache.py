@@ -83,16 +83,22 @@ class GeometryCache:
             "labelling {} frames of {} with {}", len(frames), video_path.name, self.teacher_name
         )
         labels = self._teacher.infer(np.asarray(frames))
-        depth, normal, valid = labels.depth, labels.normal, labels.valid.copy()
-        # The mask also drops pixels without a usable depth or normal.
-        valid &= np.isfinite(depth) & np.isfinite(normal).all(axis=-1)
+        self.write(video_path, labels.depth, labels.normal, labels.valid)
+
+    def write(self, video_path: Path, depth: np.ndarray, normal: np.ndarray, valid: np.ndarray) -> None:
+        """Store labels made elsewhere (for example the simulator's exact depth) for ``video_path``.
+
+        Args:
+            depth: metres ``[T, H, W]``; normal: unit ``[T, H, W, 3]``; valid: ``bool [T, H, W]``.
+        """
+        valid = valid & np.isfinite(depth) & np.isfinite(normal).all(axis=-1)  # unusable pixels drop out
         encoded = np.where(valid, encode_depth(np.nan_to_num(depth, nan=1.0)), 0.0)
         packed = np.where(valid[..., None], np.rint(np.nan_to_num(normal) * 127.0), 0.0)
-        depth_path, normal_path, valid_path = self._paths(video_path)
+        depth_path, normal_path, valid_path = self._paths(Path(video_path))
         for path, array in (
             (depth_path, encoded.astype(np.float16)),
             (normal_path, packed.astype(np.int8)),
-            (valid_path, valid),
+            (valid_path, valid),  # last: its presence marks the video as done
         ):
             self._write_atomic(path, array)
 
