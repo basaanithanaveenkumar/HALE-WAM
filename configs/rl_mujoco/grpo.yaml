@@ -1,0 +1,25 @@
+# GRPO (Shao et al., 2024) for continuous control: no critic, advantages relative to a group of
+# episodes from the same starting state. docs/rl_mujoco/grpo.md
+#   hale-wam-rl train --config configs/rl_mujoco/grpo.yaml --env InvertedPendulum-v5
+inherits: base.yaml
+variant: mujoco_rl_grpo
+env:
+  num_envs: 8                 # episodes played side by side
+algorithm:
+  type: grpo
+  gamma: 0.99
+  group_size: 8               # episodes per starting state
+  groups_per_update: 4        # starting states per update
+  supervision: outcome        # outcome | process
+  normalize_std: true         # false + length_normalize false = Dr. GRPO
+  length_normalize: true
+  epochs: 10
+  clip_range: 0.2
+  kl_coef: 0.0                # e.g. 0.04 as in DeepSeekMath
+  reference_update_every: 0   # 0 = the initial policy stays the reference
+  entropy_coef: 0.0
+  policy_lr: 3.0e-4
+  max_grad_norm: 0.5
+  std_eps: 1.0e-6
+train:
+  output_dir: outputs/rl_mujoco/grpo
