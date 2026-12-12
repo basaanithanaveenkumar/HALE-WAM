@@ -74,4 +74,9 @@ class MovingCameraConsistency(nn.Module):
         penalty = residual_penalty(residual, self.tolerance, self.delta)
         per_image = (penalty * keep).sum(dim=(1, 2, 3)) / keep.sum(dim=(1, 2, 3)).clamp(min=1)
         per_image = per_image * (fraction > self.min_valid_fraction).to(dtype)
-        return per_image, {"valid_fraction": float(fraction.mean()), "median_residual_m": float(median.mean())}
+        mean_abs = (residual.abs() * keep).sum(dim=(1, 2, 3)) / keep.sum(dim=(1, 2, 3)).clamp(min=1)
+        return per_image, {
+            "valid_fraction": float(fraction.mean()),
+            "median_residual_m": float(median.mean()),
+            "mean_abs_residual_cm": 100 * mean_abs.detach(),  # per image
+        }

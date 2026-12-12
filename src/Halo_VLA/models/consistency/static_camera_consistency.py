@@ -16,14 +16,22 @@ class StaticCameraConsistency(nn.Module):
     points' distance. Only points the camera can see count: a point is visible when, placed with
     the true future joint positions, its depth matches the true future depth there.
 
+    A point near the arm's outline that shifts a few millimetres sideways lands on the floor
+    behind it, a residual of tens of centimetres that no small arm motion explains. As in
+    :class:`MovingCameraConsistency`, points further than ``dynamic_threshold`` from the image's
+    median residual are dropped.
+
     Args:
         tolerance, delta: as in :class:`MovingCameraConsistency` (metres).
         visibility_tolerance: a point is visible when within this many metres of the true depth.
+        dynamic_threshold: points further than this from the median residual are dropped.
     """
 
-    def __init__(self, tolerance: float = 0.015, delta: float = 0.01, visibility_tolerance: float = 0.02) -> None:
+    def __init__(self, tolerance: float = 0.015, delta: float = 0.01, visibility_tolerance: float = 0.02,
+                 dynamic_threshold: float = 0.03) -> None:
         super().__init__()
         self.tolerance, self.delta, self.visibility_tolerance = tolerance, delta, visibility_tolerance
+        self.dynamic_threshold = dynamic_threshold
 
     @staticmethod
     def project(points_world: torch.Tensor, world_from_camera: torch.Tensor, intrinsics: torch.Tensor):
@@ -64,6 +72,11 @@ class StaticCameraConsistency(nn.Module):
             visible = inside & (z_true > 0.05) & ((z_true - seen).abs() < self.visibility_tolerance)
         uv, z = self.project(points_predicted.to(dtype), world_from_camera, intrinsics)
         residual = z - self.sample(depth_future, uv)
+        with torch.no_grad():  # consensus: drop points that fell off the arm's outline
+            flat = torch.where(visible, residual, torch.full_like(residual, float("nan")))
+            median = torch.nanmedian(flat, dim=1).values.nan_to_num(0.0)[:, None]
+            visible = visible & ((residual - median).abs() < self.dynamic_threshold)
         penalty = residual_penalty(residual, self.tolerance, self.delta)
         per_image = (penalty * visible).sum(1) / visible.sum(1).clamp(min=1)
-        return per_image, {"visible_points": float(visible.float().sum(1).mean())}
+        mean_abs = (residual.abs() * visible).sum(1) / visible.sum(1).clamp(min=1)
+        return per_image, {"visible_points": float(visible.float().sum(1).mean()), "mean_abs_residual_cm": 100 * mean_abs.detach()}
