@@ -443,6 +443,10 @@ class RGBFramePredictor(nn.Module):
             )
             out.update(parts)
             geometry_total = parts["loss_geometry"]
+            # the clean estimates, for losses that compare predicted depth with predicted actions
+            if "depth" in self.targets.names:
+                out["depth_estimate"] = estimate[:, self.targets.slice("depth")]  # [n, 1, H, W] encoded
+                out["estimate_rows"] = instant.nonzero()[:, 0]  # index into B * frames
 
         # 9. Neighbouring frames should have similar velocities.
         temp_loss = torch.tensor(0.0, device=device)
