@@ -41,6 +41,11 @@ class SimBackend(ABC):
         self.success_info: dict = {}
 
     @property
+    def env(self):
+        """The generator's environment object (its MuJoCo model is ``env.m``, its data ``env.d``)."""
+        return self._env
+
+    @property
     @abstractmethod
     def task_names(self) -> list[str]:
         """Every task family of this robot."""
