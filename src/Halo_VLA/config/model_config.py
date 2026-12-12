@@ -177,6 +177,13 @@ class HaloVLMConfig:
     img_mean: tuple = (0.485, 0.456, 0.406)
     img_std: tuple = (0.229, 0.224, 0.225)
 
+    # Action output: "flow" = the flow-matching head (default), "tokens" = RT-2-style action
+    # tokens written by the decoder, "both" = trained together (inference picks one).
+    # With tokens the vocabulary grows by action_token_bins tokens <act_0>.. after the 4 custom ones.
+    action_decoding: str = "flow"
+    action_token_bins: int = 256
+    action_token_steps: int | None = None   # future steps written as tokens; None = action_chunk_size
+
     # System prompt. It must not spell out a special token: every <halo_action> in the
     # sequence is treated as a place to predict actions.
     system_prompt: str = (
@@ -196,6 +203,32 @@ class HaloVLMConfig:
             raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
+        self._resolve_action_tokens()
+
+    def _resolve_action_tokens(self) -> None:
+        """Check the action-token settings and size the vocabulary for them."""
+        if self.action_decoding not in ("flow", "tokens", "both"):
+            raise HaloVLAConfigError(
+                f"action_decoding must be flow, tokens or both, got {self.action_decoding!r}")
+        if not self.uses_action_tokens:
+            return
+        if self.llm_backbone is not None:
+            raise HaloVLAConfigError("action tokens need the built-in decoder, not llm_backbone")
+        if self.action_token_bins < 2 or (self.action_token_steps is not None and self.action_token_steps < 1):
+            raise HaloVLAConfigError("action_token_bins must be >= 2 and action_token_steps >= 1")
+        from Halo_VLA.action_tokens.action_token_vocab import FIRST_ACTION_TOKEN_ID
+
+        self.vocab_size = FIRST_ACTION_TOKEN_ID + self.action_token_bins
+
+    @property
+    def uses_action_tokens(self) -> bool:
+        """True when the decoder writes action tokens (``tokens`` or ``both``)."""
+        return self.action_decoding != "flow"
+
+    @property
+    def resolved_action_token_steps(self) -> int:
+        """Future steps written as tokens."""
+        return self.action_token_steps or self.action_chunk_size
 
     @property
     def resolved_vision_freeze(self) -> bool:

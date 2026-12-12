@@ -92,6 +92,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--action_dim", type=int, default=32)
     p.add_argument("--state_dim", type=int, default=32)
     p.add_argument("--action_chunk_size", type=int, default=16)
+    p.add_argument("--action_decoding", default="flow", choices=("flow", "tokens", "both"),
+                   help="flow head, RT-2-style action tokens (needs hale-wam-action-tokens), or both")
+    p.add_argument("--action_token_bins", type=int, default=256,
+                   help="tokens per action value; must match meta/action_tokens.json")
+    p.add_argument("--action_token_steps", type=int, default=None,
+                   help="future steps written as tokens (default: --action_chunk_size)")
     p.add_argument(
         "--projector_type",
         default="mlp",

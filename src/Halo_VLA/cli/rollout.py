@@ -7,6 +7,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
 from Halo_VLA.device import resolve_device
 from Halo_VLA.inference.model_loader import load_model
 from Halo_VLA.inference.rollout import SIM_BACKENDS, ChunkPolicy, RolloutEvaluator
@@ -26,12 +27,24 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--episodes", type=int, default=10, help="per task")
     p.add_argument("--execute_steps", type=int, default=8)
     p.add_argument("--device", default=None)
+    p.add_argument("--decoding", choices=("flow", "tokens"), default=None,
+                   help="action output; default: tokens for a tokens-only checkpoint, else flow")
     args = p.parse_args(argv)
 
     device = resolve_device(args.device)
     backend = SIM_BACKENDS.get(args.robot)(args.sim_dir, args.menagerie_dir)
     model, _ = load_model(args.checkpoint, device)
-    policy = ChunkPolicy(model, Path(args.data_root) / "meta" / "joint_stats.json", device=device)
+    meta = Path(args.data_root) / "meta"
+    action_tokenizer = None
+    if args.decoding == "tokens" or getattr(model.config, "action_decoding", "flow") == "tokens":
+        action_tokenizer = ActionTokenizer.load(meta / "action_tokens.json")
+    policy = ChunkPolicy(
+        model,
+        meta / "joint_stats.json",
+        device=device,
+        decoding=args.decoding,
+        action_tokenizer=action_tokenizer,
+    )
     results = RolloutEvaluator(
         backend, policy, args.out, execute_steps=args.execute_steps
     ).evaluate(args.episodes)

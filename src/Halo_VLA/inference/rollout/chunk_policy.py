@@ -8,11 +8,14 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
 from Halo_VLA.dataloader.droid_dataset.droid_config import DROIDConfig
 from Halo_VLA.dataloader.droid_dataset.droid_prompt import DroidPromptMixin
 from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
 from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
+from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.inference.action_token_decoder import ActionTokenDecoder
 
 
 class ChunkPolicy(DroidPromptMixin):
@@ -20,6 +23,11 @@ class ChunkPolicy(DroidPromptMixin):
 
     The model input is built with the training code's own prompt, scaling and collate
     functions, so a rollout sees exactly the format it was trained on.
+
+    ``decoding`` picks the output: ``flow`` samples the flow-matching head; ``tokens`` writes
+    RT-2-style action tokens after ``<halo_action>`` and decodes them with ``action_tokenizer``
+    (the dataset's ``meta/action_tokens.json``). ``None`` takes ``tokens`` for a model trained
+    with tokens only and ``flow`` otherwise.
     """
 
     def __init__(
@@ -32,17 +40,30 @@ class ChunkPolicy(DroidPromptMixin):
         max_seq_len: int = 256,
         device: torch.device | str = "cpu",
         tokenizer=None,
+        decoding: str | None = None,
+        action_tokenizer: ActionTokenizer | None = None,
     ) -> None:
         self.model = model.eval()
         self.device = torch.device(device)
         self.num_history, self.frame_stride = num_history, frame_stride
         config = model.config
+        trained = getattr(config, "action_decoding", "flow")
+        self.decoding = decoding or ("tokens" if trained == "tokens" else "flow")
+        if self.decoding == "tokens" and trained == "flow":
+            raise HaloVLAConfigError("this checkpoint was trained without action tokens")
+        if self.decoding == "flow" and trained == "tokens":
+            raise HaloVLAConfigError("this checkpoint was trained with action tokens only")
+        if self.decoding == "tokens" and action_tokenizer is None:
+            raise HaloVLAConfigError("token decoding needs the dataset's action tokenizer")
+        self.action_tokenizer = action_tokenizer
         self.cfg = DROIDConfig(
             data_root="",
             img_size=config.img_size,
             max_seq_len=max_seq_len,
             num_sample_frames=num_history,
             num_predict_frames=config.num_visual_predict_frames,
+            action_tokens=config.uses_action_tokens if hasattr(config, "uses_action_tokens") else False,
+            action_token_bins=getattr(config, "action_token_bins", 256),
         )
         self._setup_tokenizer(tokenizer)
         self.action_scaler, self.state_scaler = JointScaler.load(Path(stats_path))
@@ -80,6 +101,8 @@ class ChunkPolicy(DroidPromptMixin):
         """Joint targets ``[chunk_size, D]`` in recorded units."""
         batch = self.batch(frames, state, instruction)
         batch = {k: v.to(self.device) if torch.is_tensor(v) else v for k, v in batch.items()}
+        if self.decoding == "tokens":
+            return self._act_with_tokens(batch)
         _, action_hiddens, _, _ = self.model(
             images=batch["images"],
             input_ids=batch["input_ids"],
@@ -89,3 +112,21 @@ class ChunkPolicy(DroidPromptMixin):
         )
         chunk = self.model.sample_actions(action_hiddens)[0, 0]  # [chunk_size, D]
         return self.action_scaler.denormalise(chunk.cpu().numpy())
+
+    def _act_with_tokens(self, batch: dict) -> np.ndarray:
+        """Write ``steps x D`` action tokens after ``<halo_action>`` and decode them."""
+        config = self.model.config
+        # the prompt ends at <halo_action>: the training reply's end-of-turn is cut off
+        ids = batch["input_ids"][0]
+        end = int((ids == config.action_token_id).nonzero()[-1]) + 1
+        steps, values = config.resolved_action_token_steps, self.action_tokenizer.num_values
+        bins = ActionTokenDecoder(self.model, self.action_vocab).decode(
+            batch["images"],
+            batch["input_ids"][:, :end],
+            batch["attention_mask"][:, :end],
+            batch["states"],
+            steps * values,
+            batch.get("image_mask"),
+        )
+        # tokens are of the recorded actions, so no joint scaling is undone here
+        return self.action_tokenizer.decode(bins.view(steps, values).numpy())
