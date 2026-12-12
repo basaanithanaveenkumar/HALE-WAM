@@ -45,7 +45,7 @@ class DepthActionConsistency(nn.Module):
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
         self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = weight, warmup_steps, ramp_steps, detach_depth
         self.moving = MovingCameraConsistency(tolerance, delta, dynamic_threshold)
-        self.static = StaticCameraConsistency(tolerance, delta, visibility_tolerance)
+        self.static = StaticCameraConsistency(tolerance, delta, visibility_tolerance, dynamic_threshold)
         self.register_buffer("steps", torch.zeros((), dtype=torch.long), persistent=False)
 
     def action_step(self, frame: int) -> int:
@@ -103,7 +103,8 @@ class DepthActionConsistency(nn.Module):
                 per_image, details = self.static(depth_predicted[pick].to(dtype), self.kinematics.surface_points(q_hat),
                                                  self.kinematics.surface_points(q_true), depth_true[b, c, f].to(dtype), pose, k)
             losses.append(per_image * flow_time[b].to(dtype))
-            info.update({f"{rig.name}/{key}": value for key, value in details.items()})
+            info.update({f"{rig.name}/{key}": float(value.mean()) if torch.is_tensor(value) else value
+                         for key, value in details.items()})
         loss = torch.cat(losses).mean()
         info["consistency"] = float(loss)
         info["consistency_weight"] = self.scale()

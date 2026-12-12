@@ -108,9 +108,29 @@ class SimReplayPipeline:
         # 2. Joint positions and camera poses per frame.
         target = self.out / "kinematics" / f"episode_{index:06d}.npz"
         target.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(target, qpos=np.stack(recorder.qpos),
+        qpos = np.stack(recorder.qpos)
+        np.savez_compressed(target, qpos=qpos, gravity_offset=self._gravity_offset(qpos),
                             **{rig.key: np.stack(recorder.poses[rig.key]) for rig in self.rigs})
         return self._gap(episode, recorder)
+
+    def _gravity_offset(self, qpos: np.ndarray) -> np.ndarray:
+        """Per frame, what the generator adds to each joint target so a position servo holds the
+        arm against gravity: ``gravity torque / stiffness`` at that pose (``[T, J]``). Subtracting
+        it from an action gives the pose the action aims for."""
+        import mujoco
+
+        model, scratch = self.robot.model, mujoco.MjData(self.robot.model)
+        joints = [model.joint(name) for name in self.robot.joint_names()]
+        dofs = [j.dofadr[0] for j in joints]
+        stiffness = model.actuator_gainprm[: len(joints), 0]
+        offsets = []
+        for q in qpos:
+            scratch.qpos[:], scratch.qvel[:], scratch.qacc[:] = q, 0.0, 0.0
+            mujoco.mj_inverse(model, scratch)
+            offsets.append(scratch.qfrc_inverse[dofs] / stiffness)
+        offsets = np.stack(offsets)
+        offsets[:, [i for i, j in enumerate(joints) if "finger" in j.name]] = 0.0  # grippers are not compensated
+        return offsets.astype(np.float32)
 
     def _gap(self, episode: dict, recorder: FrameRecorder) -> dict:
         """How far the realized motion lags the commanded one: the action at ``t`` is the target
