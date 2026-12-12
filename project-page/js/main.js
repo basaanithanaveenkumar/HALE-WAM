@@ -1,7 +1,6 @@
 /** Entry point: wires the page's elements to their classes. */
 import { CitationCopier } from './citation_copier.js';
 import { HeroStream } from './hero_stream.js';
-import { FrameSheets } from './frame_sheets.js';
 import { LensViewer } from './lens_viewer.js';
 import { LossChart } from './loss_chart.js';
 import { SamplingDemo } from './sampling_demo.js';
@@ -20,8 +19,7 @@ pause.addEventListener('click', () => {
 });
 showPause();
 
-const sheets = new FrameSheets('./assets/meanflow');
-const demos = [new SamplingDemo(byId('euler-canvas'), 'euler', sheets), new SamplingDemo(byId('mean-canvas'), 'mean', sheets)];
+const demos = [new SamplingDemo(byId('euler-canvas'), 'euler'), new SamplingDemo(byId('mean-canvas'), 'mean')];
 byId('steps').addEventListener('input', (event) => {
   const steps = Number(event.target.value);
   byId('steps-value').textContent = steps;
