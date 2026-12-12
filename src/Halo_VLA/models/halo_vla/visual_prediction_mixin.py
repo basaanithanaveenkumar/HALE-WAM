@@ -96,9 +96,9 @@ class VisualPredictionMixin:
             image_mask: ``[B, T]``, 1 for real frames; needed when ``past_rgb`` holds batch padding.
 
         Returns:
-            dict with ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like ``past_rgb``; with
-            geometry targets also ``"depth"`` -> [B, num_frames, 1, H, W] (metres) and ``"normal"``
-            -> [B, num_frames, 3, H, W]; {} if the world model is disabled.
+            one entry per target: ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like
+            ``past_rgb``; ``"depth"`` -> [B, num_frames, 1, H, W] (metres); ``"normal"`` ->
+            [B, num_frames, 3, H, W]; {} if the world model is disabled.
         """
         if self.meanflow_visual_predictor is None:
             return {}
@@ -136,15 +136,24 @@ class VisualPredictionMixin:
                 frame_offset=step,
                 context_frame=previous,
             )[:, 0]  # [B, C, H, W]
-            previous = sample[:, : vp.rgb_channels]  # [B, 3, H, W]
-            preds_rgb.append(previous)
-            preds_geometry.append(sample[:, vp.rgb_channels :])  # [B, 0 or 4, H, W]
+            if vp.targets.has_rgb:
+                previous = sample[:, : vp.rgb_channels]  # the next frame is anchored on this one
+                preds_rgb.append(previous)
+            # without RGB every frame stays anchored on the last observed one, as in training
+            preds_geometry.append(sample[:, vp.rgb_channels :])  # [B, 0, 1, 3 or 4, H, W]
 
-        result = {
-            "rgb": torch.stack(preds_rgb, dim=1),  # [B, num_frames, 3, H, W]
-        }
+        result = {}
+        if preds_rgb:
+            result["rgb"] = torch.stack(preds_rgb, dim=1)  # [B, num_frames, 3, H, W]
         if vp.geometry_channels:
-            geometry = torch.stack(preds_geometry, dim=1)  # [B, num_frames, 4, H, W]
-            result["depth"] = decode_depth(geometry[:, :, :1])  # [B, num_frames, 1, H, W] metres
-            result["normal"] = torch.nn.functional.normalize(geometry[:, :, 1:], dim=2)  # [B, num_frames, 3, H, W]
+            frames = torch.stack(preds_geometry, dim=1)  # [B, num_frames, G, H, W]
+            offset = vp.rgb_channels
+            if "depth" in vp.targets.names:
+                depth = vp.targets.slice("depth")
+                result["depth"] = decode_depth(frames[:, :, depth.start - offset : depth.stop - offset])  # metres
+            if "normal" in vp.targets.names:
+                normal = vp.targets.slice("normal")
+                result["normal"] = torch.nn.functional.normalize(
+                    frames[:, :, normal.start - offset : normal.stop - offset], dim=2
+                )
         return result

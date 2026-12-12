@@ -54,7 +54,10 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         camera=args.droid_camera,
         normalize=args.droid_normalize,
         frame_cache_dir=args.droid_frame_cache_dir,
-        geometry_cache_dir=args.droid_geometry_cache_dir,
+        # labels only when the world model predicts geometry: an RGB run must not pay for them
+        geometry_cache_dir=args.droid_geometry_cache_dir if _geometry_targets(args) else None,
+        geometry_teacher=args.droid_geometry_teacher,
+        geometry_tile_scale=args.droid_geometry_tile_scale,
         all_moments=args.droid_all_moments,
         num_sample_frames=args.moma_num_frames,
         num_predict_frames=args.num_predict_frames,
@@ -112,6 +115,26 @@ def _build_language_loader(args: argparse.Namespace, img_size: int, tokenizer: A
     )
 
 
+def _geometry_targets(args: argparse.Namespace) -> list[str]:
+    """The depth/normal targets of an enabled world model; empty for RGB only or no world model."""
+    if not getattr(args, "model_overrides", {}).get("enable_visual_dit", True):
+        return []
+    return [t for t in getattr(args, "world_model_targets", ["rgb"]) if t != "rgb"]
+
+
+def _check_geometry_labels(args: argparse.Namespace) -> None:
+    """Depth and normal targets need teacher labels, which only the DROID/LeRobot loader carries."""
+    geometry = _geometry_targets(args)
+    if not geometry:
+        return
+    if args.dataset != "droid" or not args.droid_geometry_cache_dir:
+        raise HaloVLAConfigError(
+            f"the world model predicts {geometry}, which needs teacher labels: use --dataset droid with "
+            "--droid_geometry_cache_dir (data.droid.geometry_cache_dir), or predict RGB only with "
+            "--world_model_targets rgb (model.world_model.targets: [rgb])"
+        )
+
+
 def build_train_dataloader(args: argparse.Namespace, img_size: int, tokenizer: Any = None) -> DataLoader:
     """The training loader for ``args.dataset``.
 
@@ -125,4 +148,5 @@ def build_train_dataloader(args: argparse.Namespace, img_size: int, tokenizer: A
     """
     if args.dataset not in TRAIN_DATALOADERS:
         raise HaloVLAConfigError(f"unknown --dataset {args.dataset!r}; choose one of {list(TRAIN_DATALOADERS)}")
+    _check_geometry_labels(args)
     return TRAIN_DATALOADERS.get(args.dataset)(args, img_size, tokenizer)

@@ -6,23 +6,16 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 
+from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
+
 
 class GeometryTeacher(ABC):
-    """Labels RGB frames with metric depth and surface normals.
+    """Labels RGB frames with metric depth, surface normals and the camera's focal length.
 
     Subclasses are registered in :data:`~Halo_VLA.data_gen.teachers.GEOMETRY_TEACHERS`, so a
-    stronger teacher (for example MoGe-3 on a CUDA machine) is a new file, not a change here.
+    stronger teacher is a new file, not a change here.
     """
 
     @abstractmethod
-    def infer(self, frames: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Label a batch of frames.
-
-        Args:
-            frames: ``uint8 [N, H, W, 3]`` RGB.
-
-        Returns:
-            ``(depth, normal, valid)``: metric depth ``float32 [N, H, W]`` in metres, unit
-            normals ``float32 [N, H, W, 3]`` in camera coordinates, and a ``bool [N, H, W]``
-            mask of pixels the teacher trusts (not sky, not at a depth edge).
-        """
+    def infer(self, frames: np.ndarray) -> GeometryLabels:
+        """Label ``uint8 [N, H, W, 3]`` RGB frames; see :class:`GeometryLabels`."""

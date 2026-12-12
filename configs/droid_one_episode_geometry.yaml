@@ -3,15 +3,15 @@
 # also predicting depth and normals from a MoGe teacher; RGB is the auxiliary target.
 # Everything else, including the seed, is the same, so the two runs differ only in the targets:
 #   hale-wam-train --config configs/droid_one_episode_geometry.yaml --seed 0
-# When it starts, every video without depth/normal labels is labelled once (MoGe-2, about 15 minutes
-# for this episode on an Apple GPU) into data.droid.geometry_cache_dir; later runs reuse them.
+# Reproduces the first 7-channel run of docs/geometry_targets.md: RGB, depth and normals together,
+# labelled by MoGe-2 (non-commercial weights; about 15 minutes for this episode on an Apple GPU).
 # ============================================================
 inherits: droid_one_episode_meanflow.yaml
 variant: halo_vla_droid_one_episode_geometry
 model:
-  world_model: {geometry: true}
+  world_model: {targets: [rgb, depth, normal]}
 data:
-  droid: {geometry_cache_dir: outputs/data/droid_one_episode_geometry}
+  droid: {geometry_cache_dir: outputs/data/droid_one_episode_geometry, geometry_teacher: moge2}
 train:
   checkpoint: {dir: outputs/experiments/step_study_geometry, every_n_steps: 500, keep_last: 0}   # keep all: the sample-efficiency curve needs them
 logging:

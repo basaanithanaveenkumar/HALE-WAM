@@ -5,7 +5,7 @@
 variant: bimanual_rl
 
 scene:
-  model_path: mujoco_menagerie/aloha/scene.xml
+  model_path: ext_pkgs/mujoco_menagerie/aloha/scene.xml
 
 env:
   policy_dt: 0.1          # 10 Hz
