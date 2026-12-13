@@ -33,6 +33,7 @@ uv pip install -e '.[dev]'
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
 | `data_gen/` | depth/normal labels for the world model: teachers (`da3` default, `moge2`), tiling, normals from depth, `hale-wam-teacher-benchmark` (`docs/geometry_targets.md`) |
 | `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
+| `visualization/rollout/` | videos of successful episodes: `hale-wam-rollout-film` (`docs/rollout_videos.md`) |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 
 **Rule:** `nn` never imports `models`, `training` or `dual_system`. RL and tests live on `backup/rl-and-tests`.
