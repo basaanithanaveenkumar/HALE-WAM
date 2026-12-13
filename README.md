@@ -35,12 +35,12 @@ It is an illustration, not a benchmark.
 
 | | |
 |---|---|
-| 🗣️ **It talks** | A text reply, decoded token by token like any language model. |
-| 🦾 **It acts** | A 16-step action chunk from a flow-matching head (24 Euler steps). |
-| 🔮 **It imagines** | Future frames from a Diffusion Transformer trained with **MeanFlow**: a frame in just 4 sampling steps. |
-| 🧩 **One sequence** | Images, state, text, `<halo_action>` and `<halo_world_video>` tokens share one causal stream; each head reads the decoder at its own tokens. |
-| 🔁 **Swappable decoder** | Built-in transformer, a [Mixture of Transformers](docs/mixture_of_transformers.md), or a pretrained LLM with LoRA. |
-| 🔍 **See inside** | Every block is drawn and linked to its code with [Hale-NeuralLens](#-see-inside-the-network). |
+|  **It talks** | A text reply, decoded token by token like any language model. |
+|  **It acts** | A 16-step action chunk from a flow-matching head (24 Euler steps). |
+|  **It imagines** | Future frames from a Diffusion Transformer trained with **MeanFlow**: a frame in just 4 sampling steps. |
+|  **One sequence** | Images, state, text, `<halo_action>` and `<halo_world_video>` tokens share one causal stream; each head reads the decoder at its own tokens. |
+|  **Swappable decoder** | Built-in transformer, a [Mixture of Transformers](docs/mixture_of_transformers.md), or a pretrained LLM with LoRA. |
+|  **See inside** | Every block is drawn and linked to its code with [Hale-NeuralLens](#-see-inside-the-network). |
 
 ## Dream the language
 
@@ -92,7 +92,7 @@ as in the animation above, see
 [one DROID episode](docs/experiments.md#one-droid-episode-with-the-world-model). EO-Data has no
 future frames, so it trains only language and actions.
 
-## 🧰 Commands
+##  Commands
 
 | Command | What it does |
 |---|---|
