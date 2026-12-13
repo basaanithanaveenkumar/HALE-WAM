@@ -68,7 +68,7 @@
         <li>It works for <strong>every camera</strong>: cameras that ride on the arm (a wrist camera) use an exact depth warp; cameras fixed in the room use the arm's own shape, placed with forward kinematics.</li>
         <li>New data tooling: <code>hale-wam-sim-replay</code> rebuilds our simulator episodes with <strong>all cameras and exact depth</strong> (the recorded data only had two cameras and no depth), and <code>hale-wam-consistency-dry-run</code> checks the geometry before any training.</li>
         <li>Headline numbers: with the true depth and the motion the arm really made, the two sides agree to <strong>0.25 cm</strong> on the wrist cameras. Using the recorded commands raw, they disagreed by <strong>4.5 cm</strong>, until we found why (the gravity gotcha below) and fixed it: <strong>1.0 cm</strong>.</li>
-        <li>A short training run shows the term trains (section 13); it is <strong>not</strong> yet a claim that it makes the robot better.</li>
+        <li>A short training run shows the term trains and leaves the two heads 4.1 cm apart (section 11); it is <strong>not</strong> yet a claim that it makes the robot better: the baseline comparison is still to do.</li>
       </ul>
 
       <h2 id="two"><span class="num">1</span>Two heads, one movement</h2>
@@ -162,18 +162,19 @@
       <p>The action head learns noisy chunks during training, so the loss uses its one-step clean estimate, and counts noisier samples less. Only the action head learns from this loss at first (the depth is "detached", used as a fixed answer); the depth head can be unfrozen with a setting.</p>
 
       <h2 id="run"><span class="num">11</span>What a short run shows</h2>
-      <p>RUN_TEXT</p>
+      <p>To check that everything works together, we trained the small (pico) model on one replayed ALOHA episode, seen by the left wrist camera, for 10 epochs (640 steps). The term was off for the first 150 steps, so the depth head had something to be consistent with, then rose to full weight over the next 150.</p>
+      <p>Then we measured the disagreement directly: on 48 fixed moments of that episode, how far apart are the camera movement implied by the predicted actions and the one implied by the predicted depth? <strong>4.1 cm</strong> on average for the trained model, against 46.6 cm for an untrained one. The floor, with the true depth and the recorded commands (section 8), is 1.0 cm. We also ran the same recipe with three cameras in one model (both wrists and the overhead camera); it trains end to end, but that run was cut short when the laptop ran low on battery, so we report no numbers for it.</p>
       <figure class="fig wide">
         <div class="demo chart" data-demo="losses" data-src="figures/training_wrist.json">
           <svg role="img" aria-label="Consistency loss and weight during training"></svg>
           <div class="legend"></div>
           <p class="say"></p>
         </div>
-        <figcaption>RUN_CAPTION</figcaption>
+        <figcaption>The loss and its weight during the run, logged every 25 steps. Each point is one batch of 4 samples, so the loss is noisy (0.05 to 2 cm²); the curve shows the term switching on and being computed, not a steady decline. The decisive number is the 4.1 cm above.</figcaption>
       </figure>
       <div class="box warn">
         <b class="t">Read this before drawing conclusions</b>
-        <p>One episode, a tiny model, a few hundred steps. This shows the loss is computed, the gradient reaches the action head, and the weight ramps as designed. It does not show that the robot succeeds more often: that needs a longer run, a baseline without the term, and simulator rollouts.</p>
+        <p>One episode, which the model was trained on, a tiny model, 640 steps, and no baseline yet: a model trained without the term might disagree by about as much. So this shows the loss is computed, the gradient reaches the action head and the numbers are sensible. It does not show that the term helps, or that the robot succeeds more often: that needs the baseline run, a longer run and simulator rollouts.</p>
       </div>
 
       <h2 id="open"><span class="num">12</span>What is still open</h2>
