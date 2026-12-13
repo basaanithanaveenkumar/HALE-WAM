@@ -26,8 +26,12 @@ consistent.
 
 ## RL with learned rewards
 
-PPO with a vision-language model reward probe and fidelity measurement.
+- [PPO with a VLM reward](../../project-page/blog/ppo-vlm-reward/index.html) —
+  draft: a vision-language model's yes/no verdict as a reward for PPO. (December 2026)
 
-- [PPO with a VLM reward](ppo-vlm-reward/index.html) —
-  yes/no verdict from a vision-language model as a plug‑in reward for PPO, with measured
-  AUC and Spearman correlation against a real ALOHA lifting task. (December 2026)
+## Adding a post
+
+Write the reading copy as `project-page/blog/<topic-slug>/index.html`, following the
+sibling posts, and the source copy as `YYYY-MM-DD-slug.md` here. List it under its
+topic in both this file and `project-page/blog/index.html`. Every post opens with a
+**Why** and a **What** section before any detail.

@@ -228,8 +228,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     # Vision encoder (mirrors Hale-VLM's vision.encoder)
     vis = p.add_argument_group("Vision encoder")
-    vis.add_argument("--vision_encoder", default="vit", choices=("vit", "siglip", "clip"),
-                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower")
+    vis.add_argument("--vision_encoder", default="vit",
+                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower; any name registered "
+                          "in models/vision_encoders/vision_encoder_registry.py")
     vis.add_argument("--vision_model_id", default=None, help="siglip/clip repo (default: *-base-patch16-224)")
     vis.add_argument("--vision_freeze", default=None, action=argparse.BooleanOptionalAction,
                      help="freeze the encoder (default: frozen for pretrained encoders, trained for vit)")
