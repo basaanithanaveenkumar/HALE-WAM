@@ -24,6 +24,11 @@ consistent.
   depth and surface directions instead of colour, labels from an open teacher, and
   sharper edges. (December 2026)
 
+## RL with learned rewards
+
+- [PPO with a VLM reward](../../project-page/blog/ppo-vlm-reward/index.html) —
+  draft: a vision-language model's yes/no verdict as a reward for PPO. (December 2026)
+
 ## Adding a post
 
 Write the reading copy as `project-page/blog/<topic-slug>/index.html`, following the
