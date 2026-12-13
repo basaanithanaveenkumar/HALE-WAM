@@ -51,7 +51,8 @@ class DroidPromptMixin:
             f"{img_tags} {self._state_tok} Task: {task}\n"
             "Predict the robot motion and describe the next action."
         )
-        wv_tokens = self._world_video_tok * self.cfg.num_predict_frames
+        # one query per predicted frame, of every camera
+        wv_tokens = self._world_video_tok * self.cfg.num_predict_frames * len(getattr(self.cfg, "cameras", None) or [None])
         assistant_body = (
             f"Executing: {task}\n"
             f"{wv_tokens}{self._action_tok}"

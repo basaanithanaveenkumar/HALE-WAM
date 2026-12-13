@@ -5,6 +5,10 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+import json
+from pathlib import Path
+
+from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.models.consistency.moving_camera_consistency import MovingCameraConsistency
 from Halo_VLA.models.consistency.static_camera_consistency import StaticCameraConsistency
 from Halo_VLA.models.kinematics import CameraRig, KinematicTree, TorchKinematics
@@ -33,20 +37,45 @@ class DepthActionConsistency(nn.Module):
         chunk_size: actions per chunk.
         weight, warmup_steps, ramp_steps: the schedule.
         detach_depth: train only the action head with this term (recommended first).
-        tolerance, delta, dynamic_threshold, visibility_tolerance: see the two rules.
+        tolerance, delta, dynamic_threshold, visibility_tolerance: see the two rules (metres).
+        action_scaler: the dataset's per-joint scaling; actions come from the model in scaled units
+            and are turned back into radians and metres here (``None``: already in joint units).
     """
 
     def __init__(self, tree: KinematicTree, rigs: list[CameraRig], frame_stride: int, chunk_size: int,
                  weight: float = 1.0, warmup_steps: int = 2000, ramp_steps: int = 2000, detach_depth: bool = True,
                  tolerance: float = 0.015, delta: float = 0.01, dynamic_threshold: float = 0.03,
-                 visibility_tolerance: float = 0.02) -> None:
+                 visibility_tolerance: float = 0.02, action_scaler: JointScaler | None = None) -> None:
         super().__init__()
+        joints = len(tree.input_names)
+        mean = torch.zeros(joints) if action_scaler is None else torch.as_tensor(action_scaler.mean)
+        std = torch.ones(joints) if action_scaler is None else torch.as_tensor(action_scaler.std)
+        self.register_buffer("action_mean", mean.float(), persistent=False)
+        self.register_buffer("action_std", std.float(), persistent=False)
         self.kinematics, self.rigs = TorchKinematics(tree), rigs
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
         self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = weight, warmup_steps, ramp_steps, detach_depth
         self.moving = MovingCameraConsistency(tolerance, delta, dynamic_threshold)
         self.static = StaticCameraConsistency(tolerance, delta, visibility_tolerance, dynamic_threshold)
         self.register_buffer("steps", torch.zeros((), dtype=torch.long), persistent=False)
+
+    @classmethod
+    def from_dataset(cls, root: str | Path, camera_keys: list[str], frame_stride: int, chunk_size: int, **settings) -> DepthActionConsistency:
+        """Build from a dataset written by ``hale-wam-sim-replay``: its kinematic tree, camera rigs
+        and (when it exists) the per-joint scaling the training data uses.
+
+        Args:
+            camera_keys: the run's cameras, in the order the dataset stacks them.
+        """
+        root = Path(root)
+        rigs = {r["key"]: CameraRig.from_dict(r) for r in json.loads((root / "meta" / "cameras.json").read_text())}
+        missing = [k for k in camera_keys if k not in rigs]
+        if missing:
+            raise ValueError(f"{root} has no camera {missing}; it has {sorted(rigs)}")
+        stats = root / "meta" / "joint_stats.json"
+        scaler = JointScaler.load(stats)[0] if stats.is_file() else None
+        tree = KinematicTree.load(root / "meta" / "kinematics.npz")
+        return cls(tree, [rigs[k] for k in camera_keys], frame_stride, chunk_size, action_scaler=scaler, **settings)
 
     def action_step(self, frame: int) -> int:
         return (frame + 1) * self.frame_stride - 1
@@ -64,7 +93,7 @@ class DepthActionConsistency(nn.Module):
         Args:
             depth_predicted: ``[n, 1, H, W]`` metres, one predicted frame per row.
             rows: ``[n, 3]`` long: sample, camera index, frame index of each predicted frame.
-            actions: predicted joint targets ``[B, chunk, J]`` in joint units (radians, metres).
+            actions: predicted action chunk ``[B, chunk, J]`` in the model's scaled units.
             flow_time: ``[B]`` flow time of each sample's action estimate (1 = clean).
             states: true joint positions ``[B, F + 1, J]``: now, then at each predicted frame.
             depth_now: observed ``D(t)`` ``[B, C, 1, H, W]`` metres per camera.
@@ -82,6 +111,7 @@ class DepthActionConsistency(nn.Module):
             return zero, {"consistency": 0.0}
         if self.detach_depth:
             depth_predicted = depth_predicted.detach()
+        actions = actions * self.action_std + self.action_mean  # back to radians and metres
         losses, info = [], {}
         dtype = torch.float32
         for c, rig in enumerate(self.rigs):

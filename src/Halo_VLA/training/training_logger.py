@@ -62,6 +62,9 @@ class TrainingLogger:
                     "normal_ms={:.4f} consistency={:.4f}",
                     *(float(out.vis_sub[k]) for k in names),
                 )
+            if "loss_depth_action" in out.vis_sub:  # depth-action consistency (docs/depth_action_consistency.md)
+                logger.info("    depth-action consistency: loss={:.4f} (cm^2, Huber)  weight={:.3f}",
+                            float(out.vis_sub["loss_depth_action"]), float(out.vis_sub["depth_action_weight"]))
         if self.writer is None:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,

@@ -8,6 +8,7 @@ from pydantic import Field
 
 from Halo_VLA.config.sections.base import VLASection
 
+from .consistency_config import ConsistencyConfig
 from .dit_config import DiTConfig
 
 
@@ -41,3 +42,4 @@ class WorldModelConfig(VLASection):
     normal_multiscale_weight: float = 0.5
     multiscale_levels: int = 4
     dit: DiTConfig = Field(default_factory=DiTConfig)
+    consistency: ConsistencyConfig = Field(default_factory=ConsistencyConfig)

@@ -60,7 +60,10 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         geometry_tile_scale=args.droid_geometry_tile_scale,
         all_moments=args.droid_all_moments,
         num_sample_frames=args.moma_num_frames,
-        num_predict_frames=args.num_predict_frames,
+        # the world model counts every camera's frames; each sample carries this many per camera
+        num_predict_frames=args.num_predict_frames // (len(args.droid_cameras) if args.droid_cameras else 1),
+        cameras=tuple(args.droid_cameras) if args.droid_cameras else None,
+        consistency=args.consistency_enabled,
         frame_stride=args.moma_frame_stride,
         action_horizon=args.action_chunk_size,
         shuffle=True,
@@ -125,6 +128,12 @@ def _geometry_targets(args: argparse.Namespace) -> list[str]:
 def _check_geometry_labels(args: argparse.Namespace) -> None:
     """Depth and normal targets need teacher labels, which only the DROID/LeRobot loader carries."""
     geometry = _geometry_targets(args)
+    if getattr(args, "consistency_enabled", False):
+        if "depth" not in geometry or args.droid_geometry_teacher != "sim":
+            raise HaloVLAConfigError(
+                "the depth-action consistency loss needs world_model.targets with depth and "
+                "data.droid.geometry_teacher: sim (exact depth from hale-wam-sim-replay)"
+            )
     if not geometry:
         return
     if args.dataset != "droid" or not args.droid_geometry_cache_dir:

@@ -3,7 +3,7 @@
 import torch
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.exceptions import ModelInputError
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.models.visual_prediction.observed_frame import last_frame_per_camera, last_observed_frame
 
 
 class VisualPredictionMixin:
@@ -55,7 +55,12 @@ class VisualPredictionMixin:
         future_targets = future_frames[:, :p_predict]
 
         # 3. The last observed frame anchors the prediction.
-        last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
+        cameras = getattr(self.config, "num_cameras", 1)
+        if cameras > 1:  # each camera's frames are anchored on that camera's newest observed frame
+            per_camera = last_frame_per_camera(images, cameras)  # [B, C, 3, H, W]
+            last_ctx = per_camera.repeat_interleave(p_predict // cameras, dim=1)  # [B, C * p, 3, H, W]
+        else:
+            last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
 
         # 4. MeanFlow loss plus the image-space losses.
         out = self.meanflow_visual_predictor.compute_loss(
@@ -114,10 +119,14 @@ class VisualPredictionMixin:
         # Roll out one frame at a time, feeding each prediction back as the previous frame.
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
+        cameras = getattr(self.config, "num_cameras", 1)
+        per_camera = last_frame_per_camera(past_rgb, cameras) if cameras > 1 else None  # [B, C, 3, H, W]
         previous = last_observed_frame(past_rgb, image_mask)  # [B, 3, H, W]
         preds_rgb, preds_geometry = [], []
 
         for step in range(num_frames):
+            if per_camera is not None:  # frames are camera-major: num_frames // C per camera
+                previous = per_camera[:, step // (num_frames // cameras)]
             # 1. The query that belongs to this frame, if forward() produced one.
             wv_step = (
                 world_video_query_hiddens[:, step : step + 1, :]
