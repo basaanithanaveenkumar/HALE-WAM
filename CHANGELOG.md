@@ -1,14 +1,15 @@
 # Changelog
 
-## [Unreleased] - simulation data on the Hugging Face Hub
+## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
 
 ### Added
-- Public dataset [`naveenkumarbasaanitha/hale-wam-data`](https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-data): 359 episodes / 91,432 frames (ALOHA, Unitree G1, and a 100-episode DROID slice) in LeRobot v2.1 layout with simulator depth, normals, validity masks and camera poses for the replay episodes. 1422 files, 6.9 GB. Dataset card: `docs/hf_dataset_card.md`.
-- Streaming without a full download: the tabular part of any episode set loads through `hf://datasets/...` in `datasets`, and one camera clip is reachable with a range request (`docs/hf_dataset.md`).
-- `examples/hub_dataset_upload.py`: republishes the six dataset folders by allow-pattern, plus the card, and is a dry run without `--push`.
+- `examples/llm_lora_demo.py`: builds one VLA with a pretrained LLM four ways (frozen / LoRA + embeddings / LoRA with frozen embeddings / full) and prints trainable counts and one forward pass. Measured on SmolLM2-135M with `r=16`: 33.20M language parameters train with LoRA + embeddings (adapters + four new token rows + LM head), 4.88M with the embeddings frozen, against 134.5M for the whole LLM.
+- `examples/vision_encoder_plugin.py`: registers a fourth vision encoder from outside the package (`vit-in21k`, `google/vit-base-patch16-224-in21k`) and runs it inside the full VLA, with token width and count measured by the factory (768 wide, 197 tokens, 86.4M frozen parameters).
+- `docs/llm_backbone.md`: what LoRA trains and what it costs, the three fine-tuning rows with measured numbers, and how to register a new `LLMBackboneSpec`.
+- `docs/vision_encoders_and_validation.md`: measured encoder table (vit / siglip / clip) and a worked example of adding one through `VISION_ENCODERS`.
 
 ### Changed
-- `outputs/data` is no longer the only copy of the simulation data. The six published folders were deleted after the upload was verified (`outputs/data` 14 GB → 7.7 GB, 6.3 GB freed); the decoded-frame cache (7.5 GB), the teacher virtualenv, the vendored `mujoco_menagerie` checkout, the generated simulator source and the two run logs were never published and stay on disk. Everything published is restorable to the same paths with `hf download`.
+- `vision_encoder` is no longer restricted to `vit` / `siglip` / `clip` in `HaloVLMConfig`, the `--vision_encoder` CLI choices or `VisionConfig`. Any name registered in `models/vision_encoders/vision_encoder_registry.py` is accepted, and the factory raises with the list of registered names for an unknown one.
 
 ## [Unreleased] - depth-action consistency
 
