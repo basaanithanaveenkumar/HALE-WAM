@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] - simulation data on the Hugging Face Hub
+
+### Added
+- Public dataset [`naveenkumarbasaanitha/hale-wam-data`](https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-data): 359 episodes / 91,432 frames (ALOHA, Unitree G1, and a 100-episode DROID slice) in LeRobot v2.1 layout with simulator depth, normals, validity masks and camera poses for the replay episodes. 1422 files, 6.9 GB. Dataset card: `docs/hf_dataset_card.md`.
+- Streaming without a full download: the tabular part of any episode set loads through `hf://datasets/...` in `datasets`, and one camera clip is reachable with a range request (`docs/hf_dataset.md`).
+- `examples/hub_dataset_upload.py`: republishes the six dataset folders by allow-pattern, plus the card, and is a dry run without `--push`.
+
+### Changed
+- `outputs/data` is no longer the only copy of the simulation data. The six published folders were deleted after the upload was verified (`outputs/data` 14 GB → 7.7 GB, 6.3 GB freed); the decoded-frame cache (7.5 GB), the teacher virtualenv, the vendored `mujoco_menagerie` checkout, the generated simulator source and the two run logs were never published and stay on disk. Everything published is restorable to the same paths with `hf download`.
+
 ## [Unreleased] - depth-action consistency
 
 ### Added
