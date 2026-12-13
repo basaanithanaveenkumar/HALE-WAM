@@ -117,6 +117,9 @@ class HaloVLATrainingStep(nn.Module):
             total = total + weighted
             vis_sub["loss_depth_action"] = weighted.new_tensor(details.get("consistency", 0.0))
             vis_sub["depth_action_weight"] = weighted.new_tensor(details.get("consistency_weight", 0.0))
+            for key, value in details.items():  # disagreement in cm, per camera
+                if key.endswith("mean_abs_residual_cm"):
+                    vis_sub[f"depth_action_{key.replace('/', '_')}"] = weighted.new_tensor(value)
         vis_sub.pop("depth_estimate", None)  # tensors for the consistency term, not scalars to log
         vis_sub.pop("estimate_rows", None)
         vis_sub.pop("estimate_frames", None)

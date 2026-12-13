@@ -11,4 +11,11 @@ from Halo_VLA.data_gen.sim_replay.g1_replay_robot import G1ReplayRobot  # noqa: 
 from Halo_VLA.data_gen.sim_replay.replay_robot import ReplayRobot  # noqa: E402
 from Halo_VLA.data_gen.sim_replay.sim_replay_pipeline import SimReplayPipeline  # noqa: E402
 
-__all__ = ["REPLAY_ROBOTS", "AlohaReplayRobot", "FrameRecorder", "G1ReplayRobot", "ReplayRobot", "SimReplayPipeline"]
+__all__ = [
+    "REPLAY_ROBOTS",
+    "AlohaReplayRobot",
+    "FrameRecorder",
+    "G1ReplayRobot",
+    "ReplayRobot",
+    "SimReplayPipeline",
+]

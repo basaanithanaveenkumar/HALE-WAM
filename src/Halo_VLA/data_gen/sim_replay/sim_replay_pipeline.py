@@ -41,12 +41,22 @@ class SimReplayPipeline:
         seed: the generator's ``--seed`` (0 by default).
     """
 
-    def __init__(self, robot: ReplayRobot, source: str | Path, out: str | Path, size: int = 224, seed: int = 0) -> None:
+    def __init__(
+        self,
+        robot: ReplayRobot,
+        source: str | Path,
+        out: str | Path,
+        size: int = 224,
+        seed: int = 0,
+    ) -> None:
         self.robot, self.source, self.out = robot, Path(source), Path(out)
         self.size, self.seed = size, seed
         if not (self.source / "meta" / "episodes.jsonl").is_file():
             raise DatasetNotFoundError(f"not a LeRobot dataset: {self.source}")
-        self.rigs = [CameraRig.from_mujoco(robot.model, camera, key, size) for key, camera in robot.cameras.items()]
+        self.rigs = [
+            CameraRig.from_mujoco(robot.model, camera, key, size)
+            for key, camera in robot.cameras.items()
+        ]
         self.tree = KinematicTree.from_mujoco(robot.model, robot.data, robot.joint_names())
         self.kinematics = TorchKinematics(self.tree)
         self.labels = GeometryCache(self.out / "geometry", size, teacher="sim")
@@ -70,12 +80,16 @@ class SimReplayPipeline:
         path = self.source / "data" / f"chunk-{index // 1000:03d}" / f"episode_{index:06d}.parquet"
         if not path.is_file():
             raise DatasetNotFoundError(f"episode {index} is not in {self.source}")
-        return np.asarray(pq.read_table(path, columns=["observation.state"]).column(0).to_pylist(), np.float32)
+        return np.asarray(
+            pq.read_table(path, columns=["observation.state"]).column(0).to_pylist(), np.float32
+        )
 
     def _find_attempt(self, index: int, recorded: np.ndarray) -> int | None:
         task = self.robot.task_for(index)
         for attempt in range(self.robot.max_attempts):
-            episode = self.robot.run(task, np.random.default_rng([self.seed, index, attempt]), render=False)
+            episode = self.robot.run(
+                task, np.random.default_rng([self.seed, index, attempt]), render=False
+            )
             if episode is None:
                 continue
             states = episode["states"]
@@ -91,26 +105,51 @@ class SimReplayPipeline:
         robot.env.frames = recorder  # the generator renders through env.frames() every step
         try:
             task = robot.task_for(index)
-            episode = robot.run(task, np.random.default_rng([self.seed, index, attempt]), render=True)
+            episode = robot.run(
+                task, np.random.default_rng([self.seed, index, attempt]), render=True
+            )
         finally:
             del robot.env.frames  # back to the generator's own method
             recorder.close()
         writer = robot.writer()
-        writer.write_episode(self.out, index, robot.fps, robot.family(task), episode["instruction"], episode["states"],
-                             episode["actions"], episode["extra"], episode["videos"])
+        writer.write_episode(
+            self.out,
+            index,
+            robot.fps,
+            robot.family(task),
+            episode["instruction"],
+            episode["states"],
+            episode["actions"],
+            episode["extra"],
+            episode["videos"],
+        )
         # 1. Exact depth and normals per camera, keyed by the video they belong to.
         for rig in self.rigs:
             depth = np.stack(recorder.depth[rig.key]).astype(np.float64)
             focal = np.full(len(depth), rig.intrinsics[0][0])
-            valid = np.isfinite(depth) & (depth > 0) & (depth < 0.99 * float(depth.max()) + (depth.max() == depth.min()))
-            video = self.out / "videos" / f"chunk-{index // 1000:03d}" / rig.key / f"episode_{index:06d}.mp4"
+            valid = (
+                np.isfinite(depth)
+                & (depth > 0)
+                & (depth < 0.99 * float(depth.max()) + (depth.max() == depth.min()))
+            )
+            video = (
+                self.out
+                / "videos"
+                / f"chunk-{index // 1000:03d}"
+                / rig.key
+                / f"episode_{index:06d}.mp4"
+            )
             self.labels.write(video, depth, self._normals.estimate(depth, focal), valid)
         # 2. Joint positions and camera poses per frame.
         target = self.out / "kinematics" / f"episode_{index:06d}.npz"
         target.parent.mkdir(parents=True, exist_ok=True)
         qpos = np.stack(recorder.qpos)
-        np.savez_compressed(target, qpos=qpos, gravity_offset=self._gravity_offset(qpos),
-                            **{rig.key: np.stack(recorder.poses[rig.key]) for rig in self.rigs})
+        np.savez_compressed(
+            target,
+            qpos=qpos,
+            gravity_offset=self._gravity_offset(qpos),
+            **{rig.key: np.stack(recorder.poses[rig.key]) for rig in self.rigs},
+        )
         return self._gap(episode, recorder)
 
     def _gravity_offset(self, qpos: np.ndarray) -> np.ndarray:
@@ -129,7 +168,9 @@ class SimReplayPipeline:
             mujoco.mj_inverse(model, scratch)
             offsets.append(scratch.qfrc_inverse[dofs] / stiffness)
         offsets = np.stack(offsets)
-        offsets[:, [i for i, j in enumerate(joints) if "finger" in j.name]] = 0.0  # grippers are not compensated
+        offsets[:, [i for i, j in enumerate(joints) if "finger" in j.name]] = (
+            0.0  # grippers are not compensated
+        )
         return offsets.astype(np.float32)
 
     def _gap(self, episode: dict, recorder: FrameRecorder) -> dict:
@@ -143,16 +184,39 @@ class SimReplayPipeline:
                 continue
             predicted = self.kinematics.camera_poses(commanded, rig).numpy()
             actual = np.stack(recorder.poses[rig.key])[1:]
-            result[f"{rig.key}_gap_cm"] = float(100 * np.linalg.norm(predicted[:, :3, 3] - actual[:, :3, 3], axis=1).mean())
-            cosine = (np.trace(np.transpose(predicted[:, :3, :3], (0, 2, 1)) @ actual[:, :3, :3], axis1=1, axis2=2) - 1) / 2
-            result[f"{rig.key}_gap_deg"] = float(np.degrees(np.arccos(np.clip(cosine, -1, 1))).mean())
+            result[f"{rig.key}_gap_cm"] = float(
+                100 * np.linalg.norm(predicted[:, :3, 3] - actual[:, :3, 3], axis=1).mean()
+            )
+            cosine = (
+                np.trace(
+                    np.transpose(predicted[:, :3, :3], (0, 2, 1)) @ actual[:, :3, :3],
+                    axis1=1,
+                    axis2=2,
+                )
+                - 1
+            ) / 2
+            result[f"{rig.key}_gap_deg"] = float(
+                np.degrees(np.arccos(np.clip(cosine, -1, 1))).mean()
+            )
         return result
 
     def _finish(self, report: dict) -> None:
         robot = self.robot
-        robot.writer().assemble(self.out, robot.fps, robot.robot_type, robot.state_names(), robot.state_names(),
-                                list(robot.cameras), (self.size, self.size), {"observation.environment_state": 6})
+        robot.writer().assemble(
+            self.out,
+            robot.fps,
+            robot.robot_type,
+            robot.state_names(),
+            robot.state_names(),
+            list(robot.cameras),
+            (self.size, self.size),
+            {"observation.environment_state": 6},
+        )
         meta = self.out / "meta"
-        (meta / "cameras.json").write_text(json.dumps([rig.to_dict() for rig in self.rigs], indent=1))
-        self.tree.save(meta / "kinematics.npz")  # what training needs to rebuild the robot without MuJoCo
+        (meta / "cameras.json").write_text(
+            json.dumps([rig.to_dict() for rig in self.rigs], indent=1)
+        )
+        self.tree.save(
+            meta / "kinematics.npz"
+        )  # what training needs to rebuild the robot without MuJoCo
         (meta / "replay_report.json").write_text(json.dumps(report, indent=1))

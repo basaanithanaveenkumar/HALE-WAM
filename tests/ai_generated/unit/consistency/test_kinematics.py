@@ -1,6 +1,6 @@
+import mujoco
 import numpy as np
 import torch
-import mujoco
 
 from Halo_VLA.models.kinematics import KinematicTree, TorchKinematics
 from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
@@ -30,10 +30,14 @@ def test_link_and_camera_poses_match_mujoco():
         camera = fk.camera_poses(torch.tensor([q], dtype=torch.float64), wrist)[0].numpy()
         cid = model.camera("wrist").id
         np.testing.assert_allclose(camera[:3, 3], data.cam_xpos[cid], atol=1e-12)
-        np.testing.assert_allclose(camera[:3, :3], data.cam_xmat[cid].reshape(3, 3) @ MUJOCO_TO_OPENCV, atol=1e-12)
+        np.testing.assert_allclose(
+            camera[:3, :3], data.cam_xmat[cid].reshape(3, 3) @ MUJOCO_TO_OPENCV, atol=1e-12
+        )
         assert wrist.mount == "moving" and fixed.mount == "static" and wrist.body == "link2"
         static = fk.camera_poses(torch.tensor([q], dtype=torch.float64), fixed)[0].numpy()
-        np.testing.assert_allclose(static[:3, 3], data.cam_xpos[model.camera("fixed").id], atol=1e-12)  # q does not matter
+        np.testing.assert_allclose(
+            static[:3, 3], data.cam_xpos[model.camera("fixed").id], atol=1e-12
+        )  # q does not matter
 
 
 def test_surface_points_follow_their_links_and_gradients_flow():
@@ -54,7 +58,10 @@ def test_tree_round_trips_through_a_file(tmp_path):
     tree.save(tmp_path / "k.npz")
     loaded = KinematicTree.load(tmp_path / "k.npz")
     q = torch.tensor([[0.4, -0.2]], dtype=torch.float64)
-    np.testing.assert_allclose(TorchKinematics(loaded).surface_points(q).numpy(), TorchKinematics(tree).surface_points(q).numpy())
+    np.testing.assert_allclose(
+        TorchKinematics(loaded).surface_points(q).numpy(),
+        TorchKinematics(tree).surface_points(q).numpy(),
+    )
     assert loaded.input_names == JOINTS and loaded.body_names == tree.body_names
 
 

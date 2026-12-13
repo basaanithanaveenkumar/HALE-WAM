@@ -29,11 +29,18 @@ def main(argv: list[str] | None = None) -> None:
     start, stop = map(int, args.episodes.split(":"))
     backend = SIM_BACKENDS.get(args.robot)(args.sim_dir, args.menagerie_dir)
     robot = REPLAY_ROBOTS.get(args.robot)(backend)
-    report = SimReplayPipeline(robot, args.source, args.out, seed=args.seed).run(list(range(start, stop)))
+    report = SimReplayPipeline(robot, args.source, args.out, seed=args.seed).run(
+        list(range(start, stop))
+    )
     gaps = list(report["episodes"].values())
     if gaps:
         for key in gaps[0]:
-            logger.success("{}: {:.4f} (mean over {} episodes)", key, sum(g[key] for g in gaps) / len(gaps), len(gaps))
+            logger.success(
+                "{}: {:.4f} (mean over {} episodes)",
+                key,
+                sum(g[key] for g in gaps) / len(gaps),
+                len(gaps),
+            )
     if report["not_found"]:
         logger.warning("not reproduced: {}", report["not_found"])
 
