@@ -82,7 +82,7 @@ class DepthActionConsistency(nn.Module):
 
     def scale(self) -> float:
         """The current weight of the term."""
-        done = int(self.steps) - self.warmup_steps
+        done = int(self.steps) - 1 - self.warmup_steps  # ``steps`` already counts the running step
         if done < 0:
             return 0.0
         return self.weight * min(1.0, (done + 1) / max(self.ramp_steps, 1))
