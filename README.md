@@ -1,7 +1,4 @@
 <div align="center">
-
-![HALE-WAM: one transformer that reads, acts and imagines. Inputs, the multimodal transformer and its three heads, drawn with real model output.](assets/hale_wam_banner.png)
-
 # HALE-WAM
 
 ### One transformer that **reads**, **acts** and **imagines**.
