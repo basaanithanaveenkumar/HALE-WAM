@@ -10,7 +10,7 @@ description: Update this repository's written material - the technical report (t
 | Technical report | `technical_report/main.tex`, `technical_report/references.bib` | code + recorded experiments |
 | Docs | `docs/*.md` | code |
 | Architecture diagrams | `docs/architecture.md` (Mermaid) | code |
-| Blog | `docs/blog/*.md` | narrative version of the report |
+| Blog | `project-page/blog/` (reading copy) and `docs/blog/*.md` (source copy) | narrative version of the report, grouped by topic |
 
 ## Rules
 
@@ -28,5 +28,13 @@ cd technical_report && make        # latexmk -pdf main.tex
 
 ## Blog
 
-One Markdown file per post in `docs/blog/`, named `YYYY-MM-DD-slug.md`. Link new posts from
-`docs/blog/README.md`.
+Each post has two copies, one per reader:
+
+- the **reading copy** is a themed HTML page under `project-page/blog/`, linked from
+  `project-page/blog/index.html`, which groups posts by topic, never by date;
+- the **source copy** is `docs/blog/YYYY-MM-DD-slug.md`, listed under its topic in
+  `docs/blog/README.md`.
+
+Both copies open with a **Why** and a **What** section before any detail. Numbered
+figures need a caption that says what to notice, and every measured number needs the
+baseline it beats.

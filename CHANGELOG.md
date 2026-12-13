@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] - brand mark and a topic blog
+
+### Changed
+- New mark (`project-page/assets/favicon.svg`): a solid red badge with a white H, drawn to stay legible at 16 px. It is the favicon and the header logo of the project page and the report.
+- The blog is organised by topic, not by date: `project-page/blog/index.html` groups posts under topics, and `docs/blog/README.md` mirrors the same grouping. The publish skill now records where the two copies of a post live.
+
+### Added
+- A themed reading copy of the first post, `project-page/blog/teaching-a-policy-to-imagine/`, opening with Why and What.
+- A `Blog` link in the project-page navigation and in the report's top bar.
+
+### Fixed
+- The "At a glance" section appeared twice in `project-page/index.html`, giving the page two elements with the same id.
+
 ## [Unreleased] - depth-action consistency
 
 ### Added
