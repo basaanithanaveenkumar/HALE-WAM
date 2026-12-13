@@ -35,6 +35,8 @@ uv pip install -e '.[dev]'
 | `data_gen/sim_replay/` | rebuild generated episodes with all cameras, exact depth, camera poses and gravity offsets: `hale-wam-sim-replay` (`docs/depth_action_consistency.md`) |
 | `models/kinematics/`, `models/consistency/` | differentiable forward kinematics and camera rigs; the depth-action consistency loss (moving and static camera rules), `hale-wam-consistency-dry-run` |
 | `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
+| `action_tokens/` | RT-2-style action tokenizer and ground-truth token pipeline: `hale-wam-action-tokens` (`docs/action_tokens.md`) |
+| `visualization/rollout/` | videos of successful episodes: `hale-wam-rollout-film` (`docs/rollout_videos.md`) |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 
 **Rule:** `nn` never imports `models`, `training` or `dual_system`. RL and tests live on `backup/rl-and-tests`.

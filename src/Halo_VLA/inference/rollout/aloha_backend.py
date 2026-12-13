@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from Halo_VLA.inference.rollout.hand_pose import HandPose
 from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS, SimBackend
 
 CAMERA = "observation.images.exterior_image_1_left"  # overhead view
@@ -14,6 +15,7 @@ CAMERA = "observation.images.exterior_image_1_left"  # overhead view
 class AlohaBackend(SimBackend):
     """Seven two-arm tasks from the generator's ``aloha_tasks`` module."""
 
+    display_name = "MuJoCo · ALOHA 2"
     scene_variable = "ALOHA_SCENE"
     scene_file = "aloha/scene.xml"
 
@@ -43,6 +45,7 @@ class AlohaBackend(SimBackend):
         self._scene = self._task.scene(rng)
         self._env.setup(self._scene, rng)
         self.success_info = {"max_z": 0.0}
+        self.expert_actions = np.asarray(demo["actions"])
         return str(demo["instruction"]), len(demo["states"])
 
     def frame(self) -> np.ndarray:
@@ -56,6 +59,19 @@ class AlohaBackend(SimBackend):
         for _ in range(self._tasks_module.SUBSTEPS):
             self._mujoco.mj_step(self._env.m, self._env.d)
         self.success_info["max_z"] = max(self.success_info["max_z"], float(self._env.bar_pos()[2]))
+
+    def hands(self, joints: np.ndarray) -> list[HandPose]:
+        """Both hands for 14 joint values (a state or a command); the scene is not changed."""
+        scratch = self._mujoco.MjData(self._env.m)
+        scratch.qpos[self._env.qpos_idx] = joints
+        self._mujoco.mj_kinematics(self._env.m, scratch)
+        poses = []
+        for side, gripper in (("left", 6), ("right", 13)):
+            closed, opened = self._env.m.actuator(f"{side}/gripper").ctrlrange
+            opening = float(np.clip((joints[gripper] - closed) / (opened - closed), 0.0, 1.0))
+            position = scratch.site(f"{side}/gripper").xpos.copy()
+            poses.append(HandPose(side, position, opening))
+        return poses
 
     def success(self) -> bool:
         return bool(self._task.success(self._env, self._scene, self.success_info))

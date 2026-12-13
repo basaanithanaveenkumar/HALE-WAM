@@ -190,6 +190,13 @@ class HaloVLMConfig:
     img_mean: tuple = (0.485, 0.456, 0.406)
     img_std: tuple = (0.229, 0.224, 0.225)
 
+    # Action output: "flow" = the flow-matching head (default), "tokens" = RT-2-style action
+    # tokens written by the decoder, "both" = trained together (inference picks one).
+    # With tokens the vocabulary grows by action_token_bins tokens <act_0>.. after the 4 custom ones.
+    action_decoding: str = "flow"
+    action_token_bins: int = 256
+    action_token_steps: int | None = None   # future steps written as tokens; None = action_chunk_size
+
     # System prompt. It must not spell out a special token: every <halo_action> in the
     # sequence is treated as a place to predict actions.
     system_prompt: str = (
