@@ -31,6 +31,9 @@ uv pip install -e '.[dev]'
 | `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, MeanFlow (`mean_flow.py`), VGG + SSIM + temporal losses |
 | `config/` | `HaloVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
+| `data_gen/` | depth/normal labels for the world model: teachers (`da3` default, `moge2`), tiling, normals from depth, `hale-wam-teacher-benchmark` (`docs/geometry_targets.md`) |
+| `data_gen/sim_replay/` | rebuild generated episodes with all cameras, exact depth, camera poses and gravity offsets: `hale-wam-sim-replay` (`docs/depth_action_consistency.md`) |
+| `models/kinematics/`, `models/consistency/` | differentiable forward kinematics and camera rigs; the depth-action consistency loss (moving and static camera rules), `hale-wam-consistency-dry-run` |
 | `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
 | `action_tokens/` | RT-2-style action tokenizer and ground-truth token pipeline: `hale-wam-action-tokens` (`docs/action_tokens.md`) |
 | `visualization/rollout/` | videos of successful episodes: `hale-wam-rollout-film` (`docs/rollout_videos.md`) |
@@ -65,6 +68,7 @@ token embedding and LM head 25.2M each, flow head 3.0M).
   and sample with `sample_actions(action_hiddens, num_steps)` (Euler, 24 steps by default).
 - The ViT here is **dense** (`use_moe=False`); only the decoder uses MoE (6 routed + 2 shared, top-2).
 - The DiT runs in **pixel space** at 224×224 with patch 8 (784 tokens), and frames are ImageNet-normalised like the inputs.
+- The world model predicts **depth and normals by default** (`world_model.targets`); RGB-only configs say `targets: [rgb]`, and depth/normal targets need `data.droid.geometry_cache_dir`.
 - `visual_context_emb` averages decoder hidden states at the image positions of all input frames.
 - `--dataset` in `hale-wam-train` accepts `eo`, `moma` and `droid`.
 

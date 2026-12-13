@@ -12,7 +12,7 @@ class SceneConfig(StrictModel):
     ``y = start_y + shift``.
     """
 
-    model_path: str = "mujoco_menagerie/aloha/scene.xml"
+    model_path: str = "ext_pkgs/mujoco_menagerie/aloha/scene.xml"
     start_y: float = -0.06
     shift: float = 0.12
     bar_z: float = 0.12

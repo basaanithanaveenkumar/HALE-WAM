@@ -9,11 +9,15 @@
 inherits: smoke_one_sample.yaml
 variant: halo_vla_droid_one_episode
 model:
-  world_model: {num_predict_frames: 5}
+  # depth and normals, the default: labelled once by Depth Anything 3 (about 2 minutes here)
+  world_model: {num_predict_frames: 5, targets: [depth, normal]}
   action: {action_dim: 7, state_dim: 7}
 data:
   dataset: droid
-  droid: {data_root: outputs/data/droid_one_episode}
+  droid:
+    data_root: outputs/data/droid_one_episode
+    geometry_cache_dir: outputs/data/droid_one_episode_geometry   # teacher labels, made when training starts
+    geometry_teacher: da3
   moma: {num_frames: 3, frame_stride: 5}     # the window settings are shared with DROID
   max_samples: 1                             # one episode
 train:

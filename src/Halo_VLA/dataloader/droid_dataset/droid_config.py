@@ -58,10 +58,12 @@ class DROIDConfig:
     frame_cache_dir: Optional[str] = None   # decode videos once to disk instead of holding them in memory
     all_moments: bool = False     # also use the first and last moments, with the window's ends repeated
 
-    # RT-2-style action tokens after <halo_action> (ground truth from hale-wam-action-tokens).
-    action_tokens: bool = False
-    action_token_bins: int = 256
-    action_token_steps: int = 16  # future steps written as tokens
+    # Several cameras in one sample (the first is the primary one): their frames are stacked
+    # camera-major, and the world model predicts every camera's future frames.
+    cameras: Optional[Tuple[str, ...]] = None
+    # Depth-action consistency: also return the joint positions at every predicted moment and the
+    # observed depth now (needs a dataset from hale-wam-sim-replay and geometry_teacher "sim").
+    consistency: bool = False
 
     # Internal - populated from meta/info.json
     fps: float = 15.0

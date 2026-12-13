@@ -35,17 +35,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--droid_camera",
         default="observation.images.exterior_image_1_left",
-        choices=(
-            "observation.images.exterior_image_1_left",
-            "observation.images.exterior_image_2_left",
-            "observation.images.wrist_image_left",
-        ),
-        help="Which DROID camera view to use for image frames.",
+        help="Which camera view to use for image frames: a key under videos/ (DROID, or a replayed sim dataset).",
     )
+    p.add_argument("--droid_cameras", nargs="+", default=None,
+                   help="several cameras in one sample (first = primary); --num_predict_frames counts every "
+                        "camera's frames, and the world model must not predict rgb")
     p.add_argument("--droid_normalize", default=False, action=argparse.BooleanOptionalAction,
                    help="standardise actions and states per joint; statistics go to meta/joint_stats.json")
     p.add_argument("--droid_frame_cache_dir", default=None,
                    help="decode videos once into this folder instead of holding all frames in memory")
+    p.add_argument("--droid_geometry_teacher", default="da3", choices=("da3", "moge2", "sim"),
+                   help="Teacher that labels depth and normals: da3 (Apache-2.0), moge2 (non-commercial weights) or "
+                        "sim (exact simulator depth from hale-wam-sim-replay).")
+    p.add_argument("--droid_geometry_tile_scale", type=int, default=None,
+                   help="Also label zoomed tiles at this scale (Depth-Pro style; about 15x slower).")
+    p.add_argument("--consistency_enabled", default=False, action=argparse.BooleanOptionalAction,
+                   help="depth-action consistency loss (docs/depth_action_consistency.md)")
+    p.add_argument("--consistency_weight", type=float, default=1.0)
+    p.add_argument("--consistency_warmup_steps", type=int, default=2000)
+    p.add_argument("--consistency_ramp_steps", type=int, default=2000)
+    p.add_argument("--consistency_detach_depth", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--consistency_tolerance_cm", type=float, default=1.5)
+    p.add_argument("--consistency_delta_cm", type=float, default=1.0)
+    p.add_argument("--consistency_dynamic_threshold_cm", type=float, default=3.0)
+    p.add_argument("--consistency_visibility_tolerance_cm", type=float, default=2.0)
+    p.add_argument("--world_model_targets", nargs="+", default=["depth", "normal"],
+                   choices=("rgb", "depth", "normal"),
+                   help="What the world model predicts. RGB only when listed; depth/normal need "
+                        "--droid_geometry_cache_dir.")
+    p.add_argument("--droid_geometry_cache_dir", default=None,
+                   help="Label every video with depth and normals (--droid_geometry_teacher) into this folder before "
+                        "training; needed when the world model predicts geometry.")
     p.add_argument("--droid_all_moments", default=False, action=argparse.BooleanOptionalAction,
                    help="also train on the first and last moments of each episode")
     p.add_argument(
@@ -157,6 +177,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="DDP processes: 0 = every visible CUDA GPU (1 on CPU / Apple GPU); ignored under torchrun")
 
     # Device
+    p.add_argument("--seed", type=int, default=None,
+                   help="seed torch before the model is built, so two runs start from the same weights and data order "
+                        "(default: unseeded)")
     p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
 
     # Logging & checkpoints

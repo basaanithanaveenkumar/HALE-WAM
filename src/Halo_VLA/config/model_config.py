@@ -161,6 +161,19 @@ class HaloVLMConfig:
     meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
     meanflow_adaptive_eps: float = 1e-3
 
+    # What the world model predicts: depth and normals by default (teacher labels from data_gen);
+    # RGB only when listed. Any non-empty subset of ("rgb", "depth", "normal").
+    world_model_targets: tuple = ("depth", "normal")
+    num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
+    rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
+    geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
+    depth_loss_weight: float = 1.0
+    normal_loss_weight: float = 1.0
+    consistency_loss_weight: float = 0.1
+    depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid
+    normal_multiscale_weight: float = 0.5  # first derivatives of the normals over the same pyramid
+    multiscale_levels: int = 4
+
     # Gradient checkpointing - recomputes activations on backward instead of storing them.
     # Saves ~40% activation memory on the decoder at ~33% extra compute cost.
     gradient_checkpointing: bool = True
@@ -203,32 +216,26 @@ class HaloVLMConfig:
             raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
-        self._resolve_action_tokens()
+        from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 
-    def _resolve_action_tokens(self) -> None:
-        """Check the action-token settings and size the vocabulary for them."""
-        if self.action_decoding not in ("flow", "tokens", "both"):
-            raise HaloVLAConfigError(
-                f"action_decoding must be flow, tokens or both, got {self.action_decoding!r}")
-        if not self.uses_action_tokens:
-            return
-        if self.llm_backbone is not None:
-            raise HaloVLAConfigError("action tokens need the built-in decoder, not llm_backbone")
-        if self.action_token_bins < 2 or (self.action_token_steps is not None and self.action_token_steps < 1):
-            raise HaloVLAConfigError("action_token_bins must be >= 2 and action_token_steps >= 1")
-        from Halo_VLA.action_tokens.action_token_vocab import FIRST_ACTION_TOKEN_ID
+        self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
+        if self.num_cameras < 1:
+            raise HaloVLAConfigError(f"num_cameras must be at least 1, got {self.num_cameras}")
+        if self.num_cameras > 1:
+            if "rgb" in self.world_model_targets:
+                raise HaloVLAConfigError("several cameras need world_model.targets without rgb: predicted RGB frames "
+                                         "are chained from one frame to the next, which does not cross cameras")
+            if self.num_visual_predict_frames % self.num_cameras:
+                raise HaloVLAConfigError(f"num_predict_frames ({self.num_visual_predict_frames}) must be a multiple of "
+                                         f"the {self.num_cameras} cameras: it counts every camera's frames")
 
-        self.vocab_size = FIRST_ACTION_TOKEN_ID + self.action_token_bins
-
-    @property
-    def uses_action_tokens(self) -> bool:
-        """True when the decoder writes action tokens (``tokens`` or ``both``)."""
-        return self.action_decoding != "flow"
-
-    @property
-    def resolved_action_token_steps(self) -> int:
-        """Future steps written as tokens."""
-        return self.action_token_steps or self.action_chunk_size
+    def __setstate__(self, state: dict) -> None:
+        """Configs pickled in checkpoints from before ``world_model_targets`` keep their meaning:
+        ``world_model_geometry`` True meant RGB, depth and normals; absent or False meant RGB only."""
+        if "world_model_targets" not in state:
+            geometry = state.pop("world_model_geometry", False)
+            state["world_model_targets"] = ("rgb", "depth", "normal") if geometry else ("rgb",)
+        self.__dict__.update(state)
 
     @property
     def resolved_vision_freeze(self) -> bool:

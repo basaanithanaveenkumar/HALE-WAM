@@ -102,6 +102,10 @@ model:
 
   world_model:                    # DiT future-frame predictor (docs/world_model.md)
     enabled: true
+    # What the DiT predicts. The code default is [depth, normal] (docs/geometry_targets.md), which
+    # needs teacher labels: DROID data with data.droid.geometry_cache_dir. This file trains on EO,
+    # which has none, so it asks for RGB explicitly.
+    targets: [rgb]
     loss_weight: null             # null = 8.0 (HaloVLMConfig.visual_loss_weight)
     num_predict_frames: 5
     perceptual_weight: 0.1
