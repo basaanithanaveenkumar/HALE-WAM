@@ -25,6 +25,10 @@ class SimBackend(ABC):
     """
 
     fps: int = 15
+    #: simulator and robot, as shown in videos
+    display_name: str
+    #: the scripted expert's commands ``[T, D]`` on the scene of the last reset
+    expert_actions: np.ndarray
     #: environment variable the generator reads, and the scene inside mujoco_menagerie
     scene_variable: str
     scene_file: str
