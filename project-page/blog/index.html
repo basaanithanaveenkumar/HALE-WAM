@@ -32,15 +32,56 @@
     <p class="dek">One post per change, each starting with why we did it and what we built, written for anyone new to deep learning, with real figures from our runs.</p>
   </div>
   <div class="layout" style="display:block">
-    <div class="posts">
-      <a class="post" href="./depth-action-consistency/">
-        <img src="./depth-action-consistency/figures/warp.webp" alt="Depth maps before and after a camera moves, and the residual with the true and half the motion" loading="lazy">
-        <div><small>DECEMBER 2026 · 15 MIN</small><b>Making a robot's eyes and hands agree</b>The depth the robot predicts and the arm motion it predicts must describe the same movement. We turned that into a loss, for every camera.</div>
-      </a>
-      <a class="post" href="./sharp-geometry/">
-        <img src="./sharp-geometry/figures/sim_zoom.webp" alt="A gripper close-up in camera, true depth and two teacher depth maps" loading="lazy">
-        <div><small>DECEMBER 2026 · 15 MIN</small><b>Teaching a robot's imagination to see in 3-D, with sharp edges</b>Why the world model now predicts depth and surface directions, where the labels come from, and how we made their edges crisp.</div>
-      </a>
+    <div class="topics">
+
+      <section class="topic" aria-labelledby="topic-world-action">
+        <div class="topic-head">
+          <p class="kicker">Topic 01</p>
+          <h2 id="topic-world-action">World-action models</h2>
+          <p>One trunk that reads, acts and imagines: how a single causal transformer serves a language head, an action head and a world model, and what that buys a robot.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./teaching-a-policy-to-imagine/">
+            <div class="thumb">
+              <img src="../assets/favicon.svg" alt="" width="66" height="66">
+            </div>
+            <div><small>SEPTEMBER 2026 · 9 MIN</small><b>Teaching a robot policy to imagine</b>One backbone, four kinds of token, three heads, and the tricks that kept the imagined frames from collapsing into blur.</div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" aria-labelledby="topic-geometry">
+        <div class="topic-head">
+          <p class="kicker">Topic 02</p>
+          <h2 id="topic-geometry">Geometry and alignment</h2>
+          <p>What the world model should predict, and how to keep its pictures, its depth and its actions describing the same motion.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./depth-action-consistency/">
+            <img src="./depth-action-consistency/figures/warp.webp" alt="Depth maps before and after a camera moves, and the residual with the true and half the motion" loading="lazy">
+            <div><small>DECEMBER 2026 · 15 MIN</small><b>Making a robot's eyes and hands agree</b>The depth the robot predicts and the arm motion it predicts must describe the same movement. We turned that into a loss, for every camera.</div>
+          </a>
+          <a class="post" href="./sharp-geometry/">
+            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="A gripper close-up in camera, true depth and two teacher depth maps" loading="lazy">
+            <div><small>DECEMBER 2026 · 15 MIN</small><b>Teaching a robot's imagination to see in 3-D, with sharp edges</b>Why the world model now predicts depth and surface directions, where the labels come from, and how we made their edges crisp.</div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" aria-labelledby="topic-rl">
+        <div class="topic-head">
+          <p class="kicker">Topic 03</p>
+          <h2 id="topic-rl">RL with learned rewards</h2>
+          <p>Replacing hand-shaped rewards with vision-language model verdicts: a probe into fidelity, latency, and practical PPO integration.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./ppo-vlm-reward/">
+            <img src="./ppo-vlm-reward/figures/vlm_fidelity.webp" alt="VLM yes/no probability against true bar height" loading="lazy">
+            <div><small>DECEMBER 2026 · 12 MIN</small><b>PPO with a VLM reward</b>A vision-language model's yes/no verdict as a plug‑in reward for PPO, with measured AUC and Spearman correlation against a real ALOHA lifting task.</div>
+          </a>
+        </div>
+      </section>
+
     </div>
   </div>
   <footer class="report-foot">HALE-WAM blog · <a href="../">project page</a> · <a href="../report/">technical report</a></footer>

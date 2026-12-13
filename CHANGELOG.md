@@ -78,6 +78,15 @@
 - The animation shows the predicted text: a WRITE step and a panel with the reply written word by word beside the recorded one. The page is taller.
 - Training requires at least 5 predicted frames. Animations print the sampling steps of the frames and the action chunk.
 - The architecture animation shows the real forward pass: encoders, the multimodal transformer with its token sequence, then the DiT (given the frame query, the scene and the previous frame), language head and action head. A DECODE step was added.
+
+### Added
+- `examples/vlm_reward_probe.py`: probe script that scores ALOHA episodes with a VLM yes/no question and compares P("Yes") against simulator bar height, printing AUC, Spearman ρ and latency.
+- `docs/ppo_vlm_reward.md`: design doc for the PPO + VLM reward integration.
+- `project-page/blog/ppo-vlm-reward/`: blog post "PPO with a VLM reward", with Why/What sections, fidelity table and figures.
+
+### Changed
+- Project page blog index rewritten with topic grouping (Topic 01 World-action models, Topic 02 Geometry and alignment, Topic 03 RL with learned rewards).
+- `project-page/assets/favicon.svg`: red badge + white H mark (chosen after measuring 16 px legibility).
 - The architecture animation is more colourful, captions each step, and draws the MoT experts when MoT is on.
 - `train.checkpoint.every_n_steps` now counts optimizer steps (it counted epochs).
 - Clearer module names, shown in the parameter summary: `vit_vision_encoder`, `causal_decoder`, `token_embedding`, `positional_encoding`, `flow_matching_action_decoder` and `meanflow_visual_predictor`. Older checkpoints are renamed on load.
