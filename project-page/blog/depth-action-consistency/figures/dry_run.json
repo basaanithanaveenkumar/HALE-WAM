@@ -1,0 +1,42 @@
+{
+ "aloha": {
+  "observation.images.exterior_image_1_left": {
+   "mount": "static",
+   "realized": 0.9911097423851211,
+   "commanded": 2.1121302857085573,
+   "commanded_minus_gravity": 1.8993692893377492
+  },
+  "observation.images.exterior_image_2_left": {
+   "mount": "static",
+   "realized": 0.7512104300452697,
+   "commanded": 0.8549650197670866,
+   "commanded_minus_gravity": 0.8527946414335607
+  },
+  "observation.images.wrist_image_left": {
+   "mount": "moving",
+   "realized": 0.2497147997849984,
+   "commanded": 4.491275280294284,
+   "commanded_minus_gravity": 1.006328696189725
+  },
+  "observation.images.wrist_image_right": {
+   "mount": "moving",
+   "realized": 0.24165504491058687,
+   "commanded": 4.469871274182494,
+   "commanded_minus_gravity": 1.0183540168385923
+  }
+ },
+ "g1": {
+  "observation.images.exterior_image_1_left": {
+   "mount": "static",
+   "realized": 0.7361025504576855,
+   "commanded": 0.8603177882539921,
+   "commanded_minus_gravity": 0.7702153380482625
+  },
+  "observation.images.exterior_image_2_left": {
+   "mount": "moving",
+   "realized": 2.0602399016706605,
+   "commanded": 4.61806392392669,
+   "commanded_minus_gravity": 2.7613811938283153
+  }
+ }
+}

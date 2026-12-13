@@ -36,7 +36,9 @@ def test_a_wrong_predicted_pose_raises_the_loss_and_the_gradient_points_back():
     loss, _ = run(moved, points(), wall)
     assert loss[0] > 0.1  # 5 cm deep, in cm^2 Huber
     loss.sum().backward()
-    assert (moved.grad[..., 2] > 0).all()  # moving the points back towards the depth lowers the loss
+    assert (
+        moved.grad[..., 2] > 0
+    ).all()  # moving the points back towards the depth lowers the loss
 
 
 def test_points_hidden_behind_something_are_not_counted():

@@ -47,7 +47,9 @@ class KinematicTree:
     point_local: np.ndarray
 
     @classmethod
-    def from_mujoco(cls, model, data, inputs: list[str], points_per_body: int = 64, seed: int = 0) -> KinematicTree:
+    def from_mujoco(
+        cls, model, data, inputs: list[str], points_per_body: int = 64, seed: int = 0
+    ) -> KinematicTree:
         """Read the tree of ``model`` in the pose of ``data``; ``inputs`` are joint names."""
         import mujoco
 
@@ -63,12 +65,16 @@ class KinematicTree:
             mujoco.mju_quat2Mat(out, quat)
             return out
 
-        local = np.stack([pose(model.body_pos[b], quat_matrix(model.body_quat[b])) for b in range(model.nbody)])
+        local = np.stack(
+            [pose(model.body_pos[b], quat_matrix(model.body_quat[b])) for b in range(model.nbody)]
+        )
         reference = np.stack([pose(data.xpos[b], data.xmat[b]) for b in range(model.nbody)])
         input_of = {model.joint(name).id: i for i, name in enumerate(inputs)}
         joints = range(model.njnt)
         tree_inputs = np.array([input_of.get(j, -1) for j in joints])
-        points_body, points_local = cls._surface_points(model, tree_inputs, points_per_body, np.random.default_rng(seed))
+        points_body, points_local = cls._surface_points(
+            model, tree_inputs, points_per_body, np.random.default_rng(seed)
+        )
         return cls(
             body_names=[model.body(b).name for b in range(model.nbody)],
             body_parent=np.asarray(model.body_parentid, np.int64),
@@ -107,7 +113,10 @@ class KinematicTree:
                 start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
                 rotation = np.zeros(9)
                 mujoco.mju_quat2Mat(rotation, model.geom_quat[g])
-                vertices.append(model.mesh_vert[start : start + count] @ rotation.reshape(3, 3).T + model.geom_pos[g])
+                vertices.append(
+                    model.mesh_vert[start : start + count] @ rotation.reshape(3, 3).T
+                    + model.geom_pos[g]
+                )
             if not vertices:
                 continue
             vertices = np.concatenate(vertices)
@@ -122,7 +131,9 @@ class KinematicTree:
         path = Path(path)
         arrays = {k: v for k, v in self.__dict__.items() if isinstance(v, np.ndarray)}
         np.savez_compressed(path, **arrays)
-        path.with_suffix(".json").write_text(json.dumps({"body_names": self.body_names, "input_names": self.input_names}))
+        path.with_suffix(".json").write_text(
+            json.dumps({"body_names": self.body_names, "input_names": self.input_names})
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> KinematicTree:

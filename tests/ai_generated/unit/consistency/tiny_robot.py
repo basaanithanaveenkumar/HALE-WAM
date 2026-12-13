@@ -40,7 +40,9 @@ def build(points_per_link: int = 12):
         local = rng.uniform(-1, 1, (points_per_link, 3)) * np.array(half)
         bodies += [model.body(name).id] * points_per_link
         points.append(local)
-    tree = dataclasses.replace(tree, point_body=np.array(bodies), point_local=np.concatenate(points))
+    tree = dataclasses.replace(
+        tree, point_body=np.array(bodies), point_local=np.concatenate(points)
+    )
     rigs = [
         CameraRig.from_mujoco(model, "wrist", "wrist", 64),
         CameraRig.from_mujoco(model, "fixed", "fixed", 64),

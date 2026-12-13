@@ -10,7 +10,14 @@ from Halo_VLA.models.kinematics.kinematic_tree import BALL, FREE, HINGE, SLIDE, 
 def _axis_angle(axis: torch.Tensor, angle: torch.Tensor) -> torch.Tensor:
     """Rotation matrices ``[B, 3, 3]`` about a fixed unit ``axis [3]`` by ``angle [B]`` (Rodrigues)."""
     k = torch.zeros(3, 3, dtype=angle.dtype, device=angle.device)
-    k[0, 1], k[0, 2], k[1, 0], k[1, 2], k[2, 0], k[2, 1] = -axis[2], axis[1], axis[2], -axis[0], -axis[1], axis[0]
+    k[0, 1], k[0, 2], k[1, 0], k[1, 2], k[2, 0], k[2, 1] = (
+        -axis[2],
+        axis[1],
+        axis[2],
+        -axis[0],
+        -axis[1],
+        axis[0],
+    )
     s, c = torch.sin(angle)[:, None, None], torch.cos(angle)[:, None, None]
     eye = torch.eye(3, dtype=angle.dtype, device=angle.device)
     return eye + s * k + (1 - c) * (k @ k)
@@ -30,7 +37,11 @@ class TorchKinematics:
 
     def __init__(self, tree: KinematicTree) -> None:
         self.tree = tree
-        self.loose = {int(tree.joint_body[j]) for j in range(len(tree.joint_type)) if int(tree.joint_type[j]) in (FREE, BALL)}
+        self.loose = {
+            int(tree.joint_body[j])
+            for j in range(len(tree.joint_type))
+            if int(tree.joint_type[j]) in (FREE, BALL)
+        }
         self._joints_of: dict[int, list[int]] = {}
         for j, b in enumerate(tree.joint_body):
             self._joints_of.setdefault(int(b), []).append(j)
@@ -40,12 +51,20 @@ class TorchKinematics:
     def from_mujoco(cls, model, inputs: list[str], data=None) -> TorchKinematics:
         import mujoco
 
-        return cls(KinematicTree.from_mujoco(model, data if data is not None else mujoco.MjData(model), inputs))
+        return cls(
+            KinematicTree.from_mujoco(
+                model, data if data is not None else mujoco.MjData(model), inputs
+            )
+        )
 
     def driven_bodies(self) -> list[int]:
         """Bodies that move with the inputs: the input joints' bodies and their descendants."""
         tree = self.tree
-        driven = {int(tree.joint_body[j]) for j in range(len(tree.joint_input)) if tree.joint_input[j] >= 0}
+        driven = {
+            int(tree.joint_body[j])
+            for j in range(len(tree.joint_input))
+            if tree.joint_input[j] >= 0
+        }
         for b in range(1, len(tree.body_parent)):
             if int(tree.body_parent[b]) in driven:
                 driven.add(b)
@@ -60,8 +79,14 @@ class TorchKinematics:
     def body_poses(self, joint_positions: torch.Tensor, bodies: list[int]) -> torch.Tensor:
         """World poses ``[B, len(bodies), 4, 4]`` for ``joint_positions [B, J]``."""
         tree = self.tree
-        batch, dtype, device = joint_positions.shape[0], joint_positions.dtype, joint_positions.device
-        local, reference = self._tensor("body_local", dtype, device), self._tensor("body_reference", dtype, device)
+        batch, dtype, device = (
+            joint_positions.shape[0],
+            joint_positions.dtype,
+            joint_positions.device,
+        )
+        local, reference = self._tensor("body_local", dtype, device), self._tensor(
+            "body_reference", dtype, device
+        )
         needed = set()
         for b in bodies:  # every body on the path to the root
             while b and b not in needed:
@@ -80,9 +105,17 @@ class TorchKinematics:
 
     def _joint_transform(self, j: int, joint_positions: torch.Tensor) -> torch.Tensor:
         tree = self.tree
-        dtype, device, batch = joint_positions.dtype, joint_positions.device, joint_positions.shape[0]
+        dtype, device, batch = (
+            joint_positions.dtype,
+            joint_positions.device,
+            joint_positions.shape[0],
+        )
         index = int(tree.joint_input[j])
-        q = joint_positions[:, index] if index >= 0 else torch.full((batch,), float(tree.joint_rest[j]), dtype=dtype, device=device)
+        q = (
+            joint_positions[:, index]
+            if index >= 0
+            else torch.full((batch,), float(tree.joint_rest[j]), dtype=dtype, device=device)
+        )
         q = q - float(tree.joint_zero[j])
         axis = self._tensor("joint_axis", dtype, device)[j]
         anchor = self._tensor("joint_anchor", dtype, device)[j]
@@ -95,7 +128,9 @@ class TorchKinematics:
         elif kind == SLIDE:
             transform[:, :3, 3] = q[:, None] * axis
         else:
-            raise ValueError(f"joint {j} of body {tree.body_names[int(tree.joint_body[j])]} is not a hinge or slide")
+            raise ValueError(
+                f"joint {j} of body {tree.body_names[int(tree.joint_body[j])]} is not a hinge or slide"
+            )
         return transform
 
     def camera_poses(self, joint_positions: torch.Tensor, rig) -> torch.Tensor:

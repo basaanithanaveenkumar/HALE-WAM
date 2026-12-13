@@ -32,6 +32,8 @@ uv pip install -e '.[dev]'
 | `config/` | `HaloVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
 | `data_gen/` | depth/normal labels for the world model: teachers (`da3` default, `moge2`), tiling, normals from depth, `hale-wam-teacher-benchmark` (`docs/geometry_targets.md`) |
+| `data_gen/sim_replay/` | rebuild generated episodes with all cameras, exact depth, camera poses and gravity offsets: `hale-wam-sim-replay` (`docs/depth_action_consistency.md`) |
+| `models/kinematics/`, `models/consistency/` | differentiable forward kinematics and camera rigs; the depth-action consistency loss (moving and static camera rules), `hale-wam-consistency-dry-run` |
 | `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 

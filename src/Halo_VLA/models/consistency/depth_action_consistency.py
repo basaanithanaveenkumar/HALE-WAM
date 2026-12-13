@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import torch
-import torch.nn as nn
-
 import json
 from pathlib import Path
+
+import torch
+import torch.nn as nn
 
 from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.models.consistency.moving_camera_consistency import MovingCameraConsistency
@@ -47,10 +47,22 @@ class DepthActionConsistency(nn.Module):
             and are turned back into radians and metres here (``None``: already in joint units).
     """
 
-    def __init__(self, tree: KinematicTree, rigs: list[CameraRig], frame_stride: int, chunk_size: int,
-                 weight: float = 1.0, warmup_steps: int = 2000, ramp_steps: int = 2000, detach_depth: bool = True,
-                 tolerance: float = 0.015, delta: float = 0.01, dynamic_threshold: float = 0.03,
-                 visibility_tolerance: float = 0.02, action_scaler: JointScaler | None = None) -> None:
+    def __init__(
+        self,
+        tree: KinematicTree,
+        rigs: list[CameraRig],
+        frame_stride: int,
+        chunk_size: int,
+        weight: float = 1.0,
+        warmup_steps: int = 2000,
+        ramp_steps: int = 2000,
+        detach_depth: bool = True,
+        tolerance: float = 0.015,
+        delta: float = 0.01,
+        dynamic_threshold: float = 0.03,
+        visibility_tolerance: float = 0.02,
+        action_scaler: JointScaler | None = None,
+    ) -> None:
         super().__init__()
         joints = len(tree.input_names)
         mean = torch.zeros(joints) if action_scaler is None else torch.as_tensor(action_scaler.mean)
@@ -59,13 +71,27 @@ class DepthActionConsistency(nn.Module):
         self.register_buffer("action_std", std.float(), persistent=False)
         self.kinematics, self.rigs = TorchKinematics(tree), rigs
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
-        self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = weight, warmup_steps, ramp_steps, detach_depth
+        self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = (
+            weight,
+            warmup_steps,
+            ramp_steps,
+            detach_depth,
+        )
         self.moving = MovingCameraConsistency(tolerance, delta, dynamic_threshold)
-        self.static = StaticCameraConsistency(tolerance, delta, visibility_tolerance, dynamic_threshold)
+        self.static = StaticCameraConsistency(
+            tolerance, delta, visibility_tolerance, dynamic_threshold
+        )
         self.register_buffer("steps", torch.zeros((), dtype=torch.long), persistent=False)
 
     @classmethod
-    def from_dataset(cls, root: str | Path, camera_keys: list[str], frame_stride: int, chunk_size: int, **settings) -> DepthActionConsistency:
+    def from_dataset(
+        cls,
+        root: str | Path,
+        camera_keys: list[str],
+        frame_stride: int,
+        chunk_size: int,
+        **settings,
+    ) -> DepthActionConsistency:
         """Build from a dataset written by ``hale-wam-sim-replay``: its kinematic tree, camera rigs
         and (when it exists) the per-joint scaling the training data uses.
 
@@ -73,14 +99,24 @@ class DepthActionConsistency(nn.Module):
             camera_keys: the run's cameras, in the order the dataset stacks them.
         """
         root = Path(root)
-        rigs = {r["key"]: CameraRig.from_dict(r) for r in json.loads((root / "meta" / "cameras.json").read_text())}
+        rigs = {
+            r["key"]: CameraRig.from_dict(r)
+            for r in json.loads((root / "meta" / "cameras.json").read_text())
+        }
         missing = [k for k in camera_keys if k not in rigs]
         if missing:
             raise ValueError(f"{root} has no camera {missing}; it has {sorted(rigs)}")
         stats = root / "meta" / "joint_stats.json"
         scaler = JointScaler.load(stats)[0] if stats.is_file() else None
         tree = KinematicTree.load(root / "meta" / "kinematics.npz")
-        return cls(tree, [rigs[k] for k in camera_keys], frame_stride, chunk_size, action_scaler=scaler, **settings)
+        return cls(
+            tree,
+            [rigs[k] for k in camera_keys],
+            frame_stride,
+            chunk_size,
+            action_scaler=scaler,
+            **settings,
+        )
 
     def action_step(self, frame: int) -> int:
         return (frame + 1) * self.frame_stride - 1
@@ -92,9 +128,17 @@ class DepthActionConsistency(nn.Module):
             return 0.0
         return self.weight * min(1.0, (done + 1) / max(self.ramp_steps, 1))
 
-    def forward(self, depth_predicted: torch.Tensor, rows: torch.Tensor, actions: torch.Tensor, flow_time: torch.Tensor,
-                states: torch.Tensor, depth_now: torch.Tensor, depth_true: torch.Tensor,
-                offsets: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
+    def forward(
+        self,
+        depth_predicted: torch.Tensor,
+        rows: torch.Tensor,
+        actions: torch.Tensor,
+        flow_time: torch.Tensor,
+        states: torch.Tensor,
+        depth_now: torch.Tensor,
+        depth_true: torch.Tensor,
+        offsets: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, dict]:
         """
         Args:
             depth_predicted: ``[n, 1, H, W]`` metres, one predicted frame per row.
@@ -113,7 +157,9 @@ class DepthActionConsistency(nn.Module):
         if self.training:
             self.steps += 1
         zero = actions.new_zeros(())
-        usable = torch.as_tensor([self.action_step(int(f)) < self.chunk_size for f in rows[:, 2]], device=rows.device)
+        usable = torch.as_tensor(
+            [self.action_step(int(f)) < self.chunk_size for f in rows[:, 2]], device=rows.device
+        )
         rows, depth_predicted = rows[usable], depth_predicted[usable]
         if self.scale() == 0.0 or len(rows) == 0:
             return zero, {"consistency": 0.0}
@@ -132,19 +178,35 @@ class DepthActionConsistency(nn.Module):
             if offsets is not None:
                 q_hat = q_hat - offsets[b, f].to(dtype)  # the pose the command aims for
             q_true = states[b, f + 1].to(dtype)
-            k = torch.as_tensor(rig.intrinsics, dtype=dtype, device=actions.device).expand(len(b), 3, 3)
+            k = torch.as_tensor(rig.intrinsics, dtype=dtype, device=actions.device).expand(
+                len(b), 3, 3
+            )
             if rig.mount == "moving":
                 now = self.kinematics.camera_poses(states[b, 0].to(dtype), rig)
                 future = self.kinematics.camera_poses(q_hat, rig)
-                per_image, details = self.moving(depth_now[b, c].to(dtype), depth_predicted[pick].to(dtype), k,
-                                                 torch.linalg.inv(now) @ future)
+                per_image, details = self.moving(
+                    depth_now[b, c].to(dtype),
+                    depth_predicted[pick].to(dtype),
+                    k,
+                    torch.linalg.inv(now) @ future,
+                )
             else:
                 pose = self.kinematics.camera_poses(q_hat, rig)
-                per_image, details = self.static(depth_predicted[pick].to(dtype), self.kinematics.surface_points(q_hat),
-                                                 self.kinematics.surface_points(q_true), depth_true[b, c, f].to(dtype), pose, k)
+                per_image, details = self.static(
+                    depth_predicted[pick].to(dtype),
+                    self.kinematics.surface_points(q_hat),
+                    self.kinematics.surface_points(q_true),
+                    depth_true[b, c, f].to(dtype),
+                    pose,
+                    k,
+                )
             losses.append(per_image * flow_time[b].to(dtype))
-            info.update({f"{rig.name}/{key}": float(value.mean()) if torch.is_tensor(value) else value
-                         for key, value in details.items()})
+            info.update(
+                {
+                    f"{rig.name}/{key}": float(value.mean()) if torch.is_tensor(value) else value
+                    for key, value in details.items()
+                }
+            )
         loss = torch.cat(losses).mean()
         info["consistency"] = float(loss)
         info["consistency_weight"] = self.scale()

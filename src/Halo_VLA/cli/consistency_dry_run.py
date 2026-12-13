@@ -26,10 +26,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--output", default=None)
     args = p.parse_args(argv)
     start, stop = map(int, args.episodes.split(":"))
-    results = ConsistencyDryRun(args.data, args.frame_stride).run(list(range(start, stop)), args.every)
+    results = ConsistencyDryRun(args.data, args.frame_stride).run(
+        list(range(start, stop)), args.every
+    )
     for camera, row in results.items():
-        logger.success("{:<42} {:<7} realized {:.2f} cm   commanded {:.2f} cm   commanded - gravity {:.2f} cm", camera,
-                       row["mount"], row["realized"], row["commanded"], row["commanded_minus_gravity"])
+        logger.success(
+            "{:<42} {:<7} realized {:.2f} cm   commanded {:.2f} cm   commanded - gravity {:.2f} cm",
+            camera,
+            row["mount"],
+            row["realized"],
+            row["commanded"],
+            row["commanded_minus_gravity"],
+        )
     if args.output:
         with open(args.output, "w") as handle:
             json.dump(results, handle, indent=1)
