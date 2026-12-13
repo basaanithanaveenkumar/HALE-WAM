@@ -393,12 +393,15 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
             item["future_geometry"] = torch.cat([g for g, _ in labels])  # [C * p, 4, H, W]
             item["future_valid"] = torch.cat([v for _, v in labels])  # [C * p, 1, H, W]
             if self.cfg.consistency:
-                item.update(self._consistency_fields(paths, t, future, raw_states))
+                item.update(self._consistency_fields(ep["episode_index"], paths, t, future, raw_states))
         return item
 
-    def _consistency_fields(self, paths: List[Path], t: int, future: List[int], raw_states: np.ndarray) -> Dict[str, Any]:
+    def _consistency_fields(self, episode: int, paths: List[Path], t: int, future: List[int],
+                            raw_states: np.ndarray) -> Dict[str, Any]:
         """What the depth-action consistency loss needs besides the labels of the future frames:
-        the joint positions now and at each predicted moment, and the observed depth now."""
+        the joint positions now and at each predicted moment, the gravity compensation the
+        generator added to the commanded targets there (``hale-wam-sim-replay`` stores it), and
+        the observed depth now."""
         from Halo_VLA.data_gen.geometry_encoding import decode_depth
 
         moments = [min(i, len(raw_states) - 1) for i in [t, *future]]
@@ -406,7 +409,15 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         for path in paths:
             geometry, valid = self.geometry_cache.get(path, [t])
             depth_now.append(torch.where(valid > 0.5, decode_depth(geometry[:, :1]), torch.zeros_like(valid))[0])
-        return {"joint_states": torch.from_numpy(raw_states[moments]), "depth_now": torch.stack(depth_now)}
+        kinematics = self.root / "kinematics" / f"episode_{episode:06d}.npz"
+        if not kinematics.is_file():
+            raise DatasetNotFoundError(f"no {kinematics}: replay the dataset with hale-wam-sim-replay")
+        offsets = np.load(kinematics)["gravity_offset"]
+        return {
+            "joint_states": torch.from_numpy(raw_states[moments]),
+            "joint_offsets": torch.from_numpy(offsets[moments[1:]].astype(np.float32)),  # at each predicted moment
+            "depth_now": torch.stack(depth_now),
+        }
 
     def _slice_actions_states(
         self, acts: np.ndarray, sts: np.ndarray, t: int

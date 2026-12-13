@@ -82,3 +82,14 @@ def test_depth_is_detached_by_default_and_trainable_on_request():
         if loss.requires_grad:
             loss.backward()
         assert (depth.grad is not None and float(depth.grad.abs().sum()) > 0) == expect
+
+
+def test_the_gravity_offset_of_the_commanded_targets_is_subtracted():
+    consistency = term(tolerance=0.0)
+    depth, rows, _, flow_time, states, now, true = inputs(move=0.0)
+    offset = torch.tensor([0.05, 0.12])  # what the generator adds so a position servo holds the arm up
+    commanded = states[:, :1].repeat(1, 6, 1) + offset  # the recorded action = aimed pose + offset
+    offsets = offset.repeat(1, 2, 1)  # at each of the 2 predicted frames
+    right, _ = consistency(depth, rows, commanded, flow_time, states, now, true, offsets=offsets)
+    raw, _ = consistency(depth, rows, commanded, flow_time, states, now, true)
+    assert right < 1e-6 < raw

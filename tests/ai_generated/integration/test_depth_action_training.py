@@ -46,6 +46,7 @@ def build_batch(model, cameras: int):
         "future_geometry": torch.cat([torch.randn(1, FRAMES * cameras, 1, SIZE, SIZE), torch.zeros(1, FRAMES * cameras, 3, SIZE, SIZE)], 2),
         "future_valid": torch.ones(1, FRAMES * cameras, 1, SIZE, SIZE),
         "joint_states": torch.tensor([[[0.2, -0.3]] * (FRAMES + 1)]),
+        "joint_offsets": torch.zeros(1, FRAMES, 2),
         "depth_now": torch.full((1, cameras, 1, SIZE, SIZE), 1.0),
     }
 
