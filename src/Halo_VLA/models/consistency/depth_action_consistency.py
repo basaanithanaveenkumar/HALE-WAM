@@ -18,6 +18,11 @@ class DepthActionConsistency(nn.Module):
     """Ties the action head and the depth head together: for each predicted future frame of each
     camera, the predicted depth must agree with the motion the predicted actions command.
 
+    Position-controlled arms are commanded slightly past where they should be, to hold against
+    gravity: the data's actions include ``gravity torque / stiffness``. Left in, the true actions
+    would sit about 4 cm from the realized motion (measured on ALOHA) and the loss would push the
+    action head away from them, so the dataset supplies those offsets and they are subtracted.
+
     Timing: predicted frame ``f`` is ``(f + 1) * frame_stride`` steps ahead; the action that
     commands that moment is chunk step ``(f + 1) * frame_stride - 1``. Frames beyond the chunk
     are skipped.
@@ -88,7 +93,8 @@ class DepthActionConsistency(nn.Module):
         return self.weight * min(1.0, (done + 1) / max(self.ramp_steps, 1))
 
     def forward(self, depth_predicted: torch.Tensor, rows: torch.Tensor, actions: torch.Tensor, flow_time: torch.Tensor,
-                states: torch.Tensor, depth_now: torch.Tensor, depth_true: torch.Tensor) -> tuple[torch.Tensor, dict]:
+                states: torch.Tensor, depth_now: torch.Tensor, depth_true: torch.Tensor,
+                offsets: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
         """
         Args:
             depth_predicted: ``[n, 1, H, W]`` metres, one predicted frame per row.
@@ -98,6 +104,8 @@ class DepthActionConsistency(nn.Module):
             states: true joint positions ``[B, F + 1, J]``: now, then at each predicted frame.
             depth_now: observed ``D(t)`` ``[B, C, 1, H, W]`` metres per camera.
             depth_true: true future depth ``[B, C, F, 1, H, W]`` metres (visibility, static cameras).
+            offsets: ``[B, F, J]``, what the data's commanded targets add to the pose they aim for
+                (gravity compensation); subtracted from the action. ``None``: nothing to subtract.
 
         Returns:
             ``(weighted loss, info)``.
@@ -121,6 +129,8 @@ class DepthActionConsistency(nn.Module):
             b, f = rows[pick, 0], rows[pick, 2]
             steps = torch.as_tensor([self.action_step(int(x)) for x in f], device=rows.device)
             q_hat = actions[b, steps].to(dtype)
+            if offsets is not None:
+                q_hat = q_hat - offsets[b, f].to(dtype)  # the pose the command aims for
             q_true = states[b, f + 1].to(dtype)
             k = torch.as_tensor(rig.intrinsics, dtype=dtype, device=actions.device).expand(len(b), 3, 3)
             if rig.mount == "moving":

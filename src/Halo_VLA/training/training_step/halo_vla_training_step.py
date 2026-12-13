@@ -146,5 +146,6 @@ class HaloVLATrainingStep(nn.Module):
             batch["joint_states"],
             batch["depth_now"],
             depth_true.view(batch_size, cameras, per_camera, 1, height, width),
+            offsets=batch.get("joint_offsets"),
         )
 
