@@ -150,6 +150,26 @@ hale-wam-train --config configs/aloha_consistency_multicam.yaml   # three camera
   Several cameras need targets without RGB (predicted RGB frames are chained from one frame to the
   next, which does not cross cameras).
 
+## Short run (what is and is not shown)
+
+`configs/aloha_consistency_wrist.yaml` on one replayed episode (one episode, the left wrist camera,
+the pico model), 10 epochs = 640 steps, seed 0, term off for 150 steps then ramped over 150.
+Measured on 48 fixed moments of that episode (3 noise seeds), the disagreement between the camera
+movement implied by the predicted actions and by the predicted depth:
+
+| Model | mean abs disagreement |
+|---|---|
+| untrained | 46.6 cm |
+| trained with the term | **4.1 cm** |
+| floor: true depth, recorded commands minus gravity | 1.0 cm |
+
+The logged loss is one batch of 4 per point and noisy (0.05 to 2 cm squared). **Not shown:** that
+the term lowers the disagreement compared with a model trained without it (the baseline run is
+still to do), nor any simulator success rate. The three-camera config (`aloha_consistency_multicam.yaml`)
+ran for about 150 steps before the machine ran low on battery; it trains end to end and no numbers
+are reported for it. The test suite covers one and two cameras (a moving and a static one) in a
+full training step.
+
 ## Limits
 
 - **Blind spot.** Depth alone cannot see motion parallel to a flat, fronto-parallel surface: on a
