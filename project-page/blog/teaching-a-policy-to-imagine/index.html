@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teaching a robot policy to imagine · HALE-WAM blog</title>
+  <meta name="description" content="Inside HALE-WAM: one causal transformer, three heads, and the tricks that stopped the imagined frames from collapsing into blur.">
+  <meta property="og:title" content="Teaching a robot policy to imagine">
+  <meta property="og:description" content="One backbone, four kinds of token, three heads: how HALE-WAM reads, acts and imagines.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/assets/hale_wam_banner.png">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Blog · World-action models · for anyone new to deep learning</p>
+    <h1>Teaching a robot policy to <em>imagine</em></h1>
+    <p class="dek">One backbone, four kinds of token, three heads: how HALE-WAM reads the scene, acts on it and draws what happens next, and the tricks that kept the imagined frames from collapsing into blur.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Independent researcher</span><span>28 September 2026</span><span>About 9 minutes</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#imagine">Perceive, act, imagine</a></li>
+        <li><a href="#backbone">One backbone</a></li>
+        <li><a href="#acting">Acting</a></li>
+        <li><a href="#imagining">Imagining</a></li>
+        <li><a href="#blur">Fighting blur</a></li>
+        <li><a href="#today">What it looks like</a></li>
+        <li><a href="#next">What is next</a></li>
+      </ol>
+    </aside>
+
+    <article>
+      <h2 id="why">Why</h2>
+      <p class="lead-in">A robot that follows instructions has to do three jobs that look nothing alike: <strong>read</strong> the scene and the request, <strong>act</strong> by choosing the next motion, and, if we want to check it understands the world, <strong>imagine</strong> what the scene will look like next. The usual answer is three separate models, so each learns its own private idea of the scene and none can correct the others.</p>
+
+      <h2 id="what">What</h2>
+      <ul>
+        <li>A <strong>176 million parameter</strong> model where one causal transformer serves all three outputs.</li>
+        <li>It writes a reply, samples a <strong>16-step action chunk</strong> with flow matching, and predicts <strong>five future frames</strong> with a Diffusion Transformer.</li>
+        <li>On one DROID episode, overfit for 8,000 steps, the language, action and video losses all fall together (<strong>0.0008 / 0.0448 / 0.3544</strong>) and the imagined frames get the event right: the lamp is dark after the chain is pulled.</li>
+      </ul>
+      <p class="note">This post describes the flow-matching version of the world model. It has since moved to MeanFlow sampling, which predicts the <em>average</em> velocity over a step and needs far fewer steps.</p>
+
+      <h2 id="imagine"><span class="num">1</span>Perceive, reason, act, imagine</h2>
+      <p>A normal vision-language-action model (VLA) stops at "act". HALE-WAM adds "imagine" for two reasons.</p>
+      <p><strong>Inspectability.</strong> If the model says "pull the chain to turn off the light" and its imagined next frame shows the lamp going dark, you can see that the plan makes sense, without running it on hardware.</p>
+      <p><strong>Dense supervision.</strong> A video frame is 150,528 numbers; a 16-step action chunk is 112. Frames carry far more signal, and they are available even when action labels are noisy or missing.</p>
+
+      <h2 id="backbone"><span class="num">2</span>One backbone, four kinds of token, three heads</h2>
+      <p>Everything goes through a single eight-layer causal transformer. Its feed-forward layers are a mixture of experts in the DeepSeek style: two shared experts that every token uses, plus six routed experts of which a router picks two per token.</p>
+      <p>The trick that lets one trunk serve three jobs is <strong>query tokens</strong>. Four special tokens mark where something should be read out. A token only ever reads the tokens before it, so a query placed near the end sees the whole scene and the instruction.</p>
+
+      <figure class="fig">
+        <div class="card">
+          <svg viewBox="0 0 700 250" role="img" aria-label="Camera frames, robot state and an instruction enter one causal mixture-of-experts decoder, whose hidden states at three query tokens feed a language head, a flow-matching action head and a Diffusion Transformer." style="display:block;width:100%;height:auto;font-family:Geist,Arial,sans-serif">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 10 5 0 10z" fill="#b81d2c"/>
+              </marker>
+            </defs>
+            <g font-size="13" font-weight="600" fill="#35171a">
+              <rect x="6" y="22" width="150" height="34" rx="9" fill="#f8e7e4" stroke="#e6c8c3"/>
+              <text x="81" y="44" text-anchor="middle">3 camera frames</text>
+              <rect x="6" y="66" width="150" height="34" rx="9" fill="#f8e7e4" stroke="#e6c8c3"/>
+              <text x="81" y="88" text-anchor="middle">robot state</text>
+              <rect x="6" y="110" width="150" height="34" rx="9" fill="#f8e7e4" stroke="#e6c8c3"/>
+              <text x="81" y="132" text-anchor="middle">instruction</text>
+
+              <rect x="212" y="46" width="170" height="76" rx="12" fill="#b81d2c"/>
+              <text x="297" y="78" text-anchor="middle" fill="#fff">one causal</text>
+              <text x="297" y="98" text-anchor="middle" fill="#fff">MoE decoder</text>
+
+              <rect x="446" y="4" width="248" height="40" rx="10" fill="#fff" stroke="#e6c8c3"/>
+              <text x="570" y="29" text-anchor="middle">text reply</text>
+              <rect x="446" y="66" width="248" height="40" rx="10" fill="#fff" stroke="#e6c8c3"/>
+              <text x="570" y="91" text-anchor="middle">flow head → 16-step action chunk</text>
+              <rect x="446" y="128" width="248" height="40" rx="10" fill="#fff" stroke="#e6c8c3"/>
+              <text x="570" y="153" text-anchor="middle">DiT → 5 future frames</text>
+            </g>
+            <g stroke="#b81d2c" stroke-width="2" fill="none" marker-end="url(#arrow)">
+              <path d="M158 39 206 64"/>
+              <path d="M158 83H206"/>
+              <path d="M158 127 206 106"/>
+              <path d="M384 70 440 24"/>
+              <path d="M384 84H440"/>
+              <path d="M384 98 440 148"/>
+            </g>
+            <g font-size="11" fill="#6d4a4c" font-family="ui-monospace,monospace">
+              <text x="392" y="60">text tokens</text>
+              <text x="392" y="84">&lt;halo_action&gt;</text>
+              <text x="392" y="118">&lt;halo_world_video&gt; ×5</text>
+            </g>
+          </svg>
+        </div>
+        <figcaption>One decoder, three readouts. Notice that the frame queries come before the action query, so the action can use what the model has worked out about the future; the frames never see the action.</figcaption>
+      </figure>
+
+      <table>
+        <thead><tr><th scope="col">Token</th><th scope="col">Role</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>&lt;image&gt;</code></th><td>frame → vision transformer → 196 patch embeddings, placed in front</td></tr>
+          <tr><th scope="row"><code>&lt;state&gt;</code></th><td>proprioception → MLP, written in place</td></tr>
+          <tr><th scope="row"><code>&lt;halo_action&gt;</code></th><td>its hidden state conditions the flow-matching action head</td></tr>
+          <tr><th scope="row"><code>&lt;halo_world_video&gt;</code></th><td>its hidden state is the query for one predicted frame</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="acting"><span class="num">3</span>Acting with flow matching</h2>
+      <p>Instead of regressing one action, the action head learns a <strong>velocity field</strong> that carries Gaussian noise to the action chunk along a straight line.</p>
+      <p>In training the line is drawn as <code>x_t = (1 − t) · noise + t · action</code>, and the network is asked for the velocity <code>action − noise</code>. At run time it starts from noise and takes 24 Euler steps along the predicted velocity, conditioned on one vector: the decoder state at the action query.</p>
+      <p>Why not just regress the chunk? Because a robot can need "go left <em>or</em> right around the obstacle", and averaging two valid answers gives one invalid one, straight into the obstacle. A velocity field can keep both modes apart.</p>
+
+      <h2 id="imagining"><span class="num">4</span>Imagining with a DiT</h2>
+      <p>The world model is a Diffusion Transformer, a denoiser built from transformer blocks, trained with the same flow-matching objective directly on 224 × 224 pixels (8-pixel patches, so 784 tokens).</p>
+      <p>The hard part is not the denoiser. It is <strong>conditioning</strong>: if every future frame shares a similar conditioning vector, they collapse into the same blurry image. HALE-WAM stacks four signals into each frame's conditioning vector.</p>
+      <ol>
+        <li><strong>A query</strong> from the decoder, cross-attending to the visual context. It carries the semantics of what should happen.</li>
+        <li><strong>A sinusoidal frame index</strong>, so frame 3 can never be confused with frame 1.</li>
+        <li><strong>A pixel encoding of the last observed frame</strong>, a cheap version of the context-frame conditioning in Stable Video Diffusion. It anchors colours and layout.</li>
+        <li><strong>Classifier-free guidance dropout</strong>: 10% of the time the whole vector is replaced by a learned null token, so at inference you can push the prediction toward the condition.</li>
+      </ol>
+      <p>Inside the DiT the context does not just get added to the timestep embedding. It <strong>gates</strong> it: <code>σ(W·c) ⊙ emb(t) + W′·c</code>. Without the gate, the timestep signal tends to swamp the conditioning.</p>
+
+      <h2 id="blur"><span class="num">5</span>Fighting blur</h2>
+      <p>Pixel-space velocity error is an average over plausible futures, and averages are blurry. Because the flow is a straight line, the model's clean-frame estimate has a closed form, <code>x̂₁ = x_t + (1 − t) · v</code>, so image losses can be applied to it:</p>
+      <ul>
+        <li>a <strong>VGG perceptual loss</strong> on relu1_2 and relu2_2 features,</li>
+        <li><strong>SSIM</strong> (structural similarity) with an 11×11 Gaussian window,</li>
+        <li><strong>temporal smoothness</strong> between consecutive frames' velocity fields.</li>
+      </ul>
+      <p>Sampling used Heun's method, a predictor–corrector step that halves the truncation error for the same number of model calls. It must never query the model at exactly <code>t = 1</code>; that was one of six bugs written up in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/world_model.md">the world-model notes</a>.</p>
+
+      <h2 id="today"><span class="num">6</span>What it looks like today</h2>
+      <p>At training step 24,000 on the AIRoA MoMa data, the language head reproduces the target response and the imagined fifth frame gets the event right: the lamp is dark after the chain is pulled.</p>
+      <p>It also shows what is still missing. The frame is over-contrasted and carries 8×8 patch artefacts, and the action curves follow the overall range but not every high-frequency dimension. This is one qualitative sample, not a benchmark.</p>
+      <p>The <a href="../../report/">technical report</a> walks through the same model with every measured number and its limits.</p>
+
+      <h2 id="next"><span class="num">7</span>What is next</h2>
+      <ul>
+        <li>Move the DiT into a latent space, for sharper frames at lower cost.</li>
+        <li>Add temporal attention across predicted frames.</li>
+        <li>Add depth and optical-flow heads; the config fields are already there, and the <a href="../sharp-geometry/">geometry post</a> covers the depth part.</li>
+        <li>Quantitative evaluation: action error on held-out episodes, PSNR / SSIM / LPIPS against horizon, and ablations of each conditioning signal.</li>
+      </ul>
+
+      <p>Code, report and diagrams: <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">github.com/basaanithanaveenkumar/HALE-WAM</a>.</p>
+    </article>
+  </div>
+  <footer class="report-foot">HALE-WAM blog · <a href="../../">project page</a> · <a href="../../report/">technical report</a></footer>
+</body>
+</html>

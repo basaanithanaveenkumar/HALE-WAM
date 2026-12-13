@@ -1,5 +1,29 @@
 # Changelog
 
+## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
+
+### Added
+- `examples/llm_lora_demo.py`: builds one VLA with a pretrained LLM four ways (frozen / LoRA + embeddings / LoRA with frozen embeddings / full) and prints trainable counts and one forward pass. Measured on SmolLM2-135M with `r=16`: 33.20M language parameters train with LoRA + embeddings (adapters + four new token rows + LM head), 4.88M with the embeddings frozen, against 134.5M for the whole LLM.
+- `examples/vision_encoder_plugin.py`: registers a fourth vision encoder from outside the package (`vit-in21k`, `google/vit-base-patch16-224-in21k`) and runs it inside the full VLA, with token width and count measured by the factory (768 wide, 197 tokens, 86.4M frozen parameters).
+- `docs/llm_backbone.md`: what LoRA trains and what it costs, the three fine-tuning rows with measured numbers, and how to register a new `LLMBackboneSpec`.
+- `docs/vision_encoders_and_validation.md`: measured encoder table (vit / siglip / clip) and a worked example of adding one through `VISION_ENCODERS`.
+
+### Changed
+- `vision_encoder` is no longer restricted to `vit` / `siglip` / `clip` in `HaloVLMConfig`, the `--vision_encoder` CLI choices or `VisionConfig`. Any name registered in `models/vision_encoders/vision_encoder_registry.py` is accepted, and the factory raises with the list of registered names for an unknown one.
+
+## [Unreleased] - depth-action consistency
+
+### Added
+- `model.world_model.consistency` (`--consistency_enabled`, ...): a loss that makes the predicted future depth and the predicted action chunk describe the same movement, for every camera. Moving cameras (wrist, G1 head) use an exact depth warp with a consensus mask; static cameras use arm points placed by forward kinematics. Warm-up and ramp, flow-time scaling, a tolerance for the commanded-versus-realized gap, depth detached by default (`models/consistency`, `docs/depth_action_consistency.md`).
+- `models/kinematics`: differentiable forward kinematics and camera rigs read from a MuJoCo model, checked against MuJoCo to 1e-15; the tree is saved with the data so training does not need MuJoCo.
+- `hale-wam-sim-replay`: rebuilds generated ALOHA/G1 episodes with every camera, exact metric depth, camera poses, kinematics and per-frame gravity offsets (`geometry_teacher: sim`).
+- `hale-wam-consistency-dry-run`: the loss on true depth with realized and commanded motion, per camera.
+- Several cameras in one model: `data.droid.cameras`, `world_model.num_cameras` (frames stacked camera-major, one world-video query per camera and frame, each camera anchored on its own last frame); needs targets without RGB.
+- `configs/aloha_consistency_wrist.yaml`, `configs/aloha_consistency_multicam.yaml`, `examples/depth_action_consistency_demo.py`, blog post `project-page/blog/depth-action-consistency/` and a blog index.
+
+### Changed
+- `--droid_camera` accepts any camera key (it was limited to three DROID cameras);  `FlowActionHeadMixin.compute_flow_loss(..., return_estimate=True)` also returns the clean action estimate.
+
 ## [Unreleased] - depth and normals by default, sharp labels
 
 ### Changed

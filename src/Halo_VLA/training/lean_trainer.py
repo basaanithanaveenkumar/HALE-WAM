@@ -36,6 +36,26 @@ from Halo_VLA.training.validation_split import split_validation
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 
+def _build_consistency(args: argparse.Namespace, config, device: torch.device):
+    """The depth-action consistency term when ``--consistency_enabled``, else ``None``."""
+    if not args.consistency_enabled:
+        return None
+    from Halo_VLA.models.consistency import DepthActionConsistency
+
+    cameras = args.droid_cameras or [args.droid_camera]
+    term = DepthActionConsistency.from_dataset(
+        args.droid_data_root, cameras, args.moma_frame_stride, config.action_chunk_size,
+        weight=args.consistency_weight, warmup_steps=args.consistency_warmup_steps,
+        ramp_steps=args.consistency_ramp_steps, detach_depth=args.consistency_detach_depth,
+        tolerance=args.consistency_tolerance_cm / 100, delta=args.consistency_delta_cm / 100,
+        dynamic_threshold=args.consistency_dynamic_threshold_cm / 100,
+        visibility_tolerance=args.consistency_visibility_tolerance_cm / 100,
+    )
+    logger.info("depth-action consistency on {} camera(s): weight {} after {} warm-up steps", len(cameras),
+                args.consistency_weight, args.consistency_warmup_steps)
+    return term.to(device)
+
+
 def train_lean(args: argparse.Namespace) -> None:
     """Train as described by ``args`` (see :func:`~Halo_VLA.training.train_arg_parser.parse_args`)."""
     # 1. Process group and device. Only rank 0 prints.
@@ -101,6 +121,7 @@ def train_lean(args: argparse.Namespace) -> None:
     else:
         step_module = HaloVLATrainingStep(
             model,
+            consistency=_build_consistency(args, config, device),
             action_loss_weight=args.action_loss_weight,
             visual_loss_weight=config.visual_loss_weight,
             perceptual_weight=args.perceptual_weight,

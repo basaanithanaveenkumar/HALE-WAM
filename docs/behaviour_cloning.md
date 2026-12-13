@@ -14,6 +14,9 @@ flowchart LR
 
 ## Data
 
+The episodes are published on the Hub (see [Dataset on the Hub](hf_dataset.md)); restore them to
+`outputs/data` with `hf download` before running the configs below.
+
 LeRobot v2.1, 224 px, 15 fps, two cameras per robot. Training uses `exterior_image_1_left` only
 (ALOHA: overhead; G1: third person). The second camera (ALOHA: front; G1: head) is recorded but unused.
 

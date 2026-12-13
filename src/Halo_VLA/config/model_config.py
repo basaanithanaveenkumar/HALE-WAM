@@ -39,6 +39,8 @@ class HaloVLMConfig:
     # Vision encoder selection (mirrors Hale-VLM's vision.encoder):
     #   "vit"    the built-in VisTransformer above (trained from scratch; default)
     #   "siglip" / "clip"  pretrained Hub towers (vision_model_id; img_size must match)
+    # Any name registered in models/vision_encoders/vision_encoder_registry.py works too; the
+    # factory checks the name when the model is built, so a plugin adds one without editing this.
     vision_encoder: str = "vit"
     vision_model_id: str | None = None          # siglip/clip repo (default: base-patch16-224)
     vision_freeze: bool | None = None           # None: frozen for pretrained encoders, trained for "vit"
@@ -164,6 +166,7 @@ class HaloVLMConfig:
     # What the world model predicts: depth and normals by default (teacher labels from data_gen);
     # RGB only when listed. Any non-empty subset of ("rgb", "depth", "normal").
     world_model_targets: tuple = ("depth", "normal")
+    num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
     depth_loss_weight: float = 1.0
@@ -189,6 +192,13 @@ class HaloVLMConfig:
     img_mean: tuple = (0.485, 0.456, 0.406)
     img_std: tuple = (0.229, 0.224, 0.225)
 
+    # Action output: "flow" = the flow-matching head (default), "tokens" = RT-2-style action
+    # tokens written by the decoder, "both" = trained together (inference picks one).
+    # With tokens the vocabulary grows by action_token_bins tokens <act_0>.. after the 4 custom ones.
+    action_decoding: str = "flow"
+    action_token_bins: int = 256
+    action_token_steps: int | None = None   # future steps written as tokens; None = action_chunk_size
+
     # System prompt. It must not spell out a special token: every <halo_action> in the
     # sequence is treated as a place to predict actions.
     system_prompt: str = (
@@ -200,8 +210,6 @@ class HaloVLMConfig:
         valid = ("mlp", "qformer", "gated_cross_attention")
         if self.proj_type not in valid:
             raise HaloVLAConfigError(f"proj_type must be one of {valid}, got {self.proj_type!r}")
-        if self.vision_encoder not in ("vit", "siglip", "clip"):
-            raise HaloVLAConfigError(f"vision_encoder must be vit, siglip or clip, got {self.vision_encoder!r}")
         if self.pos_encoding not in ("rope", "learned"):
             raise HaloVLAConfigError(f"pos_encoding must be rope or learned, got {self.pos_encoding!r}")
         if self.use_mot and self.llm_backbone is not None:
@@ -211,6 +219,15 @@ class HaloVLMConfig:
         from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 
         self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
+        if self.num_cameras < 1:
+            raise HaloVLAConfigError(f"num_cameras must be at least 1, got {self.num_cameras}")
+        if self.num_cameras > 1:
+            if "rgb" in self.world_model_targets:
+                raise HaloVLAConfigError("several cameras need world_model.targets without rgb: predicted RGB frames "
+                                         "are chained from one frame to the next, which does not cross cameras")
+            if self.num_visual_predict_frames % self.num_cameras:
+                raise HaloVLAConfigError(f"num_predict_frames ({self.num_visual_predict_frames}) must be a multiple of "
+                                         f"the {self.num_cameras} cameras: it counts every camera's frames")
 
     def __setstate__(self, state: dict) -> None:
         """Configs pickled in checkpoints from before ``world_model_targets`` keep their meaning:

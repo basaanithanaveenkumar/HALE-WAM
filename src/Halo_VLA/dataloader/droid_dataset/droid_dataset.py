@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.exceptions import DatasetNotFoundError, HaloVLAConfigError
 from loguru import logger
 from torch.utils.data import Dataset
 
@@ -71,13 +71,17 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         self.geometry_cache = geometry_cache
         if geometry_cache is not None:
             for ep in self.episodes:
-                if ep["video_path"].is_file():
-                    geometry_cache.ensure(ep["video_path"])
+                for path in ep["video_paths"].values():
+                    if path.is_file():
+                        geometry_cache.ensure(path)
         # 5. Optional: frames cached on disk, and per-joint scaling of actions and states.
         self.frame_store = None
         if config.frame_cache_dir:
             self.frame_store = FrameStore(config.frame_cache_dir, config.img_size, config.img_mean, config.img_std)
         self.action_scaler, self.state_scaler = self._fit_scalers() if config.normalize else (None, None)
+        # 6. Optional: ground-truth action tokens written by hale-wam-action-tokens.
+        self.action_tokenizer = self._load_action_tokenizer() if config.action_tokens else None
+        self._token_cache: Dict[Path, np.ndarray] = {}
 
         logger.info(
             "DROIDDataset: {} episodes  camera={}  frames={}/+{}  stride={}",
@@ -89,6 +93,32 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         )
 
     # Metadata loading
+
+    def _load_action_tokenizer(self):
+        """The dataset's token bounds; their bins and size must match the model's."""
+        from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
+
+        tokenizer = ActionTokenizer.load(self.root / "meta" / "action_tokens.json")
+        if tokenizer.bins != self.cfg.action_token_bins or tokenizer.num_values != self.cfg.action_dim:
+            raise HaloVLAConfigError(
+                f"{self.root}/meta/action_tokens.json has {tokenizer.bins} bins x "
+                f"{tokenizer.num_values} values; the model expects {self.cfg.action_token_bins} x "
+                f"{self.cfg.action_dim}"
+            )
+        return tokenizer
+
+    def _action_token_text(self, data_path: Path, t: int) -> str:
+        """Tokens of the ``action_token_steps`` actions from ``t`` (the last one repeated past the
+        end of the episode), as text."""
+        relative = data_path.relative_to(self.root / "data").with_suffix(".npy")
+        path = self.root / "action_tokens" / relative
+        if path not in self._token_cache:
+            if not path.is_file():
+                raise HaloVLAConfigError(f"no action tokens at {path}; run hale-wam-action-tokens")
+            self._token_cache[path] = np.load(path)
+        tokens = self._token_cache[path]
+        rows = np.minimum(np.arange(t, t + self.cfg.action_token_steps), len(tokens) - 1)
+        return self.action_vocab.text(tokens[rows])
 
     def _fit_scalers(self) -> Tuple[JointScaler, JointScaler]:
         """Statistics over all chosen episodes, also written to ``meta/joint_stats.json``."""
@@ -351,25 +381,29 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         ep = self.episodes[number]
         history, future = self._window(t, ep["length"])
 
-        # 2. Frames.
-        if ep["video_path"].is_file():
-            images = self._frames(ep["video_path"], history)
-            future_frames = self._frames(ep["video_path"], future)
+        # 2. Frames of every camera, stacked camera-major.
+        paths = list(ep["video_paths"].values())
+        if all(path.is_file() for path in paths):
+            images = torch.cat([self._frames(path, history) for path in paths])
+            future_frames = torch.cat([self._frames(path, future) for path in paths])
         else:
-            logger.warning("Video missing: {} - using dummy frames", ep["video_path"])
-            images = self._dummy_frames(len(history))
-            future_frames = self._dummy_frames(len(future))
+            logger.warning("Video missing: {} - using dummy frames", [p for p in paths if not p.is_file()])
+            images = self._dummy_frames(len(history) * len(paths))
+            future_frames = self._dummy_frames(len(future) * len(paths))
 
         # 3. The state now, and the actions that come next.
         actions_all, states_all, _ = self._load_episode_parquet(ep["data_path"])
+        raw_states = np.array(states_all, dtype=np.float32)  # joint positions as recorded, for the consistency loss
         if self.action_scaler is not None:
             actions_all = self.action_scaler.normalise(actions_all)
             states_all = self.state_scaler.normalise(states_all)
         actions, action_mask, states, state_mask = self._slice_actions_states(actions_all, states_all, t)
 
         # 4. Conversation tokens.
-        user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=len(history))
+        user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=images.size(0))
         input_ids, attention_mask_tok, labels = self._tokenise(user_body, asst_body)
+        if self.action_tokenizer is not None:
+            self._check_tokens_fit(input_ids)
 
         item = {
             "images": images,                      # [n, 3, H, W]
@@ -384,10 +418,48 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
             "num_images": images.size(0),
             "pad_token_id": self.pad_token_id,
         }
-        # 5. The teacher's depth and normal labels of the same future frames.
-        if self.geometry_cache is not None and ep["video_path"].is_file():
-            item["future_geometry"], item["future_valid"] = self.geometry_cache.get(ep["video_path"], future)
+        # 5. The teacher's depth and normal labels of the same future frames, every camera.
+        if self.geometry_cache is not None and all(path.is_file() for path in paths):
+            labels = [self.geometry_cache.get(path, future) for path in paths]
+            item["future_geometry"] = torch.cat([g for g, _ in labels])  # [C * p, 4, H, W]
+            item["future_valid"] = torch.cat([v for _, v in labels])  # [C * p, 1, H, W]
+            if self.cfg.consistency:
+                item.update(self._consistency_fields(ep["episode_index"], paths, t, future, raw_states))
         return item
+
+    def _consistency_fields(self, episode: int, paths: List[Path], t: int, future: List[int],
+                            raw_states: np.ndarray) -> Dict[str, Any]:
+        """What the depth-action consistency loss needs besides the labels of the future frames:
+        the joint positions now and at each predicted moment, the gravity compensation the
+        generator added to the commanded targets there (``hale-wam-sim-replay`` stores it), and
+        the observed depth now."""
+        from Halo_VLA.data_gen.geometry_encoding import decode_depth
+
+        moments = [min(i, len(raw_states) - 1) for i in [t, *future]]
+        depth_now = []
+        for path in paths:
+            geometry, valid = self.geometry_cache.get(path, [t])
+            depth_now.append(torch.where(valid > 0.5, decode_depth(geometry[:, :1]), torch.zeros_like(valid))[0])
+        kinematics = self.root / "kinematics" / f"episode_{episode:06d}.npz"
+        if not kinematics.is_file():
+            raise DatasetNotFoundError(f"no {kinematics}: replay the dataset with hale-wam-sim-replay")
+        offsets = np.load(kinematics)["gravity_offset"]
+        return {
+            "joint_states": torch.from_numpy(raw_states[moments]),
+            "joint_offsets": torch.from_numpy(offsets[moments[1:]].astype(np.float32)),  # at each predicted moment
+            "depth_now": torch.stack(depth_now),
+        }
+
+    def _check_tokens_fit(self, input_ids: torch.Tensor) -> None:
+        """Truncation must not cut the action tokens: that would silently train on half a chunk."""
+        vocab = self.action_vocab
+        found = int(((input_ids >= vocab.first_id) & (input_ids < vocab.end_id)).sum())
+        expected = self.cfg.action_token_steps * self.cfg.action_dim
+        if found != expected:
+            raise HaloVLAConfigError(
+                f"only {found} of {expected} action tokens fit in max_seq_len={self.cfg.max_seq_len}; "
+                "raise data.max_seq_len or lower model.action.token_steps"
+            )
 
     def _slice_actions_states(
         self, acts: np.ndarray, sts: np.ndarray, t: int

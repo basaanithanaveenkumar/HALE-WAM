@@ -35,21 +35,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--droid_camera",
         default="observation.images.exterior_image_1_left",
-        choices=(
-            "observation.images.exterior_image_1_left",
-            "observation.images.exterior_image_2_left",
-            "observation.images.wrist_image_left",
-        ),
-        help="Which DROID camera view to use for image frames.",
+        help="Which camera view to use for image frames: a key under videos/ (DROID, or a replayed sim dataset).",
     )
+    p.add_argument("--droid_cameras", nargs="+", default=None,
+                   help="several cameras in one sample (first = primary); --num_predict_frames counts every "
+                        "camera's frames, and the world model must not predict rgb")
     p.add_argument("--droid_normalize", default=False, action=argparse.BooleanOptionalAction,
                    help="standardise actions and states per joint; statistics go to meta/joint_stats.json")
     p.add_argument("--droid_frame_cache_dir", default=None,
                    help="decode videos once into this folder instead of holding all frames in memory")
-    p.add_argument("--droid_geometry_teacher", default="da3", choices=("da3", "moge2"),
-                   help="Teacher that labels depth and normals: da3 (Apache-2.0) or moge2 (non-commercial weights).")
+    p.add_argument("--droid_geometry_teacher", default="da3", choices=("da3", "moge2", "sim"),
+                   help="Teacher that labels depth and normals: da3 (Apache-2.0), moge2 (non-commercial weights) or "
+                        "sim (exact simulator depth from hale-wam-sim-replay).")
     p.add_argument("--droid_geometry_tile_scale", type=int, default=None,
                    help="Also label zoomed tiles at this scale (Depth-Pro style; about 15x slower).")
+    p.add_argument("--consistency_enabled", default=False, action=argparse.BooleanOptionalAction,
+                   help="depth-action consistency loss (docs/depth_action_consistency.md)")
+    p.add_argument("--consistency_weight", type=float, default=1.0)
+    p.add_argument("--consistency_warmup_steps", type=int, default=2000)
+    p.add_argument("--consistency_ramp_steps", type=int, default=2000)
+    p.add_argument("--consistency_detach_depth", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--consistency_tolerance_cm", type=float, default=1.5)
+    p.add_argument("--consistency_delta_cm", type=float, default=1.0)
+    p.add_argument("--consistency_dynamic_threshold_cm", type=float, default=3.0)
+    p.add_argument("--consistency_visibility_tolerance_cm", type=float, default=2.0)
     p.add_argument("--world_model_targets", nargs="+", default=["depth", "normal"],
                    choices=("rgb", "depth", "normal"),
                    help="What the world model predicts. RGB only when listed; depth/normal need "
@@ -103,6 +112,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--action_dim", type=int, default=32)
     p.add_argument("--state_dim", type=int, default=32)
     p.add_argument("--action_chunk_size", type=int, default=16)
+    p.add_argument("--action_decoding", default="flow", choices=("flow", "tokens", "both"),
+                   help="flow head, RT-2-style action tokens (needs hale-wam-action-tokens), or both")
+    p.add_argument("--action_token_bins", type=int, default=256,
+                   help="tokens per action value; must match meta/action_tokens.json")
+    p.add_argument("--action_token_steps", type=int, default=None,
+                   help="future steps written as tokens (default: --action_chunk_size)")
     p.add_argument(
         "--projector_type",
         default="mlp",
@@ -213,8 +228,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     # Vision encoder (mirrors Hale-VLM's vision.encoder)
     vis = p.add_argument_group("Vision encoder")
-    vis.add_argument("--vision_encoder", default="vit", choices=("vit", "siglip", "clip"),
-                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower")
+    vis.add_argument("--vision_encoder", default="vit",
+                     help="vit: built-in ViT; siglip/clip: pretrained Hub tower; any name registered "
+                          "in models/vision_encoders/vision_encoder_registry.py")
     vis.add_argument("--vision_model_id", default=None, help="siglip/clip repo (default: *-base-patch16-224)")
     vis.add_argument("--vision_freeze", default=None, action=argparse.BooleanOptionalAction,
                      help="freeze the encoder (default: frozen for pretrained encoders, trained for vit)")

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+from Halo_VLA.data_gen.geometry_encoding import decode_depth
 
 from .step_output import StepOutput
 
@@ -63,9 +66,11 @@ class HaloVLATrainingStep(nn.Module):
         perceptual_weight: float = 0.1,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
+        consistency: nn.Module | None = None,
     ) -> None:
         super().__init__()
         self.model = model
+        self.consistency = consistency  # depth-action consistency (models/consistency), optional
         self.action_loss_weight = action_loss_weight
         self.visual_loss_weight = visual_loss_weight
         self.perceptual_weight = perceptual_weight
@@ -89,7 +94,11 @@ class HaloVLATrainingStep(nn.Module):
         # (connector query counts, pretrained encoders' token counts) is handled.
         num_prepended = logits.size(1) - input_ids.size(1)
         lang = compute_language_loss(logits, batch["labels"], num_prepended)
-        act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
+        if self.consistency is not None:  # also keep the clean action chunk the head implies
+            act, action_estimate = model.compute_flow_loss(
+                action_hiddens, batch["actions"], batch["action_mask"], return_estimate=True)
+        else:
+            act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
         vis, vis_sub = model.compute_visual_prediction_loss(
             images,
             batch.get("image_mask"),
@@ -103,5 +112,43 @@ class HaloVLATrainingStep(nn.Module):
             temporal_weight=self.temporal_weight,
         )
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
+        if self.consistency is not None:
+            weighted, details = self._consistency(batch, vis_sub, action_estimate)
+            total = total + weighted
+            vis_sub["loss_depth_action"] = weighted.new_tensor(details.get("consistency", 0.0))
+            vis_sub["depth_action_weight"] = weighted.new_tensor(details.get("consistency_weight", 0.0))
+            for key, value in details.items():  # disagreement in cm, per camera
+                if key.endswith("mean_abs_residual_cm"):
+                    vis_sub[f"depth_action_{key.replace('/', '_')}"] = weighted.new_tensor(value)
+        vis_sub.pop("depth_estimate", None)  # tensors for the consistency term, not scalars to log
+        vis_sub.pop("estimate_rows", None)
+        vis_sub.pop("estimate_frames", None)
         return StepOutput(total=total, lang=lang, act=act, vis=vis, vis_sub=vis_sub,
                           action_hiddens=action_hiddens)
+
+    def _consistency(self, batch: dict, vis_sub: dict, action_estimate) -> tuple[torch.Tensor, dict]:
+        """The depth-action term from the world model's clean depth estimate and the action head's
+        clean chunk. Skipped (zero) when a batch has no depth estimate or no action token."""
+        zero = batch["images"].new_zeros(())
+        if action_estimate is None or "depth_estimate" not in vis_sub or "joint_states" not in batch:
+            return zero, {}
+        cameras = getattr(self.model.config, "num_cameras", 1)
+        frames = vis_sub["estimate_frames"]
+        per_camera = frames // cameras
+        index = vis_sub["estimate_rows"]  # into batch * frames
+        rows = torch.stack([index // frames, (index % frames) // per_camera, (index % frames) % per_camera], dim=1)
+        estimate, flow_time = action_estimate
+        batch_size = batch["images"].size(0)
+        height, width = batch["future_geometry"].shape[-2:]
+        depth_true = decode_depth(batch["future_geometry"][:, :, :1]) * batch["future_valid"]  # [B, C * p, 1, H, W]
+        return self.consistency(
+            decode_depth(vis_sub["depth_estimate"]),
+            rows,
+            estimate,
+            flow_time,
+            batch["joint_states"],
+            batch["depth_now"],
+            depth_true.view(batch_size, cameras, per_camera, 1, height, width),
+            offsets=batch.get("joint_offsets"),
+        )
+

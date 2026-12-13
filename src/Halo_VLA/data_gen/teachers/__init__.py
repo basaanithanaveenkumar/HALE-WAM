@@ -10,6 +10,7 @@ GEOMETRY_TEACHERS = NamedRegistry("geometry teacher")
 
 from Halo_VLA.data_gen.teachers.da3_teacher import DA3Teacher  # noqa: E402  (registers "da3")
 from Halo_VLA.data_gen.teachers.moge_teacher import MoGeTeacher  # noqa: E402  (registers "moge2")
+from Halo_VLA.data_gen.teachers.simulator_labels import SimulatorLabels  # noqa: E402  (registers "sim")
 from Halo_VLA.data_gen.teachers.tiled_geometry_teacher import TiledGeometryTeacher  # noqa: E402
 
 __all__ = [
@@ -18,5 +19,6 @@ __all__ = [
     "GeometryLabels",
     "GeometryTeacher",
     "MoGeTeacher",
+    "SimulatorLabels",
     "TiledGeometryTeacher",
 ]
