@@ -12,6 +12,6 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Architecture](architecture.md) | Mermaid diagrams: system, token routing, flow head, DiT conditioning, training step |
 | [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
 | [World model reference](world_model.md) | detailed write-up of the DiT head, losses and bug fixes |
-| [Blog](blog/README.md) | long-form posts |
+| [Blog](blog/README.md) | long-form posts, grouped by topic |
 
 Also: the [technical report](../technical_report/main.tex).
