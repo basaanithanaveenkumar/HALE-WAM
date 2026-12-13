@@ -39,6 +39,8 @@ class HaloVLMConfig:
     # Vision encoder selection (mirrors Hale-VLM's vision.encoder):
     #   "vit"    the built-in VisTransformer above (trained from scratch; default)
     #   "siglip" / "clip"  pretrained Hub towers (vision_model_id; img_size must match)
+    # Any name registered in models/vision_encoders/vision_encoder_registry.py works too; the
+    # factory checks the name when the model is built, so a plugin adds one without editing this.
     vision_encoder: str = "vit"
     vision_model_id: str | None = None          # siglip/clip repo (default: base-patch16-224)
     vision_freeze: bool | None = None           # None: frozen for pretrained encoders, trained for "vit"
@@ -208,8 +210,6 @@ class HaloVLMConfig:
         valid = ("mlp", "qformer", "gated_cross_attention")
         if self.proj_type not in valid:
             raise HaloVLAConfigError(f"proj_type must be one of {valid}, got {self.proj_type!r}")
-        if self.vision_encoder not in ("vit", "siglip", "clip"):
-            raise HaloVLAConfigError(f"vision_encoder must be vit, siglip or clip, got {self.vision_encoder!r}")
         if self.pos_encoding not in ("rope", "learned"):
             raise HaloVLAConfigError(f"pos_encoding must be rope or learned, got {self.pos_encoding!r}")
         if self.use_mot and self.llm_backbone is not None:

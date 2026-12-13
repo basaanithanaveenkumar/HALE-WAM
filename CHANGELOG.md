@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
+
+### Added
+- `examples/llm_lora_demo.py`: builds one VLA with a pretrained LLM four ways (frozen / LoRA + embeddings / LoRA with frozen embeddings / full) and prints trainable counts and one forward pass. Measured on SmolLM2-135M with `r=16`: 33.20M language parameters train with LoRA + embeddings (adapters + four new token rows + LM head), 4.88M with the embeddings frozen, against 134.5M for the whole LLM.
+- `examples/vision_encoder_plugin.py`: registers a fourth vision encoder from outside the package (`vit-in21k`, `google/vit-base-patch16-224-in21k`) and runs it inside the full VLA, with token width and count measured by the factory (768 wide, 197 tokens, 86.4M frozen parameters).
+- `docs/llm_backbone.md`: what LoRA trains and what it costs, the three fine-tuning rows with measured numbers, and how to register a new `LLMBackboneSpec`.
+- `docs/vision_encoders_and_validation.md`: measured encoder table (vit / siglip / clip) and a worked example of adding one through `VISION_ENCODERS`.
+
+### Changed
+- `vision_encoder` is no longer restricted to `vit` / `siglip` / `clip` in `HaloVLMConfig`, the `--vision_encoder` CLI choices or `VisionConfig`. Any name registered in `models/vision_encoders/vision_encoder_registry.py` is accepted, and the factory raises with the list of registered names for an unknown one.
+
 ## [Unreleased] - depth-action consistency
 
 ### Added
