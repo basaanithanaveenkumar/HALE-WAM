@@ -123,6 +123,7 @@ future frames, so it trains only language and actions.
 | [LLM backbones](docs/llm_backbone.md) | pretrained LLM decoders with LoRA |
 | [Vision encoders and validation](docs/vision_encoders_and_validation.md) | SigLIP / CLIP, held-out metrics |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
+| [Dataset on the Hub](docs/hf_dataset.md) | the published ALOHA / G1 / DROID data, streaming, restore |
 | [Technical report](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) | the architecture, samplers and the one-episode experiment, with figures (source: `project-page/report/`) |
 | [LaTeX report](technical_report/main.tex) | LaTeX source |
 
