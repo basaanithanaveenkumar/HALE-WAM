@@ -48,8 +48,12 @@
 
 ### Added
 - `visualization/stepcompare` and `hale-wam-step-compare`: the same noise sampled by flow matching and by MeanFlow at 1 to 32 ODE steps from a checkpoint's frame predictor, as a grid, a closeness curve and a GIF/MP4 (`docs/step_compare.md`).
-- `visualization/stepstudy` and `hale-wam-step-study`: two models trained differently (`configs/droid_one_episode_flow_matching.yaml`, `configs/droid_one_episode_meanflow.yaml`) compared by score against ODE steps (`docs/step_study.md`).
-- `hale-wam-train --seed`: seeds torch before the model is built, so two runs start from the same weights and data order (off by default).
+
+## [Unreleased] - rollout videos
+
+### Added
+- `visualization/rollout` and `hale-wam-rollout-film` (ALOHA): for successful episodes, a 2x2 video (past frames, generated future frames, language, action chunk against the scripted expert) and a high-resolution two-camera task video.
+- `SimBackend.physics`, `display_name`, `expert_actions`; `AlohaBackend.hands`.
 
 ## [Unreleased] - behaviour cloning on ALOHA and G1 demonstrations
 

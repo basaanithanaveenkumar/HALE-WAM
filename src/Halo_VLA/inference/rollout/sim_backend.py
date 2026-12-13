@@ -45,9 +45,9 @@ class SimBackend(ABC):
         self.success_info: dict = {}
 
     @property
-    def env(self):
-        """The generator's environment object (its MuJoCo model is ``env.m``, its data ``env.d``)."""
-        return self._env
+    def physics(self) -> tuple:
+        """The live MuJoCo ``(model, data)``, for cameras other than the policy's."""
+        return self._env.m, self._env.d
 
     @property
     @abstractmethod
