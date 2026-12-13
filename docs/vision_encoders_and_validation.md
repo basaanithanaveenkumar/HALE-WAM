@@ -6,7 +6,7 @@ every training feature the VLM has.
 
 | Hale-VLM | Halo-VLA |
 |---|---|
-| `vision.encoder: siglip \| clip \| local` (+ freeze, partial freeze) | `--vision_encoder vit \| siglip \| clip \| local` |
+| `vision.encoder: siglip \| clip \| local` (+ freeze, partial freeze) | `--vision_encoder vit \| siglip \| clip` or any registered builder |
 | `model.llm.backbone` + LoRA / full / frozen | `--llm_backbone` + `--llm_finetune` |
 | `VLMEvaluator` / metrics at eval epochs | `VLAEvaluator`: `--val_fraction`, `--eval_every` |
 | `VLMTrainer`: optimiser over trainable parameters only | `AdamW` over `requires_grad` parameters only |
@@ -14,21 +14,69 @@ every training feature the VLM has.
 
 ## Vision encoder
 
+Three encoders ship, selected by `--vision_encoder`:
+
+| name | what it is | token width | tokens at 224 px | parameters | trained by default |
+|---|---|---|---|---|---|
+| `vit` (default) | the built-in `VisTransformer`, trained from scratch | 512 | 196 | 10.0M | yes |
+| `siglip` | `google/siglip-base-patch16-224` | 768 | 196 | 92.9M | no (frozen) |
+| `clip` | `openai/clip-vit-base-patch16` | 768 | 197 (class token + 196 patches) | 85.8M | no (frozen) |
+
+The token width and count were measured with one dummy image (`examples/vision_encoder_plugin.py`);
+the count matters because the language loss offsets text positions by it.
+
 ```bash
 hale-wam-train --vision_encoder siglip                       # google/siglip-base-patch16-224, frozen
 hale-wam-train --vision_encoder clip --no-vision_freeze      # fine-tune CLIP ViT-B/16
+hale-wam-train --vision_encoder siglip --vision_model_id google/siglip-large-patch16-384 --img_size 384
 ```
 
 * `vit` (default): the built-in `VisTransformer`, trained from scratch, unchanged.
 * `siglip` / `clip`: pretrained Hub towers (`--vision_model_id` to change the repo). The VLA
   datasets normalise with ImageNet statistics; the encoder re-normalises to its own statistics
   (read from the repo's image processor), so pretrained features are not distorted. `img_size`
-  must equal the tower's native resolution (checked).
+  must equal the tower's native resolution (checked when the model is built).
 * Pretrained encoders are frozen by default (`--no-vision_freeze` trains them); a frozen encoder
   stays in eval mode under `model.train()` (no dropout, fixed BatchNorm statistics).
-* The encoder's token width sets the image projector's input, and its token count (measured with
-  one dummy forward) sets `num_image_tokens_per_image`. The language loss uses that count to
-  offset the text positions, so other patch sizes stay correct.
+* The encoder's token width sets the image projector's input, and its token count sets
+  `num_image_tokens_per_image`. Both are read from the encoder (measured with a dummy forward
+  when its builder does not state them), so other patch sizes and class tokens stay correct.
+
+### Add an encoder without editing the package
+
+Any name registered in `models/vision_encoders/vision_encoder_registry.py` is a valid
+`vision_encoder`, in the CLI, in a YAML run config and in `HaloVLMConfig`. A builder is a
+function `(config, freeze) -> (encoder, info)`; return `info=None` and the factory measures the
+token width and count with one dummy forward, exactly as it does for SigLIP.
+
+`examples/vision_encoder_plugin.py` does this end to end with a pretrained plain ViT
+(`google/vit-base-patch16-224-in21k`, 768 wide, 197 tokens):
+
+```python
+class HubVisionTower(nn.Module):
+    """Any transformers vision tower, re-normalised to the VLA's dataset statistics."""
+
+    def __init__(self, model_id: str, img_size: int, freeze: bool) -> None:
+        super().__init__()
+        from transformers import AutoImageProcessor, AutoModel
+        self.model = AutoModel.from_pretrained(model_id)
+        # ...check the native image size, precompute scale/shift, freeze if asked...
+
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        return self.model(pixel_values=images * self.scale + self.shift).last_hidden_state.float()
+
+
+def build_tower(config, freeze):
+    return HubVisionTower(config.vision_model_id, config.img_size, freeze), None
+
+
+VISION_ENCODERS.register_module(name="vit-in21k", module=build_tower)
+```
+
+Then `--vision_encoder vit-in21k --vision_model_id google/vit-base-patch16-224-in21k` works, in the
+CLI, in a YAML run config and in `HaloVLMConfig`. Register the builder before the model is
+constructed (an `import` in your launch script is enough); the name is checked when
+`build_vision_encoder` runs, and an unknown name raises with the list of registered encoders.
 
 ## Validation
 

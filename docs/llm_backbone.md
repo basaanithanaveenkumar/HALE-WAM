@@ -67,3 +67,75 @@ flowchart LR
 | `--llm_freeze_embeddings` | off | keep embeddings / LM head frozen |
 | `--llm_dtype` | `bfloat16` | weight dtype |
 | `--llm_gradient_checkpointing` | off | trade compute for activation memory |
+
+## LoRA on a pretrained LLM: what trains, and what it costs
+
+LoRA (low-rank adaptation) leaves every pretrained weight fixed and learns two small matrices
+per adapted layer, `B @ A`, so the update has rank `r`. The backbone stays the size it was
+downloaded; only the adapters, the new token rows and the VLA heads train.
+
+`examples/llm_lora_demo.py` builds the same VLA four ways and prints the counts
+(SmolLM2-135M, `--llm_lora_r 16 --llm_lora_alpha 32`):
+
+```bash
+PYTHONPATH=src python examples/llm_lora_demo.py            # ~270 MB download, CPU is fine
+PYTHONPATH=src python examples/llm_lora_demo.py --backbone qwen3-0.6b --r 8
+```
+
+```
+1. smollm2-135m: smollm2, 0.14B language parameters, text, attention full
+   LoRA targets (7): q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj
+2. what trains, for the same VLA
+  LLM frozen                           57.27M of   191.8M (29.9%), LLM   0.00M of  134.5M
+  LoRA + embeddings (default)          90.46M of   196.7M (46.0%), LLM  33.20M of  139.4M
+  LoRA, embeddings frozen              62.15M of   196.7M (31.6%), LLM   4.88M of  139.4M
+3. one forward pass with the LoRA model (synthetic batch)
+  logits (1, 400, 49156) (vocab 49156), action hidden (1, 1, 512), world-video hidden (1, 1, 512)
+  LLM weights are torch.bfloat16; the bridge and the action / video heads stay float32
+```
+
+Read the three rows as the cost of each choice:
+
+* **frozen** trains no language weight (`0.00M of 134.5M`); the 57.27M are the VLA's own
+  encoder, projector, action decoder and video predictor.
+* **LoRA + embeddings** (the default) trains 33.20M language parameters: 4.88M adapters and the
+  resized token-embedding matrix (28.32M, tied to the LM head in SmolLM2). Those rows are new
+  parameters and must train, or the model cannot emit `<halo_action>` / `<halo_world_video>`.
+* **LoRA, embeddings frozen** keeps exactly the adapters: 4.88M language parameters, 3.5% of the
+  LLM. Use it when the tokenizer already has the special tokens, or when the LM head is shared.
+
+Adapters scale with rank, not with the model: `--llm_lora_r 8` halves the adapter count of
+`r=16`, `--llm_lora_alpha` sets the scale (the update is multiplied by `alpha / r`). Targets come
+from the backbone's family (Llama-style decoders adapt q/k/v/o and the three MLP projections,
+Phi adapts its fused projections), so LoRA lands on the layers that model actually has; the
+demo prints them.
+
+A 4B backbone loads at about 8 GB in bfloat16. With LoRA the adapters add little, so the rest of
+the memory budget is activations and the optimiser state for the few trainable tensors; measure a
+step on your GPU with `--llm_gradient_checkpointing` on and off. Gradient checkpointing recomputes
+activations in the backward pass, which costs compute per step in exchange for a much smaller
+activation footprint. The full fine-tune (`--llm_finetune full`) trains every language weight, so
+the optimiser state alone is about `12 x` the bfloat16 weights; use it only for a small backbone.
+
+### Add a backbone that is not in the registry
+
+The registry is `hale_core.nn.llm.registry` (in HaleBlocks). An entry is an `LLMBackboneSpec`:
+name, family, `source` (`hf` or `hale`), `model_id`, size, modality and its LoRA target list:
+
+```python
+from hale_core.nn.llm import register_llm_backbone
+from hale_core.nn.llm.spec import LLMBackboneSpec
+
+register_llm_backbone(
+    LLMBackboneSpec(
+        name="my-llm-1b", family="llama", source="hf", model_id="org/my-llm-1b",
+        params_b=1.0, modality="text", attention="full",
+        lora_targets=("q_proj", "k_proj", "v_proj", "o_proj"),
+    )
+)
+```
+
+`--llm_backbone my-llm-1b` then works, with `lora` / `full` / `frozen` as for any other entry.
+Register it before the config is built (an import in the launch script is enough). A family the
+loader does not know falls back to a plain `AutoModelForCausalLM`, which is correct for a normal
+decoder-only model.
