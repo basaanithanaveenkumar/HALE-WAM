@@ -40,9 +40,8 @@ class ModelFactory:
             action_chunk_size=args.action_chunk_size,
             num_visual_predict_frames=args.num_predict_frames,
             proj_type=args.projector_type,
-            action_decoding=args.action_decoding,
-            action_token_bins=args.action_token_bins,
-            action_token_steps=args.action_token_steps,
+            world_model_targets=tuple(args.world_model_targets),
+            num_cameras=len(args.droid_cameras) if args.droid_cameras else 1,
         )
         if args.num_query_tokens is not None:
             config.qformer_num_queries = args.num_query_tokens

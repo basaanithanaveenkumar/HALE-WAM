@@ -4,7 +4,7 @@
 inherits: droid_one_episode.yaml
 variant: halo_vla_pico_g1_humanoid    # pico: the 22M-parameter model (2-layer ViT and decoder)
 model:
-  world_model: {num_predict_frames: 5}
+  world_model: {num_predict_frames: 5, targets: [rgb]}   # the trained BC checkpoints are RGB; labelling 20,782 frames takes hours
   action: {action_dim: 29, state_dim: 29, chunk_size: 16}
 data:
   dataset: droid                  # the generated data uses the DROID/LeRobot layout

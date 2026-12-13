@@ -5,6 +5,7 @@ variant: halo_vla_droid_one_episode_mot
 
 model:
   mot: {enabled: true}
+  world_model: {targets: [rgb]}   # the recorded MoT comparison was RGB
 
 train:
   checkpoint: {dir: outputs/experiments/droid_with_mot, every_n_steps: 1000, keep_last: 1}

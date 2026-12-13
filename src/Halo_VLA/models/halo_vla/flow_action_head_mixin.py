@@ -10,7 +10,7 @@ class FlowActionHeadMixin:
     """
 
     # Training: conditional flow matching on action chunks.
-    def compute_flow_loss(self, action_hiddens, target_actions, action_mask_seq):
+    def compute_flow_loss(self, action_hiddens, target_actions, action_mask_seq, return_estimate=False):
         """Flow-matching loss for the actions at the ``<halo_action>`` positions.
 
         The head learns the velocity that carries Gaussian noise ``x_0`` to the true chunk
@@ -21,11 +21,17 @@ class FlowActionHeadMixin:
             target_actions: ``[B, T, action_dim]`` ground truth.
             action_mask_seq: ``[B, T]``, 1 for real timesteps.
 
+            return_estimate: also return the one-step clean estimate of the first action token's
+                chunk, ``x_t + (1 - t) v`` (data at ``t = 1``), ``[B, chunk, action_dim]``, and its
+                flow time ``t`` ``[B]``, for losses that need the predicted actions.
+
         Returns:
-            Scalar masked mean-squared error (0 when there are no action tokens).
+            Scalar masked mean-squared error (0 when there are no action tokens), and with
+            ``return_estimate`` also ``(estimate, t)`` (``None`` without action tokens).
         """
         if action_hiddens is None:
-            return torch.tensor(0.0, device=target_actions.device)
+            zero = torch.tensor(0.0, device=target_actions.device)
+            return (zero, None) if return_estimate else zero
 
         B, n_act, D = action_hiddens.shape
         device = action_hiddens.device
@@ -82,7 +88,11 @@ class FlowActionHeadMixin:
         # 9. Mean-squared error over real timesteps only.
         denom = loss_mask.sum().clamp(min=1.0)
         loss = ((v_pred - v_target).pow(2) * loss_mask).sum() / denom
-        return loss
+        if not return_estimate:
+            return loss
+        # 10. The clean chunk this prediction implies (exact for the "data" parametrisation).
+        estimate = (x_t + (1.0 - t_expand) * v_pred).view(B, n_act, chunk, act_dim)[:, 0]
+        return loss, (estimate, t.view(B, n_act)[:, 0])
 
     # Inference: integrate the learned velocity from noise (t = 0) to an action (t = 1).
     @torch.no_grad()

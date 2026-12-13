@@ -1,8 +1,9 @@
 """Visual DiT world-model head of HaloVLM: frame-prediction loss and future-frame sampling."""
 
 import torch
+from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.exceptions import ModelInputError
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.models.visual_prediction.observed_frame import last_frame_per_camera, last_observed_frame
 
 
 class VisualPredictionMixin:
@@ -19,6 +20,8 @@ class VisualPredictionMixin:
         visual_context_emb: torch.Tensor | None = None,
         world_video_query_hiddens: torch.Tensor | None = None,
         future_frames: torch.Tensor | None = None,
+        future_geometry: torch.Tensor | None = None,
+        future_valid: torch.Tensor | None = None,
         perceptual_weight: float = 0.1,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
@@ -52,7 +55,12 @@ class VisualPredictionMixin:
         future_targets = future_frames[:, :p_predict]
 
         # 3. The last observed frame anchors the prediction.
-        last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
+        cameras = getattr(self.config, "num_cameras", 1)
+        if cameras > 1:  # each camera's frames are anchored on that camera's newest observed frame
+            per_camera = last_frame_per_camera(images, cameras)  # [B, C, 3, H, W]
+            last_ctx = per_camera.repeat_interleave(p_predict // cameras, dim=1)  # [B, C * p, 3, H, W]
+        else:
+            last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
 
         # 4. MeanFlow loss plus the image-space losses.
         out = self.meanflow_visual_predictor.compute_loss(
@@ -63,6 +71,8 @@ class VisualPredictionMixin:
             ssim_weight=ssim_weight,
             temporal_weight=temporal_weight,
             last_context_frame=last_ctx,
+            future_geometry=None if future_geometry is None else future_geometry[:, :p_predict],
+            geometry_valid=None if future_valid is None else future_valid[:, :p_predict],
         )
         return out["loss_rgb_total"], out
 
@@ -91,8 +101,9 @@ class VisualPredictionMixin:
             image_mask: ``[B, T]``, 1 for real frames; needed when ``past_rgb`` holds batch padding.
 
         Returns:
-            dict with key ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like ``past_rgb``,
-            or {} if the world model is disabled.
+            one entry per target: ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like
+            ``past_rgb``; ``"depth"`` -> [B, num_frames, 1, H, W] (metres); ``"normal"`` ->
+            [B, num_frames, 3, H, W]; {} if the world model is disabled.
         """
         if self.meanflow_visual_predictor is None:
             return {}
@@ -108,10 +119,14 @@ class VisualPredictionMixin:
         # Roll out one frame at a time, feeding each prediction back as the previous frame.
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
+        cameras = getattr(self.config, "num_cameras", 1)
+        per_camera = last_frame_per_camera(past_rgb, cameras) if cameras > 1 else None  # [B, C, 3, H, W]
         previous = last_observed_frame(past_rgb, image_mask)  # [B, 3, H, W]
-        preds_rgb = []
+        preds_rgb, preds_geometry = [], []
 
         for step in range(num_frames):
+            if per_camera is not None:  # frames are camera-major: num_frames // C per camera
+                previous = per_camera[:, step // (num_frames // cameras)]
             # 1. The query that belongs to this frame, if forward() produced one.
             wv_step = (
                 world_video_query_hiddens[:, step : step + 1, :]
@@ -122,16 +137,32 @@ class VisualPredictionMixin:
 
             # 2. Sample the next frame, anchored on the previous one (observed at first, predicted later).
             # Returns [B, 1, C, H, W]; take frame 0
-            previous = vp.predict_future_frames(
+            sample = vp.predict_future_frames(
                 H, W, visual_context_emb,
                 num_frames=1,
                 num_steps=num_ode_steps,
                 world_video_query_hiddens=wv_step,
                 frame_offset=step,
                 context_frame=previous,
-            )[:, 0]  # [B, 3, H, W]
-            preds_rgb.append(previous)
+            )[:, 0]  # [B, C, H, W]
+            if vp.targets.has_rgb:
+                previous = sample[:, : vp.rgb_channels]  # the next frame is anchored on this one
+                preds_rgb.append(previous)
+            # without RGB every frame stays anchored on the last observed one, as in training
+            preds_geometry.append(sample[:, vp.rgb_channels :])  # [B, 0, 1, 3 or 4, H, W]
 
-        return {
-            "rgb": torch.stack(preds_rgb, dim=1),  # [B, num_frames, 3, H, W]
-        }
+        result = {}
+        if preds_rgb:
+            result["rgb"] = torch.stack(preds_rgb, dim=1)  # [B, num_frames, 3, H, W]
+        if vp.geometry_channels:
+            frames = torch.stack(preds_geometry, dim=1)  # [B, num_frames, G, H, W]
+            offset = vp.rgb_channels
+            if "depth" in vp.targets.names:
+                depth = vp.targets.slice("depth")
+                result["depth"] = decode_depth(frames[:, :, depth.start - offset : depth.stop - offset])  # metres
+            if "normal" in vp.targets.names:
+                normal = vp.targets.slice("normal")
+                result["normal"] = torch.nn.functional.normalize(
+                    frames[:, :, normal.start - offset : normal.stop - offset], dim=2
+                )
+        return result

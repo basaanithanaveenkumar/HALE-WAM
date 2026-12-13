@@ -1,22 +1,44 @@
 # Changelog
 
-## [Unreleased] - discrete action tokens in the model
+## [Unreleased] - depth-action consistency
 
 ### Added
-- `model.action.decoding: flow | tokens | both` (`--action_decoding`), `token_bins`, `token_steps`: RT-2-style action tokens `<act_0..255>` written by the decoder after `<halo_action>`, learned by the language loss, next to or instead of the flow head. The default `flow` leaves the model and checkpoints unchanged.
-- `ActionTokenDecoder` (constrained greedy decoding), `ChunkPolicy` / `hale-wam-rollout --decoding tokens`, `configs/{aloha_bimanual,g1_humanoid}_tokens.yaml`.
+- `model.world_model.consistency` (`--consistency_enabled`, ...): a loss that makes the predicted future depth and the predicted action chunk describe the same movement, for every camera. Moving cameras (wrist, G1 head) use an exact depth warp with a consensus mask; static cameras use arm points placed by forward kinematics. Warm-up and ramp, flow-time scaling, a tolerance for the commanded-versus-realized gap, depth detached by default (`models/consistency`, `docs/depth_action_consistency.md`).
+- `models/kinematics`: differentiable forward kinematics and camera rigs read from a MuJoCo model, checked against MuJoCo to 1e-15; the tree is saved with the data so training does not need MuJoCo.
+- `hale-wam-sim-replay`: rebuilds generated ALOHA/G1 episodes with every camera, exact metric depth, camera poses, kinematics and per-frame gravity offsets (`geometry_teacher: sim`).
+- `hale-wam-consistency-dry-run`: the loss on true depth with realized and commanded motion, per camera.
+- Several cameras in one model: `data.droid.cameras`, `world_model.num_cameras` (frames stacked camera-major, one world-video query per camera and frame, each camera anchored on its own last frame); needs targets without RGB.
+- `configs/aloha_consistency_wrist.yaml`, `configs/aloha_consistency_multicam.yaml`, `examples/depth_action_consistency_demo.py`, blog post `project-page/blog/depth-action-consistency/` and a blog index.
 
-## [Unreleased] - action-token data
+### Changed
+- `--droid_camera` accepts any camera key (it was limited to three DROID cameras);  `FlowActionHeadMixin.compute_flow_loss(..., return_estimate=True)` also returns the clean action estimate.
+
+## [Unreleased] - depth and normals by default, sharp labels
+
+### Changed
+- The world model predicts **depth and normals by default** (`model.world_model.targets: [depth, normal]`, `--world_model_targets`); RGB only when listed. Replaces `world_model.geometry`. Without RGB every predicted frame is conditioned on the last observed camera frame. Configs on data without labels (`base.yaml` and everything inheriting it, language dreaming, the RGB step-study baselines, MoT and the ALOHA/G1 behaviour-cloning configs) set `targets: [rgb]` explicitly; `droid_one_episode.yaml` uses the new default. Old checkpoints load with the targets they were trained on.
+- Default teacher is now **Depth Anything 3** (`da3`, Apache-2.0): metric depth from DA3Metric-Large with the focal length from DA3-Base, run at 2x and shrunk with an edge-preserving median pick; normals from the depth with edge-aware differences. `moge2` remains, with a licence warning (its weights are CC BY-NC-SA 4.0) and a fallback to a cached copy, since Hugging Face no longer serves the file.
 
 ### Added
-- `action_tokens/` and `hale-wam-action-tokens`: RT-2-style uniform binning of actions (256 bins per value between the 1st and 99th percentile) and a pipeline that writes the tokenizer, per-episode ground-truth tokens and a round-trip error report for any LeRobot dataset (`docs/action_tokens.md`).
+- `data.droid.geometry_teacher`, `geometry_tile_scale` (Depth-Pro-style zoomed tiles, off by default), `data_gen/geometry/` (normals from depth, edge-preserving downsampling), `data_gen/benchmark/` and `hale-wam-teacher-benchmark` (teachers scored against simulator depth), `metrics/geometry/` (boundary F1 for depth and normals).
+- `MultiScaleDerivativeLoss`: first and second derivatives of depth and first derivatives of normals over 4 scales (`depth_multiscale_weight`, `normal_multiscale_weight`, `multiscale_levels`).
+- Submodules `ext_pkgs/Depth-Anything-3`, `MoGe`, `utils3d`, `mujoco_menagerie`, pinned.
+- Project page blog post `blog/sharp-geometry/`, with interactive figures and real outputs (`project-page/tools/make_geometry_blog_figures.py`).
 
-## [Unreleased] - rollout videos
+## [Unreleased] - depth and normal world-model targets
 
 ### Added
-- `visualization/rollout` and `hale-wam-rollout-film` (ALOHA): for successful episodes, a 2x2 video (past frames, generated future frames, language, action chunk against the scripted expert) and a high-resolution two-camera task video.
-- `SimBackend.physics`, `display_name`, `expert_actions`; `AlohaBackend.hands`.
-- The behaviour-cloning configs name their model size: variants `halo_vla_pico_aloha_bimanual` and `halo_vla_pico_g1_humanoid`.
+- `data_gen`: a teacher registry (`GEOMETRY_TEACHERS`, MoGe-2 as `moge2`; MIT, runs on CUDA, Apple GPU and CPU) and `GeometryCache`, which labels every video with metric depth, normals and a validity mask once, on the frames the model trains on.
+- `world_model.geometry: true` (default off): the DiT flows seven channels together (RGB, log-depth, normals) with RGB as the auxiliary; `GeometryLoss` adds masked depth L1 and gradient, normal cosine and depth-normal consistency. `predict_visual_future` then also returns `depth` (metres) and `normal`.
+- `data.droid.geometry_cache_dir`: labels are generated automatically when training starts if missing.
+- `configs/droid_one_episode_geometry.yaml`, `docs/geometry_targets.md`.
+
+## [Unreleased] - flow matching against MeanFlow
+
+### Added
+- `visualization/stepcompare` and `hale-wam-step-compare`: the same noise sampled by flow matching and by MeanFlow at 1 to 32 ODE steps from a checkpoint's frame predictor, as a grid, a closeness curve and a GIF/MP4 (`docs/step_compare.md`).
+- `visualization/stepstudy` and `hale-wam-step-study`: two models trained differently (`configs/droid_one_episode_flow_matching.yaml`, `configs/droid_one_episode_meanflow.yaml`) compared by score against ODE steps (`docs/step_study.md`).
+- `hale-wam-train --seed`: seeds torch before the model is built, so two runs start from the same weights and data order (off by default).
 
 ## [Unreleased] - behaviour cloning on ALOHA and G1 demonstrations
 

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Making a robot's eyes and hands agree · HALE-WAM blog</title>
+  <meta name="description" content="HALE-WAM predicts what it will see and where its arm will go. We make the two agree: if the depth says the camera moved 5 cm, the action must say 5 cm.">
+  <meta property="og:title" content="Making a robot's eyes and hands agree">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/depth-action-consistency/figures/warp.webp">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="./blog.css">
+  <script type="module" src="./blog.js"></script>
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Blog · December 2026 · for anyone new to deep learning</p>
+    <h1>Making a robot's <em>eyes</em> and hands agree</h1>
+    <p class="dek">HALE-WAM predicts what its camera will see next and where its arm will go. Both predictions describe the same movement, so they must agree. We turned that into a training signal.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Independent researcher</span><span>About 15 minutes</span></p>
+    <figure class="cover-figure">
+      <img class="hero-strip" src="figures/wrist_strip.webp" width="614" height="340" alt="Animation: the left wrist camera of a simulated two-armed robot moving through a task, with its depth map next to it.">
+      <figcaption>A real simulated episode, seen by the robot's left wrist camera (left) with its exact depth map (right, near is bright). As the arm moves, the camera moves, and the depth map changes in a way that tells you how far it moved.</figcaption>
+    </figure>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#two">Two heads, one movement</a></li>
+        <li><a href="#depth">Depth tells you how far you moved</a></li>
+        <li><a href="#warp">Checking it with a warp</a></li>
+        <li><a href="#box">When something else moves</a></li>
+        <li><a href="#blind">A blind spot</a></li>
+        <li><a href="#mounts">Cameras on the arm, cameras on the wall</a></li>
+        <li><a href="#fk">From joint angles to a camera pose</a></li>
+        <li><a href="#gravity">A gotcha: the arm is told to aim too high</a></li>
+        <li><a href="#data">Getting the data</a></li>
+        <li><a href="#time">Lining up the time steps</a></li>
+        <li><a href="#run">What a short run shows</a></li>
+        <li><a href="#open">What is still open</a></li>
+        <li><a href="#try">Try it</a></li>
+      </ol>
+    </aside>
+
+    <article>
+      <h2 id="why">Why</h2>
+      <p class="lead-in">HALE-WAM is a robot brain with two outputs: an <strong>action head</strong> that says where the arm should go, and a <strong>depth head</strong> that imagines how far away everything will be a moment later. Today the two are trained separately. Nothing forces them to tell the same story: the action head could say "move forward 5 cm" while the depth head imagines a scene that barely changed.</p>
+      <p>That matters because the depth is something we can check against <strong>geometry</strong>, which is true in every scene. A rule such as "moving the camera 5 cm closer makes a wall 5 cm nearer" needs no extra data, and it ties the numbers the action head outputs to real distances in metres.</p>
+      <h2 id="what">What</h2>
+      <ul>
+        <li>A new training term, the <strong>depth-action consistency loss</strong>: it measures how much the predicted depth and the predicted arm motion disagree, in centimetres, and pulls the action head towards motion that explains the depth.</li>
+        <li>It works for <strong>every camera</strong>: cameras that ride on the arm (a wrist camera) use an exact depth warp; cameras fixed in the room use the arm's own shape, placed with forward kinematics.</li>
+        <li>New data tooling: <code>hale-wam-sim-replay</code> rebuilds our simulator episodes with <strong>all cameras and exact depth</strong> (the recorded data only had two cameras and no depth), and <code>hale-wam-consistency-dry-run</code> checks the geometry before any training.</li>
+        <li>Headline numbers: with the true depth and the motion the arm really made, the two sides agree to <strong>0.25 cm</strong> on the wrist cameras. Using the recorded commands raw, they disagreed by <strong>4.5 cm</strong>, until we found why (the gravity gotcha below) and fixed it: <strong>1.0 cm</strong>.</li>
+        <li>A short training run shows the term trains and leaves the two heads 4.1 cm apart (section 11); it is <strong>not</strong> yet a claim that it makes the robot better: the baseline comparison is still to do.</li>
+      </ul>
+
+      <h2 id="two"><span class="num">1</span>Two heads, one movement</h2>
+      <p>Picture a camera on a robot's wrist, pointing at a wall. The <strong>action head</strong> predicts a list of joint angles for the next 16 moments. From joint angles you can work out where the wrist, and so the camera, will be. The <strong>depth head</strong> predicts a depth map: for every pixel, how far away that spot is, a moment from now.</p>
+      <p>If the camera moves towards the wall, every pixel gets closer. By how much? By how far the camera moved. So the two predictions are linked, and the link is just geometry.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="loop">
+          <canvas width="760" height="300" aria-label="A camera moving towards a wall, with two sliders for the claimed movement"></canvas>
+          <div class="row"><label>the action head says the camera moves <b class="a-val">5.0</b> cm <input class="a" type="range" min="0" max="10" step="0.1" value="5"></label></div>
+          <div class="row"><label>the depth head says the wall gets <b class="d-val">5.0</b> cm nearer <input class="d" type="range" min="0" max="10" step="0.1" value="5"></label></div>
+          <div class="row"><button class="box-toggle" aria-pressed="false">A box also slides towards the camera</button><button class="mask-toggle" aria-pressed="false">Ignore pixels that disagree with the rest (mask)</button></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>The true movement is 5 cm. When both heads say 5 cm the loss is zero. Move either slider: the loss rises with the size of the disagreement, measured in centimetres. The two buttons come up in section 5.</figcaption>
+      </figure>
+
+      <h2 id="depth"><span class="num">2</span>Depth tells you how far you moved</h2>
+      <p>A tiny example. A flat wall is 50 cm from the camera. The camera moves 5 cm towards it. Now the wall is 45 cm away, in every pixel. The depth map dropped by exactly the distance moved.</p>
+      <p>The general version works for any movement, including turning. Every pixel of the later depth map is a point in space (we know the ray through that pixel, and how far along it). Move those points to where today's camera would see them, using the movement the action head claims. If the claim is right, each point lands on a spot that today's depth map says is exactly that far away. If not, the points land too near or too far, and the gap is the <strong>residual</strong>.</p>
+
+      <h2 id="warp"><span class="num">3</span>Checking it with a warp</h2>
+      <p>This is a real example from our simulator, not a drawing. The left two pictures are the depth seen by the left wrist camera now, and 5 steps (a third of a second) later; the arm moved the camera 6.6 cm. The right two show the residual after moving the later points into today's picture, once with the true movement and once with half of it. Pale pixels are ignored (nothing to compare, or the mask removed them).</p>
+      <figure class="fig wide">
+        <img src="figures/warp.webp" width="1042" height="290" alt="Four pictures: depth now, depth five steps later, residual with the true motion (flat, near zero) and residual with half the motion (large)." style="padding:10px">
+        <figcaption>With the true movement the residual is nearly flat and small (0.7 cm on average over the pixels that count). With half the movement it is 4.7 cm and shows a clear pattern. The loss is this residual, passed through a Huber curve: gentle for small gaps, linear for big ones.</figcaption>
+      </figure>
+
+      <h2 id="box"><span class="num">4</span>When something else moves</h2>
+      <p>The warp assumes the scene stands still. If a box slides towards the camera by itself, its pixels get closer for a reason that has nothing to do with the arm. Both heads can be perfectly right, and the loss is still not zero: it would push the action head away from the right answer.</p>
+      <p>The fix is a <strong>consensus mask</strong>. Almost all of the scene is static and agrees on one residual (the error of the arm movement). Pixels far from that common value are moving things, or places the camera could not see, and are dropped. Try it in the first figure: press the box button, then the mask button.</p>
+
+      <h2 id="blind"><span class="num">5</span>A blind spot</h2>
+      <p>Depth is blind to one kind of movement: sliding <em>along</em> a flat surface you face head-on. A wall that is the same distance everywhere is still the same distance after you step sideways. The loss cannot tell a correct sideways move from no move at all.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="blind">
+          <canvas width="760" height="300" aria-label="Top view of a camera sliding sideways in front of three kinds of surface"></canvas>
+          <div class="row"><button data-surface="flat" aria-pressed="true">Flat wall</button><button data-surface="tilted" aria-pressed="false">Tilted wall</button><button data-surface="steps" aria-pressed="false">Steps</button></div>
+          <div class="row"><label>the camera slides sideways by <b class="s-val">5.0</b> cm <input class="s" type="range" min="-10" max="10" step="0.5" value="5"></label></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Top view. The coloured line is how far each part of the picture is, before (dashed) and after the slide. On a flat wall the two lines are the same, so the loss cannot see the move. A tilted wall or steps make the depth change, and then it can.</figcaption>
+      </figure>
+      <p>The cure is a second signal that does see sliding, such as comparing colours or learned features along the same warp. We did not build that one; it is the next step.</p>
+
+      <h2 id="mounts"><span class="num">6</span>Cameras on the arm, cameras on the wall</h2>
+      <p>Our simulator robots have several cameras. The recorded datasets contain two per robot, but the robot models have more, including cameras on each wrist. We rebuilt the episodes so that every camera is available.</p>
+      <figure class="fig wide">
+        <img src="figures/cameras.webp" width="1082" height="600" alt="Four ALOHA cameras: overhead, operator view, left wrist and right wrist, each with its depth map." style="padding:10px">
+        <figcaption>The same moment seen by the four cameras of the ALOHA robot, with exact depth. The first two are fixed in the room; the wrist cameras ride on the arms.</figcaption>
+      </figure>
+      <p>The two kinds need different checks:</p>
+      <figure class="fig">
+        <div class="demo" data-demo="mount">
+          <canvas width="760" height="320" aria-label="A swinging robot arm with a wrist camera and a fixed camera"></canvas>
+          <div class="row"><button data-camera="wrist" aria-pressed="true">Wrist camera</button><button data-camera="fixed" aria-pressed="false">Fixed camera</button></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>A wrist camera moves with the arm, so the whole picture changes: we compare the depth maps with the warp. A fixed camera never moves, so the picture only changes where the arm is: we place points on the arm with the predicted joint angles and check the predicted depth at those pixels.</figcaption>
+      </figure>
+      <p>For the fixed cameras there is one extra care. A point on the arm only counts if the camera can see it, so we first place the points with the <em>true</em> future joint angles and keep those whose distance matches the true depth. Points hidden behind the other arm are ignored.</p>
+
+      <h2 id="fk"><span class="num">7</span>From joint angles to a camera pose</h2>
+      <p>Our arms are told where to go with <strong>joint angles</strong> (how far each elbow and wrist turns), not with a position in space. Turning angles into the position and tilt of the wrist camera is <strong>forward kinematics</strong>: start at the base, and for every link in the chain apply its turn. We wrote it in PyTorch, so a wrong pose gives a gradient back to the joint angles, and read the chain from the same robot model the simulator uses. It matches the simulator to 1e-15, checked on every test run.</p>
+
+      <h2 id="gravity"><span class="num">8</span>A gotcha: the arm is told to aim too high</h2>
+      <p>Our first dry run, with the true depth and the commanded joint angles, did not give zero. It gave <strong>4.5 cm</strong> on the wrist cameras. The geometry was right (using the poses the arm really reached gave 0.25 cm), so the commands themselves were off.</p>
+      <p>The reason is how these robot arms are controlled. A <em>position servo</em> acts like a spring pulling the joint towards its target. Gravity pulls the arm down and stretches the spring, so to hold a pose the controller is told to aim a little past it: target = pose + (gravity pull) / (spring stiffness). The recorded actions contain that extra bit. Used raw, the true actions disagree with the true depth by 4.5 cm, and the loss would pull the action head <em>away</em> from them.</p>
+      <figure class="fig wide">
+        <div class="demo chart" data-demo="gravity" data-src="figures/dry_run.json">
+          <div class="row"><button data-set="aloha" aria-pressed="true">ALOHA, 20 episodes</button><button data-set="g1" aria-pressed="false">G1 humanoid, 9 episodes</button></div>
+          <svg role="img" aria-label="Bar chart of disagreement in centimetres per camera"></svg>
+          <div class="legend"><span><i style="background:#3a8f5c"></i>poses the arm really reached</span><span><i style="background:#b81d2c"></i>recorded commands, raw</span><span><i style="background:#4d5873"></i>commands minus the gravity extra</span></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>Disagreement between the true depth and the motion, in cm, per camera. The first bar shows the geometry is right; the second shows the raw commands are not; the third shows the fix. The generator already knew the gravity extra, so we record it per frame and subtract it.</figcaption>
+      </figure>
+      <p>After the fix the commands disagree by 1.0 cm on the wrist cameras. That matches the gap we measured between what the arm is told and what it does (1.3 cm and 3.4 degrees on average). A real arm never reaches its target exactly, so the loss has a <strong>dead zone</strong> of 1.5 cm: smaller disagreements cost nothing.</p>
+
+      <h2 id="data"><span class="num">9</span>Getting the data</h2>
+      <p>The recorded episodes have no depth and only two cameras. But the simulator that made them uses a random seed, so we can rebuild an episode exactly. For each episode our replay tool searches for the seed that reproduces the recorded joint angles, replays it, and records for every camera the picture, the exact depth in metres, the camera's position and the intrinsics. It rebuilt all 20 ALOHA episodes and 9 of 10 G1 episodes (one did not reproduce and is skipped).</p>
+
+      <h2 id="time"><span class="num">10</span>Lining up the time steps</h2>
+      <p>The model predicts 16 actions (about a second) and 5 future frames, one every 5 steps. Frame <em>f</em> is (<em>f</em>+1)×5 steps ahead, and the action that commands that moment is step (<em>f</em>+1)×5 − 1.</p>
+      <figure class="fig">
+        <div class="demo" data-demo="timeline">
+          <canvas width="760" height="190" aria-label="Sixteen action steps and five future frames, matched"></canvas>
+          <p class="say"></p>
+        </div>
+        <figcaption>Each predicted frame is checked against the action step that commands that moment. Frames beyond the chunk are skipped.</figcaption>
+      </figure>
+      <p>The action head learns noisy chunks during training, so the loss uses its one-step clean estimate, and counts noisier samples less. Only the action head learns from this loss at first (the depth is "detached", used as a fixed answer); the depth head can be unfrozen with a setting.</p>
+
+      <h2 id="run"><span class="num">11</span>What a short run shows</h2>
+      <p>To check that everything works together, we trained the small (pico) model on one replayed ALOHA episode, seen by the left wrist camera, for 10 epochs (640 steps). The term was off for the first 150 steps, so the depth head had something to be consistent with, then rose to full weight over the next 150.</p>
+      <p>Then we measured the disagreement directly: on 48 fixed moments of that episode, how far apart are the camera movement implied by the predicted actions and the one implied by the predicted depth? <strong>4.1 cm</strong> on average for the trained model, against 46.6 cm for an untrained one. The floor, with the true depth and the recorded commands (section 8), is 1.0 cm. We also ran the same recipe with three cameras in one model (both wrists and the overhead camera); it trains end to end, but that run was cut short when the laptop ran low on battery, so we report no numbers for it.</p>
+      <figure class="fig wide">
+        <div class="demo chart" data-demo="losses" data-src="figures/training_wrist.json">
+          <svg role="img" aria-label="Consistency loss and weight during training"></svg>
+          <div class="legend"></div>
+          <p class="say"></p>
+        </div>
+        <figcaption>The loss and its weight during the run, logged every 25 steps. Each point is one batch of 4 samples, so the loss is noisy (0.05 to 2 cm²); the curve shows the term switching on and being computed, not a steady decline. The decisive number is the 4.1 cm above.</figcaption>
+      </figure>
+      <div class="box warn">
+        <b class="t">Read this before drawing conclusions</b>
+        <p>One episode, which the model was trained on, a tiny model, 640 steps, and no baseline yet: a model trained without the term might disagree by about as much. So this shows the loss is computed, the gradient reaches the action head and the numbers are sensible. It does not show that the term helps, or that the robot succeeds more often: that needs the baseline run, a longer run and simulator rollouts.</p>
+      </div>
+
+      <h2 id="open"><span class="num">12</span>What is still open</h2>
+      <ul>
+        <li><strong>Does it help?</strong> The comparison with a baseline, measured as success in the simulator.</li>
+        <li><strong>The blind spot.</strong> A colour or feature term on the same warp for sliding along flat surfaces.</li>
+        <li><strong>The G1 humanoid's head camera</strong> agrees less well with the geometry (2.1 cm) than the ALOHA wrist cameras (0.25 cm); we have not found why yet.</li>
+        <li><strong>Real robots.</strong> This needs exact camera poses and metric depth. Our DROID data has neither.</li>
+        <li><strong>At test time.</strong> Sampling several action chunks and keeping the one that agrees best with the depth, or using the loss to steer the sampler. Untested ideas.</li>
+      </ul>
+
+      <h2 id="try"><span class="num">13</span>Try it</h2>
+      <pre><code>python examples/depth_action_consistency_demo.py        # the four ideas above on a made-up wall, in a minute
+hale-wam-sim-replay --robot aloha --source outputs/data/aloha_bimanual \
+    --out outputs/data/aloha_bimanual_replay --episodes 0:20
+hale-wam-consistency-dry-run --data outputs/data/aloha_bimanual_replay --episodes 0:20
+hale-wam-train --config configs/aloha_consistency_wrist.yaml       # one camera
+hale-wam-train --config configs/aloha_consistency_multicam.yaml    # three cameras in one model</code></pre>
+      <p>Details and every setting: <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/depth_action_consistency.md"><code>docs/depth_action_consistency.md</code></a>.</p>
+
+      <ol class="refs">
+        <li>Zhou et al., 2017. <em>Unsupervised Learning of Depth and Ego-Motion from Video</em> (SfMLearner). Depth and pose tied together by view synthesis.</li>
+        <li>Godard et al., 2019. <em>Digging Into Self-Supervised Monocular Depth Estimation</em> (Monodepth2).</li>
+        <li>Our own earlier posts: <a href="../sharp-geometry/">why the world model predicts depth and normals</a>.</li>
+      </ol>
+    </article>
+  </div>
+  <footer class="report-foot">HALE-WAM blog · <a href="../">all posts</a> · <a href="../../">project page</a> · <a href="../../report/">technical report</a></footer>
+</body>
+</html>
