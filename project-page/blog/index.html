@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HALE-WAM blog</title>
-  <meta name="description" content="Short, illustrated posts on how and why HALE-WAM changes, written for anyone new to deep learning.">
+  <title>HALE-WAM blog: posts by topic</title>
+  <meta name="description" content="Short, illustrated posts on how and why HALE-WAM changes, grouped by topic and written for anyone new to deep learning.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,10 +12,17 @@
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../report/report.css">
   <style>
-    .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; margin: 28px 0 60px; }
+    .topics { margin: 28px 0 0; }
+    .topic { margin: 0 0 56px; }
+    .topic-head { display: grid; gap: 6px; padding-bottom: 14px; margin-bottom: 22px; border-bottom: 2px solid var(--line); }
+    .topic-head h2 { margin: 0; font: 700 clamp(26px, 3vw, 34px)/1.1 var(--display); letter-spacing: -.02em; }
+    .topic-head p { margin: 0; max-width: 66ch; font: 400 15px/1.5 var(--sans); color: var(--muted); }
+    .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
     .post { display: block; background: #fff; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none !important; color: inherit !important; transition: transform .2s, box-shadow .2s; }
     .post:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px var(--line), 0 18px 40px -26px rgb(112 19 41 / 50%); }
     .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #f6ece9; }
+    .post .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(140deg, #fdf0ec, #f8e2e6); }
+    .post .thumb img { width: 66px; height: 66px; aspect-ratio: auto; object-fit: contain; }
     .post div { padding: 16px 20px 20px; font: 400 15px/1.5 var(--sans); }
     .post b { display: block; margin: 4px 0 6px; font: 700 21px/1.2 var(--display); color: var(--wine); }
     .post small { color: var(--red); font: 600 12px var(--mono); }
@@ -29,18 +36,45 @@
   <div class="cover">
     <p class="kicker">Blog</p>
     <h1>How and why <em>HALE-WAM</em> changes</h1>
-    <p class="dek">One post per change, each starting with why we did it and what we built, written for anyone new to deep learning, with real figures from our runs.</p>
+    <p class="dek">One post per change, each starting with why we did it and what we built, written for anyone new to deep learning, with real figures from our runs. Posts are grouped by topic, not by the month they were written.</p>
   </div>
   <div class="layout" style="display:block">
-    <div class="posts">
-      <a class="post" href="./depth-action-consistency/">
-        <img src="./depth-action-consistency/figures/warp.webp" alt="Depth maps before and after a camera moves, and the residual with the true and half the motion" loading="lazy">
-        <div><small>DECEMBER 2026 · 15 MIN</small><b>Making a robot's eyes and hands agree</b>The depth the robot predicts and the arm motion it predicts must describe the same movement. We turned that into a loss, for every camera.</div>
-      </a>
-      <a class="post" href="./sharp-geometry/">
-        <img src="./sharp-geometry/figures/sim_zoom.webp" alt="A gripper close-up in camera, true depth and two teacher depth maps" loading="lazy">
-        <div><small>DECEMBER 2026 · 15 MIN</small><b>Teaching a robot's imagination to see in 3-D, with sharp edges</b>Why the world model now predicts depth and surface directions, where the labels come from, and how we made their edges crisp.</div>
-      </a>
+    <div class="topics">
+
+      <section class="topic" aria-labelledby="topic-world-action">
+        <div class="topic-head">
+          <p class="kicker">Topic 01</p>
+          <h2 id="topic-world-action">World-action models</h2>
+          <p>One trunk that reads, acts and imagines: how a single causal transformer serves a language head, an action head and a world model, and what that buys a robot.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./teaching-a-policy-to-imagine/">
+            <div class="thumb">
+              <img src="../assets/favicon.svg" alt="" width="66" height="66">
+            </div>
+            <div><small>SEPTEMBER 2026 · 9 MIN</small><b>Teaching a robot policy to imagine</b>One backbone, four kinds of token, three heads, and the tricks that kept the imagined frames from collapsing into blur.</div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" aria-labelledby="topic-geometry">
+        <div class="topic-head">
+          <p class="kicker">Topic 02</p>
+          <h2 id="topic-geometry">Geometry and alignment</h2>
+          <p>What the world model should predict, and how to keep its pictures, its depth and its actions describing the same motion.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./depth-action-consistency/">
+            <img src="./depth-action-consistency/figures/warp.webp" alt="Depth maps before and after a camera moves, and the residual with the true and half the motion" loading="lazy">
+            <div><small>DECEMBER 2026 · 15 MIN</small><b>Making a robot's eyes and hands agree</b>The depth the robot predicts and the arm motion it predicts must describe the same movement. We turned that into a loss, for every camera.</div>
+          </a>
+          <a class="post" href="./sharp-geometry/">
+            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="A gripper close-up in camera, true depth and two teacher depth maps" loading="lazy">
+            <div><small>DECEMBER 2026 · 15 MIN</small><b>Teaching a robot's imagination to see in 3-D, with sharp edges</b>Why the world model now predicts depth and surface directions, where the labels come from, and how we made their edges crisp.</div>
+          </a>
+        </div>
+      </section>
+
     </div>
   </div>
   <footer class="report-foot">HALE-WAM blog · <a href="../">project page</a> · <a href="../report/">technical report</a></footer>
