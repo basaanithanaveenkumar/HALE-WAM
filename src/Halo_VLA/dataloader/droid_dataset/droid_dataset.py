@@ -71,8 +71,9 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         self.geometry_cache = geometry_cache
         if geometry_cache is not None:
             for ep in self.episodes:
-                if ep["video_path"].is_file():
-                    geometry_cache.ensure(ep["video_path"])
+                for path in ep["video_paths"].values():
+                    if path.is_file():
+                        geometry_cache.ensure(path)
         # 5. Optional: frames cached on disk, and per-joint scaling of actions and states.
         self.frame_store = None
         if config.frame_cache_dir:
@@ -351,24 +352,26 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
         ep = self.episodes[number]
         history, future = self._window(t, ep["length"])
 
-        # 2. Frames.
-        if ep["video_path"].is_file():
-            images = self._frames(ep["video_path"], history)
-            future_frames = self._frames(ep["video_path"], future)
+        # 2. Frames of every camera, stacked camera-major.
+        paths = list(ep["video_paths"].values())
+        if all(path.is_file() for path in paths):
+            images = torch.cat([self._frames(path, history) for path in paths])
+            future_frames = torch.cat([self._frames(path, future) for path in paths])
         else:
-            logger.warning("Video missing: {} - using dummy frames", ep["video_path"])
-            images = self._dummy_frames(len(history))
-            future_frames = self._dummy_frames(len(future))
+            logger.warning("Video missing: {} - using dummy frames", [p for p in paths if not p.is_file()])
+            images = self._dummy_frames(len(history) * len(paths))
+            future_frames = self._dummy_frames(len(future) * len(paths))
 
         # 3. The state now, and the actions that come next.
         actions_all, states_all, _ = self._load_episode_parquet(ep["data_path"])
+        raw_states = np.array(states_all, dtype=np.float32)  # joint positions as recorded, for the consistency loss
         if self.action_scaler is not None:
             actions_all = self.action_scaler.normalise(actions_all)
             states_all = self.state_scaler.normalise(states_all)
         actions, action_mask, states, state_mask = self._slice_actions_states(actions_all, states_all, t)
 
         # 4. Conversation tokens.
-        user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=len(history))
+        user_body, asst_body = self._build_text(ep["task"] or "robot manipulation", num_images=images.size(0))
         input_ids, attention_mask_tok, labels = self._tokenise(user_body, asst_body)
 
         item = {
@@ -384,10 +387,26 @@ class DROIDDataset(DroidPromptMixin, DroidEpisodeIndexMixin, Dataset):
             "num_images": images.size(0),
             "pad_token_id": self.pad_token_id,
         }
-        # 5. The teacher's depth and normal labels of the same future frames.
-        if self.geometry_cache is not None and ep["video_path"].is_file():
-            item["future_geometry"], item["future_valid"] = self.geometry_cache.get(ep["video_path"], future)
+        # 5. The teacher's depth and normal labels of the same future frames, every camera.
+        if self.geometry_cache is not None and all(path.is_file() for path in paths):
+            labels = [self.geometry_cache.get(path, future) for path in paths]
+            item["future_geometry"] = torch.cat([g for g, _ in labels])  # [C * p, 4, H, W]
+            item["future_valid"] = torch.cat([v for _, v in labels])  # [C * p, 1, H, W]
+            if self.cfg.consistency:
+                item.update(self._consistency_fields(paths, t, future, raw_states))
         return item
+
+    def _consistency_fields(self, paths: List[Path], t: int, future: List[int], raw_states: np.ndarray) -> Dict[str, Any]:
+        """What the depth-action consistency loss needs besides the labels of the future frames:
+        the joint positions now and at each predicted moment, and the observed depth now."""
+        from Halo_VLA.data_gen.geometry_encoding import decode_depth
+
+        moments = [min(i, len(raw_states) - 1) for i in [t, *future]]
+        depth_now = []
+        for path in paths:
+            geometry, valid = self.geometry_cache.get(path, [t])
+            depth_now.append(torch.where(valid > 0.5, decode_depth(geometry[:, :1]), torch.zeros_like(valid))[0])
+        return {"joint_states": torch.from_numpy(raw_states[moments]), "depth_now": torch.stack(depth_now)}
 
     def _slice_actions_states(
         self, acts: np.ndarray, sts: np.ndarray, t: int

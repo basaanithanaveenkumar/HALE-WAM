@@ -48,6 +48,8 @@ class ConsistencyDryRun:
         for rig in self.rigs:
             sums = {"realized": [], "commanded": [], "commanded_minus_gravity": []}
             for episode in episodes:
+                if not (self.root / "kinematics" / f"episode_{episode:06d}.npz").is_file():
+                    continue  # the replay could not reproduce this episode
                 states, actions = self._episode(episode)
                 offset = torch.tensor(np.load(self.root / "kinematics" / f"episode_{episode:06d}.npz")["gravity_offset"])
                 depth = self._depth(episode, rig)

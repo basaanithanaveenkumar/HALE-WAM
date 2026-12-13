@@ -383,7 +383,9 @@ class RGBFramePredictor(nn.Module):
         #    without RGB, the last observed frame for every target (no RGB is generated to chain).
         prev_frames = None
         if last_context_frame is not None:
-            if self.targets.has_rgb:
+            if last_context_frame.dim() == 5:  # one anchor per target frame (several cameras)
+                prev_frames = last_context_frame[:, :nF]
+            elif self.targets.has_rgb:
                 prev_frames = torch.cat([last_context_frame.unsqueeze(1), future_rgb[:, :-1]], dim=1)
             else:
                 prev_frames = last_context_frame.unsqueeze(1).expand(-1, nF, -1, -1, -1)  # [B, nF, 3, H, W]
@@ -447,6 +449,7 @@ class RGBFramePredictor(nn.Module):
             if "depth" in self.targets.names:
                 out["depth_estimate"] = estimate[:, self.targets.slice("depth")]  # [n, 1, H, W] encoded
                 out["estimate_rows"] = instant.nonzero()[:, 0]  # index into B * frames
+                out["estimate_frames"] = nF
 
         # 9. Neighbouring frames should have similar velocities.
         temp_loss = torch.tensor(0.0, device=device)

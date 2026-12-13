@@ -154,6 +154,7 @@ class DroidEpisodeIndexMixin:
                 "task": task,
                 "data_path": data_path,
                 "video_path": video_path,
+                "video_paths": {cam: self._video_path(ep_idx, cam) for cam in self.camera_keys},
             })
 
         logger.info("DROIDDataset: {} usable episodes after filtering.", len(episodes))
@@ -184,13 +185,18 @@ class DroidEpisodeIndexMixin:
             / f"episode_{episode_index:06d}.parquet"
         )
 
-    def _video_path(self, episode_index: int) -> Path:
-        """Path to the MP4 for the configured camera view."""
+    @property
+    def camera_keys(self) -> List[str]:
+        """The cameras of a sample, primary first."""
+        return list(self.cfg.cameras) if self.cfg.cameras else [self.cfg.camera]
+
+    def _video_path(self, episode_index: int, camera: str | None = None) -> Path:
+        """Path to the MP4 for a camera view (the configured one by default)."""
         chunk = episode_index // self.cfg.episodes_per_chunk
         return (
             self.root
             / "videos"
             / f"chunk-{chunk:03d}"
-            / self.cfg.camera
+            / (camera or self.cfg.camera)
             / f"episode_{episode_index:06d}.mp4"
         )

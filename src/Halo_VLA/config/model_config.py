@@ -164,6 +164,7 @@ class HaloVLMConfig:
     # What the world model predicts: depth and normals by default (teacher labels from data_gen);
     # RGB only when listed. Any non-empty subset of ("rgb", "depth", "normal").
     world_model_targets: tuple = ("depth", "normal")
+    num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
     depth_loss_weight: float = 1.0
@@ -211,6 +212,15 @@ class HaloVLMConfig:
         from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 
         self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
+        if self.num_cameras < 1:
+            raise HaloVLAConfigError(f"num_cameras must be at least 1, got {self.num_cameras}")
+        if self.num_cameras > 1:
+            if "rgb" in self.world_model_targets:
+                raise HaloVLAConfigError("several cameras need world_model.targets without rgb: predicted RGB frames "
+                                         "are chained from one frame to the next, which does not cross cameras")
+            if self.num_visual_predict_frames % self.num_cameras:
+                raise HaloVLAConfigError(f"num_predict_frames ({self.num_visual_predict_frames}) must be a multiple of "
+                                         f"the {self.num_cameras} cameras: it counts every camera's frames")
 
     def __setstate__(self, state: dict) -> None:
         """Configs pickled in checkpoints from before ``world_model_targets`` keep their meaning:
