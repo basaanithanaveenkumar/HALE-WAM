@@ -27,6 +27,7 @@ from Halo_VLA.visualization.rollout.replan import Replan
 from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb
+from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
 from Halo_VLA.visualization.showcase.prediction_collector import PredictionCollector
 from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 from Halo_VLA.visualization.text_generation import generate_text
@@ -246,4 +247,116 @@ class EpochVisualizer:
         )
         if written:
             logger.info("epoch {} visualizations -> {}", epoch, ", ".join(map(str, written)))
+        return written
+
+    @torch.no_grad()
+    def render_bimanual_actor(
+        self,
+        out_dir: str | Path,
+        actor: torch.nn.Module,
+        scene_cfg: SceneConfig,
+        env_cfg: EnvConfig,
+        *,
+        seed: int = 10000,
+        max_steps: int | None = None,
+        model_name: str = "HALE-WAM PPO",
+        every: int = 4,
+    ) -> list[Path]:
+        """Roll out a bimanual Actor in MuJoCo and write all 3 default GIFs."""
+        out_path = Path(out_dir)
+        out_path.mkdir(parents=True, exist_ok=True)
+        actor_cpu = actor.to("cpu").eval()
+        env = BimanualEnv(scene_cfg, env_cfg)
+        obs = env.reset(np.random.default_rng(seed))
+        expert = ScriptedExpert(env, env.start_offset)
+        renderer = mujoco.Renderer(env.model, 224, 224)
+
+        limit = max_steps or env_cfg.max_steps
+        frames, positions, states, ctrl_cmds, expert_cmds = [], [], [], [], []
+        success = False
+        try:
+            for t in range(limit):
+                renderer.update_scene(env.data, camera="overhead_cam")
+                frames.append(renderer.render().copy())
+                positions.append(env.data.qpos.copy())
+                states.append(
+                    np.concatenate(
+                        [
+                            env.data.qpos[env.left.qadr],
+                            [env.data.ctrl[env.left.grip]],
+                            env.data.qpos[env.right.qadr],
+                            [env.data.ctrl[env.right.grip]],
+                        ]
+                    ).astype(np.float32)
+                )
+                ctrl_cmds.append(env.data.ctrl.astype(np.float32).copy())
+                expert_cmds.append(expert.control_at(t * env.config.policy_dt).astype(np.float32))
+                action = actor_cpu(torch.from_numpy(obs).float().unsqueeze(0))[0].numpy()
+                obs, _, terminated, truncated = env.step(action)
+                if env.is_success():
+                    success = True
+                if terminated or truncated:
+                    break
+        finally:
+            renderer.close()
+
+        ctrl_arr = np.stack(ctrl_cmds, axis=0)
+        expert_arr = np.stack(expert_cmds, axis=0)
+        replans: list[Replan] = []
+        stride = 16
+        for start in range(0, len(frames), stride):
+            ctx_lo = max(0, start - 2)
+            history = frames[ctx_lo : start + 1]
+            fut_hi = min(len(frames), start + 6)
+            future = frames[start + 1 : fut_hi] or [frames[-1]]
+            chunk = ctrl_arr[start : start + stride]
+            reply = f"{model_name}: step {start}/{len(frames)} (success={success})"
+            replans.append(Replan(step=start, history=history, future=future, reply=reply, chunk=chunk))
+
+        rec = EpisodeRecording(
+            task="carry_bar",
+            instruction="Carry the orange bar from the black stand to the blue stand.",
+            success=success,
+            frames=frames,
+            positions=positions,
+            states=states,
+            replans=replans,
+            expert=expert_arr,
+        )
+
+        mid = min(max(len(frames) // 3, 2), max(len(frames) - 1, 0))
+        ctx_frames = frames[max(0, mid - 2) : mid + 1]
+        fut_frames = frames[mid + 1 : min(len(frames), mid + 6)] or [frames[-1]]
+        pred = ShowcasePrediction(
+            instruction=rec.instruction,
+            context=ctx_frames,
+            future=fut_frames,
+            sampling=[[f] for f in fut_frames],
+            state=states[mid],
+            true_actions=expert_arr[mid : mid + stride],
+            predicted_actions=ctrl_arr[mid : mid + stride],
+            footnote=f"{model_name} · seed {seed} · {'solved' if success else 'rollout'}",
+            predicted_answer=f"Completed in {len(frames)} steps (success={success}).",
+            seconds=round(mid * env.config.policy_dt, 1),
+        )
+        writer = FilmWriter(gif_width=self.gif_width, video=False)
+        q_path = out_path / "quadrant"
+        writer.save(BatchQuadrantFilm(pred, pace=1.0).frames(), q_path)
+        written = [q_path.with_suffix(".gif")]
+
+        label = RunLabel("MuJoCo · ALOHA 2", model_name)
+        hand_view = HandPathView(rec, env.model, env.data, self._aloha_hands_fn(env))
+        mv_path = out_path / "rollout_model_view"
+        writer.save(ModelViewFilm(rec, hand_view, label).frames(every=every), mv_path)
+        written.append(mv_path.with_suffix(".gif"))
+
+        cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
+        try:
+            task_path = out_path / "rollout_task"
+            writer.save(TaskFilm(rec, cam, label).frames(every=every), task_path)
+            written.append(task_path.with_suffix(".gif"))
+        finally:
+            cam.close()
+
+        logger.info("bimanual visualizations -> {}", ", ".join(map(str, written)))
         return written

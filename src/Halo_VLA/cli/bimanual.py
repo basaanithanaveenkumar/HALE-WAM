@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from hale_core.config import load_registered_config
 from loguru import logger
@@ -18,12 +19,19 @@ from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 from Halo_VLA.simulation.bimanual.datagen.demo_generator import DemoGenerator
 from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read the command line."""
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", default="configs/rl/bimanual.yaml")
+    common.add_argument(
+        "--vis",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="Write quadrant.gif, rollout_model_view.gif, and rollout_task.gif (enabled by default).",
+    )
     parser = argparse.ArgumentParser(description="Behaviour cloning then PPO on a bimanual task.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demos", parents=[common], help="generate demonstrations in simulation")
@@ -47,10 +55,28 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
         actor, critic = BCTrainer(config.bc).train(DemoDataset.load(config.datagen.path))
         PolicyCheckpoint.save(config.bc.checkpoint, actor, critic)
         logger.info("saved {}", config.bc.checkpoint)
+        if getattr(args, "vis", True):
+            EpochVisualizer().render_bimanual_actor(
+                Path(config.bc.checkpoint).parent,
+                actor,
+                config.scene,
+                config.env,
+                seed=config.eval.first_seed,
+                model_name="HALE-WAM BC",
+            )
     elif args.command == "eval":
         actor, _ = PolicyCheckpoint.load(args.ckpt)
         with RolloutPool(config.scene, config.env, args.workers) as pool:
             logger.info("{}: {}", args.ckpt, Evaluator(pool, config.eval).evaluate(actor))
+        if getattr(args, "vis", True):
+            EpochVisualizer().render_bimanual_actor(
+                Path(args.ckpt).parent,
+                actor,
+                config.scene,
+                config.env,
+                seed=config.eval.first_seed,
+                model_name=f"HALE-WAM ({Path(args.ckpt).stem})",
+            )
     else:
         actor, critic = PolicyCheckpoint.load(args.ckpt or config.bc.checkpoint)
         log_module_parameters(actor, model_name="Actor (Bimanual RL)", logger_fn=logger)
@@ -62,6 +88,15 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
             logger.info("baseline before RL: {}", baseline)
             PPOTrainer(actor, critic, pool, config.ppo).train()
             logger.info("A/B  before: {}  |  after: {}", baseline, evaluator.evaluate(actor))
+        if getattr(args, "vis", True):
+            EpochVisualizer().render_bimanual_actor(
+                Path(config.ppo.checkpoint).parent,
+                actor,
+                config.scene,
+                config.env,
+                seed=config.eval.first_seed,
+                model_name="HALE-WAM PPO",
+            )
 
 
 def main(argv: list[str] | None = None) -> None:
