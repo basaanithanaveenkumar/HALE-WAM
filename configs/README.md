@@ -9,14 +9,15 @@ make trace CONFIG=configs/master/finetune.yaml
 ## Inheritance Graph
 
 ```text
-configs/base.yaml                          # Global schema defaults (Language Dream OFF, consistency ON)
-└── configs/master/base.yaml               # Master Base: LFM3 + LoRA + SigLIP + TPVFormer Tri-Planes (3 projectors) + Flow/Tokens + MeanFlow + Consistency + hf_stream
-    ├── configs/master/pretrain.yaml       # Stage 1: LFM3-1.7B-Base, flow action head, hf_stream pretrain split
-    ├── configs/master/midtrain.yaml       # Stage 2: LFM3-1.7B, flow + universal action tokens (both), hf_stream midtrain split
+configs/base.yaml                          # Global schema defaults (Language Dream OFF, consistency ON, per-epoch vis ON)
+└── configs/master/base.yaml               # Master Base: LFM3 + LoRA + SigLIP + TPVFormer Tri-Planes (3 projectors) + Flow/Tokens + MeanFlow + Consistency
+    ├── configs/master/pretrain.yaml       # Stage 1: LFM3-1.7B-Base, flow, human egocentric hand video (jesbu1/egodex_rfm)
+    ├── configs/master/midtrain.yaml       # Stage 2: LFM3-1.7B, flow + universal action tokens (both), simulation BC (ALOHA)
     └── configs/master/finetune.yaml       # Stage 3: LFM3-1.7B, flow + universal action tokens (both), hf_stream finetune split (lr=5e-5)
 
-configs/rl/vlm_ppo.yaml                    # Base VLM-rewarded PPO config (LiquidAI/LFM3-VL-2B)
+configs/rl/vlm_ppo.yaml                    # Base VLM-rewarded PPO/GRPO config (LiquidAI/LFM3-VL-2B)
 ├── configs/rl/vlm_ppo_master.yaml         # Stage 4: Post-training VLM PPO from the master pipeline
+├── configs/rl/vlm_grpo_small.yaml         # Fast VLM-rewarded GRPO simulation post-training preset
 ├── configs/rl/vlm_ppo_smoke.yaml          # Quick end-to-end smoke check
 └── configs/rl/vlm_ppo_sim_height.yaml     # Ground-truth simulator-height baseline
 ```

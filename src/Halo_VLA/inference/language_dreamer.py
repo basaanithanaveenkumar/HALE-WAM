@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import torch
 from PIL import Image
 
@@ -12,21 +10,9 @@ from Halo_VLA.dataloader.language_dataset import (
     LanguageSampleBuilder,
 )
 from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.inference.dream import Dream
 from Halo_VLA.inference.generation import generate
 from Halo_VLA.inference.model_loader import load_model
-
-
-@dataclass
-class Dream:
-    """What the model dreamed for one text.
-
-    Attributes:
-        text: the dreamed continuation, as words.
-        frames: the dreamed pictures of the next chunks, in order (text typed on white).
-    """
-
-    text: str
-    frames: list[Image.Image]
 
 
 class LanguageDreamer:

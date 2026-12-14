@@ -1,0 +1,30 @@
+# Fast VLM-rewarded GRPO preset for simulation post-training
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_grpo_small.yaml
+inherits: vlm_ppo.yaml
+variant: vlm_grpo_small
+algorithm: grpo
+output_dir: outputs/vlm_grpo_small
+
+task:
+  max_steps: 80
+
+pretrain:
+  episodes: 24
+  demo_lift: 0.05
+  epochs: 4
+  checkpoint: outputs/vlm_grpo_small/bc.pt
+
+grpo:
+  iterations: 4
+  prompts_per_iteration: 2
+  group_size: 3
+  epochs: 3
+  batch_size: 64
+  lr: 3.0e-5
+  clip: 0.2
+  kl_coef: 0.05
+  target_kl: 0.025
+  checkpoint: outputs/vlm_grpo_small/grpo.pt
+
+eval_episodes: 3
+tensorboard: true

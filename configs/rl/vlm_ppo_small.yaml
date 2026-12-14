@@ -3,6 +3,7 @@
 #   make vlm-ppo-small
 inherits: vlm_ppo.yaml
 variant: vlm_ppo_small
+algorithm: ppo
 output_dir: outputs/vlm_ppo_small
 task: {max_steps: 80}
 pretrain: {episodes: 24, demo_lift: 0.05, epochs: 4, checkpoint: outputs/vlm_ppo_small/bc.pt}
@@ -11,6 +12,11 @@ ppo:
   episodes_per_iteration: 4
   epochs: 3
   batch_size: 64
-  critic_warmup: 1
+  lr: 3.0e-5
+  target_kl: 0.025
+  ent_coef: 0.005
+  clip_vloss: true
+  critic_warmup: 2
   checkpoint: outputs/vlm_ppo_small/ppo.pt
+initial_std: 0.08
 eval_episodes: 3

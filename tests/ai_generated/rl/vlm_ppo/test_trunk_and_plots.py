@@ -9,11 +9,11 @@ from hale_core.config import load_registered_config
 from PIL import Image
 
 from Halo_VLA.config.tokens import get_token_id
-from Halo_VLA.rl.vlm_ppo.config import VlmPpoConfig  # noqa: F401  (registers the schema)
-from Halo_VLA.rl.vlm_ppo.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.vlm_ppo.rollout.judged_episode import JudgedEpisode
-from Halo_VLA.rl.vlm_ppo.trunk.hale_trunk import HaleTrunk
-from Halo_VLA.rl.vlm_ppo.trunk.prompt_encoder import PromptEncoder
+from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401  (registers the schema)
+from Halo_VLA.rl.config.trunk_config import TrunkConfig
+from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
 from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
 from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
@@ -30,10 +30,13 @@ def test_every_shipped_config_loads():
 
 
 def test_prompt_has_one_image_state_and_action_slot(tokenizer):
-    ids, mask = PromptEncoder("unused", 32, tokenizer).encode("Lift the bar.")
-    for name in ("image_token", "state_token", "action_token"):
-        assert (ids == get_token_id(f"{name}_id")).sum() == 1
-    assert ids.shape == mask.shape
+    from Halo_VLA.simulation.config.task_config import TaskConfig
+
+    for instruction in ("Lift the bar.", TaskConfig().instruction):
+        ids, mask = PromptEncoder("unused", 32, tokenizer).encode(instruction)
+        for name in ("image_token", "state_token", "action_token"):
+            assert (ids == get_token_id(f"{name}_id")).sum() == 1
+        assert ids.shape == mask.shape
 
 
 def test_trunk_features_depend_on_the_image(tokenizer):
@@ -99,6 +102,8 @@ def test_vlm_ppo_visualize_defaults_to_quadrant_only(tmp_path):
     run("visualize", cfg, all_plots=False)
     assert (tmp_path / "quadrant.gif").is_file()
     assert (tmp_path / "quadrant.png").is_file()
+    assert (tmp_path / "rollout_model_view.gif").is_file()
+    assert (tmp_path / "rollout_task.gif").is_file()
     assert not (tmp_path / "reward_film.gif").exists()
     assert not (tmp_path / "training.png").exists()
 

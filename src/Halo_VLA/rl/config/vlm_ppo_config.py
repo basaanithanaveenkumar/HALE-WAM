@@ -1,0 +1,41 @@
+"""The whole VLM-rewarded RL run (PPO or GRPO) as one YAML file."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from hale_core.config.sections.common import StrictModel
+from hale_core.registry import register_config
+from pydantic import Field
+
+from Halo_VLA.rl.config.grpo_config import GRPOConfig
+from Halo_VLA.rl.config.judge_config import JudgeConfig
+from Halo_VLA.rl.config.ppo_config import PPOConfig
+from Halo_VLA.rl.config.pretrain_config import PretrainConfig
+from Halo_VLA.rl.config.trunk_config import TrunkConfig
+from Halo_VLA.simulation.config.env_config import EnvConfig
+from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.config.task_config import TaskConfig
+
+
+@register_config("vlm_ppo")
+class VlmPpoConfig(StrictModel):
+    """Scene, task, judge, trunk, pretraining and PPO/GRPO settings."""
+
+    variant: str = "vlm_ppo"
+    device: str = "auto"
+    output_dir: str = "outputs/vlm_ppo"
+    algorithm: Literal["ppo", "grpo"] = "ppo"
+    scene: SceneConfig = Field(default_factory=SceneConfig)
+    env: EnvConfig = Field(default_factory=EnvConfig)
+    task: TaskConfig = Field(default_factory=TaskConfig)
+    judge: JudgeConfig = Field(default_factory=JudgeConfig)
+    trunk: TrunkConfig = Field(default_factory=TrunkConfig)
+    pretrain: PretrainConfig = Field(default_factory=PretrainConfig)
+    ppo: PPOConfig = Field(default_factory=PPOConfig)
+    grpo: GRPOConfig = Field(default_factory=GRPOConfig)
+    #: initial exploration standard deviation of the actor (action units)
+    initial_std: float = Field(0.08, gt=0)
+    eval_episodes: int = Field(16, gt=0)
+    eval_first_seed: int = 10_000
+    tensorboard: bool = True
