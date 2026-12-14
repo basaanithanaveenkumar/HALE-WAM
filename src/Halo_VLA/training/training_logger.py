@@ -68,7 +68,8 @@ class TrainingLogger:
         if self.writer is None:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
-                   "loss/total": out.total, **{f"loss/{k}": v for k, v in out.vis_sub.items()},
+                   "loss/total": out.total,
+                   **{(k if "/" in k else f"loss/{k}"): v for k, v in out.vis_sub.items()},
                    "optim/lr": lr, "epoch": epoch}
         for name, value in scalars.items():
             self.writer.add_scalar(name, float(value), global_step)

@@ -14,16 +14,40 @@ every training feature the VLM has.
 
 ## Vision encoder
 
-Three encoders ship, selected by `--vision_encoder`:
+Encoders ship in two groups, selected by `--vision_encoder`:
+
+**Hugging Face towers** (`models/vision_encoders/hf_vision_encoder.py`)
 
 | name | what it is | token width | tokens at 224 px | parameters | trained by default |
 |---|---|---|---|---|---|
-| `vit` (default) | the built-in `VisTransformer`, trained from scratch | 512 | 196 | 10.0M | yes |
 | `siglip` | `google/siglip-base-patch16-224` | 768 | 196 | 92.9M | no (frozen) |
+| `siglip2` | `google/siglip2-base-patch16-224` | 768 | 196 | 92.9M | no (frozen) |
 | `clip` | `openai/clip-vit-base-patch16` | 768 | 197 (class token + 196 patches) | 85.8M | no (frozen) |
+| `dinov2_small` | `facebook/dinov2-small` | 384 | 257 (class token + 256 patches) | 22.06M | no (frozen) |
+| `dinov2_base` | `facebook/dinov2-base` | from checkpoint | from checkpoint | from checkpoint | no (frozen) |
+| `internvit_300m` | `OpenGVLab/InternViT-300M-448px-V2_5` | from checkpoint | from checkpoint (448 px native) | from checkpoint | no (frozen) |
 
-The token width and count were measured with one dummy image (`examples/vision_encoder_plugin.py`);
-the count matters because the language loss offsets text positions by it.
+**timm backbones** (`models/vision_encoders/timm_vision_encoder.py`, needs `pip install -e '.[spatial]'`)
+
+| name | what it is | width | tokens at 64 px / 224 px | parameters (measured) | trained by default |
+|---|---|---|---|---|---|
+| `fastvit_t8` | `fastvit_t8`, hybrid conv + attention | 384 | 4 / 49 | 3.17M | yes (small) |
+| `fastvit_sa12` | `fastvit_sa12` | 512 | 4 / 49 | 10.41M | yes |
+| `convnext_tiny` | `convnext_tiny` | 768 | 4 / 49 | 27.82M | yes |
+| `eva02_tiny` | `eva02_tiny_patch14_224` | 192 | 4 / 256 | 5.50M | yes |
+
+Plus the built-in `vit` (default): the `VisTransformer`, trained from scratch, 512 wide, 196 tokens
+at 224 px, 10.0M parameters.
+
+The Hugging Face rows' token counts come from one dummy image; `vit`, `siglip` and `clip` widths
+were measured with `examples/vision_encoder_plugin.py`, and every builder that cannot state its
+shape is measured the same way by the factory. The count matters because the language loss offsets
+text positions by it.
+
+timm encoders use `features_only=True`, so they also expose a 2D feature map
+`(B, C, Hf, Wf)`, which is what the optional [spatial lifting](lifting.md) stage consumes.
+Hugging Face towers expose the same map through `forward_spatial()`; the built-in ViT reshapes its
+patch tokens. `encode_spatial_features(encoder, images)` returns it for any registered encoder.
 
 ```bash
 hale-wam-train --vision_encoder siglip                       # google/siglip-base-patch16-224, frozen

@@ -94,7 +94,9 @@ class HaloVLATrainingStep(nn.Module):
         # (connector query counts, pretrained encoders' token counts) is handled.
         num_prepended = logits.size(1) - input_ids.size(1)
         lang = compute_language_loss(logits, batch["labels"], num_prepended)
-        if self.consistency is not None:  # also keep the clean action chunk the head implies
+        if getattr(model.config, "action_decoding", "flow") == "tokens":
+            act, action_estimate = batch["actions"].new_zeros(()), None
+        elif self.consistency is not None:  # also keep the clean action chunk the head implies
             act, action_estimate = model.compute_flow_loss(
                 action_hiddens, batch["actions"], batch["action_mask"], return_estimate=True)
         else:
@@ -123,6 +125,8 @@ class HaloVLATrainingStep(nn.Module):
         vis_sub.pop("depth_estimate", None)  # tensors for the consistency term, not scalars to log
         vis_sub.pop("estimate_rows", None)
         vis_sub.pop("estimate_frames", None)
+        for key, value in getattr(model, "last_lifting_metrics", {}).items():
+            vis_sub[key] = value
         return StepOutput(total=total, lang=lang, act=act, vis=vis, vis_sub=vis_sub,
                           action_hiddens=action_hiddens)
 

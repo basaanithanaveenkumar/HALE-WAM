@@ -1,0 +1,16 @@
+# Mid-training on ALOHA bimanual streaming dataset (naveenkumarbasaanitha/hale-wam-aloha, split=midtrain)
+#   hale-wam-train --config configs/aloha_midtrain.yaml
+inherits: aloha_pretrain.yaml
+variant: halo_vla_aloha_midtrain
+model:
+  llm:
+    backbone: lfm3-1.7b
+    use_lora: true
+  action: {decoding: both, token_bins: 256}
+data:
+  max_seq_len: 400
+  hf_stream: {robot: aloha, stage: midtrain}
+train:
+  checkpoint: {dir: outputs/experiments/aloha_midtrain, every_n_steps: 100, keep_last: 2}
+logging:
+  tensorboard_dir: outputs/experiments/aloha_midtrain/tb

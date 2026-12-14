@@ -1,25 +1,26 @@
-"""Configurable vision encoder for Halo-VLA: built-in ViT, SigLIP or CLIP.
+"""Selectable vision encoders (built-in ViT, SigLIP/SigLIP2, CLIP, DINOv2, InternViT-300M, FastViT, timm)."""
 
-Mirrors Hale-VLM's ``vision.encoder: siglip | clip`` so both models can use the same
-pretrained towers. Every encoder maps ``(B, 3, H, W)`` images (normalised with the datasets'
-ImageNet statistics) to ``(B, N, D)`` tokens; the image projector then maps ``D -> emb_dim``."""
-
-from .vision_encoder_registry import (  # noqa: F401
+from .hf_vision_encoder import HFVisionEncoder, tokens_to_spatial_grid
+from .timm_vision_encoder import TimmVisionEncoder
+from .vision_encoder_info import VisionEncoderInfo
+from .vision_encoder_registry import (
     DEFAULT_HF_ENCODERS,
+    DEFAULT_TIMM_ENCODERS,
     ENCODER_TYPES,
     VISION_ENCODERS,
     build_vision_encoder,
+    encode_spatial_features,
 )
-from .hf_vision_encoder import DATASET_MEAN, DATASET_STD, HFVisionEncoder  # noqa: F401
-from .vision_encoder_info import VisionEncoderInfo  # noqa: F401
 
 __all__ = [
-    "DATASET_MEAN",
-    "DATASET_STD",
     "DEFAULT_HF_ENCODERS",
+    "DEFAULT_TIMM_ENCODERS",
     "ENCODER_TYPES",
-    "VISION_ENCODERS",
     "HFVisionEncoder",
+    "TimmVisionEncoder",
+    "VISION_ENCODERS",
     "VisionEncoderInfo",
     "build_vision_encoder",
+    "encode_spatial_features",
+    "tokens_to_spatial_grid",
 ]

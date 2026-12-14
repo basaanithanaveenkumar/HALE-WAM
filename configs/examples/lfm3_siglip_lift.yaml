@@ -1,0 +1,11 @@
+# LFM3-1.7B + SigLIP + BEVFormer lifting (streaming ALOHA):
+#   hale-wam-train --config configs/examples/lfm3_siglip_lift.yaml
+inherits: ../aloha_finetune.yaml
+variant: halo_vla_lfm3_siglip_bevformer
+model:
+  vision:
+    encoder: siglip
+    lifting: {type: bevformer}
+  llm:
+    backbone: lfm3-1.7b
+    use_lora: true

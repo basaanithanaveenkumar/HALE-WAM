@@ -5,7 +5,6 @@ import sys
 
 from Halo_VLA.device import get_device
 from Halo_VLA.dual_system import PRESETS as DUAL_PRESETS
-
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 
@@ -22,11 +21,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Data
     p.add_argument(
         "--dataset",
-        choices=("eo", "moma", "droid", "language"),
+        choices=("eo", "moma", "droid", "language", "hf_stream"),
         default="eo",
         help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
+             "hf_stream: per-robot HF streaming datasets (aloha/g1/droid); "
              "language: text in, the model dreams the next chunks as words and as text-on-white pictures",
     )
+    p.add_argument("--hf_robot", default="aloha", choices=("aloha", "g1", "droid"),
+                   help="Robot dataset for --dataset hf_stream (separate Hub repo per robot).")
+    p.add_argument("--hf_repo_id", default=None,
+                   help="Optional custom HF dataset repo override for --dataset hf_stream.")
+    p.add_argument("--hf_stage", default="pretrain", choices=("pretrain", "midtrain", "finetune"),
+                   help="Training stage split for --dataset hf_stream.")
     p.add_argument(
         "--droid_data_root",
         default=None,
@@ -278,7 +284,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     known, _ = p.parse_known_args(argv)
     if known.config:
-        from Halo_VLA.config.run_config import load_vla_config  # lazy: needs HaleBlocks (pydantic schemas)
+        from Halo_VLA.config.run_config import (
+            load_vla_config,  # lazy: needs HaleBlocks (pydantic schemas)
+        )
 
         run = load_vla_config(known.config)
         p.set_defaults(**run.train_arguments(), model_overrides=run.model_overrides(), run_variant=run.variant)

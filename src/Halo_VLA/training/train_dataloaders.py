@@ -5,14 +5,15 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from Halo_VLA.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 from torch.utils.data import DataLoader
 
 from Halo_VLA.dataloader.airoa_moma_dataset import build_airoa_moma_dataloader
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
 from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.dataloader.hf_streaming import build_hf_streaming_dataloader
 from Halo_VLA.dataloader.language_dataset import build_language_dataloader
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 #: ``--dataset`` -> builder ``(args, img_size, tokenizer) -> DataLoader``.
 TRAIN_DATALOADERS = NamedRegistry("training dataset")
@@ -97,6 +98,34 @@ def _build_moma_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) 
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
+    )
+
+
+@TRAIN_DATALOADERS.register_module(name="hf_stream")
+def _build_hf_stream_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
+    """Per-robot streaming dataset on Hugging Face Hub (ALOHA, G1, or DROID)."""
+    if getattr(args, "val_fraction", 0.0) > 0:
+        raise HaloVLAConfigError("hf_stream is a streaming IterableDataset and does not support val_fraction > 0")
+    return build_hf_streaming_dataloader(
+        robot=args.hf_robot,
+        repo_id=args.hf_repo_id,
+        stage=args.hf_stage,
+        batch_size=args.batch_size,
+        num_workers=0,
+        tokenizer=tokenizer,
+        img_size=img_size,
+        max_seq_len=args.max_seq_len,
+        action_dim=args.action_dim,
+        state_dim=args.state_dim,
+        num_sample_frames=args.moma_num_frames,
+        num_predict_frames=args.num_predict_frames,
+        frame_stride=args.moma_frame_stride,
+        action_horizon=args.action_chunk_size,
+        all_moments=args.droid_all_moments,
+        max_samples=args.max_samples,
+        action_tokens=args.action_decoding != "flow",
+        action_token_bins=args.action_token_bins,
+        action_token_steps=args.action_token_steps or args.action_chunk_size,
     )
 
 

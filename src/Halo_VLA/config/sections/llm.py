@@ -1,8 +1,4 @@
-"""``model.llm``: the language decoder - built-in, or any fine-tunable LLM from HaleBlocks.
-
-Same fields and semantics as Hale-VLM's ``model.llm`` section, plus ``backbone: null`` for
-Halo-VLA's own small decoder.
-"""
+"""``model.llm``: the language decoder - built-in, LFM3, Omni, or any HaleBlocks LLM."""
 
 from __future__ import annotations
 
@@ -12,28 +8,32 @@ from pydantic import field_validator
 
 from Halo_VLA.config.sections.base import VLASection
 from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.models.llm_registry import register_hale_wam_llms
 
 
 class LLMConfig(VLASection):
-    """Which LLM is the VLA's decoder and how it is fine-tuned.
+    """Which LLM is the VLA's decoder and how it is fine-tuned."""
 
-    ``backbone``: ``null`` keeps the built-in decoder (cosmo2 tokenizer); otherwise any name
-    from ``hale_core.nn.llm.list_llm_backbones()`` - text LLMs (``qwen3-1.7b``, ``smollm3-3b``,
-    ``granite4.2-3b`` ...) or text towers of natively multimodal models (``qwen3.5-4b-base``,
-    ``gemma4-e4b``, ``ministral3-3b``, ``cosmos-reason2-2b``, ``lfm2.5-vl-1.6b``,
-    ``smolvlm2-500m`` ...) - or ``custom`` with ``model_id``. Fine-tuning, as in Hale-VLM:
-    ``use_lora`` (adapters) > ``freeze_llm`` (no LLM gradients) > full fine-tuning.
-    """
-
-    ARGS = {"backbone": "llm_backbone", "model_id": "llm_model_id", "checkpoint": "llm_checkpoint",
-            "dtype": "llm_dtype", "lora_r": "llm_lora_r", "lora_alpha": "llm_lora_alpha",
-            "lora_dropout": "llm_lora_dropout", "gradient_checkpointing": "llm_gradient_checkpointing",
-            "attn_implementation": "llm_attn_implementation"}
-    OVERRIDES = {"lora_target_modules": "llm_lora_target_modules"}
+    ARGS = {
+        "backbone": "llm_backbone",
+        "model_id": "llm_model_id",
+        "checkpoint": "llm_checkpoint",
+        "dtype": "llm_dtype",
+        "lora_r": "llm_lora_r",
+        "lora_alpha": "llm_lora_alpha",
+        "lora_dropout": "llm_lora_dropout",
+        "gradient_checkpointing": "llm_gradient_checkpointing",
+        "attn_implementation": "llm_attn_implementation",
+    }
+    OVERRIDES = {
+        "lora_target_modules": "llm_lora_target_modules",
+        "trust_remote_code": "llm_trust_remote_code",
+        "omni_allow_lifting_before_projector": "omni_allow_lifting_before_projector",
+    }
 
     backbone: str | None = None
-    model_id: str | None = None            # another repo / local path of the same family
-    checkpoint: str | None = None          # HaloDiffusionLLM .pt for hale-* backbones
+    model_id: str | None = None
+    checkpoint: str | None = None
     dtype: str = "bfloat16"
     freeze_llm: bool = True
     use_lora: bool = True
@@ -41,19 +41,24 @@ class LLMConfig(VLASection):
     lora_alpha: int = 32
     lora_dropout: float = 0.05
     lora_target_modules: list[str] | None = None
-    lora_train_embeddings: bool = True     # the VLA's new special tokens must be learned
+    lora_train_embeddings: bool = True
     gradient_checkpointing: bool = False
-    attn_implementation: str | None = "sdpa"   # Gemma: eager
+    attn_implementation: str | None = "sdpa"
+    trust_remote_code: bool | None = None
+    omni_allow_lifting_before_projector: bool = False
 
     @field_validator("backbone")
     @classmethod
     def _known_backbone(cls, name: str | None) -> str | None:
         if name in (None, "custom"):
             return name
+        register_hale_wam_llms()
         from hale_core.nn.llm import is_registered, list_llm_backbones
 
         if not is_registered(name):
-            raise HaloVLAConfigError(f"unknown LLM backbone {name!r}; choose one of {list_llm_backbones()} or 'custom'")
+            raise HaloVLAConfigError(
+                f"unknown LLM backbone {name!r}; choose one of {list_llm_backbones()} or 'custom'"
+            )
         return name
 
     @field_validator("dtype")
@@ -65,7 +70,6 @@ class LLMConfig(VLASection):
 
     @property
     def finetune(self) -> str:
-        """``lora`` / ``frozen`` / ``full`` from the two flags (LoRA wins)."""
         return "lora" if self.use_lora else ("frozen" if self.freeze_llm else "full")
 
     def train_arguments(self) -> dict[str, Any]:
