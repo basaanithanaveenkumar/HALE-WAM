@@ -1,56 +1,72 @@
-"""HF Vision Encoder."""
+"""Hugging Face pretrained vision towers (SigLIP, SigLIP2, CLIP, DINOv2, InternViT-300M)."""
 
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn as nn
-from Halo_VLA.exceptions import HaloVLAConfigError
+import torch.nn.functional as F
 
 #: Statistics the VLA datasets normalise images with (``img_mean`` / ``img_std``).
 DATASET_MEAN = (0.485, 0.456, 0.406)
-
-
 DATASET_STD = (0.229, 0.224, 0.225)
 
 
 class HFVisionEncoder(nn.Module):
-    """A pretrained SigLIP / CLIP vision tower from the Hub.
+    """A pretrained Hugging Face vision tower with spatial 2D map extraction for lifting.
 
-    Images arrive normalised with ImageNet statistics; they are re-normalised to the encoder's
-    own statistics (read from its image processor) so pretrained features are not distorted.
-    When frozen the tower runs without gradients and stays in eval mode even under
-    ``model.train()``.
-
-    Args:
-        encoder: ``siglip`` or ``clip``.
-        model_id: Hub repo or local path.
-        img_size: input resolution of the VLA; must equal the encoder's native resolution.
-        freeze: keep the tower's weights fixed.
+    Supports ``siglip``, ``siglip2``, ``clip``, ``dinov2`` (small/base), and ``internvit``
+    (e.g. ``OpenGVLab/InternViT-300M-448px-V2_5``). When frozen, the tower runs without
+    gradients and stays in ``eval()`` mode under ``model.train()``.
     """
 
     def __init__(self, encoder: str, model_id: str, img_size: int, freeze: bool) -> None:
         super().__init__()
-        from transformers import AutoImageProcessor, CLIPVisionModel, SiglipVisionModel  # lazy
+        from transformers import (
+            AutoConfig,
+            AutoImageProcessor,
+            AutoModel,
+            CLIPVisionModel,
+            SiglipVisionModel,
+        )
 
-        # 1. Load the pretrained tower and check it accepts this image size.
-        cls = SiglipVisionModel if encoder == "siglip" else CLIPVisionModel
-        self.model = cls.from_pretrained(model_id)
-        native = int(self.model.config.image_size)
-        if native != img_size:
-            raise HaloVLAConfigError(f"{model_id} expects {native}px images but img_size={img_size}; set img_size={native}")
-        # 2. Find the normalisation the tower was trained with.
+        self.encoder = encoder
+        self.img_size = img_size
+
+        # 1. Load the tower.
+        if encoder == "siglip":
+            self.model = SiglipVisionModel.from_pretrained(model_id)
+        elif encoder == "clip":
+            self.model = CLIPVisionModel.from_pretrained(model_id)
+        elif encoder in {"internvit", "internvit_300m"}:
+            self.model = AutoModel.from_pretrained(model_id, trust_remote_code=True)
+        else:
+            cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+            if hasattr(cfg, "vision_config") and not hasattr(cfg, "hidden_size"):
+                self.model = AutoModel.from_pretrained(model_id, trust_remote_code=True).vision_model
+            else:
+                self.model = AutoModel.from_pretrained(model_id, trust_remote_code=True)
+
+        native = int(getattr(self.model.config, "image_size", img_size))
+        self.native_img_size = native
+        # Bilinear-resize inputs when the VLA resolution differs from the tower's native size.
+        self._resize_to_native = native != img_size
+
+        # 2. Normalisation conversion buffers.
         try:
-            proc = AutoImageProcessor.from_pretrained(model_id)
-            mean, std = proc.image_mean, proc.image_std
-        except (OSError, ValueError):  # no processor config: SigLIP's convention
+            proc = AutoImageProcessor.from_pretrained(model_id, trust_remote_code=True)
+            mean = getattr(proc, "image_mean", (0.5, 0.5, 0.5))
+            std = getattr(proc, "image_std", (0.5, 0.5, 0.5))
+        except (OSError, ValueError):
             mean, std = (0.5, 0.5, 0.5), (0.5, 0.5, 0.5)
-        # 3. The datasets normalise differently, so precompute a scale and shift that converts.
-        # x_enc = (x_data * std_d + mean_d - mean_e) / std_e  ==  x_data * scale + shift
-        scale = torch.tensor(DATASET_STD) / torch.tensor(std)
-        shift = (torch.tensor(DATASET_MEAN) - torch.tensor(mean)) / torch.tensor(std)
+        scale = torch.tensor(DATASET_STD, dtype=torch.float32) / torch.tensor(std, dtype=torch.float32)
+        shift = (
+            torch.tensor(DATASET_MEAN, dtype=torch.float32) - torch.tensor(mean, dtype=torch.float32)
+        ) / torch.tensor(std, dtype=torch.float32)
         self.register_buffer("scale", scale.view(1, 3, 1, 1), persistent=False)
         self.register_buffer("shift", shift.view(1, 3, 1, 1), persistent=False)
-        # 4. Optionally freeze it.
+
         self.frozen = freeze
         if freeze:
             self.model.requires_grad_(False)
@@ -63,11 +79,48 @@ class HFVisionEncoder(nn.Module):
     def train(self, mode: bool = True) -> HFVisionEncoder:
         super().train(mode)
         if self.frozen:
-            self.model.eval()  # frozen towers never switch dropout / norms to training mode
+            self.model.eval()
         return self
 
-    def forward(self, images: torch.Tensor) -> torch.Tensor:
-        # Re-normalise, run the tower, return fp32 tokens.
+    def _run_tower(self, images: torch.Tensor) -> torch.Tensor:
         pixel_values = images * self.scale + self.shift
+        if self._resize_to_native:
+            pixel_values = F.interpolate(
+                pixel_values,
+                size=(self.native_img_size, self.native_img_size),
+                mode="bilinear",
+                align_corners=False,
+            )
         with torch.set_grad_enabled(torch.is_grad_enabled() and not self.frozen):
-            return self.model(pixel_values=pixel_values.to(self.model.dtype)).last_hidden_state.float()
+            kwargs = {"pixel_values": pixel_values.to(self.model.dtype)}
+            if self.encoder in {"siglip2", "dinov2", "dinov2_small", "dinov2_base"}:
+                try:
+                    out = self.model(**kwargs, interpolate_pos_encoding=True)
+                except TypeError:
+                    out = self.model(**kwargs)
+            else:
+                out = self.model(**kwargs)
+            return out.last_hidden_state.float()
+
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        """``(B, 3, H, W)`` -> ``(B, N_tokens, C)``."""
+        return self._run_tower(images)
+
+    def forward_spatial(self, images: torch.Tensor) -> torch.Tensor:
+        """``(B, 3, H, W)`` -> ``(B, C, H_f, W_f)`` spatial grid (drops CLS/register tokens)."""
+        tokens = self._run_tower(images)
+        return tokens_to_spatial_grid(tokens)
+
+
+def tokens_to_spatial_grid(tokens: torch.Tensor) -> torch.Tensor:
+    """Convert ``(B, N, C)`` ViT tokens (possibly with CLS/register prefix) into ``(B, C, H, W)``."""
+    b, n, c = tokens.shape
+    side = int(math.isqrt(n))
+    if side * side == n:
+        patch_tokens = tokens
+    else:
+        # Drop leading [CLS] (+ optional register tokens) to keep the largest square patch grid.
+        side = int(math.isqrt(n - 1))
+        n_patches = side * side
+        patch_tokens = tokens[:, n - n_patches :, :]
+    return patch_tokens.transpose(1, 2).reshape(b, c, side, side).contiguous()

@@ -6,16 +6,30 @@ from collections.abc import Callable
 
 import torch
 import torch.nn as nn
-from Halo_VLA.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 
-from .hf_vision_encoder import HFVisionEncoder
+from Halo_VLA.exceptions import HaloVLAConfigError
+
+from .hf_vision_encoder import HFVisionEncoder, tokens_to_spatial_grid
+from .timm_vision_encoder import TimmVisionEncoder
 from .vision_encoder_info import VisionEncoderInfo
 
-#: Default Hub repos for the pretrained encoders (both checked on the Hub).
+#: Default Hub repos for the pretrained encoders.
 DEFAULT_HF_ENCODERS = {
-    "siglip": "google/siglip-base-patch16-224",  # Zhai et al., 2023, arXiv:2303.15343
-    "clip": "openai/clip-vit-base-patch16",  # Radford et al., 2021, arXiv:2103.00020
+    "siglip": "google/siglip-base-patch16-224",          # Zhai et al., 2023 (450M SmolVLA family)
+    "siglip2": "google/siglip2-base-patch16-224",        # Tschannen et al., 2025
+    "clip": "openai/clip-vit-base-patch16",              # Radford et al., 2021
+    "dinov2_small": "facebook/dinov2-small",             # 22M, accurate spatial VLA features
+    "dinov2_base": "facebook/dinov2-base",               # 86M, high-resolution geometric cues
+    "internvit_300m": "OpenGVLab/InternViT-300M-448px-V2_5",  # 300M compact ViT for VLAs
+}
+
+#: Default timm backbones (small edge/mobile convolutional & hybrid vision models).
+DEFAULT_TIMM_ENCODERS = {
+    "fastvit_t8": "fastvit_t8",       # ~4M params, EdgeVLA-scale real-time inference
+    "fastvit_sa12": "fastvit_sa12",   # ~11M params, FastViT with stage-4 self-attention
+    "convnext_tiny": "convnext_tiny", # ~28M params, modern isotropic conv spatial extractor
+    "eva02_tiny": "eva02_tiny_patch14_224",
 }
 
 #: name -> builder ``(config, freeze) -> (encoder, info or None)``; ``None`` means "measure it".
@@ -47,35 +61,44 @@ def _build_hub(kind: str) -> EncoderBuilder:
     return build
 
 
-VISION_ENCODERS.register_module(name="siglip", module=_build_hub("siglip"))
-VISION_ENCODERS.register_module(name="clip", module=_build_hub("clip"))
+def _build_timm(kind: str) -> EncoderBuilder:
+    def build(config, freeze: bool) -> tuple[nn.Module, None]:
+        model_name = config.vision_model_id or DEFAULT_TIMM_ENCODERS.get(kind, kind)
+        pretrained = getattr(config, "vision_pretrained", True)
+        return TimmVisionEncoder(model_name, config.img_size, freeze, pretrained=pretrained), None
+
+    build.__doc__ = f"A timm vision backbone ({kind}) with 2D spatial maps for lifting."
+    return build
+
+
+for _hf_name in DEFAULT_HF_ENCODERS:
+    VISION_ENCODERS.register_module(name=_hf_name, module=_build_hub(_hf_name))
+
+for _timm_name in DEFAULT_TIMM_ENCODERS:
+    VISION_ENCODERS.register_module(name=_timm_name, module=_build_timm(_timm_name))
+
+VISION_ENCODERS.register_module(name="timm", module=_build_timm("timm"))
 
 
 #: every registered encoder name
 ENCODER_TYPES = tuple(VISION_ENCODERS)
 
 
+def encode_spatial_features(encoder: nn.Module, images: torch.Tensor) -> torch.Tensor:
+    """Extract ``(B, C, H_f, W_f)`` spatial maps from any registered vision encoder."""
+    if hasattr(encoder, "forward_spatial"):
+        return encoder.forward_spatial(images)
+    return tokens_to_spatial_grid(encoder(images))
+
+
 def build_vision_encoder(config) -> tuple[nn.Module, VisionEncoderInfo]:
-    """The encoder ``config.vision_encoder`` selects, plus its token width and count.
-
-    * ``vit`` (default): the built-in ``VisTransformer`` - trained from scratch, ``emb_dim`` wide.
-    * ``siglip`` / ``clip``: pretrained Hub towers (frozen by default).
-
-    When the builder cannot state the token count it is measured with one dummy forward pass,
-    so it is exact. New encoders are added by registering a builder in :data:`VISION_ENCODERS`.
-
-    Raises:
-        HaloVLAConfigError: for an unregistered ``vision_encoder``.
-    """
-    # 1. Look up the builder for the configured encoder.
+    """The encoder ``config.vision_encoder`` selects, plus its token width and count."""
     kind = config.vision_encoder
     if kind not in VISION_ENCODERS:
-        raise HaloVLAConfigError(f"vision_encoder must be one of {ENCODER_TYPES}, got {kind!r}")
-    # 2. Build it; some builders already know their output shape.
+        raise HaloVLAConfigError(f"vision_encoder must be one of {list(VISION_ENCODERS)}, got {kind!r}")
     encoder, info = VISION_ENCODERS.get(kind)(config, config.resolved_vision_freeze)
     if info is not None:
         return encoder, info
-    # 3. Otherwise run one blank image to measure token width and count.
     with torch.no_grad():
         was_training = encoder.training
         encoder.eval()

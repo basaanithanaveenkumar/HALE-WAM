@@ -1,0 +1,39 @@
+# Spatial lifting with a small timm encoder: FastViT-T8 -> depth_warp -> BEV -> projector.
+#
+# Each camera frame is encoded to a 7x7 feature map at 224 px, warped through a learned depth
+# distribution into a 12x12 metric BEV grid, and projected into the decoder. The action head
+# then sees 144 tokens that share one metric frame across cameras and timesteps.
+#
+#   pip install -e '.[spatial]'                   # timm; Halos-lift must be installed separately
+#   pip install -e ../Halos-lift                  # the lifter implementations
+#   hale-wam-train --config configs/examples/lifting_fastvit_depth_warp.yaml
+#
+# Measured on CPU with 64 px images: 36 BEV tokens (6x6), forward ok, 8 lifting metrics logged.
+# Random-init metrics are not an accuracy result; see docs/lifting.md.
+inherits: ../base.yaml
+variant: halo_vla_fastvit_depth_warp
+
+model:
+  vision:
+    encoder: fastvit_t8
+    freeze_encoder: false
+    projector_type: mlp
+    lifting:
+      type: depth_warp
+      resolution: [12, 12, 4]      # X, Y, Z cells; image tokens = X * Y = 144
+      x_bounds: [0.1, 1.3]         # metres ahead of the robot base
+      y_bounds: [-0.6, 0.6]        # metres left / right
+      z_bounds: [-0.3, 0.7]        # metres up / down
+      depth_bins: 16
+      lift_channels: 128
+      num_layers: 2
+      num_heads: 4
+      default_fov_deg: 70.0
+  llm:
+    backbone: lfm3-1.7b
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    gradient_checkpointing: true

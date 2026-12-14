@@ -68,6 +68,36 @@ flowchart LR
 | `--llm_dtype` | `bfloat16` | weight dtype |
 | `--llm_gradient_checkpointing` | off | trade compute for activation memory |
 
+## LFM3 (LiquidAI): the recommended default
+
+`lfm3-1.7b` is the default choice when a pretrained backbone is wanted: 1.73B parameters, a hybrid
+decoder (full attention + short convolutions + SwiGLU), and `auto_map` custom modelling code, so
+the loader passes `trust_remote_code=True` automatically (`llm_trust_remote_code` overrides it).
+
+| name | repo | parameters | notes |
+|---|---|---|---|
+| `lfm3-1.7b` | `LiquidAI/LFM3-1.7B` | 1.73B | recommended default |
+| `lfm3-1.7b-base` | `LiquidAI/LFM3-1.7B-Base` | 1.73B | base model, no instruction tuning |
+| `lfm3-omni-2b` | `LiquidAI/LFM3-Omni-2B` | 2B | replaces encoder + projector too, see [`omni_backbone.md`](omni_backbone.md) |
+
+LoRA targets are the decoder's real layer names (`q_proj`, `k_proj`, `v_proj`, `o_proj`,
+`in_proj`, `out_proj`, `w1`, `w2`, `w3`), from `models/llm_registry.py`.
+
+Measured on CPU, 64 px images, `llm_finetune: frozen`, FastViT-T8 encoder:
+
+```
+build 93.1 s (1.73B weights) | vision tokens 4 | forward 0.6 s | trainable 0 / 1,728,801,536
+```
+
+That is a wiring check - the loop runs and shapes line up - not a quality result. Pairing the 1.7B
+decoder with a 3.17M vision encoder keeps the vision side small; see
+`configs/examples/llm_lfm3_1_7b.yaml`.
+
+```bash
+hale-wam-train --config configs/examples/llm_lfm3_1_7b.yaml
+hale-wam-train --llm_backbone lfm3-1.7b --llm_finetune lora --llm_lora_r 16
+```
+
 ## LoRA on a pretrained LLM: what trains, and what it costs
 
 LoRA (low-rank adaptation) leaves every pretrained weight fixed and learns two small matrices

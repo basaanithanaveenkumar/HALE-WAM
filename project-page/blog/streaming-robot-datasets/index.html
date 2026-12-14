@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Per-robot streaming datasets on Hugging Face · HALE-WAM blog</title>
+  <meta name="description" content="Splitting ALOHA, Unitree G1, and DROID into separate public Hugging Face streaming Parquet repositories for pretraining, mid-training, and finetuning.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Topic: Streaming Data</p>
+    <h1>Per-robot <em>streaming datasets</em> on Hugging Face</h1>
+    <p class="dek">No 14 GB local folders, no upfront video downloads: ALOHA, Unitree G1, and DROID each have their own public Hugging Face streaming repo with pretrain, midtrain, and finetune splits.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>8 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#repos">One repo per robot</a></li>
+        <li><a href="#stages">Pretraining, mid-training, finetuning</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Previously, training configs expected local `outputs/data/<robot>` folders totaling gigabytes of MP4s and caches, and a single combined Hub archive mixed robots with incompatible joint dimensions (14-DoF ALOHA vs 29-DoF G1 vs 7-DoF DROID). Moreover, `datasets.load_dataset(..., streaming=True)` couldn't stream frames directly because MP4 videos sat outside the Parquet tables.</p>
+
+      <h2 id="what">What</h2>
+      <p>We built `RobotStreamingBuilder` (`src/Halo_VLA/data_gen/streaming_builder.py`, `examples/publish_robot_datasets.py`) and `StreamingRobotDataset` (`src/Halo_VLA/dataloader/hf_streaming/`). Each robot now has its own public Parquet streaming repo on Hugging Face with embedded 224×224 JPEG frames and deterministic `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits — wired into `hale-wam-train --dataset hf_stream`.</p>
+
+      <div class="metric-row">
+        <div class="metric-pill"><small>ALOHA</small><strong>140 eps</strong><span>14-DoF · 10 Parquet shards · <code>hale-wam-aloha</code></span></div>
+        <div class="metric-pill"><small>Unitree G1</small><strong>90 eps</strong><span>29-DoF · 7 Parquet shards · <code>hale-wam-g1</code></span></div>
+        <div class="metric-pill"><small>DROID</small><strong>1 ep</strong><span>7-DoF · 3 Parquet shards · <code>hale-wam-droid</code></span></div>
+      </div>
+
+      <h2 id="repos">1. One repo per robot</h2>
+      <ul>
+        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-aloha">naveenkumarbasaanitha/hale-wam-aloha</a> (ALOHA bimanual, 14-DoF)</li>
+        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-g1">naveenkumarbasaanitha/hale-wam-g1</a> (Unitree G1 humanoid, 29-DoF)</li>
+        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-droid">naveenkumarbasaanitha/hale-wam-droid</a> (Franka DROID, 7-DoF)</li>
+      </ul>
+
+      <h2 id="stages">2. Pretraining, mid-training, and finetuning configs</h2>
+      <p>Each stage has ready-to-run YAML configs (`configs/aloha_pretrain.yaml`, `configs/aloha_midtrain.yaml`, `configs/aloha_finetune.yaml`, and `g1_*` equivalents) that stream directly from the corresponding split, and `aloha_bimanual_bc.yaml` / `g1_humanoid_bc.yaml` now default to `hf_stream`.</p>
+
+      <h2 id="limits">3. Honest limits</h2>
+      <ul>
+        <li>Streaming `IterableDataset` does not support random-access `val_fraction &gt; 0` splitting; held-out evaluation requires a separate split or map-style dataset.</li>
+        <li>`hale-wam-droid` only contains the single episode (`episode_000000`) whose parquet and video were present in `hale-wam-data`.</li>
+      </ul>
+    </article>
+  </div>
+
+  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# LiquidAI/LFM3-Omni-2B with optional pre-projector 3D lifting (BEVFormer before Omni projector):
+#   hale-wam-train --config configs/examples/omni_lift.yaml
+inherits: ../aloha_finetune.yaml
+variant: halo_vla_lfm3_omni_lift
+model:
+  vision:
+    lifting: {type: bevformer}
+  llm:
+    backbone: lfm3-omni-2b
+    use_lora: true
+    omni_allow_lifting_before_projector: true

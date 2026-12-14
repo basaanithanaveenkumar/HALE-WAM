@@ -1,14 +1,30 @@
 # Changelog
 
-## [Unreleased] - PPO with a plug-and-play vision-language reward
+## [Unreleased] - LFM3 backbones, spatial lifting and streaming datasets
 
 ### Added
-- `hale-wam-vlm-ppo` (`src/Halo_VLA/rl/vlm_ppo`, `configs/rl/vlm_ppo*.yaml`): four stages — behaviour-clone a frozen trunk, probe the judge against the true bar height (Spearman, AUC), run PPO on judge scores, and draw the training curve, reward film and fidelity plot. A paired before/after evaluation on the same seeds reports the change PPO made.
-- `REWARD_JUDGES` registry (`vlm_rating`, `vlm_yes_no`, `sim_height`) and `VLM_MODELS` (`lfm3_vl_2b`, `qwen2_5_vl_3b`, `smolvlm2_256m`). A full Hub id also works, so a new judge model needs no code change. Default judge model is `LiquidAI/LFM3-VL-2B`.
-- `docs/vlm_ppo.md`: the pipeline, the judge registry, measured fidelity (Spearman 0.46–0.53, AUC 0.81–0.87 with Qwen2.5-VL-3B) and the limits (no closed-loop LFM3-VL run yet; ~30 ms per query).
+- `rl/vlm_ppo/`: PPO with plug-and-play VLM reward judges (`VLM_MODELS` defaulting to `LiquidAI/LFM3-VL-2B` alongside `qwen3-vl-2b`, `qwen2.5-vl-3b`, `smolvlm2-500m`), `hale-wam-vlm-ppo`, `docs/vlm_ppo.md`, and `project-page/blog/ppo-vlm-reward/`.
+- Redesigned topic-based blog index (`project-page/blog/index.html`) + new posts (`vita-wam`, `meanflow`, `alignment-depth-language-action`, `vision-backbones-and-lifting`, `lfm3-backbones-lora`, `lfm3-omni`, `streaming-robot-datasets`, `ppo-vlm-reward`) and updated `docs/blog/README.md`.
+- Per-robot streaming Hub datasets (`naveenkumarbasaanitha/hale-wam-aloha`, `naveenkumarbasaanitha/hale-wam-g1`, `naveenkumarbasaanitha/hale-wam-droid`) with `pretrain`/`midtrain`/`finetune` splits, `hf_stream` dataloader & configs (`aloha_{pretrain,midtrain,finetune}.yaml`, `g1_{pretrain,midtrain,finetune}.yaml`), and `lfm3-1.7b-base` default in `configs/base.yaml`.
+- `models/llm_registry.py`: registers `lfm3-1.7b` (recommended default text backbone), `lfm3-1.7b-base` and `lfm3-omni-2b` in HaleBlocks' LLM registry, with `trust_remote_code` selected automatically for these repos.
+- `models/omni/lfm3_omni_decoder.py`: `LiquidAI/LFM3-Omni-2B` as a whole vision + projector + decoder backbone. `llm_backbone: lfm3-omni-2b` builds no separate encoder; `model.llm.omni_allow_lifting_before_projector: true` inserts the spatial lifter between the vision tower and `multi_modal_projector`. Measured smoke: encode `(1, 4, 2048)` at 64 px, hidden 2048, logits `(1, 3, 125044)`.
+- `nn/lifting/`: `SpatialLifter` wrapping Halos-lift lifters (`simple_bev`, `mlp_view`, `depth_warp`, `lift_splat`, `bevformer`, `tpvformer`, `tiim`, `alpamayo`), a canonical pinhole rig, and `LiftingMetrics` (`pre_norm`, `norm_ratio`, `effective_rank`, `token_cosine_sim`, ...).
+- `config/sections/vision/lifting_config.py` and a `model.vision.lifting` block in `configs/base.yaml`; `docs/lifting.md`.
+- `models/vision_encoders/timm_vision_encoder.py`: FastViT, ConvNeXt and EVA-02 with 2D feature maps (`pip install -e '.[spatial]'`); `siglip2`, `dinov2_small/base` and `internvit_300m` HF towers; `forward_spatial()` / `encode_spatial_features()` for every encoder.
+- `dataloader/hf_streaming/` and `data_gen/streaming_builder.py`: per-robot Parquet streaming datasets (frame JPEG + state + action + task, 60/25/15 pretrain/midtrain/finetune) and `examples/publish_robot_datasets.py`.
+- `configs/examples/llm_lfm3_1_7b.yaml`, `configs/examples/llm_lfm3_omni_2b.yaml`, `configs/examples/lifting_fastvit_depth_warp.yaml`.
+- `docs/omni_backbone.md`, `docs/lifting.md`, and a per-robot streaming section in `docs/hf_dataset.md`.
 
 ### Changed
-- `judge.model_id` accepts a `VLM_MODELS` alias; `VlmModel` passes `trust_remote_code=True` (LFM3-VL ships its architecture as Hub code).
+- `models/halo_vla/halo_vlm.py`: optional lifting between encoder and projector, Omni backbone branch, lift metrics exposed as `last_lifting_metrics`.
+- `training/training_logger.py`: `lifting/*` keys keep their prefix instead of becoming `loss/lifting/*`.
+- `config/tokens.py`: universal special-token registration (`register_universal_special_tokens`, `sync_config_token_ids`) so any tokenizer gets the VLA + discrete action tokens.
+- `action_tokens/action_token_vocab.py`: `ActionTokenVocab.for_tokenizer()` resolves the token ids per tokenizer instead of assuming the cosmo2 layout.
+- `models/language_decoder.py`: registers the universal tokens (including `<act_k>`) before fine-tuning.
+- `vision_encoder` names are no longer limited to `vit`/`siglip`/`clip` in the docs, CLI help or config comments; any registered encoder is accepted.
+
+### Fixed
+- `StreamingRobotDataset` loaded `split="pretrain"` directly, but `datasets` collapsed `data/pretrain-*.parquet` into a single `train` split and raised `Bad split: pretrain`. It now names the shards per stage (`data_files={"pretrain": "data/pretrain-*.parquet"}`), verified streaming both repos cold.
 
 ## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
 
