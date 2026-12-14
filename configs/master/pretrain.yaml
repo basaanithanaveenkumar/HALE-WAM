@@ -1,9 +1,10 @@
-# Stage 1: Pretrain (directly inherits configs/master/base.yaml)
+# Stage 1: Pretrain on Streaming Human Egocentric Hand Video (jesbu1/egodex_rfm)
 # Overrides vs master/base.yaml:
+#   - model.llm.backbone: lfm3-1.7b-base
+#   - data.dataset: egocentric (streaming human hand manipulation clips)
 #   - model.action.decoding: flow
-#   - data.max_seq_len: 256, hf_stream.stage: pretrain
 #   - train.checkpoint / logging paths
-# Run: make pretrain [ROBOT=aloha|g1|droid]
+# Run: make pretrain
 inherits: base.yaml
 variant: halo_vla_master_pretrain
 
@@ -14,8 +15,12 @@ model:
     decoding: flow
 
 data:
+  dataset: egocentric
   max_seq_len: 256
+  max_samples: 500
   hf_stream:
+    repo_id: jesbu1/egodex_rfm
+    egocentric_config: egodex_test
     stage: pretrain
 
 train:

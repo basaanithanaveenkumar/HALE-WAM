@@ -17,8 +17,8 @@ pytestmark = pytest.mark.skipif(
 
 
 def configs():
-    from Halo_VLA.rl.mujoco.config import EnvConfig, HaleSimConfig
-    from Halo_VLA.rl.mujoco.envs import TaskCatalog
+    from Halo_VLA.rl.config import EnvConfig, HaleSimConfig
+    from Halo_VLA.simulation.mujoco import TaskCatalog
 
     sim = HaleSimConfig(sim_dir=str(SIM), menagerie_dir=str(REPO / "outputs/data/mujoco_menagerie"))
     return [
@@ -28,7 +28,7 @@ def configs():
 
 
 def test_every_task_resets_the_same_way_and_steps():
-    from Halo_VLA.rl.mujoco.envs import HaleSimEnvBuilder
+    from Halo_VLA.simulation.mujoco import HaleSimEnvBuilder
 
     tasks = configs()
     assert len(tasks) == 9

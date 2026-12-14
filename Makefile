@@ -29,13 +29,13 @@ trace:
 	$(UV_RUN) python -m Halo_VLA.config.trace $(CONFIG)
 
 pretrain:
-	$(UV_RUN) hale-wam-train --config configs/master/pretrain.yaml --hf_robot $(ROBOT) --llm_dtype $(LLM_DTYPE)
+	$(UV_RUN) hale-wam-train --config configs/master/pretrain.yaml --llm_dtype $(LLM_DTYPE)
 
 midtrain:
-	$(UV_RUN) hale-wam-train --config configs/master/midtrain.yaml --hf_robot $(ROBOT) --llm_dtype $(LLM_DTYPE)
+	$(UV_RUN) hale-wam-train --config configs/master/midtrain.yaml --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(PRETRAIN_CKPT)),--init_from $(PRETRAIN_CKPT),)
 
 finetune:
-	$(UV_RUN) hale-wam-train --config configs/master/finetune.yaml --hf_robot $(ROBOT) --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(MIDTRAIN_CKPT)),--resume $(MIDTRAIN_CKPT),)
+	$(UV_RUN) hale-wam-train --config configs/master/finetune.yaml --hf_robot $(ROBOT) --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(MIDTRAIN_CKPT)),--init_from $(MIDTRAIN_CKPT),)
 
 master: pretrain midtrain finetune
 
@@ -48,11 +48,17 @@ vlm-ppo:
 vlm-ppo-small:
 	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_small.yaml
 
+vlm-grpo-small:
+	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_grpo_small.yaml
+
 vlm-ppo-smoke:
 	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_smoke.yaml
+
+profile:
+	$(UV_RUN) hale-wam-profile --config configs/master/pretrain.yaml --inference-only
 
 test:
 	$(UV_RUN) pytest tests/ai_generated -q -m "not slow"
 
 lint:
-	$(UV_RUN) ruff check --ignore N999,N812,N806 src/Halo_VLA examples tests/ai_generated
+	$(UV_RUN) ruff check --ignore N999,N812,N806 src/Halo_VLA tests/ai_generated

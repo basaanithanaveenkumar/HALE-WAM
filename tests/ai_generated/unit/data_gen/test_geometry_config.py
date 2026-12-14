@@ -63,8 +63,8 @@ def test_master_configs_keep_language_dream_disabled_and_validate_geometry():
     assert master.model_overrides["lifting_type"] == "tpvformer"
     assert master.model_overrides["lifting_output_triplanes"] is True
     assert master.action_decoding == "both"
-    assert pre.action_decoding == "flow" and pre.hf_stage == "pretrain"
-    assert mid.action_decoding == "both" and mid.hf_stage == "midtrain"
+    assert pre.action_decoding == "flow" and pre.dataset == "egocentric"
+    assert mid.action_decoding == "both" and mid.dataset == "simulation_bc"
     assert ft.action_decoding == "both" and ft.hf_stage == "finetune"
 
     for cfg in (master, pre, mid, ft):

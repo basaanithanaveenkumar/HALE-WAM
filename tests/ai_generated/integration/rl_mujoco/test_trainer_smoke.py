@@ -7,8 +7,8 @@ import pytest
 import torch
 
 from Halo_VLA.cli.rl_mujoco import main
-from Halo_VLA.rl.mujoco.algorithms import AlgorithmConfig, OnPolicyAlgorithm
-from Halo_VLA.rl.mujoco.registry import ALGORITHMS
+from Halo_VLA.rl.algorithms import AlgorithmConfig, OnPolicyAlgorithm
+from Halo_VLA.rl.registry import ALGORITHMS
 
 pytest.importorskip("gymnasium.envs.mujoco")
 BASE = Path(__file__).parents[4] / "configs" / "rl_mujoco" / "base.yaml"

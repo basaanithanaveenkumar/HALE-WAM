@@ -1,6 +1,6 @@
 import numpy as np
 
-from Halo_VLA.rl.mujoco.normalization import ObservationNormalizer, RewardScaler, RunningMeanStd
+from Halo_VLA.rl.normalization import ObservationNormalizer, RewardScaler, RunningMeanStd
 
 
 def test_running_statistics_equal_numpy_over_all_batches():

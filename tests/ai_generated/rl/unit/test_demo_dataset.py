@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from Halo_VLA.exceptions import DatasetNotFoundError
-from Halo_VLA.rl.bimanual.datagen.demo_dataset import DemoDataset
+from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 
 
 def test_returns_discount_towards_each_episode_end():

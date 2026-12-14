@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from Halo_VLA.rl.bimanual.ppo.advantage_estimator import AdvantageEstimator
+from Halo_VLA.rl.algorithms.advantage_estimator import AdvantageEstimator
 
 
 def test_terminated_episode_ignores_last_value():

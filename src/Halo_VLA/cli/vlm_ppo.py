@@ -8,8 +8,9 @@ from hale_core.config import load_registered_config
 from loguru import logger
 
 from Halo_VLA.exceptions import HaloVLAError
-from Halo_VLA.rl.vlm_ppo.config import VlmPpoConfig
-from Halo_VLA.rl.vlm_ppo.vlm_ppo_pipeline import VlmPpoPipeline
+from Halo_VLA.rl.config import VlmPpoConfig
+from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
+from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
 from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
@@ -44,6 +45,14 @@ def run(stage: str, config: VlmPpoConfig, all_plots: bool = False) -> None:
         pipeline.train()
     if stage in ("visualize", "all"):
         written = [QuadrantFilm().render(out, out / "quadrant.gif")]
+        written.extend(
+            EpochVisualizer().render_rollouts(
+                out,
+                model_name=f"HALE-WAM {getattr(config, 'algorithm', 'ppo').upper()}",
+                rollout_task=True,
+                rollout_model_view=True,
+            )
+        )
         if all_plots:
             written.extend(
                 [

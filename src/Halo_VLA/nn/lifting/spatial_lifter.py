@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
@@ -11,20 +10,10 @@ from lifting.geometry import Cameras, DepthBins, GridSpec
 from lifting.lifters import LIFTERS
 
 from .lifting_metrics import LiftingMetrics
+from .lifting_output import LiftingOutput
 
 #: Supported lifter names in HALE-WAM (``"none"`` disables lifting).
 LIFTING_TECHNIQUES: tuple[str, ...] = ("none", *LIFTERS.names())
-
-
-@dataclass
-class LiftingOutput:
-    """Result of :class:`SpatialLifter`: flattened tokens, 2D BEV map, optional tri-planes, and TB metrics."""
-
-    tokens: torch.Tensor
-    bev_map: torch.Tensor
-    metrics: dict[str, torch.Tensor]
-    planes: dict[str, torch.Tensor] | None = None
-    plane_tokens: dict[str, torch.Tensor] | None = None
 
 
 class SpatialLifter(nn.Module):

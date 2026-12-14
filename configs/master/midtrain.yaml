@@ -1,8 +1,8 @@
-# Stage 2: Midtrain (directly inherits configs/master/base.yaml)
+# Stage 2: Midtrain via Behavior Cloning (BC) from MuJoCo ALOHA Simulation
 # Overrides vs master/base.yaml:
 #   - model.llm.backbone: lfm3-1.7b
-#   - model.action.decoding: both (Flow Matching + discrete action tokens)
-#   - data.hf_stream.stage: midtrain
+#   - model.action.decoding: both (Flow Matching + discrete universal <act_*> tokens)
+#   - data.dataset: simulation_bc (live MuJoCo ALOHA scripted expert episodes)
 #   - train.lr: 8.0e-5, checkpoint / logging paths
 # Run: make midtrain [PRETRAIN_CKPT=outputs/experiments/master_pretrain/halo_vla_epoch3.pt]
 inherits: base.yaml
@@ -16,7 +16,9 @@ model:
     token_bins: 256
 
 data:
+  dataset: simulation_bc
   max_seq_len: 400
+  max_samples: 500
   hf_stream:
     stage: midtrain
 

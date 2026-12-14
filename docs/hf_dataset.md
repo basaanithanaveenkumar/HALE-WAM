@@ -11,7 +11,7 @@ Public combined archive: <https://huggingface.co/datasets/naveenkumarbasaanitha/
 
 ## Per-robot streaming datasets (default for training)
 
-Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits and embedded JPEG camera frames (`examples/publish_robot_datasets.py`):
+Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits and embedded JPEG camera frames (`hale-wam-publish datasets`, `src/Halo_VLA/hub/dataset_publisher.py`):
 
 | robot | public repo | action / state dim | splits |
 |---|---|---|---|
@@ -122,17 +122,7 @@ afterwards (`configs/aloha_bimanual_bc.yaml`, `configs/g1_humanoid_bc.yaml`).
 
 ## Upload it again
 
-`examples/hub_dataset_upload.py` is the script that produced the repo. It publishes the six
-folders by allow-pattern (no 6.9 GB staging copy) and the card:
-
-```bash
-python examples/hub_dataset_upload.py            # dry run: folders, files, bytes
-python examples/hub_dataset_upload.py --push     # create the repo, upload, then the card
-```
-
-An interrupted upload resumes when the same command is re-run (`hf upload` reports
-`1,150 committed in 4 commit(s)` and continues). The card is `docs/hf_dataset_card.md`, so the repo
-stays described even with `outputs/data` emptied.
+Use `hale-wam-publish datasets` (`src/Halo_VLA/hub/dataset_publisher.py`) to build local Parquet shards and upload per-robot splits:
 
 ## Stream per robot: pretrain / midtrain / finetune
 
@@ -179,12 +169,12 @@ batch = next(iter(loader))                # images (B, 3, 3, 224, 224), actions 
 windows that match `eo_collate_fn`, so it drops into the existing trainers. It shards by
 `(rank, worker)` so DDP and `num_workers > 0` do not overlap, and decodes JPEG in memory.
 
-Rebuild and republish with `examples/publish_robot_datasets.py` (it downloads the source folder
+Rebuild and republish with `hale-wam-publish datasets` (it downloads the source folder
 from `hale-wam-data` and writes `data/` + a dataset card):
 
 ```bash
-python examples/publish_robot_datasets.py                 # build under /tmp/hale_wam_streaming
-python examples/publish_robot_datasets.py --robots aloha --push
+uv run --no-sync hale-wam-publish datasets               # build under /tmp/hale_wam_streaming
+uv run --no-sync hale-wam-publish datasets --robots aloha --push
 ```
 
 ### Limits
