@@ -160,11 +160,13 @@ train:
   nproc: 0                        # DDP processes: 0 = every visible CUDA GPU (docs/distributed.md)
 
 data:
-  dataset: eo                     # eo | moma | droid
+  dataset: eo                     # eo | moma | droid | hf_stream (never `language` by default)
   subset: interleave-temporal     # EO-Data1.5M subset
   num_workers: 4
   max_seq_len: 256
   max_samples: 2000               # null = the whole dataset
+  language:
+    enabled: false                # language dream disabled by default
   droid:
     data_root: null
     camera: observation.images.exterior_image_1_left

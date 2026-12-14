@@ -1,0 +1,32 @@
+# Stage 3: Finetune / SFT (directly inherits configs/master/base.yaml)
+# Overrides vs master/base.yaml:
+#   - model.llm.backbone: lfm3-1.7b
+#   - model.action.decoding: both (Flow Matching + discrete action tokens)
+#   - data.hf_stream.stage: finetune
+#   - train.epochs: 5, train.lr: 5.0e-5, checkpoint / logging paths
+# Run: make finetune [MIDTRAIN_CKPT=outputs/experiments/master_midtrain/halo_vla_epoch3.pt]
+inherits: base.yaml
+variant: halo_vla_master_finetune
+
+model:
+  llm:
+    backbone: lfm3-1.7b
+  action:
+    decoding: both
+    token_bins: 256
+
+data:
+  max_seq_len: 400
+  hf_stream:
+    stage: finetune
+
+train:
+  epochs: 5
+  lr: 5.0e-5
+  checkpoint:
+    dir: outputs/experiments/master_finetune
+    every_n_steps: 100
+    keep_last: 2
+
+logging:
+  tensorboard_dir: outputs/experiments/master_finetune/tb
