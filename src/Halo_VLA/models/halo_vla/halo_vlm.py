@@ -12,11 +12,13 @@ from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.models.halo_vla.visual_prediction_mixin import VisualPredictionMixin
 from Halo_VLA.nn.projectors import build_image_projector
 from Halo_VLA.models.language_decoder import PretrainedLanguageDecoder
+from Halo_VLA.models.omni import Lfm3OmniDecoder
 from Halo_VLA.nn.heads import LMHead
 from Halo_VLA.nn.heads import StateEncoder
 from Halo_VLA.nn.backbones import DecoderTransformer
+from Halo_VLA.nn.lifting import SpatialLifter
 from Halo_VLA.nn.mot import ExpertAssignment, MoTTransformer
-from Halo_VLA.models.vision_encoders import build_vision_encoder
+from Halo_VLA.models.vision_encoders import build_vision_encoder, encode_spatial_features
 from Halo_VLA.nn.positional import build_positional_encoding
 
 
@@ -54,17 +56,58 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             config = HaloVLMConfig(**kwargs)
         self.config = config
         network_config = config
+        self.last_lifting_metrics: dict[str, torch.Tensor] = {}
 
-        # 1. Vision encoder. Its output width feeds the projector, and its token count is needed
-        # later to line the language loss up with the text.
-        self.vit_vision_encoder, vision = build_vision_encoder(network_config)
-        if network_config.vision_encoder != "vit":
-            network_config.proj_vision_dim = vision.output_dim
-        network_config.vision_num_tokens = vision.num_tokens
-        # 2. Language decoder: a pretrained LLM when config.llm_backbone is set, else the built-in one.
-        # The LLM is built first because it overwrites the special-token ids and vocab size in the
-        # config, which the components below read.
-        self.language = PretrainedLanguageDecoder(network_config) if network_config.uses_pretrained_llm else None
+        # 1. Vision encoder + optional spatial lifting, OR end-to-end Omni backbone.
+        self.omni: Lfm3OmniDecoder | None = None
+        self.spatial_lifter: SpatialLifter | None = None
+        if network_config.uses_omni_backbone:
+            self.omni = Lfm3OmniDecoder(network_config)
+            self.vit_vision_encoder = None
+            self.language = self.omni
+            network_config.vision_num_tokens = self.omni.num_tokens_per_image
+        else:
+            self.vit_vision_encoder, vision = build_vision_encoder(network_config)
+            if network_config.lifting_type != "none":
+                with torch.no_grad():
+                    was_training = self.vit_vision_encoder.training
+                    self.vit_vision_encoder.eval()
+                    dummy_spatial = encode_spatial_features(
+                        self.vit_vision_encoder,
+                        torch.zeros(1, network_config.in_chans, network_config.img_size, network_config.img_size),
+                    )
+                    self.vit_vision_encoder.train(was_training)
+                _, c_feat, h_f, w_f = dummy_spatial.shape
+                lift_out_ch = network_config.lifting_out_channels or c_feat
+                self.spatial_lifter = SpatialLifter(
+                    lifting_type=network_config.lifting_type,
+                    in_channels=c_feat,
+                    out_channels=lift_out_ch,
+                    image_size=(network_config.img_size, network_config.img_size),
+                    feature_size=(h_f, w_f),
+                    num_cameras=network_config.num_cameras,
+                    lift_channels=network_config.lifting_channels,
+                    x_bounds=network_config.lifting_x_bounds,
+                    y_bounds=network_config.lifting_y_bounds,
+                    z_bounds=network_config.lifting_z_bounds,
+                    resolution=network_config.lifting_resolution,
+                    num_layers=network_config.lifting_num_layers,
+                    num_heads=network_config.lifting_num_heads,
+                    depth_bins=network_config.lifting_depth_bins,
+                    default_fov_deg=network_config.lifting_default_fov_deg,
+                )
+                network_config.proj_vision_dim = lift_out_ch
+                network_config.vision_num_tokens = self.spatial_lifter.num_tokens
+            else:
+                if network_config.vision_encoder != "vit":
+                    network_config.proj_vision_dim = vision.output_dim
+                network_config.vision_num_tokens = vision.num_tokens
+            # 2. Language decoder: a pretrained LLM when config.llm_backbone is set, else built-in.
+            self.language = PretrainedLanguageDecoder(network_config) if network_config.uses_pretrained_llm else None
+            if self.language is None and network_config.action_decoding != "flow":
+                min_vocab = 49156 + int(network_config.action_token_bins)
+                if network_config.vocab_size < min_vocab:
+                    network_config.vocab_size = min_vocab
         # Without an LLM the decoder is our own: a single causal transformer, or a mixture of
         # transformers (one per kind of token) when config.use_mot is set. Only one of them exists.
         self.causal_decoder = None
@@ -100,8 +143,12 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                 theta=network_config.rope_theta,
             )
             self.lm_head = LMHead(hidden_size=network_config.emb_dim, vocab_size=network_config.vocab_size)
-        # 3. Turn vision features and robot state into decoder-width tokens.
-        self.image_projector = build_image_projector(network_config)
+        # 3. Turn vision features and robot state into decoder-width tokens (projector always trainable).
+        if self.omni is not None:
+            self.image_projector = None
+        else:
+            self.image_projector = build_image_projector(network_config)
+            self.image_projector.requires_grad_(True)
         self.state_encoder = StateEncoder(config=network_config)
 
         # 4. Action head: predicts a whole flattened chunk (chunk_size * action_dim) per <halo_action>.
@@ -143,8 +190,16 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         pooled_frames: list[torch.Tensor] = []
         # Encode and project each frame, keep one pooled vector per frame, then average over time.
         for t in range(T):
-            feat = self.vit_vision_encoder(x[:, t])
-            proj = self.image_projector(feat)
+            if self.omni is not None:
+                proj = self.omni.from_llm(self.omni.encode_images(x[:, t]))
+            elif self.spatial_lifter is not None:
+                sp = encode_spatial_features(self.vit_vision_encoder, x[:, t])
+                lifted = self.spatial_lifter(sp)
+                self.last_lifting_metrics = lifted.metrics
+                proj = self.image_projector(lifted.tokens)
+            else:
+                feat = self.vit_vision_encoder(x[:, t])
+                proj = self.image_projector(feat)
             pooled_frames.append(proj.mean(dim=1))
         return torch.stack(pooled_frames, dim=1).mean(dim=1)
 
@@ -191,24 +246,53 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         # 1. Images: encode as many frames as the prompt has <image> tokens and project them.
         num_images = (input_ids == image_token_id).sum(dim=1)  # [B]
         N_img = num_images.max().item()                        # scalar
+        self.last_lifting_metrics = {}
 
         all_img_proj = []
-        for i in range(N_img):
-            img_i = images[:, i]                               # [B, 3, H, W]
-            feat_i = self.vit_vision_encoder(img_i)                       # [B, num_patches, emb_dim]
-            proj_i = self.image_projector(feat_i)              # [B, num_patches, emb_dim]
-            all_img_proj.append(proj_i)
+        if self.omni is not None and N_img > 0:
+            for i in range(N_img):
+                img_i = images[:, i]                               # [B, 3, H, W]
+                all_img_proj.append(self.omni.encode_images(img_i))  # [B, tok, H_llm]
+                if self.omni.last_lifting_metrics:
+                    self.last_lifting_metrics = self.omni.last_lifting_metrics
+        elif self.spatial_lifter is not None and N_img > 0:
+            n_cam = max(1, getattr(network_config, "num_cameras", 1))
+            if n_cam > 1 and N_img % n_cam == 0:
+                frames_per_cam = N_img // n_cam
+                for t_idx in range(frames_per_cam):
+                    cam_feats = [
+                        encode_spatial_features(self.vit_vision_encoder, images[:, c * frames_per_cam + t_idx])
+                        for c in range(n_cam)
+                    ]
+                    spatial = torch.stack(cam_feats, dim=1)        # [B, N_cam, C, H_f, W_f]
+                    lift_out = self.spatial_lifter(spatial)
+                    self.last_lifting_metrics = lift_out.metrics
+                    all_img_proj.append(self.image_projector(lift_out.tokens))
+            else:
+                for i in range(N_img):
+                    spatial = encode_spatial_features(self.vit_vision_encoder, images[:, i])
+                    lift_out = self.spatial_lifter(spatial)
+                    self.last_lifting_metrics = lift_out.metrics
+                    all_img_proj.append(self.image_projector(lift_out.tokens))
+        else:
+            for i in range(N_img):
+                img_i = images[:, i]                               # [B, 3, H, W]
+                feat_i = self.vit_vision_encoder(img_i)            # [B, num_patches, C]
+                proj_i = self.image_projector(feat_i)              # [B, num_patches, emb_dim]
+                all_img_proj.append(proj_i)
 
         if all_img_proj:
-            img_proj = torch.cat(all_img_proj, dim=1)          # [B, N_img*num_patches, emb_dim]
+            img_proj = torch.cat(all_img_proj, dim=1)          # [B, N_img*num_patches, width]
         else:
-            img_proj = torch.empty(B, 0, network_config.emb_dim, device=device)
+            width = self.language.hidden_size if self.omni is not None else network_config.emb_dim
+            img_proj = torch.empty(B, 0, width, device=device)
         num_prepended = img_proj.size(1)                       # image tokens before text
         # Move each sample's empty slots (they came last) in front of its images.
-        if num_prepended:
-            patches = num_prepended // N_img
-            unused = self._unused_image_slots(input_ids, N_img).tolist()
-            img_proj = torch.stack([torch.roll(img_proj[b], unused[b] * patches, dims=0) for b in range(B)])
+        if num_prepended and all_img_proj:
+            patches = num_prepended // len(all_img_proj)
+            if N_img == len(all_img_proj):
+                unused = self._unused_image_slots(input_ids, N_img).tolist()
+                img_proj = torch.stack([torch.roll(img_proj[b], unused[b] * patches, dims=0) for b in range(B)])
 
         # 2. States: encode one vector per <state> token.
         num_states = (input_ids == state_token_id).sum(dim=1)  # [B]
@@ -234,7 +318,8 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         if self.language is not None:
             # LLM space: text from the LLM's embeddings; images / states projected into it.
             text_embeds = self.language.embed_text(input_ids).to(img_proj.dtype)  # [B, seq_len, H]
-            img_proj = self.language.project_in(img_proj)
+            if self.omni is None:
+                img_proj = self.language.project_in(img_proj)
             state_embeds = self.language.project_in(state_embeds)
         else:
             text_embeds = self.token_embedding(input_ids)            # [B, seq_len, emb_dim]

@@ -1,4 +1,4 @@
-"""The text tokens ``<act_0>`` ... ``<act_{bins-1}>`` that stand for action bins."""
+"""The text tokens ``<act_0>`` ... ``<act_{bins-1}>`` that stand for discrete action bins."""
 
 from __future__ import annotations
 
@@ -7,16 +7,16 @@ import numpy as np
 from Halo_VLA.config.tokens import get_vocab_size
 from Halo_VLA.exceptions import HaloVLAConfigError
 
-#: the first action token comes right after the tokenizer's base vocabulary and our 4 custom tokens
+#: Default first id when using the built-in cosmo2 tokenizer layout.
 FIRST_ACTION_TOKEN_ID = get_vocab_size()
 
 
 class ActionTokenVocab:
-    """Maps action bins to vocabulary ids and back.
+    """Maps action bins to vocabulary ids and back across any tokenizer.
 
     Args:
         bins: number of action tokens.
-        first_id: vocabulary id of ``<act_0>``.
+        first_id: vocabulary id of ``<act_0>`` (resolved dynamically by :meth:`for_tokenizer`).
     """
 
     def __init__(self, bins: int, first_id: int = FIRST_ACTION_TOKEN_ID) -> None:
@@ -28,21 +28,38 @@ class ActionTokenVocab:
         """One past the last action token id."""
         return self.first_id + self.bins
 
-    def add_to(self, tokenizer) -> None:
-        """Add the tokens to a Hugging Face tokenizer and check they got the expected ids.
+    @classmethod
+    def for_tokenizer(cls, tokenizer, bins: int, register: bool = True) -> ActionTokenVocab:
+        """Build an :class:`ActionTokenVocab` aligned with any HF tokenizer (LFM3, Qwen, Cosmo2...)."""
+        strings = [f"<act_{k}>" for k in range(bins)]
+        vocab = tokenizer.get_vocab()
+        missing = [s for s in strings if s not in vocab]
+        if missing:
+            if not register:
+                raise HaloVLAConfigError(
+                    f"action tokens missing from tokenizer ({len(missing)} of {bins}); pass register=True"
+                )
+            tokenizer.add_special_tokens({"additional_special_tokens": missing})
+        ids = tokenizer.convert_tokens_to_ids(strings)
+        first_id = int(ids[0])
+        if ids != list(range(first_id, first_id + bins)):
+            raise HaloVLAConfigError(
+                f"action tokens got non-contiguous ids {ids[:3]}..{ids[-1]}; expected contiguous block"
+            )
+        return cls(bins=bins, first_id=first_id)
 
-        Raises:
-            HaloVLAConfigError: the tokenizer's vocabulary is not the size the model assumes.
-        """
+    def add_to(self, tokenizer) -> None:
+        """Add the tokens to any Hugging Face tokenizer and sync ``self.first_id`` to its layout."""
         missing = [s for s in self.strings if s not in tokenizer.get_vocab()]
         if missing:
             tokenizer.add_special_tokens({"additional_special_tokens": missing})
         ids = tokenizer.convert_tokens_to_ids(self.strings)
-        if ids != list(range(self.first_id, self.end_id)):
+        first_id = int(ids[0])
+        if ids != list(range(first_id, first_id + self.bins)):
             raise HaloVLAConfigError(
-                f"action tokens got ids {ids[0]}..{ids[-1]}, expected {self.first_id}.."
-                f"{self.end_id - 1}; the tokenizer's vocabulary differs from special_tokens.json"
+                f"action tokens got non-contiguous ids {ids[0]}..{ids[-1]}; expected contiguous block"
             )
+        self.first_id = first_id
 
     def text(self, tokens: np.ndarray) -> str:
         """Bins ``[steps, D]`` as one string, step by step, value by value."""

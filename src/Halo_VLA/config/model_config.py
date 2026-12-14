@@ -42,9 +42,24 @@ class HaloVLMConfig:
     # Any name registered in models/vision_encoders/vision_encoder_registry.py works too; the
     # factory checks the name when the model is built, so a plugin adds one without editing this.
     vision_encoder: str = "vit"
-    vision_model_id: str | None = None          # siglip/clip repo (default: base-patch16-224)
+    vision_model_id: str | None = None          # siglip/clip/dinov2/internvit/timm repo
+    vision_pretrained: bool = True              # False = random weights for offline tests
     vision_freeze: bool | None = None           # None: frozen for pretrained encoders, trained for "vit"
-    vision_num_tokens: int | None = None        # set by the encoder when the model is built
+    vision_num_tokens: int | None = None        # set by the encoder (or lifter) when built
+
+    # 2D -> 3D / BEV spatial lifting (Halos-lift); "none" disables lifting
+    lifting_type: str = "none"
+    lifting_out_channels: int | None = None
+    lifting_channels: int = 128
+    lifting_resolution: tuple[int, int, int] = (12, 12, 4)
+    lifting_x_bounds: tuple[float, float] = (0.1, 1.3)
+    lifting_y_bounds: tuple[float, float] = (-0.6, 0.6)
+    lifting_z_bounds: tuple[float, float] = (-0.3, 0.7)
+    lifting_num_layers: int = 2
+    lifting_num_heads: int = 4
+    lifting_depth_bins: int = 16
+    lifting_default_fov_deg: float = 70.0
+    omni_allow_lifting_before_projector: bool = False
 
     # Decoder transformer
     dec_num_layers: int = 8
@@ -88,6 +103,7 @@ class HaloVLMConfig:
     llm_dtype: str = "bfloat16"
     llm_gradient_checkpointing: bool = False
     llm_attn_implementation: str | None = "sdpa"   # Gemma 2/3/4: "eager" (logit soft-capping)
+    llm_trust_remote_code: bool | None = None    # None = auto for LFM3 / custom models
 
     # Dual-system VLA (src/Halo_VLA/dual_system, docs/dual_system.md): "none" keeps the
     # single-system Halo-VLA. A preset - basic, lcb, dp_vla, hirt, robodual, dexvla, openhelix -
@@ -197,6 +213,7 @@ class HaloVLMConfig:
     # With tokens the vocabulary grows by action_token_bins tokens <act_0>.. after the 4 custom ones.
     action_decoding: str = "flow"
     action_token_bins: int = 256
+    action_token_first_id: int | None = None
     action_token_steps: int | None = None   # future steps written as tokens; None = action_chunk_size
 
     # System prompt. It must not spell out a special token: every <halo_action> in the
@@ -249,6 +266,11 @@ class HaloVLMConfig:
         """True when a registered LLM replaces the built-in decoder."""
         return self.llm_backbone is not None
 
+    @property
+    def uses_omni_backbone(self) -> bool:
+        """True when the model uses an end-to-end Omni checkpoint (e.g. LFM3-Omni-2B)."""
+        return self.llm_backbone in ("lfm3-omni-2b", "omni")
+
     def llm_backbone_config(self):
         """HaleBlocks ``LLMBackboneConfig`` for the ``llm_*`` fields (imports HaleBlocks lazily)."""
         try:
@@ -260,6 +282,13 @@ class HaloVLMConfig:
                 "hale_core.config.sections.llm_backbone",
                 "llm_backbone needs a HaleBlocks with the LLM registry: pip install -e '.[finetune]'",
             ) from exc
+        from Halo_VLA.models.llm_registry import TRUST_REMOTE_CODE_BACKBONES
+
+        trust = (
+            self.llm_trust_remote_code
+            if self.llm_trust_remote_code is not None
+            else (self.llm_backbone in TRUST_REMOTE_CODE_BACKBONES)
+        )
         return LLMBackboneConfig(
             name=self.llm_backbone,
             model_id=self.llm_model_id,
@@ -270,6 +299,7 @@ class HaloVLMConfig:
                               train_embeddings=self.llm_lora_train_embeddings),
             dtype=self.llm_dtype,
             attn_implementation=self.llm_attn_implementation,
+            trust_remote_code=trust,
             gradient_checkpointing=self.llm_gradient_checkpointing,
         )
 

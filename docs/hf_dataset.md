@@ -117,6 +117,68 @@ An interrupted upload resumes when the same command is re-run (`hf upload` repor
 `1,150 committed in 4 commit(s)` and continues). The card is `docs/hf_dataset_card.md`, so the repo
 stays described even with `outputs/data` emptied.
 
+## Stream per robot: pretrain / midtrain / finetune
+
+The monolithic repo is for browsing and restoring. For training there is one small streaming repo
+per robot, written as Parquet with the JPEG frame, state, action and task in the same row, so a
+loader gets a full multimodal sample without fetching an mp4:
+
+| repo | robot | files | size |
+|---|---|---|---|
+| `naveenkumarbasaanitha/hale-wam-aloha` | ALOHA bimanual | 12 parquet + card | 0.18 GB |
+| `naveenkumarbasaanitha/hale-wam-g1` | Unitree G1 | 9 parquet + card | 0.08 GB |
+
+Episodes are partitioned deterministically 60 / 25 / 15 % into `pretrain`, `midtrain` and
+`finetune` (small robots get at least one episode per split). The files are named
+`data/{stage}-{shard}.parquet`; because `datasets` only recognises names like `train-00000`, name
+the shards explicitly when loading:
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset(
+    "naveenkumarbasaanitha/hale-wam-aloha",
+    data_files={"pretrain": "data/pretrain-*.parquet"},
+    split="pretrain",
+    streaming=True,
+)
+row = next(iter(ds))                      # episode_index, frame_index, task, observation_state,
+                                          # action, image_jpeg (224 px JPEG bytes)
+```
+
+Measured cold (no dataset cache, this machine): `load_dataset` 12.6 s, first row 16.8 s, then the
+shards stream sequentially. The cold time is Hub resolution + the first shard; warm loads are
+much faster. In the repository itself:
+
+```python
+from Halo_VLA.dataloader.hf_streaming import build_hf_streaming_dataloader
+
+loader = build_hf_streaming_dataloader(robot="aloha", stage="pretrain", batch_size=2,
+                                       img_size=224, action_dim=14, state_dim=14)
+batch = next(iter(loader))                # images (B, 3, 3, 224, 224), actions (B, 16, 14), ...
+```
+
+`StreamingRobotDataset` assembles `(images, future_frames, actions, states, tokenized prompt)`
+windows that match `eo_collate_fn`, so it drops into the existing trainers. It shards by
+`(rank, worker)` so DDP and `num_workers > 0` do not overlap, and decodes JPEG in memory.
+
+Rebuild and republish with `examples/publish_robot_datasets.py` (it downloads the source folder
+from `hale-wam-data` and writes `data/` + a dataset card):
+
+```bash
+python examples/publish_robot_datasets.py                 # build under /tmp/hale_wam_streaming
+python examples/publish_robot_datasets.py --robots aloha --push
+```
+
+### Limits
+
+* The DROID streaming repo is described in the script but not published: `droid_one_episode` has
+  100 episodes of a single real robot and was left in the monolithic repo.
+* The 60/25/15 split is by episode, not by task or scene, so a rare task can land mostly in one
+  split. The split is fixed (seedless) for reproducibility.
+* Frames are stored as 224 px JPEG (quality 90): cheap to stream, not lossless. The source mp4s
+  stay in the monolithic repo when pixel-exact data is needed.
+
 ## Limits
 
 * The six folders are copies of local runs, not a curated benchmark: the task mix, seeds and
