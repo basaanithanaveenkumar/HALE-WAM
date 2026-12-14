@@ -27,7 +27,9 @@ class LiftingMetrics:
         centered = tokens[0] - tokens[0].mean(dim=0, keepdim=True)  # [M, C]
         if torch.isfinite(centered).all():
             try:
-                svals = torch.linalg.svdvals(centered)
+                # MPS linalg.svd fails/warns when matrix exceeds 32 KB threadgroup memory.
+                svd_input = centered.cpu() if centered.device.type == "mps" else centered
+                svals = torch.linalg.svdvals(svd_input).to(centered.device)
                 probs = svals.pow(2)
                 probs = probs / (probs.sum() + eps)
                 ent = -(probs * (probs + eps).log()).sum()
