@@ -140,6 +140,12 @@ model:
       meanflow_time_std: 1.6      # broad, so times near the noise end are trained too
       meanflow_adaptive_power: 0.5   # loss weight 1/(error+eps)^power; 0 = plain MSE
       meanflow_adaptive_eps: 1.0e-3
+    consistency:                  # depth-action alignment enabled by default (active with sim depth + kinematics)
+      enabled: true
+      weight: 1.0
+      warmup_steps: 2000
+      ramp_steps: 2000
+      detach_depth: true
 
   dual_system:                    # docs/dual_system.md; configs/dual_system/*.yaml
     preset: none                  # none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
