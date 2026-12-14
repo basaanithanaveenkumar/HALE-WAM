@@ -8,21 +8,30 @@ from Halo_VLA.rl.vlm_ppo.rollout.rollout_summary import RolloutSummary
 
 
 class RecordingPPOTrainer(PPOTrainer):
-    """:class:`PPOTrainer` plus ``history``, which the plots are drawn from."""
+    """:class:`PPOTrainer` plus ``history`` and optional TensorBoard logging."""
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, writer=None, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self.writer = writer
         self.history: list[dict[str, float]] = []
 
     def update(self, episodes: list[JudgedEpisode], train_actor: bool) -> tuple[float, float]:
         critic_loss, clip_fraction = super().update(episodes, train_actor)
-        self.history.append(
-            {
-                **RolloutSummary.of(episodes).as_dict(),
-                "iteration": len(self.history),
-                "critic_loss": critic_loss,
-                "clip_fraction": clip_fraction,
-                "actor_updated": train_actor,
-            }
-        )
+        step = len(self.history)
+        summary = RolloutSummary.of(episodes).as_dict()
+        row = {
+            **summary,
+            "iteration": step,
+            "critic_loss": critic_loss,
+            "clip_fraction": clip_fraction,
+            "actor_updated": train_actor,
+        }
+        self.history.append(row)
+        if self.writer is not None:
+            self.writer.add_scalar("ppo/judge_score", summary["judge_score"], step)
+            self.writer.add_scalar("ppo/final_lift_cm", summary["final_lift"] * 100.0, step)
+            self.writer.add_scalar("ppo/max_lift_cm", summary["max_lift"] * 100.0, step)
+            self.writer.add_scalar("ppo/success_rate", summary["success_rate"], step)
+            self.writer.add_scalar("ppo/critic_loss", critic_loss, step)
+            self.writer.add_scalar("ppo/clip_fraction", clip_fraction, step)
         return critic_loss, clip_fraction

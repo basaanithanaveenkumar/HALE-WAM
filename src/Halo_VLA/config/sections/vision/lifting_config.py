@@ -22,6 +22,7 @@ class LiftingConfig(VLASection):
         "num_heads": "lifting_num_heads",
         "depth_bins": "lifting_depth_bins",
         "default_fov_deg": "lifting_default_fov_deg",
+        "output_triplanes": "lifting_output_triplanes",
     }
 
     type: Literal[
@@ -45,3 +46,4 @@ class LiftingConfig(VLASection):
     num_heads: int = 4
     depth_bins: int = 16
     default_fov_deg: float = 70.0
+    output_triplanes: bool = True

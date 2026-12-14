@@ -74,3 +74,34 @@ def test_pictures_are_written(tmp_path):
     assert qfilm.with_suffix(".png").is_file()
     assert TrainingPlot().render({"run": tmp_path}, tmp_path / "t.png").is_file()
     assert FidelityPlot().render(tmp_path, tmp_path / "f.png").is_file()
+
+
+def test_vlm_ppo_visualize_defaults_to_quadrant_only(tmp_path):
+    from types import SimpleNamespace
+
+    from Halo_VLA.cli.vlm_ppo import parse_args, run
+
+    assert parse_args(["visualize"]).all_plots is False
+    assert parse_args(["visualize", "--all_plots"]).all_plots is True
+
+    for name in ("before", "after"):
+        np.savez(
+            tmp_path / f"{name}.npz",
+            frames=np.zeros((2, 16, 16, 3), np.uint8),
+            scores=np.linspace(0, 1, 2),
+            lifts=np.linspace(0, 0.1, 6),
+            score_steps=np.array([2, 5]),
+        )
+    row = {"iteration": 0, "judge_score": 0.5, "final_lift": 0.02, "success_rate": 0.0}
+    (tmp_path / "results.json").write_text(json.dumps({"history": [row, {**row, "iteration": 1}]}))
+    cfg = SimpleNamespace(output_dir=str(tmp_path), device="cpu", judge=SimpleNamespace(name="test_judge"))
+
+    run("visualize", cfg, all_plots=False)
+    assert (tmp_path / "quadrant.gif").is_file()
+    assert (tmp_path / "quadrant.png").is_file()
+    assert not (tmp_path / "reward_film.gif").exists()
+    assert not (tmp_path / "training.png").exists()
+
+    run("visualize", cfg, all_plots=True)
+    assert (tmp_path / "reward_film.gif").is_file()
+    assert (tmp_path / "training.png").is_file()

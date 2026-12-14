@@ -33,3 +33,4 @@ class VlmPpoConfig(StrictModel):
     initial_std: float = Field(0.03, gt=0)
     eval_episodes: int = Field(16, gt=0)
     eval_first_seed: int = 10_000
+    tensorboard: bool = True

@@ -1,15 +1,16 @@
-# Small fast VLM-PPO preset (all 4 stages: pretrain -> probe -> train -> visualize + 4-quadrant).
-#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_small.yaml
+# Small VLM-PPO preset with full 80-step lift horizon so BC & PPO can lift the bar cleanly,
+# with TensorBoard logs (outputs/vlm_ppo_small/tb) and 4-quadrant visualization enabled by default.
+#   make vlm-ppo-small
 inherits: vlm_ppo.yaml
 variant: vlm_ppo_small
 output_dir: outputs/vlm_ppo_small
-task: {max_steps: 40}
-pretrain: {episodes: 10, epochs: 2, checkpoint: outputs/vlm_ppo_small/bc.pt}
+task: {max_steps: 80}
+pretrain: {episodes: 24, demo_lift: 0.05, epochs: 4, checkpoint: outputs/vlm_ppo_small/bc.pt}
 ppo:
-  iterations: 3
-  episodes_per_iteration: 3
-  epochs: 2
-  batch_size: 24
+  iterations: 6
+  episodes_per_iteration: 4
+  epochs: 3
+  batch_size: 64
   critic_warmup: 1
   checkpoint: outputs/vlm_ppo_small/ppo.pt
 eval_episodes: 3

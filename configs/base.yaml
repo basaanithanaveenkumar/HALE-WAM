@@ -205,7 +205,7 @@ logging:
   log_every: 10
   tensorboard_dir: runs           # "" disables TensorBoard
   tb_run_name: ""
-  tb_image_every: 0
+  tb_image_every: 10
 
 viz:
   every_n_steps: 10               # training GIFs; 0 = off
