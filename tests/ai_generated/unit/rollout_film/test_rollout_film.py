@@ -86,3 +86,20 @@ def test_model_view_has_one_picture_per_shown_step():
 
     assert len(pictures) == 5  # steps 0, 2, 4, 6 and the final one
     assert all(isinstance(p, Image.Image) and p.size == (1280, 960) for p, _ in pictures)
+
+
+def test_rollout_evaluator_enables_model_view_by_default(tmp_path, monkeypatch):
+    from Halo_VLA.inference.rollout.rollout_evaluator import RolloutEvaluator
+
+    class StubBackend(FakeBackend):
+        task_names = ["push"]
+        fps = 15
+        display_name = "Stub"
+        hands = staticmethod(lambda s: [])
+
+    saved = []
+    ev = RolloutEvaluator(StubBackend(), FakePolicy(), tmp_path)
+    assert ev.visualize is True
+    monkeypatch.setattr(ev, "_save_model_view", lambda task, seed: saved.append((task, seed)))
+    ev.evaluate(episodes_per_task=1)
+    assert saved == [("push", (RolloutEvaluator.SEED_NAMESPACE, 0, 0))]

@@ -23,10 +23,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="PPO on HALE-WAM with a vision-language reward.")
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--config", default="configs/rl/vlm_ppo.yaml")
+    parser.add_argument(
+        "--all_plots",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="Also render secondary reward_film.gif, training.png, and fidelity.png alongside quadrant.gif.",
+    )
     return parser.parse_args(argv)
 
 
-def run(stage: str, config: VlmPpoConfig) -> None:
+def run(stage: str, config: VlmPpoConfig, all_plots: bool = False) -> None:
     """Run one stage, or all of them in order."""
     pipeline = VlmPpoPipeline(config)
     out = pipeline.output
@@ -37,13 +43,16 @@ def run(stage: str, config: VlmPpoConfig) -> None:
     if stage in ("train", "all"):
         pipeline.train()
     if stage in ("visualize", "all"):
-        written = [
-            RewardFilm().render(out, out / "reward_film.gif"),
-            QuadrantFilm().render(out, out / "quadrant.gif"),
-            TrainingPlot().render({config.judge.name: out}, out / "training.png"),
-        ]
-        if (out / "fidelity.json").is_file():
-            written.append(FidelityPlot().render(out, out / "fidelity.png"))
+        written = [QuadrantFilm().render(out, out / "quadrant.gif")]
+        if all_plots:
+            written.extend(
+                [
+                    RewardFilm().render(out, out / "reward_film.gif"),
+                    TrainingPlot().render({config.judge.name: out}, out / "training.png"),
+                ]
+            )
+            if (out / "fidelity.json").is_file():
+                written.append(FidelityPlot().render(out, out / "fidelity.png"))
         logger.info("wrote {}", ", ".join(map(str, written)))
 
 
@@ -51,7 +60,7 @@ def main(argv: list[str] | None = None) -> None:
     """Load the config and run; expected errors exit with a message."""
     args = parse_args(argv)
     try:
-        run(args.stage, load_registered_config(args.config, schema="vlm_ppo"))
+        run(args.stage, load_registered_config(args.config, schema="vlm_ppo"), all_plots=args.all_plots)
     except (HaloVLAError, FileNotFoundError) as error:
         logger.error("{}", error)
         raise SystemExit(1) from error

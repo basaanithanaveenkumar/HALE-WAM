@@ -219,7 +219,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--tb_image_every",
         type=int,
-        default=0,
+        default=10,
         help="Log input frame strip every N steps (0 = off; increases log size)",
     )
 

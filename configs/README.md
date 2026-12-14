@@ -9,12 +9,11 @@ make trace CONFIG=configs/master/finetune.yaml
 ## Inheritance Graph
 
 ```text
-configs/base.yaml                          # Global schema defaults (Language Dream OFF)
-└── configs/master/base.yaml               # Master Base: LFM3 + LoRA + SigLIP + BEVFormer + Flow/Tokens + MeanFlow + hf_stream
+configs/base.yaml                          # Global schema defaults (Language Dream OFF, consistency ON)
+└── configs/master/base.yaml               # Master Base: LFM3 + LoRA + SigLIP + TPVFormer Tri-Planes (3 projectors) + Flow/Tokens + MeanFlow + Consistency + hf_stream
     ├── configs/master/pretrain.yaml       # Stage 1: LFM3-1.7B-Base, flow action head, hf_stream pretrain split
     ├── configs/master/midtrain.yaml       # Stage 2: LFM3-1.7B, flow + universal action tokens (both), hf_stream midtrain split
-    ├── configs/master/finetune.yaml       # Stage 3: LFM3-1.7B, flow + universal action tokens (both), hf_stream finetune split (lr=5e-5)
-    └── configs/master/consistency.yaml    # Stage 3b: Depth + Normal DiT + Depth-Action Consistency on sim-replay DROID data
+    └── configs/master/finetune.yaml       # Stage 3: LFM3-1.7B, flow + universal action tokens (both), hf_stream finetune split (lr=5e-5)
 
 configs/rl/vlm_ppo.yaml                    # Base VLM-rewarded PPO config (LiquidAI/LFM3-VL-2B)
 ├── configs/rl/vlm_ppo_master.yaml         # Stage 4: Post-training VLM PPO from the master pipeline
@@ -27,7 +26,7 @@ configs/rl/vlm_ppo.yaml                    # Base VLM-rewarded PPO config (Liqui
 | Path | Purpose | Run target / Command |
 |---|---|---|
 | `configs/base.yaml` | Schema defaults (`StrictModel`, `language.enabled: false`) | `--config configs/base.yaml` |
-| `configs/master/` | End-to-end master configs (pretrain → midtrain → finetune → consistency) | `make pretrain`, `make midtrain`, `make finetune`, `make consistency` |
+| `configs/master/` | End-to-end master configs (pretrain → midtrain → finetune; consistency enabled by default) | `make pretrain`, `make midtrain`, `make finetune`, `make master` |
 | `configs/rl/` | Post-training PPO configs (`vlm_ppo*.yaml`, `bimanual.yaml`) | `make posttrain`, `make vlm-ppo-smoke` |
 | `configs/examples/` | Focused feature recipes (`omni*.yaml`, `lfm3_*`, `mot.yaml`, `llm_*`) | `--config configs/examples/<name>.yaml` |
 | `configs/dual_system/` | Fast/slow dual-system presets (`lcb`, `dp_vla`, `hirt`, `robodual`, ...) | `--config configs/dual_system/<preset>.yaml` |

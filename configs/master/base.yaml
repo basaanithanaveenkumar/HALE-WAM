@@ -3,7 +3,7 @@
 # Inheritance: configs/base.yaml -> configs/master/base.yaml -> configs/master/{stage}.yaml
 #
 # Enabled by default in this Master Base:
-#   [1] Vision: siglip + trainable MLP projector + 3D lifting (Halos-lift: bevformer)
+#   [1] Vision: siglip + 3 trainable plane projectors + 3D tri-plane lifting (Halos-lift: tpvformer)
 #   [2] LLM:    lfm3-1.7b-base + LoRA + trainable universal special & action tokens
 #   [3] Action: Flow Matching (24 ODE steps) + discrete RT-2 tokens (decoding: both)
 #   [4] World:  MeanFlow DiT future-frame predictor + perceptual/SSIM/temporal losses
@@ -24,7 +24,8 @@ model:
     image_size: 224
     projector_type: mlp           # projector is always trainable
     lifting:
-      type: bevformer             # bevformer | depth_warp | lift_splat | simple_bev | tpvformer | tiim | alpamayo | mlp_view | none
+      type: tpvformer             # tpvformer (tri-planes) | bevformer | depth_warp | lift_splat | simple_bev | tiim | alpamayo | mlp_view | none
+      output_triplanes: true      # emits xy, xz, yz orthogonal planes -> 3 separate trainable projectors
       resolution: [12, 12, 4]
       lift_channels: 128
       num_layers: 2

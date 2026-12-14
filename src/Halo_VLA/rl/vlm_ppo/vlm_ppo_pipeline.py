@@ -107,6 +107,13 @@ class VlmPpoPipeline:
                 "scores": result.scores.tolist(),
             },
         )
+        writer = self._tb_writer()
+        if writer is not None:
+            writer.add_scalar("probe/spearman", float(result.spearman), 0)
+            writer.add_scalar("probe/auc", float(result.auc), 0)
+            writer.add_scalar("probe/score_min", float(result.scores.min()), 0)
+            writer.add_scalar("probe/score_max", float(result.scores.max()), 0)
+            writer.close()
         return result
 
     def train(self) -> tuple[RolloutSummary, RolloutSummary]:
@@ -119,16 +126,24 @@ class VlmPpoPipeline:
         pool = JudgedRolloutPool(
             self.new_task, trunk, self.judge, cfg.judge.every_steps, self.device
         )
+        writer = self._tb_writer()
         try:
             before = pool.collect(actor, seeds, explore=False)
             logger.info("before PPO: {}", RolloutSummary.of(before))
-            trainer = RecordingPPOTrainer(actor, critic, pool, cfg.ppo)
+            trainer = RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer)
             trainer.train()
             after = pool.collect(actor, seeds, explore=False)
         finally:
             pool.close()
         summaries = RolloutSummary.of(before), RolloutSummary.of(after)
         logger.info("A/B  before: {}  |  after: {}", *summaries)
+        if writer is not None:
+            for tag, summary in (("before", summaries[0]), ("after", summaries[1])):
+                writer.add_scalar(f"eval/{tag}_judge_score", summary.judge_score, 0)
+                writer.add_scalar(f"eval/{tag}_final_lift_cm", summary.final_lift * 100.0, 0)
+                writer.add_scalar(f"eval/{tag}_max_lift_cm", summary.max_lift * 100.0, 0)
+                writer.add_scalar(f"eval/{tag}_success_rate", summary.success_rate, 0)
+            writer.close()
 
         PolicyCheckpoint.save(cfg.ppo.checkpoint, actor, critic)
         self._save_episode("before.npz", before[0])
@@ -157,3 +172,13 @@ class VlmPpoPipeline:
     def _write_json(self, name: str, payload: dict) -> None:
         self.output.mkdir(parents=True, exist_ok=True)
         (self.output / name).write_text(json.dumps(payload, indent=1))
+
+    def _tb_writer(self):
+        if not getattr(self.config, "tensorboard", True):
+            return None
+        from torch.utils.tensorboard import SummaryWriter
+
+        tb_dir = self.output / "tb"
+        tb_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("TensorBoard log dir: {}  (tensorboard --logdir {})", tb_dir, tb_dir)
+        return SummaryWriter(log_dir=str(tb_dir))

@@ -30,6 +30,7 @@
           <a href="./report/">Report</a>
           <a href="./blog/">Blog</a>
           <a href="#results">Results</a>
+          <a href="#references">References</a>
           <a href="#citation">Cite</a>
         </nav>
       </header>
@@ -161,7 +162,19 @@ hale-wam-train --config configs/overfit.yaml   # smoke test</code></pre>
       </div>
     </section>
 
-    <section class="band" id="citation" aria-labelledby="citation-title">
+    <section class="band" id="references" aria-labelledby="references-title">
+      <div class="inner narrow">
+        <p class="kicker">Open-source inspirations &amp; teachers</p>
+        <h2 id="references-title"><em>References</em></h2>
+        <ul class="ref-list" style="margin:18px 0 0;padding-left:20px;line-height:1.7">
+          <li><strong>ML Depth Pro</strong> — Bochkovskii et al., <em>Depth Pro: Sharp Monocular Metric Depth in Less Than a Second</em> (Apple, 2024). <a href="https://arxiv.org/abs/2410.02073">arXiv:2410.02073</a> · <a href="https://github.com/apple/ml-depth-pro">GitHub</a>. Source of the multi-scale derivative/Laplacian losses, zoomed-tile methodology, and boundary F1 metric used in <a href="./blog/sharp-geometry/">Sharp Geometry</a> (weights not used due to research-only licence).</li>
+          <li><strong>Depth Anything 3 (DA3)</strong> — ByteDance Seed, <em>Depth Anything 3: Recovering the Visual Space from Any Views</em> (2025). <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">GitHub</a>. Apache-2.0 geometry teacher producing HALE-WAM's sharp metric depth and surface-normal labels.</li>
+          <li><strong>VITA-WAM</strong> — Zhao, Gao et al., <em>VITA-WAM</em> (2026). <a href="https://arxiv.org/abs/2611.31195">arXiv:2611.31195</a> · <a href="https://github.com/ucd-dare/VITA-WAM">GitHub</a>. Inspiration for Q-Former latent flow matching, action autoencoder compression, and Flow Latent Alignment (<a href="./blog/vita-wam/">VITA-WAM notes</a>).</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band tinted" id="citation" aria-labelledby="citation-title">
       <div class="inner narrow">
         <div class="citation-head">
           <h2 id="citation-title">Citation</h2>

@@ -8,9 +8,8 @@ from Halo_VLA.config import HaloVLMConfig
 from Halo_VLA.models.halo_vla import HaloVLM
 
 
-def test_halo_vlm_with_simple_bev_lifting_and_projector_grads() -> None:
-    """HaloVLM with simple_bev lifting runs forward/backward, logs metrics, trains projector."""
-    cfg = HaloVLMConfig(
+def _tiny_cfg(**overrides) -> HaloVLMConfig:
+    base = dict(
         emb_dim=64,
         img_size=64,
         patch_size=16,
@@ -30,13 +29,19 @@ def test_halo_vlm_with_simple_bev_lifting_and_projector_grads() -> None:
         flow_hidden_dim=128,
         flow_time_embed_dim=32,
         vision_freeze=True,
-        lifting_type="simple_bev",
         lifting_channels=16,
         lifting_resolution=(4, 4, 2),
         lifting_num_layers=1,
         lifting_num_heads=4,
         gradient_checkpointing=False,
     )
+    base.update(overrides)
+    return HaloVLMConfig(**base)
+
+
+def test_halo_vlm_with_simple_bev_lifting_and_projector_grads() -> None:
+    """HaloVLM with simple_bev lifting runs forward/backward, logs metrics, trains projector."""
+    cfg = _tiny_cfg(lifting_type="simple_bev")
     model = HaloVLM(cfg)
     images = torch.randn(1, 1, 3, 64, 64)
     input_ids = torch.tensor([[cfg.image_token_id, cfg.state_token_id, 10, 11, cfg.action_token_id]])
@@ -52,3 +57,33 @@ def test_halo_vlm_with_simple_bev_lifting_and_projector_grads() -> None:
 
     proj_grads = [p.grad for p in model.image_projector.parameters() if p.requires_grad]
     assert proj_grads and all(g is not None for g in proj_grads)
+
+
+def test_halo_vlm_with_tpvformer_triplanes_and_three_projectors() -> None:
+    """HaloVLM with TPVFormer emits xy/xz/yz planes into 3 distinct trainable projectors."""
+    cfg = _tiny_cfg(lifting_type="tpvformer", lifting_output_triplanes=True)
+    model = HaloVLM(cfg)
+    assert model.image_projector is None
+    assert model.triplane_projectors is not None
+    assert set(model.triplane_projectors.keys()) == {"xy", "xz", "yz"}
+    assert cfg.vision_num_tokens == 4 * 4 + 4 * 2 + 4 * 2  # 32 tokens across 3 planes
+
+    images = torch.randn(1, 1, 3, 64, 64)
+    input_ids = torch.tensor([[cfg.image_token_id, cfg.state_token_id, 10, 11, cfg.action_token_id]])
+    attention_mask = torch.ones_like(input_ids)
+    states = torch.randn(1, 1, 4)
+
+    logits, action_hiddens, _, _ = model(images, input_ids, attention_mask, states)
+    for name in ("xy", "xz", "yz"):
+        assert f"lifting/proj_{name}_norm" in model.last_lifting_metrics
+        assert any(k.startswith(f"lifting/{name}_") for k in model.last_lifting_metrics)
+    assert "lifting/inter_plane_cosine_sim" in model.last_lifting_metrics
+
+    loss = logits.pow(2).mean() + action_hiddens.pow(2).mean()
+    loss.backward()
+
+    for name in ("xy", "xz", "yz"):
+        grads = [p.grad for p in model.triplane_projectors[name].parameters() if p.requires_grad]
+        assert grads and all(g is not None for g in grads), f"no grad for projector {name}"
+    emb_grads = [p.grad for p in model.plane_type_embeddings.parameters()]
+    assert emb_grads and all(g is not None for g in emb_grads)
