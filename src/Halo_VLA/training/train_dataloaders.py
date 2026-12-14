@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import Any
 
 from hale_core.registry import NamedRegistry
@@ -64,7 +65,7 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         # the world model counts every camera's frames; each sample carries this many per camera
         num_predict_frames=args.num_predict_frames // (len(args.droid_cameras) if args.droid_cameras else 1),
         cameras=tuple(args.droid_cameras) if args.droid_cameras else None,
-        consistency=args.consistency_enabled,
+        consistency=consistency_data_ready(args),
         frame_stride=args.moma_frame_stride,
         action_horizon=args.action_chunk_size,
         action_tokens=args.action_decoding != "flow",
@@ -157,15 +158,24 @@ def _geometry_targets(args: argparse.Namespace) -> list[str]:
     return [t for t in getattr(args, "world_model_targets", ["rgb"]) if t != "rgb"]
 
 
+def consistency_data_ready(args: argparse.Namespace) -> bool:
+    """True when ``--consistency_enabled`` and simulator depth + kinematics exist for alignment."""
+    if not getattr(args, "consistency_enabled", True):
+        return False
+    if getattr(args, "dataset", None) != "droid" or getattr(args, "droid_geometry_teacher", None) != "sim":
+        return False
+    if "depth" not in _geometry_targets(args):
+        return False
+    root = getattr(args, "droid_data_root", None)
+    if not root:
+        return False
+    meta = Path(root) / "meta"
+    return (meta / "kinematics.npz").is_file() and (meta / "cameras.json").is_file()
+
+
 def _check_geometry_labels(args: argparse.Namespace) -> None:
     """Depth and normal targets need teacher labels, which only the DROID/LeRobot loader carries."""
     geometry = _geometry_targets(args)
-    if getattr(args, "consistency_enabled", False):
-        if "depth" not in geometry or args.droid_geometry_teacher != "sim":
-            raise HaloVLAConfigError(
-                "the depth-action consistency loss needs world_model.targets with depth and "
-                "data.droid.geometry_teacher: sim (exact depth from hale-wam-sim-replay)"
-            )
     if not geometry:
         return
     if args.dataset != "droid" or not args.droid_geometry_cache_dir:

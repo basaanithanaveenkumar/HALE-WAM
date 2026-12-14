@@ -56,7 +56,10 @@ def test_master_configs_keep_language_dream_disabled_and_validate_geometry():
     cons = args_for("master/consistency.yaml")
 
     assert base.language_dream_enabled is False
+    assert base.consistency_enabled is True
     assert master.language_dream_enabled is False
+    assert master.consistency_enabled is True
+    assert master.model_overrides["depth_action_consistency_enabled"] is True
     assert master.dataset == "hf_stream"
     assert master.model_overrides["lifting_type"] == "bevformer"
     assert master.action_decoding == "both"

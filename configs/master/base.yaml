@@ -65,6 +65,8 @@ model:
     dit:
       num_sample_steps: 4
       meanflow_ratio: 0.25
+    consistency:
+      enabled: true               # active whenever sim depth + kinematics exist
 
 # [5] Data (Per-Robot HF Streaming; Language Dream OFF)
 data:

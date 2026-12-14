@@ -23,7 +23,11 @@ class ConsistencyConfig(VLASection):
         "visibility_tolerance_cm": "consistency_visibility_tolerance_cm",
     }
 
-    enabled: bool = False
+    OVERRIDES = {
+        "enabled": "depth_action_consistency_enabled",
+    }
+
+    enabled: bool = True
     weight: float = Field(1.0, ge=0)  # the term is in cm^2 (Huber), so 1 is already a strong pull
     warmup_steps: int = Field(2000, ge=0)  # weight 0 for this many training steps
     ramp_steps: int = Field(2000, ge=1)  # then rises linearly to `weight`

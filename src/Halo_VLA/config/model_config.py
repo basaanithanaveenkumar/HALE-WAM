@@ -188,6 +188,7 @@ class HaloVLMConfig:
     depth_loss_weight: float = 1.0
     normal_loss_weight: float = 1.0
     consistency_loss_weight: float = 0.1
+    depth_action_consistency_enabled: bool = True  # geometric depth-action alignment enabled by default
     depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid
     normal_multiscale_weight: float = 0.5  # first derivatives of the normals over the same pyramid
     multiscale_levels: int = 4

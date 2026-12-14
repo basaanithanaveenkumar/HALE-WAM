@@ -26,3 +26,5 @@ def test_vla_yaml_loads_and_applies_overrides(yaml_path: Path) -> None:
     run = load_vla_config(yaml_path)
     cfg = HaloVLMConfig()
     apply_model_overrides(cfg, run.model_overrides())
+    assert run.model.world_model.consistency.enabled is True
+    assert cfg.depth_action_consistency_enabled is True
