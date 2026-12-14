@@ -1,0 +1,59 @@
+"""``hale-wam-vlm-ppo``: pretrain -> probe -> train -> visualize."""
+
+from __future__ import annotations
+
+import argparse
+
+from hale_core.config import load_registered_config
+from loguru import logger
+
+from Halo_VLA.exceptions import HaloVLAError
+from Halo_VLA.rl.vlm_ppo.config import VlmPpoConfig
+from Halo_VLA.rl.vlm_ppo.vlm_ppo_pipeline import VlmPpoPipeline
+from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
+from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
+from Halo_VLA.visualization.vlm_ppo.training_plot import TrainingPlot
+
+STAGES = ("pretrain", "probe", "train", "visualize", "all")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read the command line."""
+    parser = argparse.ArgumentParser(description="PPO on HALE-WAM with a vision-language reward.")
+    parser.add_argument("stage", choices=STAGES)
+    parser.add_argument("--config", default="configs/rl/vlm_ppo.yaml")
+    return parser.parse_args(argv)
+
+
+def run(stage: str, config: VlmPpoConfig) -> None:
+    """Run one stage, or all of them in order."""
+    pipeline = VlmPpoPipeline(config)
+    out = pipeline.output
+    if stage in ("pretrain", "all"):
+        pipeline.pretrain()
+    if stage in ("probe", "all"):
+        pipeline.probe()
+    if stage in ("train", "all"):
+        pipeline.train()
+    if stage in ("visualize", "all"):
+        written = [
+            RewardFilm().render(out, out / "reward_film.gif"),
+            TrainingPlot().render({config.judge.name: out}, out / "training.png"),
+        ]
+        if (out / "fidelity.json").is_file():
+            written.append(FidelityPlot().render(out, out / "fidelity.png"))
+        logger.info("wrote {}", ", ".join(map(str, written)))
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Load the config and run; expected errors exit with a message."""
+    args = parse_args(argv)
+    try:
+        run(args.stage, load_registered_config(args.config, schema="vlm_ppo"))
+    except (HaloVLAError, FileNotFoundError) as error:
+        logger.error("{}", error)
+        raise SystemExit(1) from error
+
+
+if __name__ == "__main__":
+    main()

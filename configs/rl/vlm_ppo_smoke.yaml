@@ -1,0 +1,14 @@
+# Tiny run that only checks every stage works, VLM included; the policy is not meaningful.
+#   hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_smoke.yaml
+inherits: vlm_ppo.yaml
+variant: vlm_ppo_smoke
+output_dir: outputs/vlm_ppo_smoke
+task: {max_steps: 20}
+pretrain: {episodes: 3, epochs: 1, checkpoint: outputs/vlm_ppo_smoke/bc.pt}
+ppo:
+  iterations: 2
+  episodes_per_iteration: 2
+  batch_size: 16
+  critic_warmup: 1
+  checkpoint: outputs/vlm_ppo_smoke/ppo.pt
+eval_episodes: 2

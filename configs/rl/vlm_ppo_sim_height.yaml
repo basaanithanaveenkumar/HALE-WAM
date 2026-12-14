@@ -1,0 +1,6 @@
+# Control run: the same PPO, rewarded by the true bar height instead of a VLM.
+inherits: vlm_ppo.yaml
+variant: vlm_ppo_sim_height
+output_dir: outputs/vlm_ppo/sim_height
+judge: {name: sim_height}
+ppo: {checkpoint: outputs/vlm_ppo/sim_height/ppo.pt}

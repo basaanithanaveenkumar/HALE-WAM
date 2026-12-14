@@ -73,6 +73,7 @@ config = ["hale-blocks"]
 [project.scripts]
 hale-wam-train = "Halo_VLA.cli.train:main"
 hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
+hale-wam-vlm-ppo = "Halo_VLA.cli.vlm_ppo:main"
 hale-wam-rollout = "Halo_VLA.cli.rollout:main"
 hale-wam-rollout-film = "Halo_VLA.cli.rollout_film:main"
 hale-wam-action-tokens = "Halo_VLA.cli.action_tokens:main"
