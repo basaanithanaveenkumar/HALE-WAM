@@ -11,6 +11,7 @@ from Halo_VLA.exceptions import HaloVLAError
 from Halo_VLA.rl.vlm_ppo.config import VlmPpoConfig
 from Halo_VLA.rl.vlm_ppo.vlm_ppo_pipeline import VlmPpoPipeline
 from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
+from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
 from Halo_VLA.visualization.vlm_ppo.training_plot import TrainingPlot
 
@@ -38,6 +39,7 @@ def run(stage: str, config: VlmPpoConfig) -> None:
     if stage in ("visualize", "all"):
         written = [
             RewardFilm().render(out, out / "reward_film.gif"),
+            QuadrantFilm().render(out, out / "quadrant.gif"),
             TrainingPlot().render({config.judge.name: out}, out / "training.png"),
         ]
         if (out / "fidelity.json").is_file():

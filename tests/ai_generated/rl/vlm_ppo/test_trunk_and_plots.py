@@ -15,6 +15,7 @@ from Halo_VLA.rl.vlm_ppo.rollout.judged_episode import JudgedEpisode
 from Halo_VLA.rl.vlm_ppo.trunk.hale_trunk import HaleTrunk
 from Halo_VLA.rl.vlm_ppo.trunk.prompt_encoder import PromptEncoder
 from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
+from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
 from Halo_VLA.visualization.vlm_ppo.training_plot import TrainingPlot
 
@@ -67,5 +68,9 @@ def test_pictures_are_written(tmp_path):
     film = RewardFilm().render(tmp_path, tmp_path / "film.gif")
     with Image.open(film) as gif:
         assert gif.n_frames == 3
+    qfilm = QuadrantFilm().render(tmp_path, tmp_path / "quadrant.gif")
+    with Image.open(qfilm) as qgif:
+        assert qgif.n_frames == 3
+    assert qfilm.with_suffix(".png").is_file()
     assert TrainingPlot().render({"run": tmp_path}, tmp_path / "t.png").is_file()
     assert FidelityPlot().render(tmp_path, tmp_path / "f.png").is_file()
