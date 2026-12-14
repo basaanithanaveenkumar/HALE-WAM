@@ -1,9 +1,13 @@
 """Visual DiT world-model head of HaloVLM: frame-prediction loss and future-frame sampling."""
 
 import torch
+
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.exceptions import ModelInputError
-from Halo_VLA.models.visual_prediction.observed_frame import last_frame_per_camera, last_observed_frame
+from Halo_VLA.models.visual_prediction.observed_frame import (
+    last_frame_per_camera,
+    last_observed_frame,
+)
 
 
 class VisualPredictionMixin:
@@ -114,7 +118,9 @@ class VisualPredictionMixin:
         # Training conditions every frame on the same decoder context, so inference does too. Only
         # without one is the context pooled from the vision encoder.
         if visual_context_emb is None:
-            visual_context_emb = self.encode_visual_context_from_past_vit(past_rgb)
+            visual_context_emb = self.encode_visual_context_from_past_vit(
+                past_rgb, image_mask=image_mask
+            )
 
         # Roll out one frame at a time, feeding each prediction back as the previous frame.
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
