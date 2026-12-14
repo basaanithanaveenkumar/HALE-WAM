@@ -31,13 +31,28 @@ model:
     num_shared_experts: 2
 
   vision:
-    encoder: vit                  # vit | siglip | clip
-    model_id: null                # siglip / clip repo (default *-base-patch16-224)
+    encoder: vit                  # vit | siglip | siglip2 | clip | dinov2_* | internvit_300m |
+                                  # fastvit_* | convnext_* | eva02_* | timm | any registered name
+    model_id: null                # encoder repo / timm name (null: the registered default)
     image_size: 224
     freeze_encoder: null          # null: frozen for pretrained encoders, trained for vit
+    pretrained: true              # false for offline tests with random weights
     projector_type: mlp           # mlp | qformer | gated_cross_attention
     projector_vision_dim: null
     projector_llm_dim: null
+    lifting:                      # 2D -> 3D / BEV lifting, docs/lifting.md; `none` disables it
+      type: none                  # none | simple_bev | mlp_view | depth_warp | lift_splat |
+                                  # bevformer | tpvformer | tiim | alpamayo
+      resolution: [12, 12, 4]     # X, Y, Z cells; image tokens become X * Y
+      x_bounds: [0.1, 1.3]
+      y_bounds: [-0.6, 0.6]
+      z_bounds: [-0.3, 0.7]
+      out_channels: null
+      lift_channels: 128
+      num_layers: 2
+      num_heads: 4
+      depth_bins: 16
+      default_fov_deg: 70.0
     vit:
       patch_size: 16
       num_layers: 6
@@ -69,8 +84,9 @@ model:
     enabled: false                # context, world and action experts with one joint attention
 
   llm:
-    backbone: null                # null = built-in decoder; or any HaleBlocks backbone, e.g.
-                                  # qwen3.5-4b-base, gemma4-e4b, ministral3-3b, cosmos-reason2-2b,
+    backbone: null                # null = built-in decoder; recommended default: lfm3-1.7b.
+                                  # Also: lfm3-1.7b-base, lfm3-omni-2b, qwen3.5-4b-base,
+                                  # gemma4-e4b, ministral3-3b, cosmos-reason2-2b,
                                   # lfm2.5-vl-1.6b, smolvlm2-500m, smollm3-3b, qwen3-1.7b, ...
     model_id: null
     checkpoint: null              # HaloDiffusionLLM .pt for hale-* backbones
@@ -84,6 +100,8 @@ model:
     lora_train_embeddings: true   # learn <image> / <halo_action> / <state> / <halo_world_video>
     gradient_checkpointing: false
     attn_implementation: sdpa     # Gemma: eager
+    trust_remote_code: null       # null = auto for lfm3-* (auto_map custom modelling code)
+    omni_allow_lifting_before_projector: false   # Omni: lift before multi_modal_projector
 
   action:
     action_dim: 32

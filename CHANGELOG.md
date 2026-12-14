@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased] - LFM3 backbones, spatial lifting and streaming datasets
+
+### Added
+- `models/llm_registry.py`: registers `lfm3-1.7b` (recommended default text backbone), `lfm3-1.7b-base` and `lfm3-omni-2b` in HaleBlocks' LLM registry, with `trust_remote_code` selected automatically for these repos.
+- `models/omni/lfm3_omni_decoder.py`: `LiquidAI/LFM3-Omni-2B` as a whole vision + projector + decoder backbone. `llm_backbone: lfm3-omni-2b` builds no separate encoder; `model.llm.omni_allow_lifting_before_projector: true` inserts the spatial lifter between the vision tower and `multi_modal_projector`. Measured smoke: encode `(1, 4, 2048)` at 64 px, hidden 2048, logits `(1, 3, 125044)`.
+- `nn/lifting/`: `SpatialLifter` wrapping Halos-lift lifters (`simple_bev`, `mlp_view`, `depth_warp`, `lift_splat`, `bevformer`, `tpvformer`, `tiim`, `alpamayo`), a canonical pinhole rig, and `LiftingMetrics` (`pre_norm`, `norm_ratio`, `effective_rank`, `token_cosine_sim`, ...).
+- `config/sections/vision/lifting_config.py` and a `model.vision.lifting` block in `configs/base.yaml`; `docs/lifting.md`.
+- `models/vision_encoders/timm_vision_encoder.py`: FastViT, ConvNeXt and EVA-02 with 2D feature maps (`pip install -e '.[spatial]'`); `siglip2`, `dinov2_small/base` and `internvit_300m` HF towers; `forward_spatial()` / `encode_spatial_features()` for every encoder.
+- `dataloader/hf_streaming/` and `data_gen/streaming_builder.py`: per-robot Parquet streaming datasets (frame JPEG + state + action + task, 60/25/15 pretrain/midtrain/finetune) and `examples/publish_robot_datasets.py`.
+- `configs/examples/llm_lfm3_1_7b.yaml`, `configs/examples/llm_lfm3_omni_2b.yaml`, `configs/examples/lifting_fastvit_depth_warp.yaml`.
+- `docs/omni_backbone.md`, `docs/lifting.md`, and a per-robot streaming section in `docs/hf_dataset.md`.
+
+### Changed
+- `models/halo_vla/halo_vlm.py`: optional lifting between encoder and projector, Omni backbone branch, lift metrics exposed as `last_lifting_metrics`.
+- `training/training_logger.py`: `lifting/*` keys keep their prefix instead of becoming `loss/lifting/*`.
+- `config/tokens.py`: universal special-token registration (`register_universal_special_tokens`, `sync_config_token_ids`) so any tokenizer gets the VLA + discrete action tokens.
+- `action_tokens/action_token_vocab.py`: `ActionTokenVocab.for_tokenizer()` resolves the token ids per tokenizer instead of assuming the cosmo2 layout.
+- `models/language_decoder.py`: registers the universal tokens (including `<act_k>`) before fine-tuning.
+- `vision_encoder` names are no longer limited to `vit`/`siglip`/`clip` in the docs, CLI help or config comments; any registered encoder is accepted.
+
+### Fixed
+- `StreamingRobotDataset` loaded `split="pretrain"` directly, but `datasets` collapsed `data/pretrain-*.parquet` into a single `train` split and raised `Bad split: pretrain`. It now names the shards per stage (`data_files={"pretrain": "data/pretrain-*.parquet"}`), verified streaming both repos cold.
+
 ## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
 
 ### Added

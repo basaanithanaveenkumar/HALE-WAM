@@ -11,7 +11,10 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Mixture of Transformers](mixture_of_transformers.md) | the three-expert decoder |
 | [Architecture](architecture.md) | Mermaid diagrams: system, token routing, flow head, DiT conditioning, training step |
 | [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
-| [Dataset on the Hub](hf_dataset.md) | the published simulation data, streaming and restore |
+| [Pretrained LLM backbones](llm_backbone.md) | LoRA/frozen/full, LFM3, measured parameter counts |
+| [LFM3-Omni-2B](omni_backbone.md) | one any-to-any backbone, pre-projector lifting, measured smoke checks |
+| [Spatial lifting](lifting.md) | 2D features -> metric BEV, techniques, TensorBoard metrics |
+| [Dataset on the Hub](hf_dataset.md) | the published simulation data, per-robot streaming and restore |
 | [World model reference](world_model.md) | detailed write-up of the DiT head, losses and bug fixes |
 | [Blog](blog/README.md) | long-form posts, grouped by topic |
 

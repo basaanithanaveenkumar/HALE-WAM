@@ -123,6 +123,8 @@ class HaloVLATrainingStep(nn.Module):
         vis_sub.pop("depth_estimate", None)  # tensors for the consistency term, not scalars to log
         vis_sub.pop("estimate_rows", None)
         vis_sub.pop("estimate_frames", None)
+        for key, value in getattr(model, "last_lifting_metrics", {}).items():
+            vis_sub[key] = value
         return StepOutput(total=total, lang=lang, act=act, vis=vis, vis_sub=vis_sub,
                           action_hiddens=action_hiddens)
 

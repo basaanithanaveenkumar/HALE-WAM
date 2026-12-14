@@ -1,0 +1,28 @@
+# LFM3-1.7B (LiquidAI) as HALE-WAM's decoder, with the smallest usable vision encoder.
+#
+# LFM3-1.7B is the recommended default text backbone: 1.73B parameters, a hybrid
+# attention/convolution/SwiGLU decoder, and a permissive licence. Pairing it with FastViT-T8
+# (3.2M parameters) keeps the vision side cheap, which is the point of the pairing: most of the
+# compute stays in the language model.
+#
+#   pip install -e '.[finetune,spatial]'          # peft (LoRA) + timm (FastViT)
+#   hale-wam-train --config configs/examples/llm_lfm3_1_7b.yaml
+#
+# Measured on CPU with 64 px images and llm_finetune frozen: the model builds in 93 s (1.73B
+# weights) and a forward pass takes 0.6 s. Not a quality result.
+inherits: ../base.yaml
+variant: halo_vla_lfm3_1_7b
+
+model:
+  vision:
+    encoder: fastvit_t8          # timm; 3.17M params, 4 tokens at 64 px, 49 at 224 px
+    freeze_encoder: false        # small enough to train
+    projector_type: mlp
+  llm:
+    backbone: lfm3-1.7b
+    dtype: bfloat16
+    use_lora: true               # adapters on q/k/v/o, in_proj/out_proj, w1/w2/w3
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    gradient_checkpointing: true
