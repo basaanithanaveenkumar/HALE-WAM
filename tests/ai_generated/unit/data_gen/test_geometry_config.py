@@ -45,3 +45,24 @@ def test_geometry_on_data_without_labels_is_refused():
     with pytest.raises(HaloVLAConfigError, match="world_model.targets"):
         _check_geometry_labels(args_for("base.yaml", "--world_model_targets", "depth", "normal"))
     _check_geometry_labels(args_for("droid_one_episode.yaml"))  # labels configured: fine
+
+
+def test_master_configs_keep_language_dream_disabled_and_validate_geometry():
+    base = args_for("base.yaml")
+    master = args_for("master/base.yaml")
+    pre = args_for("master/pretrain.yaml")
+    mid = args_for("master/midtrain.yaml")
+    ft = args_for("master/finetune.yaml")
+    cons = args_for("master/consistency.yaml")
+
+    assert base.language_dream_enabled is False
+    assert master.language_dream_enabled is False
+    assert master.dataset == "hf_stream"
+    assert master.model_overrides["lifting_type"] == "bevformer"
+    assert master.action_decoding == "both"
+    assert pre.action_decoding == "flow" and pre.hf_stage == "pretrain"
+    assert mid.action_decoding == "both" and mid.hf_stage == "midtrain"
+    assert ft.action_decoding == "both" and ft.hf_stage == "finetune"
+
+    for cfg in (master, pre, mid, ft, cons):
+        _check_geometry_labels(cfg)

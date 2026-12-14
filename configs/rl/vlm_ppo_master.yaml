@@ -1,0 +1,12 @@
+# Stage 4 (Post-train) from Master Config — PPO with plug-and-play VLM reward (LiquidAI/LFM3-VL-2B)
+#   make posttrain
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_master.yaml
+inherits: vlm_ppo.yaml
+variant: vlm_ppo_master
+output_dir: outputs/vlm_ppo/master
+
+judge:
+  name: vlm_rating
+  model_id: lfm3_vl_2b            # LiquidAI/LFM3-VL-2B
+  every_steps: 5
+  image_size: 224

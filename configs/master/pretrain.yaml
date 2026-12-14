@@ -1,0 +1,30 @@
+# Stage 1: Pretrain (directly inherits configs/master/base.yaml)
+# Overrides vs master/base.yaml:
+#   - model.action.decoding: flow
+#   - data.max_seq_len: 256, hf_stream.stage: pretrain
+#   - train.checkpoint / logging paths
+# Run: make pretrain [ROBOT=aloha|g1|droid]
+inherits: base.yaml
+variant: halo_vla_master_pretrain
+
+model:
+  llm:
+    backbone: lfm3-1.7b-base
+  action:
+    decoding: flow
+
+data:
+  max_seq_len: 256
+  hf_stream:
+    stage: pretrain
+
+train:
+  epochs: 3
+  lr: 1.0e-4
+  checkpoint:
+    dir: outputs/experiments/master_pretrain
+    every_n_steps: 100
+    keep_last: 2
+
+logging:
+  tensorboard_dir: outputs/experiments/master_pretrain/tb
