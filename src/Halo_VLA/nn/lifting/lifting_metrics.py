@@ -41,11 +41,17 @@ class LiftingMetrics:
 
         # Effective rank via singular values of the first sample's centered cell-feature matrix.
         centered = tokens[0] - tokens[0].mean(dim=0, keepdim=True)  # [M, C]
-        svals = torch.linalg.svdvals(centered)
-        probs = svals.pow(2)
-        probs = probs / (probs.sum() + eps)
-        ent = -(probs * (probs + eps).log()).sum()
-        effective_rank = ent.exp()
+        if torch.isfinite(centered).all():
+            try:
+                svals = torch.linalg.svdvals(centered)
+                probs = svals.pow(2)
+                probs = probs / (probs.sum() + eps)
+                ent = -(probs * (probs + eps).log()).sum()
+                effective_rank = ent.exp()
+            except RuntimeError:
+                effective_rank = centered.new_zeros(())
+        else:
+            effective_rank = centered.new_zeros(())
 
         # Mean off-diagonal cosine similarity across spatial cells (near 1.0 => spatial collapse).
         normed = tokens[0] / (tokens[0].norm(dim=-1, keepdim=True) + eps)

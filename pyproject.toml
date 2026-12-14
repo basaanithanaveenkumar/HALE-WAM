@@ -44,6 +44,8 @@ dependencies = [
     "imageio>=2.37.3",
     "imageio-ffmpeg>=0.6.0",
     "nvitop>=1.7.0",
+    "timm>=1.0.0",
+    "halos-lift",
     # Shared core: config schemas/loader, registries and the HaleCoreError hierarchy.
     "hale-blocks",
 ]
@@ -76,6 +78,7 @@ config = ["hale-blocks"]
 [project.scripts]
 hale-wam-train = "Halo_VLA.cli.train:main"
 hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
+hale-wam-vlm-ppo = "Halo_VLA.cli.vlm_ppo:main"
 hale-wam-rollout = "Halo_VLA.cli.rollout:main"
 hale-wam-rollout-film = "Halo_VLA.cli.rollout_film:main"
 hale-wam-action-tokens = "Halo_VLA.cli.action_tokens:main"
@@ -130,3 +133,4 @@ ignore_missing_imports = true
 [tool.uv.sources]
 # The shared core (hale_core.exceptions, WebDataset adapter) lives on this branch, not on main.
 hale-blocks = { git = "https://github.com/basaanithanaveenkumar/HaleBlocks.git", branch = "refactor/production-spec" }
+halos-lift = { git = "https://github.com/basaanithanaveenkumar/Halos-lift.git" }

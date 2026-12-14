@@ -129,7 +129,7 @@ class Lfm3OmniDecoder(nn.Module):
             self.model.lm_head.requires_grad_(True)
         else:
             try:
-                from peft import LoraConfig, TaskType, get_peft_model
+                from peft import LoraConfig, get_peft_model
             except ImportError as exc:  # optional extra: pip install -e '.[finetune]'
                 raise HaloVLAConfigError(
                     "LFM3-Omni LoRA needs peft; install the finetune extra or set llm_finetune: frozen"
@@ -137,7 +137,6 @@ class Lfm3OmniDecoder(nn.Module):
 
             targets = list(config.llm_lora_target_modules or LFM3_TARGETS)
             lora_cfg = LoraConfig(
-                task_type=TaskType.CAUSAL_LM,
                 r=config.llm_lora_r,
                 lora_alpha=config.llm_lora_alpha,
                 lora_dropout=config.llm_lora_dropout,

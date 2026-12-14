@@ -6,8 +6,25 @@
 Hub and the caches stay on disk: a fresh machine can train without a 14 GB copy, and a reader can
 look at one episode without downloading any of it.
 
-Public repo: <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-data>
+Public combined archive: <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-data>
 (dataset card: [`hf_dataset_card.md`](hf_dataset_card.md), uploaded as the repo's `README.md`).
+
+## Per-robot streaming datasets (default for training)
+
+Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits and embedded JPEG camera frames (`examples/publish_robot_datasets.py`):
+
+| robot | public repo | action / state dim | splits |
+|---|---|---|---|
+| ALOHA | <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-aloha> | 14 | `pretrain`, `midtrain`, `finetune` |
+| Unitree G1 | <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-g1> | 29 | `pretrain`, `midtrain`, `finetune` |
+| Franka (DROID) | <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-droid> | 7 | `pretrain`, `midtrain`, `finetune` |
+
+Train directly by streaming without local copies (`configs/aloha_pretrain.yaml`, `configs/aloha_midtrain.yaml`, `configs/aloha_finetune.yaml`, `configs/g1_pretrain.yaml`, `configs/g1_midtrain.yaml`, `configs/g1_finetune.yaml`):
+
+```bash
+hale-wam-train --config configs/aloha_pretrain.yaml
+hale-wam-train --config configs/g1_finetune.yaml
+```
 
 ## What is published
 

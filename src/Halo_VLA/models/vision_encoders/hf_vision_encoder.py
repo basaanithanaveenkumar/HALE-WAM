@@ -8,8 +8,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from Halo_VLA.exceptions import HaloVLAConfigError
-
 #: Statistics the VLA datasets normalise images with (``img_mean`` / ``img_std``).
 DATASET_MEAN = (0.485, 0.456, 0.406)
 DATASET_STD = (0.229, 0.224, 0.225)
@@ -52,14 +50,8 @@ class HFVisionEncoder(nn.Module):
 
         native = int(getattr(self.model.config, "image_size", img_size))
         self.native_img_size = native
-        # SigLIP / CLIP have fixed 2D pos embeddings unless interpolated; resize cleanly if needed.
-        self._resize_to_native = native != img_size and encoder in {"siglip", "siglip2", "clip", "internvit", "internvit_300m"}
-        if encoder in {"siglip", "clip"} and native != img_size and "siglip2" not in encoder:
-            # Preserve strict check only if explicit siglip/clip without resize? Allow graceful bilinear resize for InternViT/SigLIP2.
-            if encoder in {"siglip", "clip"} and native != img_size:
-                raise HaloVLAConfigError(
-                    f"{model_id} expects {native}px images but img_size={img_size}; set img_size={native}"
-                )
+        # Bilinear-resize inputs when the VLA resolution differs from the tower's native size.
+        self._resize_to_native = native != img_size
 
         # 2. Normalisation conversion buffers.
         try:

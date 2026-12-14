@@ -7,14 +7,12 @@ model:
   world_model: {num_predict_frames: 5, targets: [rgb]}   # the trained BC checkpoints are RGB; labelling 20,782 frames takes hours
   action: {action_dim: 29, state_dim: 29, chunk_size: 16}
 data:
-  dataset: droid                  # the generated data uses the DROID/LeRobot layout
+  dataset: hf_stream              # streams directly from naveenkumarbasaanitha/hale-wam-g1
+  hf_stream: {robot: g1, stage: finetune}
   droid:
-    data_root: outputs/data/g1_humanoid
-    camera: observation.images.exterior_image_1_left
-    normalize: true               # joint targets differ widely in range
-    frame_cache_dir: outputs/data/frame_cache/g1_humanoid
-    all_moments: true             # a rollout starts with no history
-  moma: {num_frames: 3, frame_stride: 5, num_workers: 2}   # window settings are shared with DROID
+    normalize: true
+    all_moments: true
+  moma: {num_frames: 3, frame_stride: 5, num_workers: 0}
   max_samples: null               # every episode
 train:
   epochs: 2

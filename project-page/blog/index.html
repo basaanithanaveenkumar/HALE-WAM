@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HALE-WAM blog: posts by topic</title>
-  <meta name="description" content="Short, illustrated posts on how and why HALE-WAM changes, grouped by topic and written for anyone new to deep learning.">
+  <title>Blog · HALE-WAM</title>
+  <meta name="description" content="How and why HALE-WAM works, grouped by topic: world-action models, MeanFlow, VITA-WAM, geometry and alignment, spatial lifting, LFM3 &amp; Omni, streaming data, and VLM-reward PPO.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,71 +12,310 @@
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../report/report.css">
   <style>
-    .topics { margin: 28px 0 0; }
-    .topic { margin: 0 0 56px; }
-    .topic-head { display: grid; gap: 6px; padding-bottom: 14px; margin-bottom: 22px; border-bottom: 2px solid var(--line); }
-    .topic-head h2 { margin: 0; font: 700 clamp(26px, 3vw, 34px)/1.1 var(--display); letter-spacing: -.02em; }
-    .topic-head p { margin: 0; max-width: 66ch; font: 400 15px/1.5 var(--sans); color: var(--muted); }
-    .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
-    .post { display: block; background: #fff; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none !important; color: inherit !important; transition: transform .2s, box-shadow .2s; }
+    .blog-hero { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+    .blog-mark { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 16px 36px -18px rgb(184 29 44 / 55%); }
+    .built-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 26px 0 22px; }
+    .map-item { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); }
+    .map-item small { font: 700 11px var(--mono); color: var(--red); text-transform: uppercase; letter-spacing: .06em; }
+    .map-item strong { display: block; margin: 4px 0 3px; font: 700 15px/1.25 var(--display); color: var(--wine); }
+    .map-item span { font: 400 13px/1.4 var(--sans); color: var(--muted); }
+
+    .topic-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 34px; }
+    .chip { border: 1px solid var(--line); background: #fff; color: var(--wine); border-radius: 999px; padding: 7px 14px; font: 600 13px var(--sans); cursor: pointer; transition: all .15s; }
+    .chip:hover { border-color: var(--red); transform: translateY(-1px); }
+    .chip[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); }
+
+    .spotlight { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: center; background: linear-gradient(135deg, #fff, #fdf1ee); border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line), 0 22px 48px -32px rgb(112 19 41 / 38%); padding: 26px; margin-bottom: 44px; text-decoration: none !important; color: inherit !important; transition: transform .2s; }
+    .spotlight:hover { transform: translateY(-3px); }
+    .spotlight svg, .spotlight img { width: 100%; border-radius: 14px; display: block; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+    .spotlight .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #f8dcd7; color: var(--wine); font: 700 11px var(--mono); text-transform: uppercase; }
+    .spotlight h2 { margin: 10px 0 8px; font: 750 clamp(24px, 3vw, 32px)/1.12 var(--display); color: var(--wine); }
+    .spotlight p { margin: 0 0 12px; font: 400 16px/1.55 var(--sans); color: var(--muted); }
+    .spotlight .learn { font: 600 13px/1.4 var(--sans); color: var(--red); }
+
+    .topics { margin: 12px 0 0; }
+    .topic { margin: 0 0 54px; padding-left: 18px; border-left: 3px solid var(--accent, var(--red)); }
+    .topic[hidden] { display: none; }
+    .topic-head { display: grid; gap: 6px; padding-bottom: 14px; margin-bottom: 22px; border-bottom: 1px solid var(--line); }
+    .topic-head h2 { margin: 0; font: 750 clamp(24px, 2.8vw, 32px)/1.1 var(--display); letter-spacing: -.02em; color: var(--wine); }
+    .topic-head p { margin: 0; max-width: 68ch; font: 400 15px/1.5 var(--sans); color: var(--muted); }
+
+    .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 22px; }
+    .post { display: flex; flex-direction: column; background: #fff; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none !important; color: inherit !important; transition: transform .2s, box-shadow .2s; }
     .post:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px var(--line), 0 18px 40px -26px rgb(112 19 41 / 50%); }
     .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #f6ece9; }
-    .post .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(140deg, #fdf0ec, #f8e2e6); }
-    .post .thumb img { width: 66px; height: 66px; aspect-ratio: auto; object-fit: contain; }
-    .post div { padding: 16px 20px 20px; font: 400 15px/1.5 var(--sans); }
-    .post b { display: block; margin: 4px 0 6px; font: 700 21px/1.2 var(--display); color: var(--wine); }
-    .post small { color: var(--red); font: 600 12px var(--mono); }
+    .post .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(140deg, #fdf3f0, #f7e3e6); padding: 14px; box-sizing: border-box; }
+    .post .thumb svg { width: 100%; height: 100%; max-height: 150px; }
+    .post .body { display: flex; flex-direction: column; flex: 1; padding: 16px 20px 20px; font: 400 15px/1.5 var(--sans); }
+    .post small { color: var(--red); font: 700 11px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+    .post b { display: block; margin: 6px 0 8px; font: 750 20px/1.2 var(--display); color: var(--wine); }
+    .post .learn { margin-top: auto; padding-top: 12px; font: 600 13px/1.35 var(--sans); color: var(--wine); opacity: .82; }
+
+    @media (max-width: 780px) {
+      .blog-hero { grid-template-columns: 1fr; }
+      .spotlight { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body class="report">
   <header class="report-top">
     <a href="../" aria-label="HALE-WAM project page">← HALE-WAM</a>
-    <nav aria-label="Links"><a href="../report/">Technical report</a><a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a></nav>
+    <nav aria-label="Links">
+      <a href="../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
   </header>
-  <div class="cover">
-    <p class="kicker">Blog</p>
-    <h1>How and why <em>HALE-WAM</em> changes</h1>
-    <p class="dek">One post per change, each starting with why we did it and what we built, written for anyone new to deep learning, with real figures from our runs. Posts are grouped by topic, not by the month they were written.</p>
-  </div>
-  <div class="layout" style="display:block">
-    <div class="topics">
 
-      <section class="topic" aria-labelledby="topic-world-action">
+  <div class="cover">
+    <div class="blog-hero">
+      <img class="blog-mark" src="../assets/favicon.svg" alt="HALE-WAM mark" width="64" height="64">
+      <div>
+        <p class="kicker">Engineering Blog · Grouped by Topic</p>
+        <h1>What <em>HALE-WAM</em> has built, topic by topic</h1>
+      </div>
+    </div>
+    <p class="dek">Each post starts from first principles — <b>Why</b> we needed it and <b>What</b> we built — written for anyone new to deep learning, with real measured numbers, diagrams, and honest limits.</p>
+
+    <div class="built-map" aria-label="Architecture map">
+      <div class="map-item"><small>01 · Core</small><strong>World-Action Trunk</strong><span>One causal stream for text, actions, and imagined frames.</span></div>
+      <div class="map-item"><small>02 · Samplers</small><strong>MeanFlow &amp; VITA</strong><span>4-step frame chords and latent flow-matching policies.</span></div>
+      <div class="map-item"><small>03 · 3-D</small><strong>Sharp Geometry &amp; Alignment</strong><span>DA3 + Depth-Pro edges and depth-language-action consistency.</span></div>
+      <div class="map-item"><small>04 · Perception</small><strong>Vision &amp; 8 Lifters</strong><span>FastViT, SigLIP, DINOv2, InternViT + Halos-lift BEV tokens.</span></div>
+      <div class="map-item"><small>05 · Language</small><strong>LFM3 &amp; Omni-2B</strong><span>Universal tokens, LoRA backbones, and optional Omni lifting.</span></div>
+      <div class="map-item"><small>06 · Data &amp; RL</small><strong>Streaming &amp; VLM PPO</strong><span>Per-robot Hub streams and plug-and-play LFM3-VL-2B rewards.</span></div>
+    </div>
+  </div>
+
+  <div class="layout" style="display:block">
+    <div class="topic-bar" role="group" aria-label="Filter by topic">
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All topics (10)</button>
+      <button type="button" class="chip" data-topic="wam" aria-pressed="false">World-action models</button>
+      <button type="button" class="chip" data-topic="samplers" aria-pressed="false">MeanFlow &amp; VITA</button>
+      <button type="button" class="chip" data-topic="geometry" aria-pressed="false">Geometry &amp; alignment</button>
+      <button type="button" class="chip" data-topic="perception" aria-pressed="false">Vision &amp; 3-D lifting</button>
+      <button type="button" class="chip" data-topic="backbones" aria-pressed="false">LFM3 &amp; Omni</button>
+      <button type="button" class="chip" data-topic="data" aria-pressed="false">Streaming data</button>
+      <button type="button" class="chip" data-topic="rl" aria-pressed="false">RL with VLM rewards</button>
+    </div>
+
+    <a class="spotlight" href="./vision-backbones-and-lifting/">
+      <div class="thumb">
+        <svg viewBox="0 0 420 220" role="img" aria-label="2D camera features lifted into 3D BEV grid">
+          <rect x="14" y="46" width="96" height="128" rx="12" fill="#fdf1ee" stroke="#b81d2c" stroke-width="2"/>
+          <text x="62" y="106" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">2D Encoder</text>
+          <text x="62" y="126" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">FastViT / DINOv2</text>
+          <path d="M118 110h44" stroke="#b81d2c" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="162,104 174,110 162,116" fill="#b81d2c"/>
+          <rect x="180" y="34" width="118" height="152" rx="14" fill="#fff" stroke="#701329" stroke-width="2"/>
+          <g stroke="#e5c8cc" stroke-width="1">
+            <line x1="204" y1="60" x2="204" y2="148"/><line x1="228" y1="60" x2="228" y2="148"/><line x1="252" y1="60" x2="252" y2="148"/><line x1="276" y1="60" x2="276" y2="148"/>
+            <line x1="192" y1="82" x2="288" y2="82"/><line x1="192" y1="104" x2="288" y2="104"/><line x1="192" y1="126" x2="288" y2="126"/>
+          </g>
+          <text x="239" y="168" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Halos-lift BEV</text>
+          <path d="M304 110h28" stroke="#b81d2c" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="332,104 344,110 332,116" fill="#b81d2c"/>
+          <rect x="348" y="56" width="58" height="108" rx="12" fill="#b81d2c"/>
+          <text x="377" y="106" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">LFM3</text>
+          <text x="377" y="124" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#ffd8de">LoRA</text>
+        </svg>
+      </div>
+      <div>
+        <span class="tag">Featured Architecture</span>
+        <h2>Plug-and-play vision backbones &amp; 3-D spatial lifting</h2>
+        <p>From 4M-parameter FastViT-T8 to SigLIP, DINOv2, and InternViT-300M — how all 8 Halos-lift techniques lift 2-D patches into 3-D BEV space, with live TensorBoard collapse checks.</p>
+        <div class="learn">What you'll learn: EdgeVLA vs SmolVLA tradeoffs · 8 lifters · rank &amp; entropy metrics →</div>
+      </div>
+    </a>
+
+    <div class="topics">
+      <section class="topic" data-topic="wam" style="--accent:#b81d2c">
         <div class="topic-head">
           <p class="kicker">Topic 01</p>
-          <h2 id="topic-world-action">World-action models</h2>
-          <p>One trunk that reads, acts and imagines: how a single causal transformer serves a language head, an action head and a world model, and what that buys a robot.</p>
+          <h2>World-action models</h2>
+          <p>One causal trunk that reads, acts and imagines from a single sequence of tokens.</p>
         </div>
         <div class="posts">
           <a class="post" href="./teaching-a-policy-to-imagine/">
-            <div class="thumb">
-              <img src="../assets/favicon.svg" alt="" width="66" height="66">
+            <div class="thumb"><img src="../assets/favicon.svg" alt="" style="width:64px;height:64px;object-fit:contain;background:none"></div>
+            <div class="body">
+              <small>World-Action Core · 9 min</small>
+              <b>Teaching a robot policy to imagine</b>
+              One backbone, four kinds of token, three heads, and the tricks that kept the imagined frames from collapsing into blur.
+              <div class="learn">Learn: token routing · three-head losses · causal mask</div>
             </div>
-            <div><small>SEPTEMBER 2026 · 9 MIN</small><b>Teaching a robot policy to imagine</b>One backbone, four kinds of token, three heads, and the tricks that kept the imagined frames from collapsing into blur.</div>
           </a>
         </div>
       </section>
 
-      <section class="topic" aria-labelledby="topic-geometry">
+      <section class="topic" data-topic="samplers" style="--accent:#c94a38">
         <div class="topic-head">
           <p class="kicker">Topic 02</p>
-          <h2 id="topic-geometry">Geometry and alignment</h2>
-          <p>What the world model should predict, and how to keep its pictures, its depth and its actions describing the same motion.</p>
+          <h2>Generative samplers: MeanFlow &amp; VITA-WAM</h2>
+          <p>Fast few-step frame imagination with MeanFlow, and VITA's latent flow-matching bridge into HALE-WAM.</p>
         </div>
         <div class="posts">
-          <a class="post" href="./depth-action-consistency/">
-            <img src="./depth-action-consistency/figures/warp.webp" alt="Depth maps before and after a camera moves, and the residual with the true and half the motion" loading="lazy">
-            <div><small>DECEMBER 2026 · 15 MIN</small><b>Making a robot's eyes and hands agree</b>The depth the robot predicts and the arm motion it predicts must describe the same movement. We turned that into a loss, for every camera.</div>
+          <a class="post" href="./meanflow/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><path d="M30 130 C 90 25, 220 25, 290 110" fill="none" stroke="#e2b4b8" stroke-width="3" stroke-dasharray="6 5"/><line x1="30" y1="130" x2="290" y2="110" stroke="#b81d2c" stroke-width="3.5"/><circle cx="30" cy="130" r="6" fill="#701329"/><circle cx="290" cy="110" r="6" fill="#b81d2c"/><text x="160" y="96" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">Average velocity chord u(z_t, r, t)</text></svg>
+            </div>
+            <div class="body">
+              <small>MeanFlow · 10 min</small>
+              <b>MeanFlow: imagining a future frame in 4 jumps</b>
+              Why Euler steps overshoot curved flow paths, and how learning the average chord velocity makes 1- to 4-step DiT sampling sharp.
+              <div class="learn">Learn: JVP identity · logit-normal times · 4-step vs 24-step</div>
+            </div>
           </a>
-          <a class="post" href="./sharp-geometry/">
-            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="A gripper close-up in camera, true depth and two teacher depth maps" loading="lazy">
-            <div><small>DECEMBER 2026 · 15 MIN</small><b>Teaching a robot's imagination to see in 3-D, with sharp edges</b>Why the world model now predicts depth and surface directions, where the labels come from, and how we made their edges crisp.</div>
+          <a class="post" href="./vita-wam/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><rect x="20" y="45" width="76" height="70" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="58" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Latent z_0</text><path d="M102 80h108" stroke="#b81d2c" stroke-width="3"/><polygon points="210,74 222,80 210,86" fill="#b81d2c"/><text x="160" y="68" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#b81d2c">Flow Matching</text><rect x="226" y="45" width="76" height="70" rx="12" fill="#b81d2c"/><text x="264" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Action z_1</text></svg>
+            </div>
+            <div class="body">
+              <small>VITA-WAM · 10 min</small>
+              <b>VITA-WAM and its inspiration in HALE-WAM</b>
+              Flowing directly from vision-language latents to action chunks without a separate diffusion head, and what HALE-WAM borrowed from it.
+              <div class="learn">Learn: no-noise latent flow · FLA &amp; k-step · DROID comparison</div>
+            </div>
           </a>
         </div>
       </section>
 
+      <section class="topic" data-topic="geometry" style="--accent:#9e1b32">
+        <div class="topic-head">
+          <p class="kicker">Topic 03</p>
+          <h2>Geometry &amp; alignment</h2>
+          <p>Sharp depth &amp; normals from DA3 + Depth Pro tiling, and keeping depth, language, and actions consistent.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./alignment-depth-language-action/">
+            <img src="./depth-action-consistency/figures/warp.webp" alt="Depth warp consistency" loading="lazy">
+            <div class="body">
+              <small>Alignment · 14 min</small>
+              <b>Aligning depth, language, and robot action</b>
+              How predicted depth maps, task instructions, and arm kinematics must tell the same 3-D story — and the multi-camera loss that enforces it.
+              <div class="learn">Learn: camera-rig FK · depth-warp residual · language grounding</div>
+            </div>
+          </a>
+          <a class="post" href="./sharp-geometry/">
+            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="Sharp depth edges" loading="lazy">
+            <div class="body">
+              <small>3-D Targets · 14 min</small>
+              <b>Sharp depth from DA3 and ML Depth Pro</b>
+              Replacing blurry colour predictions with crisp metric depth and surface normals using DA3 + Depth-Pro-style zoomed tile fusion.
+              <div class="learn">Learn: DA3 Apache-2.0 teacher · zoomed tile sharpening · boundary F1</div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="perception" style="--accent:#84203b">
+        <div class="topic-head">
+          <p class="kicker">Topic 04</p>
+          <h2>Vision backbones &amp; 3-D lifting</h2>
+          <p>Plug-and-play small SOTA encoders, trainable projectors, all 8 Halos-lift techniques, and TensorBoard feature diagnostics.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./vision-backbones-and-lifting/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><rect x="18" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#701329" stroke-width="2"/><text x="60" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">FastViT-T8</text><text x="60" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">4M · 49 tok</text><path d="M108 80h32" stroke="#b81d2c" stroke-width="2.5"/><rect x="144" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="186" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#b81d2c">8 Lifters</text><text x="186" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">BEV / TPV / LSS</text><path d="M234 80h24" stroke="#b81d2c" stroke-width="2.5"/><rect x="262" y="44" width="44" height="72" rx="8" fill="#701329"/><text x="284" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" font-weight="700" fill="#fff">Proj</text></svg>
+            </div>
+            <div class="body">
+              <small>Perception &amp; Lifting · 12 min</small>
+              <b>Small SOTA vision encoders &amp; 2-D to 3-D lifting</b>
+              FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, all 8 Halos-lift lifters, and TensorBoard rank/entropy checks.
+              <div class="learn">Learn: trainable projector · BEVFormer vs Lift-Splat · collapse metrics</div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="backbones" style="--accent:#6c1024">
+        <div class="topic-head">
+          <p class="kicker">Topic 05</p>
+          <h2>Language backbones, universal tokens &amp; LFM3-Omni</h2>
+          <p>LiquidAI LFM3-1.7B defaults with LoRA, universal VLA/action tokens, and LFM3-Omni-2B with optional pre-projector lifting.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./lfm3-backbones-lora/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><rect x="20" y="34" width="130" height="92" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="85" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">LFM3-1.7B (-Base)</text><text x="85" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">Conv + SWA + Full</text><rect x="170" y="34" width="130" height="92" rx="12" fill="#b81d2c"/><text x="235" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#fff">LoRA + &lt;act_k&gt;</text><text x="235" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#ffd8de">Universal tokens</text></svg>
+            </div>
+            <div class="body">
+              <small>LLM Backbones · 9 min</small>
+              <b>LFM3-1.7B with LoRA &amp; universal special tokens</b>
+              Making LiquidAI/LFM3-1.7B(-Base) the default VLA backbone and sharing one universal token layout across every tokenizer.
+              <div class="learn">Learn: LFM3 LoRA targets · dynamic &lt;act_k&gt; ids · smoke numbers</div>
+            </div>
+          </a>
+          <a class="post" href="./lfm3-omni/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><rect x="18" y="36" width="84" height="88" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="60" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Vision Tower</text><text x="60" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">1024-d patches</text><rect x="118" y="48" width="84" height="64" rx="10" fill="#f8dcd7" stroke="#b81d2c" stroke-width="2" stroke-dasharray="4 3"/><text x="160" y="78" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#701329">Optional Lift</text><text x="160" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">off by default</text><rect x="218" y="36" width="84" height="88" rx="12" fill="#b81d2c"/><text x="260" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Omni Proj</text><text x="260" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#ffd8de">→ LFM3 2048</text></svg>
+            </div>
+            <div class="body">
+              <small>Omni Multimodal · 9 min</small>
+              <b>LFM3-Omni-2B: no-lift default &amp; pre-projector lifting</b>
+              How LFM3-Omni-2B runs cleanly without lifting by default, and how an explicit flag inserts 3-D lifting before its multimodal projector.
+              <div class="learn">Learn: Omni patchify · pre-projector BEV · measured memory</div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="data" style="--accent:#a63d40">
+        <div class="topic-head">
+          <p class="kicker">Topic 06</p>
+          <h2>Streaming robot datasets</h2>
+          <p>Separate public Hugging Face streaming repositories per robot with pretrain, midtrain, and finetune splits.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./streaming-robot-datasets/">
+            <div class="thumb">
+              <svg viewBox="0 0 320 160"><rect x="16" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="59" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">ALOHA</text><text x="59" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">14-DoF</text><rect x="117" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="160" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Unitree G1</text><text x="160" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">29-DoF</text><rect x="218" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="261" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">DROID</text><text x="261" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">7-DoF</text></svg>
+            </div>
+            <div class="body">
+              <small>Data Pipeline · 8 min</small>
+              <b>Per-robot streaming datasets on Hugging Face</b>
+              Splitting ALOHA, Unitree G1, and DROID into separate streaming Parquet repos for pretraining, mid-training, and finetuning.
+              <div class="learn">Learn: zero-disk streaming · episode windowing · stage splits</div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="rl" style="--accent:#8d1f32">
+        <div class="topic-head">
+          <p class="kicker">Topic 07</p>
+          <h2>RL with learned VLM rewards</h2>
+          <p>Replacing hand-shaped simulator rewards with a plug-and-play Vision-Language Model judge.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./ppo-vlm-reward/">
+            <img src="./ppo-vlm-reward/figures/vlm_fidelity.webp" alt="VLM reward probability vs bar height" loading="lazy">
+            <div class="body">
+              <small>PPO + VLM Reward · 12 min</small>
+              <b>PPO with a plug-and-play VLM reward generator</b>
+              Step-by-step guide to scoring robot rollouts with LiquidAI/LFM3-VL-2B, Qwen-VL, or SmolVLM2 and training PPO on top.
+              <div class="learn">Learn: next-token softmax · VLM_MODELS registry · fidelity probe</div>
+            </div>
+          </a>
+        </div>
+      </section>
     </div>
   </div>
+
   <footer class="report-foot">HALE-WAM blog · <a href="../">project page</a> · <a href="../report/">technical report</a></footer>
+
+  <script>
+    const chips = document.querySelectorAll('.topic-bar .chip');
+    const topics = document.querySelectorAll('.topics .topic');
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const target = chip.dataset.topic;
+        chips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+        topics.forEach((sec) => {
+          sec.hidden = target !== 'all' && sec.dataset.topic !== target;
+        });
+      });
+    });
+  </script>
 </body>
 </html>

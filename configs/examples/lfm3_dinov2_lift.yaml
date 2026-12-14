@@ -1,0 +1,11 @@
+# LFM3-1.7B-Base + DINOv2-Small + Lift-Splat lifting (streaming ALOHA):
+#   hale-wam-train --config configs/examples/lfm3_dinov2_lift.yaml
+inherits: ../aloha_pretrain.yaml
+variant: halo_vla_lfm3_dinov2_lift_splat
+model:
+  vision:
+    encoder: dinov2_small
+    lifting: {type: lift_splat}
+  llm:
+    backbone: lfm3-1.7b-base
+    use_lora: true

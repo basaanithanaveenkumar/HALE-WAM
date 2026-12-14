@@ -3,6 +3,9 @@
 ## [Unreleased] - LFM3 backbones, spatial lifting and streaming datasets
 
 ### Added
+- `rl/vlm_ppo/`: PPO with plug-and-play VLM reward judges (`VLM_MODELS` defaulting to `LiquidAI/LFM3-VL-2B` alongside `qwen3-vl-2b`, `qwen2.5-vl-3b`, `smolvlm2-500m`), `hale-wam-vlm-ppo`, `docs/vlm_ppo.md`, and `project-page/blog/ppo-vlm-reward/`.
+- Redesigned topic-based blog index (`project-page/blog/index.html`) + new posts (`vita-wam`, `meanflow`, `alignment-depth-language-action`, `vision-backbones-and-lifting`, `lfm3-backbones-lora`, `lfm3-omni`, `streaming-robot-datasets`, `ppo-vlm-reward`) and updated `docs/blog/README.md`.
+- Per-robot streaming Hub datasets (`naveenkumarbasaanitha/hale-wam-aloha`, `naveenkumarbasaanitha/hale-wam-g1`, `naveenkumarbasaanitha/hale-wam-droid`) with `pretrain`/`midtrain`/`finetune` splits, `hf_stream` dataloader & configs (`aloha_{pretrain,midtrain,finetune}.yaml`, `g1_{pretrain,midtrain,finetune}.yaml`), and `lfm3-1.7b-base` default in `configs/base.yaml`.
 - `models/llm_registry.py`: registers `lfm3-1.7b` (recommended default text backbone), `lfm3-1.7b-base` and `lfm3-omni-2b` in HaleBlocks' LLM registry, with `trust_remote_code` selected automatically for these repos.
 - `models/omni/lfm3_omni_decoder.py`: `LiquidAI/LFM3-Omni-2B` as a whole vision + projector + decoder backbone. `llm_backbone: lfm3-omni-2b` builds no separate encoder; `model.llm.omni_allow_lifting_before_projector: true` inserts the spatial lifter between the vision tower and `multi_modal_projector`. Measured smoke: encode `(1, 4, 2048)` at 64 px, hidden 2048, logits `(1, 3, 125044)`.
 - `nn/lifting/`: `SpatialLifter` wrapping Halos-lift lifters (`simple_bev`, `mlp_view`, `depth_warp`, `lift_splat`, `bevformer`, `tpvformer`, `tiim`, `alpamayo`), a canonical pinhole rig, and `LiftingMetrics` (`pre_norm`, `norm_ratio`, `effective_rank`, `token_cosine_sim`, ...).

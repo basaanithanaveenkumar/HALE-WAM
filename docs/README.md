@@ -14,6 +14,7 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Pretrained LLM backbones](llm_backbone.md) | LoRA/frozen/full, LFM3, measured parameter counts |
 | [LFM3-Omni-2B](omni_backbone.md) | one any-to-any backbone, pre-projector lifting, measured smoke checks |
 | [Spatial lifting](lifting.md) | 2D features -> metric BEV, techniques, TensorBoard metrics |
+| [VLM-reward PPO](vlm_ppo.md) | plug-and-play VLM reward judges (LFM3-VL-2B, Qwen-VL, SmolVLM2) for PPO |
 | [Dataset on the Hub](hf_dataset.md) | the published simulation data, per-robot streaming and restore |
 | [World model reference](world_model.md) | detailed write-up of the DiT head, losses and bug fixes |
 | [Blog](blog/README.md) | long-form posts, grouped by topic |
