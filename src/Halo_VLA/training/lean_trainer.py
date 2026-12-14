@@ -37,8 +37,17 @@ from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 
 def _build_consistency(args: argparse.Namespace, config, device: torch.device):
-    """The depth-action consistency term when ``--consistency_enabled``, else ``None``."""
+    """The depth-action consistency term when ``--consistency_enabled`` and sim replay data exist."""
     if not args.consistency_enabled:
+        return None
+    from Halo_VLA.training.train_dataloaders import consistency_data_ready
+
+    if not consistency_data_ready(args):
+        logger.info(
+            "depth-action consistency enabled by default; waiting on sim depth + meta/kinematics.npz "
+            "(hale-wam-sim-replay), so term is idle for dataset={}",
+            args.dataset,
+        )
         return None
     from Halo_VLA.models.consistency import DepthActionConsistency
 

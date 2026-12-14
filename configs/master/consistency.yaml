@@ -1,0 +1,51 @@
+# Stage 3b: Depth-Action Alignment + 3D Geometry (directly inherits configs/master/base.yaml)
+# Requires simulated replay labels (`hale-wam-sim-replay --robot aloha ...`).
+# Overrides vs master/base.yaml:
+#   - model.llm.backbone: lfm3-1.7b
+#   - model.action.decoding: flow (DepthActionConsistency uses the flow action chunk)
+#   - model.world_model.targets: [rgb, depth, normal] + consistency.enabled: true
+#   - data.dataset: droid (pointing at sim-replayed geometry + kinematics)
+# Run: make consistency
+inherits: base.yaml
+variant: halo_vla_master_consistency
+
+model:
+  llm:
+    backbone: lfm3-1.7b
+  action:
+    decoding: flow
+  world_model:
+    targets: [rgb, depth, normal]
+    depth_multiscale_weight: 0.5
+    normal_multiscale_weight: 0.5
+    consistency:
+      enabled: true
+      weight: 1.0
+      warmup_steps: 2000
+      ramp_steps: 2000
+      detach_depth: true
+      tolerance_cm: 1.5
+      delta_cm: 1.0
+      dynamic_threshold_cm: 3.0
+      visibility_tolerance_cm: 2.0
+
+data:
+  dataset: droid
+  max_seq_len: 256
+  droid:
+    data_root: outputs/data/aloha_bimanual_replay
+    camera: observation.images.wrist_image_left
+    geometry_cache_dir: outputs/data/aloha_bimanual_replay/geometry
+    geometry_teacher: sim
+    frame_cache_dir: outputs/data/frame_cache/aloha_bimanual_replay
+
+train:
+  epochs: 5
+  lr: 5.0e-5
+  checkpoint:
+    dir: outputs/experiments/master_consistency
+    every_n_steps: 100
+    keep_last: 2
+
+logging:
+  tensorboard_dir: outputs/experiments/master_consistency/tb

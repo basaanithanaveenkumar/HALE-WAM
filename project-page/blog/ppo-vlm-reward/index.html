@@ -140,7 +140,7 @@ r_t = reward_fn(current_frame_image)   # float in [0, 1]
       <ul>
         <li>Use it as the sole reward: works best when the question is chosen so that P("Yes")
         varies across the task (AUC > 0.8).</li>
-        <li>Mix it with a hand‑shaped reward: `r_t = (1 − λ) * r_hand + λ * r_vlm` keeps
+        <li>Mix it with a hand‑shaped reward: <code>r_t = (1 − λ) * r_hand + λ * r_vlm</code> keeps
         learning stable while the VLM is being validated.</li>
         <li>Evaluate it every *k* steps: the VLM is ~30× slower than a hand‑shaped scalar,
         so down‑sampling avoids bottlenecks.</li>

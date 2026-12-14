@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LFM3-Omni-2B: no-lift default &amp; pre-projector lifting · HALE-WAM blog</title>
-  <meta name="description" content="Integrating LiquidAI/LFM3-Omni-2B into HALE-WAM with lifting disabled by default, plus an optional pre-projector 3-D lifting path.">
+  <title>LFM3-Omni-2B &amp; Optional Pre-Projector Lifting · HALE-WAM</title>
+  <meta name="description" content="Integrating LiquidAI/LFM3-Omni-2B into HALE-WAM with lifting disabled by default, why naive LoRA wrapping fails on Lfm3Model, and what pre-projector 3-D lifting costs.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/lfm3-omni/figures/omni_comparison.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,49 +25,63 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Omni Multimodal</p>
-    <h1><em>LFM3-Omni-2B</em>: no-lift default &amp; pre-projector lifting</h1>
-    <p class="dek">LiquidAI/LFM3-Omni-2B brings its own vision tower, multimodal projector, and LFM3 decoder. By default Omni runs with zero lifting; an explicit flag lets you insert any Halos-lift 3-D lifter right before its projector.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>9 min read</span></p>
+    <p class="kicker">Multimodal Omni · LiquidAI/LFM3-Omni-2B</p>
+    <h1><em>LFM3-Omni-2B</em>: Native Path &amp; Pre-Projector Lifting</h1>
+    <p class="dek">LFM3-Omni-2B ships its own vision tower and 4-to-1 spatial patch projector calibrated together during pretraining. Running a 3-D BEV lifter by default would break that alignment—so HALE-WAM disables lifting on Omni out of the box, while providing an explicit opt-in path right before the projector.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>8 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#default">Default path: no lifting</a></li>
-        <li><a href="#preproj">Optional pre-projector lifting</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#native">The native no-lift Omni path</a></li>
+        <li><a href="#preproj">Inserting 3-D lifting before the projector</a></li>
+        <li><a href="#measured">Measured MPS smoke comparison</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>Omni models like `LiquidAI/LFM3-Omni-2B` are pretrained end-to-end across vision, audio, and text. Inserting a randomly initialized 3-D lifter into a pretrained Omni model by default would scramble the visual distribution its multimodal projector expects.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Unlike pure text backbones such as <code>LFM3-1.7B</code>, <code>LiquidAI/LFM3-Omni-2B</code> arrives as an end-to-end multimodal system: its vision encoder produces <code>1024</code>-dimensional patch grids, packs <code>2×2</code> neighboring patches into <code>4096</code>-dimensional vectors, and maps them through its pretrained <code>multi_modal_projector</code> straight into the <code>2048</code>-wide language trunk.</p>
+      <p>Two engineering constraints dictated our integration in <code>src/Halo_VLA/models/omni/lfm3_omni_decoder.py</code>. First, blindly inserting a randomly initialized 3-D BEV lifter destroys the spatial statistics the pretrained projector was calibrated on, so lifting is strictly <b>off by default</b> whenever Omni is active. Second, <code>Lfm3OmniForConditionalGeneration.model.language_model</code> exposes a raw <code>Lfm3Model</code> without <code>prepare_inputs_for_generation()</code>, meaning PEFT must construct <code>LoraConfig</code> without <code>task_type=TaskType.CAUSAL_LM</code> so LoRA attaches cleanly without raising attribute errors.</p>
 
-      <h2 id="what">What</h2>
-      <p>We built `Lfm3OmniDecoder` (`src/Halo_VLA/models/omni/lfm3_omni_decoder.py`) and two configs: `configs/examples/omni.yaml` (default: `lifting.type: none`, `omni_allow_lifting_before_projector: false`) and `configs/examples/omni_lift.yaml` (`omni_allow_lifting_before_projector: true` + `lifting.type: bevformer`). Universal VLA and discrete action tokens are registered on Omni's tokenizer, LoRA adapts its LFM3 decoder, and its multimodal projector remains trainable.</p>
+      <h2 id="native">The native no-lift Omni path</h2>
+      <p>With default settings (<code>configs/examples/omni.yaml</code>, where <code>lifting.type: none</code> and <code>omni_allow_lifting_before_projector: false</code>), images pass untouched through Omni's own <code>vision_tower</code> and <code>multi_modal_projector</code>. For a <code>224×224</code> image with patch size 16, the <code>14×14</code> patch grid compresses via <code>2×2</code> pixel unshuffling into <b>49 tokens per image</b>.</p>
+      <p>Those 49 visual tokens are spliced into the same causal stream alongside HALE-WAM's <code>&lt;state&gt;</code> vector, text instruction tokens, <code>&lt;halo_world_video&gt;</code> slots, and <code>&lt;halo_action&gt;</code>, while universal special and discrete action tokens are added to Omni's tokenizer before LoRA initialization.</p>
 
-      <h2 id="default">1. Default Omni path: no lifting</h2>
-      <p>When `llm.backbone: lfm3-omni-2b` is selected, `HaloVLM` delegates image encoding, projection, and decoding directly to `Lfm3OmniDecoder`. Images are patchified into `Lfm3VlVisionModel` (`1024`-dim features), projected through Omni's pretrained `multi_modal_projector` (`1024 × 4 → 2048`), and spliced with `&lt;state&gt;`, text, `&lt;halo_world_video&gt;`, and `&lt;halo_action&gt;` tokens.</p>
+      <h2 id="preproj">Inserting 3-D lifting before the projector</h2>
+      <p>When both <code>model.vision.lifting.type</code> (e.g., <code>bevformer</code>) and <code>model.llm.omni_allow_lifting_before_projector: true</code> are explicitly set (<code>configs/examples/omni_lift.yaml</code>), <code>Lfm3OmniDecoder</code> extracts the raw <code>(B, N_cam, 1024, 14, 14)</code> grid from <code>vision_tower</code>, lifts it through <code>Halos-lift</code> (<code>SpatialLifter</code>) onto a <code>12 × 12</code> metric BEV grid (<code>36</code> merged <code>2×2</code> blocks), and passes those lifted blocks into the trainable <code>multi_modal_projector</code>, emitting full <code>lifting/*</code> metrics to TensorBoard.</p>
 
-      <h2 id="preproj">2. Optional lifting before the Omni projector</h2>
-      <p>If you explicitly set both `model.vision.lifting.type: &lt;lifter&gt;` and `model.llm.omni_allow_lifting_before_projector: true`, `Lfm3OmniDecoder` un-merges the `2×2` patch blocks from `vision_tower` back into a 2-D spatial grid `(B, N_cam, 1024, H_p, W_p)`, runs `SpatialLifter` into BEV space, re-packs `2×2` blocks, and feeds them into Omni's `multi_modal_projector` — logging all `lifting/*` diagnostics to TensorBoard.</p>
+      <figure class="fig wide">
+        <img src="figures/omni_comparison.webp" alt="MPS smoke comparison between default no-lift LFM3-Omni-2B and pre-projector BEVFormer lifting" loading="lazy">
+        <figcaption><b>Left:</b> Smoke runtime on Apple MPS (<code>16.39 s</code> without lifting vs <code>20.24 s</code> with pre-projector <code>BEVFormer</code>). <b>Right:</b> Visual token count per image reduces from <code>49</code> native merged patches to <code>36</code> merged BEV cells (<code>6×6</code> from a <code>12×12</code> grid).</figcaption>
+      </figure>
 
-      <div class="metric-row">
-        <div class="metric-pill"><small>Omni (no lift)</small><strong>49 tokens</strong><span>595.37M / 2,226.24M trainable · loss 17.61 · 16.4s on MPS.</span></div>
-        <div class="metric-pill"><small>Omni + BEVFormer</small><strong>36 tokens</strong><span>595.99M / 2,226.86M trainable · rank 10.68 · entropy 0.9995 · 20.2s.</span></div>
-      </div>
+      <h2 id="measured">Measured MPS smoke comparison</h2>
+      <table>
+        <thead>
+          <tr><th>Configuration</th><th>Tokens / Frame</th><th>Trainable / Total</th><th>Smoke Loss</th><th>TensorBoard Lifting Health</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>omni.yaml</code> (default, no lift)</td><td>49</td><td>595.37M / 2,226.24M</td><td>17.61 (lang 13.78, act 1.32, vis 2.50)</td><td><code>{}</code> (disabled by default)</td></tr>
+          <tr><td><code>omni_lift.yaml</code> (pre-proj BEVFormer)</td><td>36</td><td>595.99M / 2,226.86M</td><td>21.89 (lang 13.36, act 5.30, vis 3.23)</td><td>rank 10.68 · entropy 0.9995 · active 1.00</td></tr>
+        </tbody>
+      </table>
 
-      <h2 id="limits">3. Honest limits</h2>
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li>Pre-projector lifting reshapes `vision_tower` outputs into a metric BEV grid before the pretrained projector, so the projector + LoRA adapters need finetuning steps to adapt to BEV-ordered tokens.</li>
-        <li>Audio input tensors are wired into Omni's decoder path, while HALE-WAM's current robot datasets (ALOHA, G1, DROID) carry vision, state, action, and text only.</li>
+        <li><b>Default Omni (recommended starting point):</b> <code>uv run --no-sync python examples/backbone_smoke.py --config configs/examples/omni.yaml --dtype float16</code></li>
+        <li><b>Experimental pre-projector lift:</b> <code>configs/examples/omni_lift.yaml</code> sets <code>omni_allow_lifting_before_projector: true</code> and <code>lifting.type: bevformer</code>.</li>
       </ul>
+
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Keeping lifting off by default on <code>LFM3-Omni-2B</code> respects the pretraining coupling between Omni's vision tower and multimodal projector, while the opt-in pre-projector hook makes 3-D BEV ablation a two-line YAML switch. Note that because pre-projector lifting reorders image patches into metric top-down cells, enabling it requires training steps for the projector and LoRA adapters to adapt (reflected in the higher initial loss <code>21.89</code> vs <code>17.61</code> before adaptation).</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>

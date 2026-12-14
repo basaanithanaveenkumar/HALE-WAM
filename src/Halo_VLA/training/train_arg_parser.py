@@ -55,7 +55,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "sim (exact simulator depth from hale-wam-sim-replay).")
     p.add_argument("--droid_geometry_tile_scale", type=int, default=None,
                    help="Also label zoomed tiles at this scale (Depth-Pro style; about 15x slower).")
-    p.add_argument("--consistency_enabled", default=False, action=argparse.BooleanOptionalAction,
+    p.add_argument("--consistency_enabled", default=True, action=argparse.BooleanOptionalAction,
                    help="depth-action consistency loss (docs/depth_action_consistency.md)")
     p.add_argument("--consistency_weight", type=float, default=1.0)
     p.add_argument("--consistency_warmup_steps", type=int, default=2000)

@@ -1,0 +1,15 @@
+# Small fast VLM-PPO preset (all 4 stages: pretrain -> probe -> train -> visualize + 4-quadrant).
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_small.yaml
+inherits: vlm_ppo.yaml
+variant: vlm_ppo_small
+output_dir: outputs/vlm_ppo_small
+task: {max_steps: 40}
+pretrain: {episodes: 10, epochs: 2, checkpoint: outputs/vlm_ppo_small/bc.pt}
+ppo:
+  iterations: 3
+  episodes_per_iteration: 3
+  epochs: 2
+  batch_size: 24
+  critic_warmup: 1
+  checkpoint: outputs/vlm_ppo_small/ppo.pt
+eval_episodes: 3

@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VITA-WAM and its inspiration in HALE-WAM · HALE-WAM blog</title>
-  <meta name="description" content="Why VITA flows directly from vision-language latents to robot actions without a separate diffusion head, and how HALE-WAM integrates it.">
+  <title>Latent Flow Matching with VITA-WAM · HALE-WAM</title>
+  <meta name="description" content="Replacing random Gaussian noise with a 512-dimensional vision-language latent in VITA-WAM, what Flow Latent Alignment actually does at timestep 1000, and how VITA compares against flow matching and an MLP on DROID.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/vita-wam/figures/vita_fla_ablation.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,78 +25,78 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Generative Samplers · VITA-WAM</p>
-    <h1><em>VITA-WAM</em> and its inspiration in HALE-WAM</h1>
-    <p class="dek">Standard action diffusion starts from random Gaussian noise and needs a separate denoising network. VITA starts directly from the vision-language latent — and HALE-WAM adopts its latent flow path alongside its world model.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>10 min read</span></p>
+    <p class="kicker">Generative Policies · VITA-WAM</p>
+    <h1>Starting from Meaning: <em>VITA-WAM</em> in HALE-WAM</h1>
+    <p class="dek">Standard action flow starts from random Gaussian noise and refines over 10 to 24 ODE steps while cross-attending back to vision tokens. VITA compresses the observation into one 512-dimensional latent <code>z_0</code> and transports it in 1–2 steps. We reimplemented the path, ran the missing Flow Latent Alignment ablation, and measured where the gains actually come from.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>11 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#intuition">Noise vs latent start</a></li>
-        <li><a href="#integration">How HALE-WAM integrates VITA</a></li>
-        <li><a href="#fla">Flow latent alignment (FLA)</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#latent-bridge">Building the latent bridge</a></li>
+        <li><a href="#fla">What Flow Latent Alignment really does</a></li>
+        <li><a href="#droid">DROID controls against MLP and Flow</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>Most Vision-Language-Action (VLA) models bolt a separate diffusion or flow-matching action expert onto a language model. At inference time, the action head starts from pure Gaussian noise <code>z_0 ~ N(0, I)</code> and spends 10–50 steps sculpting a robot trajectory. That adds extra parameters, extra latency, and forces the action head to re-discover visual context through cross-attention.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Generating robot trajectories with diffusion or flow matching introduces a basic runtime tax: the action head starts from an uninformative sample <code>z_0 ~ N(0, I)</code> and spends 10 to 24 solver steps moving toward valid joint targets. At each solver evaluation, the action network typically has to query hundreds of vision and language key-value pairs just to stay grounded in what the camera saw.</p>
+      <p>Suppose a policy observes two camera views and outputs a 32-step chunk of 8-dimensional robot actions. In a conventional 24-step flow head, inference evaluates the velocity field 24 times against conditioning states of width 512 to 3072. In <a href="../../docs/vita_wam_walkthrough.html">VITA-WAM</a> (Zhao, Gao et al., arXiv:2611.31195v1), a 16-query Q-Former first condenses all camera tokens, instruction tokens, and proprioceptive state once into a single vector <code>z_0 ∈ R^512</code>. Because <code>z_0</code> already sits close to the action manifold, an action autoencoder target <code>z_1 ∈ R^512</code> can be reached in one or two Euler steps with zero image or text attention inside the ODE solver.</p>
+      <p>Notice the core tradeoff across action-head architectures inside HALE-WAM:</p>
 
-      <h2 id="what">What</h2>
-      <p>We integrated <b>VITA</b> (Vision-Instruction-to-Action via Latent Flow Matching) into HALE-WAM (`src/Halo_VLA/models/vita/`, `configs/vita/`, and `hale-wam-vita-toy`). Instead of starting the flow ODE from random noise, VITA treats the Vision-Language Model's own hidden latent representation as <code>z_0</code> and flows it along a straight path to the target action latent <code>z_1</code>, with an optional Flow Latent Alignment (FLA) loss and <code>k</code>-step solver. On the DROID one-episode comparison, the VITA head provides an ultra-fast alternative to the 24-step Gaussian flow head.</p>
+      <table>
+        <thead>
+          <tr><th>Action Head</th><th>ODE Start <code>z_0</code></th><th>Solver Steps</th><th>Per-Step Conditioning</th><th>Stochastic Modes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>FlowActionDecoder (default)</td><td>Gaussian noise <code>N(0, I)</code></td><td>24 (down to 4–10)</td><td><code>&lt;halo_action&gt;</code> state</td><td>Preserved</td></tr>
+          <tr><td>Deterministic MLP regression</td><td>None</td><td>1 forward pass</td><td><code>&lt;halo_action&gt;</code> state</td><td>Averages modes</td></tr>
+          <tr><td>VITA latent flow head</td><td>Q-Former latent <code>z_0</code></td><td>1–2</td><td>None (inside <code>z_0</code>)</td><td>Single deterministic point</td></tr>
+        </tbody>
+      </table>
 
-      <h2 id="intuition">1. Starting from meaning instead of noise</h2>
-      <p>Imagine asking a sculptor to carve a mug. Starting from random noise is like handing them a shapeless boulder every time. Starting from a VLM latent is like handing them a rough clay mug already shaped by the camera image and the instruction — the flow network only needs a tiny push to refine it into exact joint angles.</p>
+      <h2 id="latent-bridge">Building the latent bridge</h2>
+      <p>We integrated the VITA action architecture into HALE-WAM across <code>src/Halo_VLA/nn/vita/</code> and <code>src/Halo_VLA/models/vita/</code>, verified for tensor-level numerical parity against upstream commit <code>63b1396</code> across the Q-Former (27.6M weights at full scale), the action autoencoder, the single-token velocity transformer, and the continuous timestep scheduler.</p>
+      <p>Inside <code>HaloVLM</code>, the hidden representation at <code>&lt;halo_action&gt;</code> already plays a similar anchoring role. When running <code>hale-wam-droid-compare</code>, we freeze HALE-WAM's causal decoder and attach a VITA head reading either only the <code>&lt;halo_action&gt;</code> hidden state or the full sequence of 588 image states plus 79 text states through the Q-Former. During training, a temporal action autoencoder compresses demonstrated trajectories into targets <code>z_1</code>, and the flow loss trains a velocity network <code>v_θ(z_t, t)</code> along linear interpolations <code>z_t = (1 − t)z_0 + t z_1</code>.</p>
 
-      <div class="diagram-card">
-        <svg viewBox="0 0 680 180" role="img" aria-label="Standard Gaussian flow vs VITA latent flow">
-          <rect x="16" y="18" width="305" height="144" rx="14" fill="#fdf3f1" stroke="#e2b4b8" stroke-width="1.5"/>
-          <text x="168" y="42" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">Standard Flow Matching</text>
-          <circle cx="64" cy="96" r="22" fill="#fff" stroke="#701329" stroke-width="2" stroke-dasharray="4 3"/>
-          <text x="64" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">Noise z_0</text>
-          <path d="M92 96h126" stroke="#701329" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="155" y="86" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">24 ODE steps</text>
-          <rect x="224" y="72" width="76" height="48" rx="10" fill="#701329"/>
-          <text x="262" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Actions</text>
+      <h2 id="fla">What Flow Latent Alignment really does</h2>
+      <p>Because VITA replaces fixed isotropic noise with a learned source distribution <code>z_0</code>, nothing prevents <code>z_0</code> and <code>z_1</code> from living in incompatible regions of <code>R^512</code>. VITA introduces <b>Flow Latent Alignment (FLA)</b>—a direct L2 and cosine alignment penalty tying <code>z_0</code> and <code>z_1</code>—arguing that shorter transport paths make 1-step integration exact. However, the original release contained no ablation removing FLA while holding the autoencoder bottleneck fixed.</p>
+      <p>We built a reproducible 2D dot-reaching benchmark (<code>hale-wam-vita-toy</code>, 3,000 steps per run on CPU, held-out error over 2,000 samples against a mean-guessing baseline MAE of <code>0.325</code>) to test both FLA and step count directly.</p>
 
-          <rect x="358" y="18" width="306" height="144" rx="14" fill="#fff" stroke="#b81d2c" stroke-width="2"/>
-          <text x="511" y="42" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#b81d2c">VITA Latent Flow (HALE-WAM)</text>
-          <rect x="378" y="72" width="84" height="48" rx="10" fill="#f8dcd7" stroke="#b81d2c" stroke-width="1.5"/>
-          <text x="420" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#701329">VLM Latent z_0</text>
-          <path d="M468 96h88" stroke="#b81d2c" stroke-width="3"/>
-          <polygon points="556,90 568,96 556,102" fill="#b81d2c"/>
-          <text x="515" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#b81d2c">1–4 steps</text>
-          <rect x="572" y="72" width="76" height="48" rx="10" fill="#b81d2c"/>
-          <text x="610" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Actions</text>
-        </svg>
-        <p class="caption">Left: standard flow matching transports random Gaussian noise over 24 Euler steps. Right: VITA initializes the ODE directly at the vision-language latent <code>z_0</code>.</p>
-      </div>
+      <figure class="fig wide">
+        <img src="figures/vita_fla_ablation.webp" alt="VITA toy benchmark comparing FLA vs no-FLA MAE across 1, 2, 10 eval steps and velocity RMS jump at t=1000" loading="lazy">
+        <figcaption><b>Left:</b> Action MAE on held-out trajectories. With FLA, 1-step trained models hit <code>0.0034–0.0045</code> MAE at 1 step but degrade 10–15× if evaluated at 2 or 10 steps. Without FLA, MAE degrades to <code>0.033–0.189</code>. <b>Right:</b> Inspecting the velocity error exposes an unexpected mechanism: FLA drives the network at <code>t=1000</code> (where the loss weight is zero) to jump to an endpoint far from <code>z_1</code> that the decoder maps accurately only at that step count.</figcaption>
+      </figure>
 
-      <h2 id="integration">2. How HALE-WAM integrates VITA</h2>
-      <p>HALE-WAM's core insight is that one causal sequence can feed <b>both</b> an action head and a future-frame world model. VITA inspired two parts of our codebase:</p>
+      <p>Two findings stand out cleanly from the numbers. First, FLA does sharply improve 1-step accuracy (<code>0.0034</code> vs <code>0.033–0.189</code>), even though the autoencoder itself still reconstructs ground-truth <code>z_1</code> at <code>0.0024</code> error without FLA. Second, FLA achieves this by exploiting the zero-weight boundary at <code>t=1000</code>: root-mean-square velocity error against <code>z_0 − z_1</code> jumps from <code>0.012</code> at <code>t=990</code> to <code>0.57</code> at <code>t=1000</code>. As a result, a model trained for 1 step suffers a 3×–15× jump in error if sampled with 2 or 10 steps at test time.</p>
+
+      <h2 id="droid">DROID controls against MLP and Flow</h2>
+      <p>Toy tasks do not tell us whether VITA flow matching adds value inside a full Vision-Language-Action trunk. On one DROID episode (131 moments, 16-step chunks, Apple M4 MPS GPU), we froze the HALE-WAM backbone and compared the default 24-step Gaussian flow head against VITA and an explicit negative control: a deterministic MLP regression head trained on the exact same frozen decoder states.</p>
+
+      <figure class="fig wide">
+        <img src="figures/vita_droid_tradeoff.webp" alt="DROID 1-episode MSE comparison across Flow, MLP, and VITA alongside batch-1 GPU latency breakdown" loading="lazy">
+        <figcaption><b>Left:</b> On frozen DROID states, VITA reaches <code>0.00009–0.00012</code> MSE (all states) vs <code>0.0033</code> for the jointly trained 24-step flow head—but plain MLP regression achieves <code>0.00017–0.00018</code> with no ODE solver. <b>Right:</b> At batch size 1 on MPS, the causal backbone costs ~23–27 ms, limiting total speedup over 1-step Gaussian flow (<code>30.5 ms</code> vs <code>24.9 ms</code>).</figcaption>
+      </figure>
+
+      <p>The control experiment isolates what is happening. Moving from stochastic noise sampling to a deterministic map accounts for nearly the entire MSE gap between 24-step Flow (<code>0.0011–0.0013</code> retrained) and VITA (<code>0.00016–0.00017</code> on action state alone): a plain MLP gets <code>0.00017–0.00018</code>. Meanwhile, passing all 588 image states through the Q-Former costs <code>7.5 ms</code> for the VITA head vs <code>0.7 ms</code> for 1-step Gaussian flow, making 1-step Gaussian flow slightly faster overall on GPU (<code>24.9 ms</code> vs <code>30.5 ms</code> total).</p>
+
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li><b>Direct latent conditioning (`src/Halo_VLA/models/vita/`):</b> `VitaPolicy` and `FeatureVitaPolicy` encode past frames + text into a compact latent <code>z_0</code>, integrate a lightweight flow velocity field <code>v(z_t, t)</code> for <code>k=1</code> or <code>k=2</code> steps, and decode the resulting latent into a 16-step action chunk via a pretrained action autoencoder.</li>
-        <li><b>Shared trunk + world model (`docs/droid_comparison.md`):</b> In HALE-WAM, the <code>&lt;halo_action&gt;</code> hidden state plays the exact role of VITA's latent anchor, while <code>&lt;halo_world_video&gt;</code> queries condition the MeanFlow Diffusion Transformer (DiT) world model.</li>
+        <li><b>Run the toy FLA ablation:</b> <code>uv run --no-sync hale-wam-vita-toy --config configs/vita/toy.yaml</code> and <code>configs/vita/toy_no_fla.yaml</code> (or <code>toy_k2.yaml</code> for 2-step flow).</li>
+        <li><b>Run the DROID head comparison:</b> <code>uv run --no-sync hale-wam-droid-compare --config configs/droid_compare.yaml</code> writes <code>accuracy.json</code>, <code>speed.json</code>, <code>vita.json</code>, <code>vita_speed.json</code>, and <code>controls.json</code>.</li>
+        <li><b>Code entry points:</b> <code>src/Halo_VLA/models/vita/</code> (losses and policy wrapper) and <code>src/Halo_VLA/nn/vita/</code> (Q-Former, autoencoder, velocity transformer).</li>
       </ul>
 
-      <h2 id="fla">3. Flow Latent Alignment (FLA)</h2>
-      <p>Because VITA's starting point <code>z_0</code> is not fixed Gaussian noise, the latent space itself must stay well-behaved. VITA uses <b>Flow Latent Alignment</b> (cosine + L2 alignment between the vision-language latent and the action autoencoder's latent space) so the transport path <code>z_t = (1 - t) z_0 + t z_1</code> stays short and straight. You can toggle it directly in the CPU toy benchmark:</p>
-      <pre><code>hale-wam-vita-toy --config configs/vita/toy.yaml
-hale-wam-vita-toy --config configs/vita/toy_no_fla.yaml</code></pre>
-
-      <h2 id="limits">4. Honest limits</h2>
-      <ul>
-        <li>When the action distribution is strongly multimodal (two equally valid paths around an obstacle), starting deterministically from a single latent <code>z_0</code> without noise can average modes unless paired with a stochastic world-model or flow head.</li>
-        <li>In `HALE-WAM`, the main `HaloVLM` model still defaults to the Gaussian flow-matching action head (`FlowActionDecoder`) for full chunk diversity, while `VitaPolicy` and `hale-wam-droid-compare` let you benchmark VITA's few-step speed directly against it.</li>
-      </ul>
+      <h2 id="closing">Closing thoughts</h2>
+      <p>VITA demonstrates that compressing vision-language context once before ODE integration allows compact single-step action decoders without per-step cross-attention. At the same time, our controlled runs clarify two design limits: VITA's advantage over Gaussian flow on memorised trajectories comes primarily from removing noise rather than curved ODE geometry, and FLA couples the model tightly to its training step count. For this reason, <code>HaloVLM</code> keeps the 24-step Gaussian <code>FlowActionDecoder</code> as default to preserve multimodal action distributions, while exposing the VITA module as a tested, parity-verified head for latency benchmarks.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>

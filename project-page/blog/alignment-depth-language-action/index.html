@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aligning depth, language, and robot action · HALE-WAM blog</title>
-  <meta name="description" content="How HALE-WAM aligns predicted 3-D depth, language instructions, and continuous robot actions in one multi-camera consistency framework.">
+  <title>Aligning Depth, Language, and Robot Action · HALE-WAM</title>
+  <meta name="description" content="How HALE-WAM aligns 3-D metric depth from the DiT world model, causal language representations, and continuous joint-space actions via differentiable forward kinematics.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/alignment-depth-language-action/figures/fk_residuals_per_camera.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,62 +25,68 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Geometry &amp; Alignment</p>
-    <h1>Aligning <em>depth, language,</em> and robot action</h1>
-    <p class="dek">A robot that says "lift the bar", predicts the arm moving up, and imagines the table getting closer is contradicting itself. Here is how HALE-WAM ties language, depth, and kinematics into one consistent loop.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>14 min read</span></p>
+    <p class="kicker">Geometry &amp; Alignment · Unified Loop</p>
+    <h1>Aligning <em>Depth, Language,</em> and Robot Action</h1>
+    <p class="dek">When a multi-head world-action model trains with independent language, action, and video losses, nothing stops its action head from memorizing proprioceptive shortcuts while its depth head hallucinates physically impossible motion. Here is how differentiable kinematics, gravity-offset correction, and universal discrete tokens tie all three outputs together.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>12 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#triangle">The three-way alignment triangle</a></li>
-        <li><a href="#kinematics">Depth + Action: camera warp consistency</a></li>
-        <li><a href="#language">Language grounding &amp; universal tokens</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#fk">Joint targets to exact camera poses</a></li>
+        <li><a href="#gravity">The 4 cm gravity-torque trap</a></li>
+        <li><a href="#language">Anchoring language to the same stream</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>In a multi-head VLA world model, the language head, the action head, and the DiT depth predictor can drift apart. The text head might decode the instruction, the action head might memorize joint trajectories from proprioception alone, and the world model might hallucinate depth maps that violate rigid-body physics.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Suppose a bimanual policy receives the instruction <em>"lift the orange bar"</em>, predicts a 16-step trajectory moving its left wrist upward by <code>5.0 cm</code>, and simultaneously imagines future depth maps where the tabletop stays at the exact same distance. With decoupled heads, both predictions can fit separate dataset statistics while directly contradicting each other in 3-D space.</p>
+      <p>HALE-WAM bridges this gap through output-level geometric alignment rather than heuristic feature projection. Whenever exact simulator geometry and kinematic metadata are available (and enabled by default across all model configs via <code>consistency.enabled: true</code>), a differentiable forward-kinematics module translates predicted joint targets into 3-D camera and link poses and penalizes disagreement against predicted future depth in centimetres.</p>
 
-      <h2 id="what">What</h2>
-      <p>We built a differentiable <b>Depth–Action Consistency</b> module (`src/Halo_VLA/models/consistency/`, `src/Halo_VLA/models/kinematics/`, `docs/depth_action_consistency.md`) that maps predicted joint actions through PyTorch forward kinematics (`TorchKinematics` + `CameraRig`) to warp depth across moving wrist cameras and static exterior cameras, penalizing geometric disagreement in centimetres. On the language side, universal special tokens (`&lt;image&gt;`, `&lt;state&gt;`, `&lt;halo_world_video&gt;`, `&lt;halo_action&gt;`, and `&lt;act_k&gt;`) anchor both continuous flow actions and imagined future geometry to the same causal token stream.</p>
+      <h2 id="fk">Joint targets to exact camera poses</h2>
+      <p>HALE-WAM predicts <b>absolute joint angles</b> rather than end-effector deltas, so <code>TorchKinematics</code> (<code>src/Halo_VLA/models/kinematics/</code>) converts any predicted chunk step <code>k = (f + 1) · frame_stride − 1</code> directly into link and camera SE(3) transforms without accumulating noisy delta chains. Tested against MuJoCo across every run on ALOHA (4 cameras, 14-DoF) and Unitree G1 (2 cameras, 29-DoF), forward kinematics agrees to <code>1e-15</code>. Every camera applies the geometric rule matching its physical mount in <code>CameraRig</code>:</p>
 
-      <h2 id="triangle">1. The three-way alignment triangle</h2>
-      <div class="diagram-card">
-        <svg viewBox="0 0 640 210" role="img" aria-label="Depth, Language, Action alignment triangle">
-          <rect x="230" y="16" width="180" height="52" rx="12" fill="#b81d2c"/>
-          <text x="320" y="47" text-anchor="middle" font-family="Geist,sans-serif" font-size="14" font-weight="700" fill="#fff">Language (&lt;halo_*&gt;)</text>
-          <rect x="44" y="136" width="190" height="54" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/>
-          <text x="139" y="168" text-anchor="middle" font-family="Geist,sans-serif" font-size="14" font-weight="700" fill="#701329">3-D Depth (DiT)</text>
-          <rect x="406" y="136" width="190" height="54" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/>
-          <text x="501" y="168" text-anchor="middle" font-family="Geist,sans-serif" font-size="14" font-weight="700" fill="#701329">Action Chunk (Flow)</text>
-          <line x1="255" y1="68" x2="160" y2="136" stroke="#b81d2c" stroke-width="2.5"/>
-          <line x1="385" y1="68" x2="480" y2="136" stroke="#b81d2c" stroke-width="2.5"/>
-          <line x1="234" y1="163" x2="406" y2="163" stroke="#701329" stroke-width="3"/>
-          <text x="320" y="153" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">FK + Depth Warp (cm² Huber)</text>
-        </svg>
-        <p class="caption">Language tokens condition both the action chunk and the DiT depth frames; differentiable forward kinematics checks that predicted depth and predicted actions agree.</p>
-      </div>
+      <table>
+        <thead>
+          <tr><th>Camera Mount</th><th>Robots &amp; Views</th><th>Geometric Check</th><th>Outlier Mask</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Moving (link-mounted)</td><td>ALOHA left/right wrists, G1 head</td><td>Unproject <code>D_hat(t+k)</code>, warp by predicted pose delta into frame <code>t</code>, compare vs <code>depth_now</code></td><td>Drop pixels <code>&gt; 3.0 cm</code> from median residual</td></tr>
+          <tr><td>Static (world-fixed)</td><td>ALOHA overhead/operator, G1 world</td><td>Sample visible arm mesh points at predicted joints, compare projected depth vs <code>D_hat(t+k)</code></td><td>Visibility mask (<code>2.0 cm</code>) + median consensus</td></tr>
+        </tbody>
+      </table>
 
-      <h2 id="kinematics">2. Depth + Action: how the warp check works</h2>
-      <p>For a wrist camera mounted on the robot arm, the predicted action chunk tells us where the camera moves at future timestep <code>t+k</code>. Using `TorchKinematics` (verified against MuJoCo), we unproject the observed depth at <code>t</code> into 3-D points, transform them by the predicted camera motion, and re-project into the future frame to compare against the DiT's predicted depth. For static exterior cameras, static background pixels should keep unchanged depth while moving arm pixels are masked out via consensus. Full interactive figures live in the <a href="../depth-action-consistency/">depth-action consistency deep-dive</a>.</p>
+      <h2 id="gravity">The 4 cm gravity-torque trap</h2>
+      <p>Before enabling any loss weight, checking consistency on <b>recorded true episodes</b> exposes a critical subtlety. Position-controlled robot arms are commanded slightly below/above their target to compensate for gravity stiffness. If you feed raw recorded actions straight into forward kinematics on ALOHA wrist cameras, the commanded targets differ from the realized camera motion by <code>4.49 cm</code> on the left wrist and <code>4.47 cm</code> on the right wrist—4× larger than the physical frame accuracy.</p>
 
-      <h2 id="language">3. Language alignment in the shared stream</h2>
-      <p>Every sample in HALE-WAM places the instruction, <code>&lt;state&gt;</code>, <code>&lt;halo_world_video&gt;</code> queries, and <code>&lt;halo_action&gt;</code> inside one causal attention mask. When `action_decoding: both` is active, the same LLM hidden states simultaneously emit discrete <code>&lt;act_k&gt;</code> language tokens and condition the continuous flow head, forcing language representations to encode metric action geometry.</p>
+      <figure class="fig wide">
+        <img src="figures/fk_residuals_per_camera.webp" alt="Measured depth-action dry-run cm residuals across all 6 ALOHA and G1 cameras before and after gravity offset subtraction" loading="lazy">
+        <figcaption>Mean absolute depth-action residuals measured with <code>hale-wam-consistency-dry-run</code> on ALOHA (20 episodes) and G1 (9 episodes). Subtracting per-frame gravity offsets drops wrist-camera disagreement from <code>4.49 cm</code> to <code>1.01 cm</code>—within the default <code>tolerance_cm = 1.5 cm</code> deadzone.</figcaption>
+      </figure>
 
-      <h2 id="limits">4. Honest limits</h2>
+      <p>Subtracting <code>joint_offsets</code> saved by <code>hale-wam-sim-replay</code> collapses the raw residual on moving wrist cameras from <code>4.49 cm</code> to <code>1.01 cm</code>, letting the Huber penalty use a tight <code>1.5 cm</code> free tolerance. By default <code>detach_depth: true</code> holds the predicted depth fixed so gradients specifically pull the action head toward physically consistent motions (see <a href="../depth-action-consistency/">the full wrist-camera walk-through</a> for interactive warp animations).</p>
+
+      <h2 id="language">Anchoring language to the same stream</h2>
+      <p>Where depth and action meet via kinematics in pixel/metre coordinates, language meets both inside a single causal attention sequence. Every step packs <code>&lt;image&gt;</code>, <code>&lt;state&gt;</code>, instruction tokens, <code>&lt;halo_world_video&gt;</code> slots, and <code>&lt;halo_action&gt;</code> into one transformer pass. When <code>model.action.decoding: both</code> is active (our master midtraining and finetuning default), the LLM simultaneously emits discrete tokenized action bins <code>&lt;act_0&gt;..&lt;act_255&gt;</code> via cross-entropy and supplies the continuous hidden state that drives the FlowActionDecoder.</p>
+      <p>As a result, the language hidden space cannot decouple into plain chat descriptions: modifying an instruction alters the causal keys and values seen by both the 3-D world-model queries and the action flow head.</p>
+
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li>The explicit geometric consistency loss (`consistency_loss_weight`) couples <b>depth and action</b> directly via kinematics, whereas <b>language-to-depth</b> alignment is currently implicit through shared causal attention rather than an explicit contrastive or VLM-grounded loss.</li>
-        <li>Multi-camera consistency requires exact simulator depth labels (`geometry_teacher: sim`) and saved kinematic trees (`hale-wam-sim-replay`).</li>
+        <li><b>Default setting:</b> <code>model.world_model.consistency.enabled: true</code> across <code>configs/base.yaml</code>, <code>configs/master/base.yaml</code>, and <code>HaloVLMConfig</code>; automatically engages whenever simulator-replayed <code>droid</code> depth and <code>meta/kinematics.npz</code> are present.</li>
+        <li><b>Verify before training:</b> <code>uv run --no-sync hale-wam-consistency-dry-run</code> measures realized vs commanded residuals on your replayed dataset.</li>
+        <li><b>Dedicated consistency config:</b> <code>make consistency</code> (<code>configs/master/consistency.yaml</code>).</li>
       </ul>
+
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Output-level depth-action alignment turns future 3-D imagination from a passive auxiliary task into an active geometric check on continuous joint predictions. An honest boundary remains: kinematics binds <b>depth and action</b> explicitly via differentiable SE(3) transforms, whereas <b>language-to-depth</b> grounding relies on shared causal attention and discrete action co-training rather than a separate explicit depth contrastive loss.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>
