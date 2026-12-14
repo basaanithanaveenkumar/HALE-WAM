@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.rl.mujoco.config import RLConfigReader
+from Halo_VLA.rl.config import RLConfigReader
 
 BASE = Path(__file__).parents[4] / "configs" / "rl_mujoco" / "base.yaml"
 

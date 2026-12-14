@@ -10,6 +10,7 @@ from Halo_VLA.models.language_decoder import PretrainedLanguageDecoder
 from Halo_VLA.models.omni import Lfm3OmniDecoder
 from Halo_VLA.models.vision_encoders import build_vision_encoder, encode_spatial_features
 from Halo_VLA.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.models.visual_prediction.rgb_frame_predictor import _frame_pos_embedding
 from Halo_VLA.nn.backbones import DecoderTransformer
 
 # Flow matching action decoder replaces MLP ActionDecoder
@@ -45,6 +46,33 @@ def pool_past_frame_embeddings_for_visual_dit(
     # 2. Masked mean over the frames.
     count = mask.sum(dim=1, keepdim=True).clamp(min=1.0)  # [B, 1]
     return (frame_stack * mask.unsqueeze(-1)).sum(dim=1) / count  # [B, emb_dim]
+
+
+def spatiotemporal_frame_context_for_visual_dit(
+    frame_tokens: torch.Tensor,
+    image_mask: torch.Tensor | None,
+) -> torch.Tensor:
+    """Preserve all spatial and temporal frame tokens ``[B, N * P, D]`` for DiT cross-attention.
+
+    Adds sinusoidal temporal frame-index embeddings so frame order is preserved without collapsing
+    spatial grids or temporal dynamics into a single pooled vector.
+    """
+    B, N, P, D = frame_tokens.shape
+    frame_ids = torch.arange(N, device=frame_tokens.device)
+    t_pos = _frame_pos_embedding(frame_ids, D).to(dtype=frame_tokens.dtype).view(1, N, 1, D)
+    seq = frame_tokens + t_pos
+    if image_mask is not None:
+        mask = image_mask[:, :N].to(device=frame_tokens.device, dtype=frame_tokens.dtype)
+        seq = seq * mask.view(B, N, 1, 1)
+    return seq.reshape(B, N * P, D)
+
+
+def _mean_lifting_metrics(frame_metrics: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
+    """Average per-frame lifting diagnostics across every frame in a multi-frame batch."""
+    if not frame_metrics:
+        return {}
+    keys = frame_metrics[0].keys()
+    return {k: torch.stack([m[k] for m in frame_metrics if k in m]).mean() for k in keys}
 
 
 class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
@@ -93,6 +121,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     num_heads=network_config.lifting_num_heads,
                     depth_bins=network_config.lifting_depth_bins,
                     default_fov_deg=network_config.lifting_default_fov_deg,
+                    output_triplanes=getattr(network_config, "lifting_output_triplanes", True),
                 )
                 network_config.proj_vision_dim = lift_out_ch
                 network_config.vision_num_tokens = self.spatial_lifter.num_tokens
@@ -142,7 +171,19 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             )
             self.lm_head = LMHead(hidden_size=network_config.emb_dim, vocab_size=network_config.vocab_size)
         # 3. Turn vision features and robot state into decoder-width tokens (projector always trainable).
+        self.triplane_projectors: nn.ModuleDict | None = None
+        self.plane_type_embeddings: nn.ParameterDict | None = None
         if self.omni is not None:
+            self.image_projector = None
+        elif self.spatial_lifter is not None and self.spatial_lifter.triplane_mode:
+            self.triplane_projectors = nn.ModuleDict(
+                {name: build_image_projector(network_config) for name in ("xy", "xz", "yz")}
+            )
+            self.triplane_projectors.requires_grad_(True)
+            # Learned plane-identity offsets preserve axis orientation across concatenated plane tokens.
+            self.plane_type_embeddings = nn.ParameterDict(
+                {name: nn.Parameter(torch.zeros(1, 1, network_config.emb_dim)) for name in ("xy", "xz", "yz")}
+            )
             self.image_projector = None
         else:
             self.image_projector = build_image_projector(network_config)
@@ -173,33 +214,49 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         else:
             self.meanflow_visual_predictor = None
 
-    def encode_visual_context_from_past_vit(self, past_rgb: torch.Tensor) -> torch.Tensor:
-        """Build the DiT context straight from the vision encoder, without running the decoder.
+    def _project_lifted(self, lift_out) -> torch.Tensor:
+        """Project lifted BEV or 3 orthogonal tri-planes into LLM embedding space."""
+        metrics = dict(lift_out.metrics)
+        if self.triplane_projectors is not None and lift_out.plane_tokens is not None:
+            parts: list[torch.Tensor] = []
+            for name in ("xy", "xz", "yz"):
+                proj_n = self.triplane_projectors[name](lift_out.plane_tokens[name])
+                if self.plane_type_embeddings is not None and name in self.plane_type_embeddings:
+                    proj_n = proj_n + self.plane_type_embeddings[name]
+                metrics[f"lifting/proj_{name}_norm"] = proj_n.detach().float().norm(dim=-1).mean()
+                parts.append(proj_n)
+            self.last_lifting_metrics = metrics
+            return torch.cat(parts, dim=1)
+        self.last_lifting_metrics = metrics
+        return self.image_projector(lift_out.tokens)
 
-        Used while rolling out predictions, where there is no prompt for the new frames.
-        ``forward`` instead pools the decoder's outputs at the image positions.
+    def encode_visual_context_from_past_vit(
+        self, past_rgb: torch.Tensor, image_mask: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """Build spatio-temporal DiT context ``[B, T * P, emb_dim]`` without running the decoder.
+
+        Used while rolling out predictions, where there is no prompt for the new frames. Preserves
+        every frame's spatial/tri-plane tokens plus temporal frame-index embeddings so no spatial
+        or temporal information is lost.
         """
-        # Treat a single frame as a sequence of length 1.
         if past_rgb.dim() == 4:
             x = past_rgb.unsqueeze(1)
         else:
             x = past_rgb
-        B, T, _, H, W = x.shape
-        pooled_frames: list[torch.Tensor] = []
-        # Encode and project each frame, keep one pooled vector per frame, then average over time.
+        _, T, _, _, _ = x.shape
+        frame_tokens: list[torch.Tensor] = []
         for t in range(T):
             if self.omni is not None:
                 proj = self.omni.from_llm(self.omni.encode_images(x[:, t]))
             elif self.spatial_lifter is not None:
                 sp = encode_spatial_features(self.vit_vision_encoder, x[:, t])
                 lifted = self.spatial_lifter(sp)
-                self.last_lifting_metrics = lifted.metrics
-                proj = self.image_projector(lifted.tokens)
+                proj = self._project_lifted(lifted)
             else:
                 feat = self.vit_vision_encoder(x[:, t])
                 proj = self.image_projector(feat)
-            pooled_frames.append(proj.mean(dim=1))
-        return torch.stack(pooled_frames, dim=1).mean(dim=1)
+            frame_tokens.append(proj)
+        return spatiotemporal_frame_context_for_visual_dit(torch.stack(frame_tokens, dim=1), image_mask)
 
     def _unused_image_slots(self, input_ids: torch.Tensor, num_images: int) -> torch.Tensor:
         """``[B]``: image slots each sample leaves empty.
@@ -247,12 +304,13 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         self.last_lifting_metrics = {}
 
         all_img_proj = []
+        frame_lifting_metrics: list[dict[str, torch.Tensor]] = []
         if self.omni is not None and N_img > 0:
             for i in range(N_img):
                 img_i = images[:, i]                               # [B, 3, H, W]
                 all_img_proj.append(self.omni.encode_images(img_i))  # [B, tok, H_llm]
                 if self.omni.last_lifting_metrics:
-                    self.last_lifting_metrics = self.omni.last_lifting_metrics
+                    frame_lifting_metrics.append(dict(self.omni.last_lifting_metrics))
         elif self.spatial_lifter is not None and N_img > 0:
             n_cam = max(1, getattr(network_config, "num_cameras", 1))
             if n_cam > 1 and N_img % n_cam == 0:
@@ -264,20 +322,23 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     ]
                     spatial = torch.stack(cam_feats, dim=1)        # [B, N_cam, C, H_f, W_f]
                     lift_out = self.spatial_lifter(spatial)
-                    self.last_lifting_metrics = lift_out.metrics
-                    all_img_proj.append(self.image_projector(lift_out.tokens))
+                    all_img_proj.append(self._project_lifted(lift_out))
+                    if self.last_lifting_metrics:
+                        frame_lifting_metrics.append(dict(self.last_lifting_metrics))
             else:
                 for i in range(N_img):
                     spatial = encode_spatial_features(self.vit_vision_encoder, images[:, i])
                     lift_out = self.spatial_lifter(spatial)
-                    self.last_lifting_metrics = lift_out.metrics
-                    all_img_proj.append(self.image_projector(lift_out.tokens))
+                    all_img_proj.append(self._project_lifted(lift_out))
+                    if self.last_lifting_metrics:
+                        frame_lifting_metrics.append(dict(self.last_lifting_metrics))
         else:
             for i in range(N_img):
                 img_i = images[:, i]                               # [B, 3, H, W]
                 feat_i = self.vit_vision_encoder(img_i)            # [B, num_patches, C]
                 proj_i = self.image_projector(feat_i)              # [B, num_patches, emb_dim]
                 all_img_proj.append(proj_i)
+        self.last_lifting_metrics = _mean_lifting_metrics(frame_lifting_metrics)
 
         if all_img_proj:
             img_proj = torch.cat(all_img_proj, dim=1)          # [B, N_img*num_patches, width]
@@ -446,7 +507,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         Returns:
             logits: ``[B, total_len, vocab_size]``.
             action_hiddens: ``[B, n_action, emb_dim]`` or ``None`` without ``<halo_action>``.
-            visual_context_emb: ``[B, emb_dim]`` or ``None`` without the world model.
+            visual_context_emb: ``[B, N_img * P, emb_dim]`` or ``None`` without the world model.
             world_video_query_hiddens: ``[B, n_world, emb_dim]`` or ``None``.
         """
 
@@ -476,18 +537,18 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         else:
             transformer_out = self._run_own_decoder(combined_embeds, pad_mask_full, input_ids, num_prepended)
 
-        # 8. World-model context: pool the decoder outputs at the positions of the input frames.
+        # 8. World-model context: keep all spatial + temporal frame tokens from decoder outputs.
         visual_context_emb = None
         if self.meanflow_visual_predictor is not None and N_img >= 1 and num_prepended > 0:
             patches_per_img = num_prepended // N_img
             img_dec = transformer_out[:, :num_prepended, :]  # [B, N_img * P, D]
-            frame_stack = img_dec.view(B, N_img, patches_per_img, -1).mean(dim=2)
+            frame_tokens = img_dec.view(B, N_img, patches_per_img, -1)
             slots = self._image_slot_mask(input_ids, N_img)  # [B, N_img]
             if image_mask is not None:  # the caller's mask lists images first; move it like the slots
                 unused = self._unused_image_slots(input_ids, N_img).tolist()
                 shifted = torch.stack([torch.roll(image_mask[b, :N_img], unused[b]) for b in range(len(unused))])
                 slots = slots & shifted.bool()
-            visual_context_emb = pool_past_frame_embeddings_for_visual_dit(frame_stack, slots)
+            visual_context_emb = spatiotemporal_frame_context_for_visual_dit(frame_tokens, slots)
 
         # 9. Logits for the built-in decoder.
         if self.language is None:

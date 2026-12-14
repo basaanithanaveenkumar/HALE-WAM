@@ -59,6 +59,7 @@ class HaloVLMConfig:
     lifting_num_heads: int = 4
     lifting_depth_bins: int = 16
     lifting_default_fov_deg: float = 70.0
+    lifting_output_triplanes: bool = True
     omni_allow_lifting_before_projector: bool = False
 
     # Decoder transformer

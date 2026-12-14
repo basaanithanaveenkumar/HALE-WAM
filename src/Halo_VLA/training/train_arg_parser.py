@@ -21,18 +21,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Data
     p.add_argument(
         "--dataset",
-        choices=("eo", "moma", "droid", "language", "hf_stream"),
+        choices=("eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc"),
         default="eo",
         help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
              "hf_stream: per-robot HF streaming datasets (aloha/g1/droid); "
+             "egocentric: streaming human egocentric hand video (jesbu1/egodex_rfm); "
+             "simulation_bc: MuJoCo ALOHA Behavior Cloning demonstrations; "
              "language: text in, the model dreams the next chunks as words and as text-on-white pictures",
     )
     p.add_argument("--hf_robot", default="aloha", choices=("aloha", "g1", "droid"),
                    help="Robot dataset for --dataset hf_stream (separate Hub repo per robot).")
     p.add_argument("--hf_repo_id", default=None,
-                   help="Optional custom HF dataset repo override for --dataset hf_stream.")
+                   help="Optional custom HF dataset repo override for --dataset hf_stream or egocentric.")
     p.add_argument("--hf_stage", default="pretrain", choices=("pretrain", "midtrain", "finetune"),
                    help="Training stage split for --dataset hf_stream.")
+    p.add_argument("--egocentric_config", default="egodex_test",
+                   help="Dataset config/subset for --dataset egocentric (default: egodex_test).")
     p.add_argument(
         "--droid_data_root",
         default=None,
@@ -205,6 +209,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "from the next epoch after the one stored in the checkpoint.",
     )
     p.add_argument(
+        "--init_from",
+        type=str,
+        default=None,
+        metavar="PATH",
+        help="Warm-start model weights from an earlier stage checkpoint (strict=False, fresh optimizer).",
+    )
+    p.add_argument(
         "--tensorboard_dir",
         type=str,
         default="runs",
@@ -219,13 +230,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--tb_image_every",
         type=int,
-        default=0,
+        default=10,
         help="Log input frame strip every N steps (0 = off; increases log size)",
     )
 
     # Visualisation during training
     p.add_argument("--vis_every", type=int, default=10,
                     help="Generate vis videos every N steps (0 = disabled)")
+    p.add_argument("--vis_every_epoch", default=True, action=argparse.BooleanOptionalAction,
+                   help="Generate quadrant.gif, rollout_model_view.gif, rollout_task.gif at every epoch end")
+    p.add_argument("--vis_quadrant", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--vis_rollout_model_view", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--vis_rollout_task", default=True, action=argparse.BooleanOptionalAction)
     p.add_argument("--vis_diffusion_steps", type=int, default=None,
                    help="MeanFlow steps in the training GIFs (default: dit_num_sample_steps); more = smoother GIF")
     p.add_argument("--vis_max_videos", type=int, default=4,

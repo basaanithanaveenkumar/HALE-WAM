@@ -18,10 +18,10 @@ MODEL = ROOT / "ext_pkgs" / "mujoco_menagerie" / "aloha" / "scene.xml"
 pytest.importorskip("mujoco")
 pytestmark = pytest.mark.skipif(not MODEL.is_file(), reason="ALOHA model submodule not checked out")
 
-from Halo_VLA.rl.vlm_ppo.reward import VlmRatingJudge  # noqa: E402
-from Halo_VLA.rl.vlm_ppo.rollout.judged_rollout_pool import JudgedRolloutPool  # noqa: E402
-from Halo_VLA.rl.vlm_ppo.task.lift_expert import LiftExpert  # noqa: E402
-from Halo_VLA.rl.vlm_ppo.vlm_ppo_pipeline import VlmPpoPipeline  # noqa: E402
+from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline  # noqa: E402
+from Halo_VLA.rl.vlm_reward import VlmRatingJudge  # noqa: E402
+from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool  # noqa: E402
+from Halo_VLA.simulation.tasks.lift_expert import LiftExpert  # noqa: E402
 
 
 def tiny_config(tmp_path, judge="vlm_rating"):

@@ -9,11 +9,11 @@ from hale_core.config import load_registered_config
 from PIL import Image
 
 from Halo_VLA.config.tokens import get_token_id
-from Halo_VLA.rl.vlm_ppo.config import VlmPpoConfig  # noqa: F401  (registers the schema)
-from Halo_VLA.rl.vlm_ppo.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.vlm_ppo.rollout.judged_episode import JudgedEpisode
-from Halo_VLA.rl.vlm_ppo.trunk.hale_trunk import HaleTrunk
-from Halo_VLA.rl.vlm_ppo.trunk.prompt_encoder import PromptEncoder
+from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401  (registers the schema)
+from Halo_VLA.rl.config.trunk_config import TrunkConfig
+from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
 from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
 from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
@@ -30,10 +30,13 @@ def test_every_shipped_config_loads():
 
 
 def test_prompt_has_one_image_state_and_action_slot(tokenizer):
-    ids, mask = PromptEncoder("unused", 32, tokenizer).encode("Lift the bar.")
-    for name in ("image_token", "state_token", "action_token"):
-        assert (ids == get_token_id(f"{name}_id")).sum() == 1
-    assert ids.shape == mask.shape
+    from Halo_VLA.simulation.config.task_config import TaskConfig
+
+    for instruction in ("Lift the bar.", TaskConfig().instruction):
+        ids, mask = PromptEncoder("unused", 32, tokenizer).encode(instruction)
+        for name in ("image_token", "state_token", "action_token"):
+            assert (ids == get_token_id(f"{name}_id")).sum() == 1
+        assert ids.shape == mask.shape
 
 
 def test_trunk_features_depend_on_the_image(tokenizer):
@@ -74,3 +77,36 @@ def test_pictures_are_written(tmp_path):
     assert qfilm.with_suffix(".png").is_file()
     assert TrainingPlot().render({"run": tmp_path}, tmp_path / "t.png").is_file()
     assert FidelityPlot().render(tmp_path, tmp_path / "f.png").is_file()
+
+
+def test_vlm_ppo_visualize_defaults_to_quadrant_only(tmp_path):
+    from types import SimpleNamespace
+
+    from Halo_VLA.cli.vlm_ppo import parse_args, run
+
+    assert parse_args(["visualize"]).all_plots is False
+    assert parse_args(["visualize", "--all_plots"]).all_plots is True
+
+    for name in ("before", "after"):
+        np.savez(
+            tmp_path / f"{name}.npz",
+            frames=np.zeros((2, 16, 16, 3), np.uint8),
+            scores=np.linspace(0, 1, 2),
+            lifts=np.linspace(0, 0.1, 6),
+            score_steps=np.array([2, 5]),
+        )
+    row = {"iteration": 0, "judge_score": 0.5, "final_lift": 0.02, "success_rate": 0.0}
+    (tmp_path / "results.json").write_text(json.dumps({"history": [row, {**row, "iteration": 1}]}))
+    cfg = SimpleNamespace(output_dir=str(tmp_path), device="cpu", judge=SimpleNamespace(name="test_judge"))
+
+    run("visualize", cfg, all_plots=False)
+    assert (tmp_path / "quadrant.gif").is_file()
+    assert (tmp_path / "quadrant.png").is_file()
+    assert (tmp_path / "rollout_model_view.gif").is_file()
+    assert (tmp_path / "rollout_task.gif").is_file()
+    assert not (tmp_path / "reward_film.gif").exists()
+    assert not (tmp_path / "training.png").exists()
+
+    run("visualize", cfg, all_plots=True)
+    assert (tmp_path / "reward_film.gif").is_file()
+    assert (tmp_path / "training.png").is_file()

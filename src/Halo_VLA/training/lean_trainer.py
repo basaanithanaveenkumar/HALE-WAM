@@ -34,6 +34,7 @@ from Halo_VLA.training.training_step import HaloVLATrainingStep
 from Halo_VLA.training.training_visualization import generate_training_visualization
 from Halo_VLA.training.validation_split import split_validation
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
+from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
 def _build_consistency(args: argparse.Namespace, config, device: torch.device):
@@ -122,6 +123,18 @@ def train_lean(args: argparse.Namespace) -> None:
         start_epoch, global_step = checkpoints.resume(
             args.resume, device, config, network, optimizer, scheduler, scaler
         )
+    elif getattr(args, "init_from", None):
+        from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+
+        payload = CheckpointLoader.load(args.init_from, map_location="cpu")
+        state = payload.get("model", payload)
+        missing, unexpected = network.load_state_dict(state, strict=False)
+        logger.info(
+            "Warm-started model weights from {} (missing={}, unexpected={})",
+            args.init_from,
+            len(missing),
+            len(unexpected),
+        )
 
     # Forward pass and all losses live in one module, so DDP sees every parameter that is used.
     if dual is not None:
@@ -144,15 +157,18 @@ def train_lean(args: argparse.Namespace) -> None:
     # 6. Training loop.
     model.train()
     saved_at = global_step  # optimizer steps at the last checkpoint (or at the start)
+    epoch_viz = EpochVisualizer()
     for epoch in range(start_epoch, args.epochs + 1):
         session.set_epoch(train_loader, epoch)  # new shuffle every epoch
         sums = dict.fromkeys(("lang", "act", "vis", "total"), 0.0)
         micro_steps = 0
         started = time.time()
+        last_batch = None
         optimizer.zero_grad()
 
         for number, batch in enumerate(train_loader, 1):
             batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
+            last_batch = batch
             if number == 1 and epoch == 1:
                 records.first_sample(batch, tokenizer)
 
@@ -194,9 +210,24 @@ def train_lean(args: argparse.Namespace) -> None:
                     diffusion_steps=args.vis_diffusion_steps,
                 )
 
-        # 7. End of epoch: summary over all processes, then validation and checkpoint on rank 0.
+        # 7. End of epoch: summary over all processes, per-epoch visualizations, validation and checkpoint.
         averages = {name: session.mean(total / max(micro_steps, 1)) for name, total in sums.items()}
         records.epoch(epoch, time.time() - started, micro_steps, global_step, averages)
+        if getattr(args, "vis_every_epoch", True) and session.is_main:
+            epoch_viz.render_epoch(
+                checkpoints.directory,
+                epoch,
+                global_step,
+                model=model if dual is None else None,
+                tokenizer=tokenizer,
+                batch=last_batch,
+                device=device,
+                pace=args.vis_pace,
+                diffusion_steps=args.vis_diffusion_steps,
+                quadrant=getattr(args, "vis_quadrant", True),
+                rollout_model_view=getattr(args, "vis_rollout_model_view", True),
+                rollout_task=getattr(args, "vis_rollout_task", True),
+            )
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:  # the unwrapped step, so it does not wait for the other processes
                 records.validation(epoch, evaluator.run(step_module, val_loader, device, amp=amp))

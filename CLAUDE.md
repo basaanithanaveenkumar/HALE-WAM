@@ -91,10 +91,9 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
 
 - Push to `main` only when the user explicitly asks.
 - Code style: one class per file, SOLID, docstrings, step-by-step `forward` with a shape comment on every line.
-- Layers: `nn` never imports `models`, `training` or `dual_system`; import through `Halo_VLA.`.
-- RL and the test suite are not on `main`; they live on the `backup/rl-and-tests` branch. Do not add them back to `main` unless asked.
-- Use loguru for logging, YAML configs with inheritance, registries for swappable parts, and MIT/Apache libraries only.
-- Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md`.
+- Layers: `nn` never imports `models`, `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Halo_VLA.simulation`.
+- Use loguru for logging, YAML configs with inheritance (`configs/`), registries for swappable parts, and MIT/Apache libraries only.
+- Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md` (and `.agents/skills/hale-wam-dev/SKILL.md` for Antigravity).
 
 ## Spec-Driven Development
 

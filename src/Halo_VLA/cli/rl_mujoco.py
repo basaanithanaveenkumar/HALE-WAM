@@ -16,13 +16,13 @@ import json
 import numpy as np
 from loguru import logger
 
-from Halo_VLA.rl.mujoco.config.rl_config import RLConfig
-from Halo_VLA.rl.mujoco.config.rl_config_reader import RLConfigReader
-from Halo_VLA.rl.mujoco.envs.task_catalog import TaskCatalog
-from Halo_VLA.rl.mujoco.registry import ENV_BACKENDS
-from Halo_VLA.rl.mujoco.training.evaluator import Evaluator
-from Halo_VLA.rl.mujoco.training.rl_checkpoint import RLCheckpoint
-from Halo_VLA.rl.mujoco.training.trainer import Trainer
+from Halo_VLA.rl.config.rl_config import RLConfig
+from Halo_VLA.rl.config.rl_config_reader import RLConfigReader
+from Halo_VLA.rl.pipelines.mujoco_rl_evaluator import Evaluator
+from Halo_VLA.rl.pipelines.mujoco_rl_trainer import Trainer
+from Halo_VLA.rl.pipelines.rl_checkpoint import RLCheckpoint
+from Halo_VLA.simulation.mujoco.registry import ENV_BACKENDS
+from Halo_VLA.simulation.mujoco.task_catalog import TaskCatalog
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

@@ -9,15 +9,18 @@
 A compact world-action model in **175.8M parameters**: it talks, moves a robot arm and
 dreams the next frames, all from the same stream of tokens.
 
-[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch&logoColor=white)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Project page](https://img.shields.io/badge/project%20page-live-C8102E)](https://basaanithanaveenkumar.github.io/HALE-WAM/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-hale--wam--tpvformer-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer)
 [![Technical report](https://img.shields.io/badge/technical%20report-read-444)](https://basaanithanaveenkumar.github.io/HALE-WAM/report/)
 
 [**Project page**](https://basaanithanaveenkumar.github.io/HALE-WAM/) ·
+[**Hugging Face**](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer) ·
 [**Technical report**](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) ·
 [**Quick start**](#-quick-start) ·
+[**Stage trainings**](#-stage-by-stage-training) ·
 [**Docs**](#-documentation)
 
 </div>
@@ -89,22 +92,110 @@ hale-wam-train --config configs/overfit.yaml     # smoke test, about 1 minute on
 hale-wam-train --config configs/base.yaml        # base experiment on EO-Data1.5M
 ```
 
-Needs Python 3.10+ and PyTorch 2.0+; a CUDA GPU is recommended. To train the world model on video,
+Needs Python 3.12+ and PyTorch 2.0+; a CUDA GPU is recommended. To train the world model on video,
 as in the animation above, see
 [one DROID episode](docs/experiments.md#one-droid-episode-with-the-world-model). EO-Data has no
 future frames, so it trains only language and actions.
+
+## 🚀 Stage-by-Stage Training
+
+Link CLI scripts into `.venv/bin` once:
+
+```bash
+make install-scripts
+```
+
+> **Apple Silicon (MPS) note:** For the 1.89B TPVFormer + LFM3 model in Stages 1–3, pass `--batch_size 1 --grad_accum_steps 8` (batch size 2 hits MPS OOM during training).
+
+### Stage 1 — Pretrain (Human Egocentric Video: `jesbu1/egodex_rfm`)
+
+```bash
+# Default Makefile target (CUDA / high-RAM)
+make pretrain
+
+# Apple Silicon (MPS)
+uv run --no-sync hale-wam-train \
+  --config configs/master/pretrain.yaml \
+  --llm_dtype bfloat16 \
+  --batch_size 1 \
+  --grad_accum_steps 8
+```
+
+### Stage 2 — Midtrain (MuJoCo ALOHA Behavior Cloning: `simulation_bc`)
+
+```bash
+# Default Makefile target (warm-started from Stage 1)
+make midtrain PRETRAIN_CKPT=outputs/experiments/master_pretrain/halo_vla_epoch3.pt
+
+# Apple Silicon (MPS)
+uv run --no-sync hale-wam-train \
+  --config configs/master/midtrain.yaml \
+  --llm_dtype bfloat16 \
+  --batch_size 1 \
+  --grad_accum_steps 8 \
+  --init_from outputs/experiments/master_pretrain/halo_vla_epoch3.pt
+```
+
+### Stage 3 — Finetune / SFT (Robot Streaming Dataset)
+
+```bash
+# Default Makefile target (ROBOT=aloha by default, or pass ROBOT=g1)
+make finetune MIDTRAIN_CKPT=outputs/experiments/master_midtrain/halo_vla_epoch3.pt ROBOT=aloha
+
+# Apple Silicon (MPS)
+uv run --no-sync hale-wam-train \
+  --config configs/master/finetune.yaml \
+  --hf_robot aloha \
+  --llm_dtype bfloat16 \
+  --batch_size 1 \
+  --grad_accum_steps 8 \
+  --init_from outputs/experiments/master_midtrain/halo_vla_epoch3.pt
+
+# Or run Stages 1 -> 2 -> 3 sequentially with defaults:
+make master
+```
+
+### Stage 4 — Post-training (MuJoCo RL + `LiquidAI/LFM3-VL-2B` VLM Reward)
+
+Runs trunk BC pretrain → VLM judge fidelity probe → PPO/GRPO → default GIF visualization:
+
+```bash
+make vlm-ppo-small    # Fast 80-step VLM-PPO (configs/rl/vlm_ppo_small.yaml)
+make vlm-grpo-small   # Fast 80-step VLM-GRPO (configs/rl/vlm_grpo_small.yaml)
+make posttrain        # Full 30-iteration master VLM-PPO (configs/rl/vlm_ppo_master.yaml)
+```
+
+Every epoch and RL run writes TensorBoard logs (`tb/`) plus `quadrant.gif`, `rollout_model_view.gif`, and `rollout_task.gif` by default.
+
+### Monitoring, Inference Profiling & Hugging Face Hub
+
+```bash
+# TensorBoard
+uv run --no-sync tensorboard --logdir outputs/experiments/master_pretrain/tb
+uv run --no-sync tensorboard --logdir outputs/vlm_ppo_small/tb
+
+# Inference-only latency & FLOPs profiling (excludes training-only world-model/consistency heads)
+uv run --no-sync hale-wam-profile --config configs/master/pretrain.yaml --inference-only --batch-size 1 --device mps
+
+# Publish stage checkpoints, resolved configs, and GIFs to Hugging Face Hub
+uv run --no-sync hale-wam-publish checkpoints --repo-id naveenkumarbasaanitha/hale-wam-tpvformer
+```
+
+Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **[Hugging Face (`naveenkumarbasaanitha/hale-wam-tpvformer`)](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer)**.
 
 ##  Commands
 
 | Command | What it does |
 |---|---|
-| `hale-wam-train` | train (DDP on every CUDA GPU by default) |
+| `hale-wam-train` | train Stages 1–3 (`make pretrain` / `midtrain` / `finetune`, DDP on CUDA by default) |
+| `hale-wam-vlm-ppo` | run MuJoCo ALOHA RL post-training with pluggable VLM reward judges (PPO or GRPO) |
+| `hale-wam-publish` | push per-robot streaming datasets or multi-stage checkpoints + configs to HF Hub |
 | `hale-wam-infer` | chat with a checkpoint, or evaluate it |
 | `hale-wam-dream` | continue a text: the next words and the pictures of them |
 | `hale-wam-showcase` | the animation above for a checkpoint (`--webp` for the sharp version) |
 | `hale-wam-meanflow-film` | animation explaining MeanFlow |
 | `hale-wam-moma-episodes` | build `episodes.jsonl` for a MoMa clone |
-| `hale-wam-profile` | latency and FLOPs per component |
+| `hale-wam-profile` | latency and FLOPs per component (`--inference-only` excludes training heads) |
 
 ## 📚 Documentation
 
@@ -126,6 +217,7 @@ future frames, so it trains only language and actions.
 | [Spatial lifting](docs/lifting.md) | all 8 Halos-lift 2D→BEV lifters and TensorBoard diagnostics |
 | [VLM-reward PPO](docs/vlm_ppo.md) | plug-and-play VLM reward judges (`LFM3-VL-2B`, Qwen-VL, SmolVLM2) |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
+| [Model checkpoints on the Hub](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer) | Stage 1–4 checkpoints, resolved `run_config.yaml`, metrics, and rollout GIFs |
 | [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`) |
 | [Blog](https://basaanithanaveenkumar.github.io/HALE-WAM/blog/) | topic-grouped engineering posts (source: `docs/blog/`) |
 | [Technical report](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) | the architecture, samplers and the one-episode experiment, with figures (source: `project-page/report/`) |

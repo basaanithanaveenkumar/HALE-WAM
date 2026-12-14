@@ -5,10 +5,10 @@ import pytest
 import torch
 
 from Halo_VLA.exceptions import CheckpointNotFoundError
-from Halo_VLA.rl.bimanual.bc.bc_trainer import BCTrainer
-from Halo_VLA.rl.bimanual.config.bc_config import BCConfig
-from Halo_VLA.rl.bimanual.datagen.demo_dataset import DemoDataset
-from Halo_VLA.rl.bimanual.policy.policy_checkpoint import PolicyCheckpoint
+from Halo_VLA.rl.bc.bc_trainer import BCTrainer
+from Halo_VLA.rl.config.bc_config import BCConfig
+from Halo_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
+from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 
 
 def test_bc_fits_and_checkpoint_round_trips(tmp_path):

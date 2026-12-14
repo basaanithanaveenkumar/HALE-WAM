@@ -53,7 +53,6 @@ def test_master_configs_keep_language_dream_disabled_and_validate_geometry():
     pre = args_for("master/pretrain.yaml")
     mid = args_for("master/midtrain.yaml")
     ft = args_for("master/finetune.yaml")
-    cons = args_for("master/consistency.yaml")
 
     assert base.language_dream_enabled is False
     assert base.consistency_enabled is True
@@ -61,11 +60,12 @@ def test_master_configs_keep_language_dream_disabled_and_validate_geometry():
     assert master.consistency_enabled is True
     assert master.model_overrides["depth_action_consistency_enabled"] is True
     assert master.dataset == "hf_stream"
-    assert master.model_overrides["lifting_type"] == "bevformer"
+    assert master.model_overrides["lifting_type"] == "tpvformer"
+    assert master.model_overrides["lifting_output_triplanes"] is True
     assert master.action_decoding == "both"
-    assert pre.action_decoding == "flow" and pre.hf_stage == "pretrain"
-    assert mid.action_decoding == "both" and mid.hf_stage == "midtrain"
+    assert pre.action_decoding == "flow" and pre.dataset == "egocentric"
+    assert mid.action_decoding == "both" and mid.dataset == "simulation_bc"
     assert ft.action_decoding == "both" and ft.hf_stage == "finetune"
 
-    for cfg in (master, pre, mid, ft, cons):
+    for cfg in (master, pre, mid, ft):
         _check_geometry_labels(cfg)

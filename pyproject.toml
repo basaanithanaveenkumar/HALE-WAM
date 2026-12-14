@@ -7,7 +7,7 @@ name = "halo-vla"
 version = "0.1.0"
 description = "HALE-WAM: a compact vision-language-action world model"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "MIT"
 authors = [
     {name = "B A NaveenKumar"}
@@ -18,9 +18,8 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
@@ -96,6 +95,7 @@ hale-wam-geometry-study = "Halo_VLA.cli.geometry_study:main"
 hale-wam-meanflow-film = "Halo_VLA.cli.meanflow_film:main"
 hale-wam-vita-toy = "Halo_VLA.cli.vita_toy:main"
 hale-wam-droid-compare = "Halo_VLA.cli.droid_compare:main"
+hale-wam-publish = "Halo_VLA.cli.publish:main"
 
 [project.urls]
 Repository = "https://github.com/basaanithanaveenkumar/HALE-WAM"
@@ -109,14 +109,14 @@ include = ["Halo_VLA*"]
 
 [tool.black]
 line-length = 100
-target-version = ["py310", "py311", "py312"]
+target-version = ["py312"]
 include = '\.pyi?$'
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
-select = ["E", "F", "W", "I", "N", "UP"]
-ignore = ["E501"]
+target-version = "py312"
+lint.select = ["E", "F", "W", "I", "N", "UP"]
+lint.ignore = ["E501"]
 
 [tool.isort]
 profile = "black"
@@ -124,7 +124,7 @@ line_length = 100
 skip_glob = ["*/migrations/*"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false

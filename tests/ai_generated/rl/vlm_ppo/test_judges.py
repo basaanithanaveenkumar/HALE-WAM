@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 
 from Halo_VLA.exceptions import HaloVLAConfigError
-from Halo_VLA.rl.vlm_ppo.config.judge_config import JudgeConfig
-from Halo_VLA.rl.vlm_ppo.judge_fidelity import JudgeFidelity
-from Halo_VLA.rl.vlm_ppo.reward import REWARD_JUDGES, SimHeightJudge, VlmRatingJudge, VlmYesNoJudge
-from Halo_VLA.rl.vlm_ppo.reward.judge_builder import JudgeBuilder
+from Halo_VLA.rl.config.judge_config import JudgeConfig
+from Halo_VLA.rl.vlm_reward import REWARD_JUDGES, SimHeightJudge, VlmRatingJudge, VlmYesNoJudge
+from Halo_VLA.rl.vlm_reward.judge_builder import JudgeBuilder
+from Halo_VLA.rl.vlm_reward.judge_fidelity import JudgeFidelity
 
 DARK = np.zeros((4, 4, 3), np.uint8)
 BRIGHT = np.full((4, 4, 3), 255, np.uint8)
@@ -41,7 +41,7 @@ def test_registry_and_builder():
 
 
 def test_vlm_model_aliases_resolve_to_hub_ids():
-    from Halo_VLA.rl.vlm_ppo.reward.vlm_models import VLM_MODELS, resolve_model_id
+    from Halo_VLA.rl.vlm_reward.vlm_models import VLM_MODELS, resolve_model_id
 
     assert resolve_model_id("lfm3_vl_2b") == "LiquidAI/LFM3-VL-2B"
     # A full Hub id passes through, so a new model needs no code change.

@@ -4,7 +4,7 @@ inherits: base.yaml
 variant: halo_vla_g1_pretrain
 model:
   vision:
-    encoder: siglip
+    encoder: fastvit_t8
     lifting: {type: bevformer}
   llm:
     backbone: lfm3-1.7b-base
