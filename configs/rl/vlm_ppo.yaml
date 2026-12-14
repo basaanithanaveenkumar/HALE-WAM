@@ -1,0 +1,37 @@
+# ============================================================
+# PPO on the frozen HALE-WAM trunk, rewarded by a vision-language model (docs/vlm_ppo.md)
+#   hale-wam-vlm-ppo all --config configs/rl/vlm_ppo.yaml
+# ============================================================
+variant: vlm_ppo
+output_dir: outputs/vlm_ppo/vlm
+
+scene:
+  model_path: ext_pkgs/mujoco_menagerie/aloha/scene.xml
+
+task:
+  instruction: "Lift the orange bar as high as possible above the grey post."
+  max_steps: 80                 # 8 s at 10 Hz
+  success_height: 0.06
+
+judge:
+  name: vlm_rating              # vlm_rating | vlm_yes_no | sim_height (ground-truth control)
+  model_id: lfm3_vl_2b            # LiquidAI/LFM3-VL-2B (registry alias)
+  every_steps: 5
+  image_size: 224               # as accurate as 448 px in the probe, and over twice as fast
+
+pretrain:
+  episodes: 150
+  demo_lift: 0.04               # the expert is hesitant on purpose
+  epochs: 8
+  checkpoint: outputs/vlm_ppo/bc.pt
+
+ppo:
+  iterations: 30
+  episodes_per_iteration: 8
+  epochs: 4
+  batch_size: 160
+  lr: 5.0e-5
+  critic_warmup: 3
+  checkpoint: outputs/vlm_ppo/vlm/ppo.pt
+
+eval_episodes: 16
