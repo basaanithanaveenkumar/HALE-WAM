@@ -89,3 +89,26 @@ def test_simulation_bc_loader_and_epoch_visualizer(tmp_path):
     )
     names = {p.name for p in written}
     assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= names
+
+
+@pytest.mark.skipif(not (ALOHA_XML.is_file() or ALT_XML.is_file()), reason="ALOHA XML missing")
+def test_bimanual_actor_renders_three_default_gifs(tmp_path):
+    from Halo_VLA.rl.policy.actor import Actor
+    from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
+    from Halo_VLA.simulation.config.env_config import EnvConfig
+    from Halo_VLA.simulation.config.scene_config import SceneConfig
+
+    actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
+    written = EpochVisualizer(gif_width=480).render_bimanual_actor(
+        tmp_path,
+        actor,
+        SceneConfig(),
+        EnvConfig(),
+        max_steps=8,
+        every=2,
+        model_name="Test PPO",
+    )
+    names = {p.name for p in written}
+    assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= names
+    for gif in written:
+        assert gif.is_file() and gif.stat().st_size > 0
