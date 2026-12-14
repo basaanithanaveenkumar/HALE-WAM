@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] - PPO with a plug-and-play vision-language reward
+
+### Added
+- `hale-wam-vlm-ppo` (`src/Halo_VLA/rl/vlm_ppo`, `configs/rl/vlm_ppo*.yaml`): four stages — behaviour-clone a frozen trunk, probe the judge against the true bar height (Spearman, AUC), run PPO on judge scores, and draw the training curve, reward film and fidelity plot. A paired before/after evaluation on the same seeds reports the change PPO made.
+- `REWARD_JUDGES` registry (`vlm_rating`, `vlm_yes_no`, `sim_height`) and `VLM_MODELS` (`lfm3_vl_2b`, `qwen2_5_vl_3b`, `smolvlm2_256m`). A full Hub id also works, so a new judge model needs no code change. Default judge model is `LiquidAI/LFM3-VL-2B`.
+- `docs/vlm_ppo.md`: the pipeline, the judge registry, measured fidelity (Spearman 0.46–0.53, AUC 0.81–0.87 with Qwen2.5-VL-3B) and the limits (no closed-loop LFM3-VL run yet; ~30 ms per query).
+
+### Changed
+- `judge.model_id` accepts a `VLM_MODELS` alias; `VlmModel` passes `trust_remote_code=True` (LFM3-VL ships its architecture as Hub code).
+
 ## [Unreleased] - LoRA on any LLM and plug-and-play vision encoders
 
 ### Added

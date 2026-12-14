@@ -13,6 +13,7 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
 | [Dataset on the Hub](hf_dataset.md) | the published simulation data, streaming and restore |
 | [World model reference](world_model.md) | detailed write-up of the DiT head, losses and bug fixes |
+| [PPO with a VLM reward](vlm_ppo.md) | judge registry, fidelity probe, PPO pipeline |
 | [Blog](blog/README.md) | long-form posts, grouped by topic |
 
 Also: the [technical report](../technical_report/main.tex).
