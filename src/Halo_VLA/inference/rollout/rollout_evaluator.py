@@ -35,12 +35,14 @@ class RolloutEvaluator:
         *,
         execute_steps: int = 8,
         horizon_factor: float = 1.25,
+        visualize: bool = True,
     ) -> None:
         if execute_steps < 1:
             raise ValueError("execute_steps must be at least 1")
         self.backend, self.policy = backend, policy
         self.output_dir = Path(output_dir)
         self.execute_steps, self.horizon_factor = execute_steps, horizon_factor
+        self.visualize = visualize
 
     def run_episode(self, instruction: str, horizon: int) -> tuple[bool, list[np.ndarray]]:
         """Drive the already-reset scene; returns ``(success, frames)``."""
@@ -74,6 +76,8 @@ class RolloutEvaluator:
                     self._save_gif(
                         frames, self.output_dir / f"{task}_{'success' if success else 'fail'}.gif"
                     )
+                    if self.visualize:
+                        self._save_model_view(task, (self.SEED_NAMESPACE, number, attempt - 1))
                 outcomes.append(success)
                 logger.info(
                     "{} episode {}: {}", task, len(outcomes), "success" if success else "fail"
@@ -95,3 +99,39 @@ class RolloutEvaluator:
             duration=int(1000 * every / self.backend.fps),
             loop=0,
         )
+
+    def _save_model_view(self, task: str, seed: tuple[int, ...]) -> None:
+        """Render the default 2x2 ModelViewFilm 4-quadrant video when simulator physics exist."""
+        if not (hasattr(self.backend, "physics") and hasattr(self.backend, "hands")):
+            return
+        try:
+            from Halo_VLA.visualization.rollout import (
+                EpisodeRecorder,
+                HandPathView,
+                ModelViewFilm,
+                RunLabel,
+            )
+            from Halo_VLA.visualization.showcase.film_writer import FilmWriter
+
+            episode = EpisodeRecorder(
+                self.backend,
+                self.policy,
+                execute_steps=self.execute_steps,
+                horizon_factor=self.horizon_factor,
+            ).record(task, seed)
+            if episode is None:
+                return
+            hand_view = HandPathView(episode, *self.backend.physics, self.backend.hands)
+            try:
+                film = ModelViewFilm(
+                    episode,
+                    hand_view,
+                    RunLabel(getattr(self.backend, "display_name", "HALE-WAM")),
+                )
+                FilmWriter(gif_width=960, video=False).save(
+                    film.frames(), self.output_dir / f"{task}_model_view"
+                )
+            finally:
+                hand_view.close()
+        except Exception:
+            logger.exception("4-quadrant rollout visualization failed for {}", task)

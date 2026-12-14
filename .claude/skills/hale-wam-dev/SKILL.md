@@ -35,12 +35,15 @@ uv pip install -e '.[dev]'
 | `data_gen/sim_replay/` | rebuild generated episodes with all cameras, exact depth, camera poses and gravity offsets: `hale-wam-sim-replay` (`docs/depth_action_consistency.md`) |
 | `models/kinematics/`, `models/consistency/` | differentiable forward kinematics and camera rigs; the depth-action consistency loss (moving and static camera rules), `hale-wam-consistency-dry-run` |
 | `inference/rollout/` | closed-loop evaluation: `SimBackend` registry (ALOHA, G1), `ChunkPolicy`, `hale-wam-rollout` (`docs/behaviour_cloning.md`) |
+| `simulation/` | MuJoCo bimanual ALOHA & G1 environments, scripted experts, IK, tasks, and `MenagerieAssets` (`mujoco_menagerie` / `ext_pkgs/mujoco_menagerie`) |
+| `rl/` | RL algorithms (`PPOTrainer`, `GRPOTrainer`, `AdvantageEstimator`), BC trainers, actor/critic/trunk policies, and pluggable VLM reward judges (`hale-wam-vlm-ppo`, `hale-wam-bimanual`) |
+| `hub/` | HF Hub dataset (`pretrain`/`midtrain`/`finetune`) & multi-stage checkpoint publishers (`hale-wam-publish`) |
 | `action_tokens/` | RT-2-style action tokenizer and ground-truth token pipeline: `hale-wam-action-tokens` (`docs/action_tokens.md`) |
 | `visualization/rollout/` | videos of successful episodes: `hale-wam-rollout-film` (`docs/rollout_videos.md`) |
 | `utils/checkpoint_loader.py` | `CheckpointLoader`: use it instead of `torch.load` for training checkpoints |
 
-**Rule:** `nn` never imports `models`, `training` or `dual_system`. RL and tests live on `backup/rl-and-tests`.
-`training/lean_trainer.py` (`hale-wam-train`, DDP by default) does the joint training; `docs/world_model.md` is the DiT reference.
+**Rule:** `nn` never imports `models`, `training`, `dual_system`, `simulation`, or `rl`.
+`training/lean_trainer.py` (`hale-wam-train`, DDP by default) does training; `docs/world_model.md` is the DiT reference.
 
 ## Smoke test (CPU, about 30 s)
 

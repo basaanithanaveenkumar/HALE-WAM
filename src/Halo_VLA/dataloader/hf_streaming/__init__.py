@@ -8,8 +8,52 @@ from torch.utils.data import DataLoader
 
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 
+from .egocentric_dataset import StreamingEgocentricDataset
 from .hf_streaming_config import ROBOT_DEFAULT_REPOS, HFStreamingConfig
 from .hf_streaming_dataset import StreamingRobotDataset
+
+
+def build_egocentric_streaming_dataloader(
+    *,
+    repo_id: str | None = None,
+    egocentric_config: str = "egodex_test",
+    batch_size: int = 4,
+    num_workers: int = 0,
+    tokenizer: Any = None,
+    img_size: int = 224,
+    max_seq_len: int = 256,
+    action_dim: int = 14,
+    state_dim: int = 14,
+    num_sample_frames: int = 3,
+    num_predict_frames: int = 5,
+    frame_stride: int = 5,
+    action_horizon: int = 16,
+    all_moments: bool = False,
+    max_samples: int | None = 500,
+) -> DataLoader:
+    """Build a streaming PyTorch ``DataLoader`` over human egocentric hand videos."""
+    cfg = HFStreamingConfig(
+        repo_id=repo_id or "jesbu1/egodex_rfm",
+        img_size=img_size,
+        max_seq_len=max_seq_len,
+        action_dim=action_dim,
+        state_dim=state_dim,
+        num_sample_frames=num_sample_frames,
+        num_predict_frames=num_predict_frames,
+        frame_stride=frame_stride,
+        action_horizon=action_horizon,
+        all_moments=all_moments,
+        max_samples=max_samples,
+        action_tokens=False,
+    )
+    ds = StreamingEgocentricDataset(cfg, tokenizer=tokenizer, egocentric_config=egocentric_config)
+    return DataLoader(
+        ds,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        collate_fn=eo_collate_fn,
+    )
 
 
 def build_hf_streaming_dataloader(

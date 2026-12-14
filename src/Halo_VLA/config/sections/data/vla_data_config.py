@@ -26,7 +26,7 @@ class VLADataConfig(VLASection):
     ARGS = {"dataset": "dataset", "subset": "subset", "num_workers": "num_workers", "max_seq_len": "max_seq_len",
             "max_samples": "max_samples"}
 
-    dataset: Literal["eo", "moma", "droid", "language", "hf_stream"] = "eo"
+    dataset: Literal["eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc"] = "eo"
     subset: str = "interleave-temporal"
     num_workers: int = 4
     max_seq_len: int = 256

@@ -14,9 +14,9 @@ from pathlib import Path
 import mujoco
 import pytest
 
-from Halo_VLA.rl.mujoco.config import RLConfigReader
-from Halo_VLA.rl.mujoco.envs import TaskCatalog
-from Halo_VLA.rl.mujoco.training import Trainer
+from Halo_VLA.rl.config import RLConfigReader
+from Halo_VLA.rl.pipelines import Trainer
+from Halo_VLA.simulation.mujoco import TaskCatalog
 
 REPO = Path(__file__).parents[4]
 DATA = Path(os.environ.get("HALE_SIM_ROOT", REPO)) / "outputs" / "data"

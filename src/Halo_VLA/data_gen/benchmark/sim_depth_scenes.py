@@ -2,26 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import mujoco
 import numpy as np
 
+from Halo_VLA.data_gen.benchmark.sim_depth_frame import SimDepthFrame
 from Halo_VLA.data_gen.geometry.depth_normal_estimator import DepthNormalEstimator
 from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS
 
 #: the camera each robot's training data uses
 CAMERAS = {"aloha": "overhead_cam", "g1": "world_cam"}
-
-
-@dataclass(frozen=True)
-class SimDepthFrame:
-    """One rendered frame: ``rgb uint8 [S, S, 3]``, ``depth [S, S]`` metres, ``normal [S, S, 3]``."""
-
-    robot: str
-    rgb: np.ndarray
-    depth: np.ndarray
-    normal: np.ndarray
 
 
 class SimDepthScenes:

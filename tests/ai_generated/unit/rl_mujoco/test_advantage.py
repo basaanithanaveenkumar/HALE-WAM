@@ -1,6 +1,6 @@
 import torch
 
-from Halo_VLA.rl.mujoco.rollout import discounted_returns, generalized_advantage
+from Halo_VLA.rl.rollout import discounted_returns, generalized_advantage
 
 
 def gae(rewards, values, next_values, terminated, ends, gamma=0.9, lam=0.5):

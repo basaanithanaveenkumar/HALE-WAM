@@ -73,3 +73,42 @@ def _build_vla(b: ProfileComponentBuilder):
     )
     images = torch.randn(b.batch_size, 3, IMAGE_SIZE, IMAGE_SIZE)
     return model, (images, torch.randn(b.batch_size, b.emb_dim))
+
+
+@PROFILE_COMPONENTS.register_module(name="vla_inference")
+def _build_vla_inference(b: ProfileComponentBuilder):
+    """Profile small real HaloVLM inference path without training losses or consistency."""
+    from Halo_VLA.config import HaloVLMConfig
+    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper
+
+    cfg = HaloVLMConfig(
+        emb_dim=b.emb_dim,
+        img_size=IMAGE_SIZE,
+        patch_size=16,
+        vit_num_layers=b.n_layers,
+        vit_num_heads=b.n_heads,
+        vit_mlp_dim=b.mlp_dim,
+        dec_num_layers=b.n_layers,
+        dec_num_heads=b.n_heads,
+        dec_mlp_dim=b.mlp_dim,
+        use_moe=False,
+        enable_visual_dit=False,
+        action_dim=14,
+        state_dim=14,
+        action_chunk_size=16,
+        depth_action_consistency_enabled=False,
+        gradient_checkpointing=False,
+    )
+    model = HaloVLM(cfg).eval()
+    wrapper = InferenceHaloVLMWrapper(model, include_world_model=False)
+    ids = torch.tensor(
+        [[cfg.image_token_id, cfg.state_token_id, cfg.action_token_id]] * b.batch_size
+    )
+    dummy = (
+        torch.randn(b.batch_size, 1, 3, IMAGE_SIZE, IMAGE_SIZE),
+        ids,
+        torch.ones_like(ids),
+        torch.randn(b.batch_size, 1, cfg.state_dim),
+    )
+    return wrapper, dummy

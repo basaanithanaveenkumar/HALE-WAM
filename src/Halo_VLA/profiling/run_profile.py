@@ -3,26 +3,74 @@
 from __future__ import annotations
 
 import argparse
+import sys
+import time
 from pathlib import Path
 
 import torch
 from hale_core.profiling import ModelProfiler
 from loguru import logger
 
+from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper
 from Halo_VLA.profiling.profile_component_builder import ProfileComponentBuilder
+from Halo_VLA.utils import log_module_parameters
+
+
+def _build_from_config(args: argparse.Namespace, device: torch.device):
+    """Build real HaloVLM inference wrapper from YAML config, excluding training losses."""
+    from Halo_VLA.training.model_factory import ModelFactory
+    from Halo_VLA.training.train_arg_parser import parse_args as parse_train_args
+
+    old_argv = sys.argv
+    sys.argv = ["train", "--config", args.config]
+    try:
+        train_args = parse_train_args()
+    finally:
+        sys.argv = old_argv
+
+    factory = ModelFactory(train_args)
+    cfg = factory.config()
+    cfg.depth_action_consistency_enabled = False
+    model, _ = factory.build(cfg, device)
+    model.eval()
+    wrapper = InferenceHaloVLMWrapper(
+        model, include_world_model=bool(getattr(args, "include_world_model", False))
+    )
+    img_t = getattr(train_args, "moma_num_frames", 3)
+    ids = torch.tensor(
+        [[cfg.image_token_id] * img_t + [cfg.state_token_id, cfg.action_token_id]]
+        * args.batch_size
+    )
+    dummy = (
+        torch.randn(args.batch_size, img_t, 3, cfg.img_size, cfg.img_size),
+        ids,
+        torch.ones_like(ids),
+        torch.randn(args.batch_size, 1, cfg.state_dim),
+    )
+    return wrapper, dummy
 
 
 def run_profile(args: argparse.Namespace) -> None:
     device = torch.device(args.device)
 
-    # The profile report is this command's output (stdout); progress and file paths go to loguru.
-    print(f"\n[profile] HALE-WAM  component={args.component}  device={device}  "
-          f"batch={args.batch_size}  emb_dim={args.emb_dim}  n_layers={args.n_layers}")
+    print(
+        f"\n[profile] HALE-WAM  component={args.component}  config={args.config or 'stub'}  "
+        f"inference_only={getattr(args, 'inference_only', False)}  device={device}  batch={args.batch_size}"
+    )
 
-    builder = ProfileComponentBuilder(batch_size=args.batch_size, emb_dim=args.emb_dim,
-                                      n_layers=args.n_layers, n_heads=args.n_heads, mlp_dim=args.mlp_dim)
-    model, dummy = builder.build(args.component)
+    if getattr(args, "config", None):
+        model, dummy = _build_from_config(args, device)
+    else:
+        builder = ProfileComponentBuilder(
+            batch_size=args.batch_size,
+            emb_dim=args.emb_dim,
+            n_layers=args.n_layers,
+            n_heads=args.n_heads,
+            mlp_dim=args.mlp_dim,
+        )
+        model, dummy = builder.build(args.component)
     model = model.to(device).eval()
+    log_module_parameters(model, model_name="ProfileTarget", logger_fn=logger)
 
     if isinstance(dummy, tuple):
         dummy = tuple(t.to(device) for t in dummy)
@@ -35,6 +83,18 @@ def run_profile(args: argparse.Namespace) -> None:
     with torch.no_grad():
         for _ in range(args.warmup):
             _forward()
+        if device.type == "mps":
+            torch.mps.synchronize()
+        elif device.type == "cuda":
+            torch.cuda.synchronize()
+        t0 = time.perf_counter()
+        _forward()
+        if device.type == "mps":
+            torch.mps.synchronize()
+        elif device.type == "cuda":
+            torch.cuda.synchronize()
+        e2e_ms = (time.perf_counter() - t0) * 1000.0
+    print(f"\n[latency] Inference-only end-to-end forward: {e2e_ms:.2f} ms (batch={args.batch_size})")
 
     profiler = ModelProfiler(
         model,

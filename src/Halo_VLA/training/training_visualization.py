@@ -30,8 +30,9 @@ def generate_training_visualization(
     max_videos: int = 4,
     pace: float = 1.0,
     diffusion_steps: int | None = None,
+    architecture_film: bool = False,
 ) -> None:
-    """Write up to ``max_videos`` samples of ``batch`` as ``sample_<b>_step<N>.gif`` under ``output_dir``.
+    """Write up to ``max_videos`` 4-quadrant training GIFs (and optional architecture film) under ``output_dir``.
 
     Samples that ask for an action come first. A sample that fails is logged and skipped, so
     training goes on.
@@ -66,12 +67,13 @@ def generate_training_visualization(
             try:
                 # 2. Predict once, then draw the film of that moment.
                 moment = collector.collect(batch, index, footnote, diffusion_steps)
-                film = ArchitectureFilm(Episode([moment], decoder=DecoderInfo.from_config(model.config)), pace)
-                FilmWriter(GIF_WIDTH, video=False).save(film.frames(), folder / f"sample_{index}_step{global_step}")
                 qfilm = BatchQuadrantFilm(moment, pace)
                 FilmWriter(GIF_WIDTH, video=False).save(
                     qfilm.frames(), folder / f"sample_{index}_step{global_step}_quadrant"
                 )
+                if architecture_film:
+                    film = ArchitectureFilm(Episode([moment], decoder=DecoderInfo.from_config(model.config)), pace)
+                    FilmWriter(GIF_WIDTH, video=False).save(film.frames(), folder / f"sample_{index}_step{global_step}")
                 written += 1
             except Exception:  # a picture is never worth a training run
                 logger.exception("visualization of sample {} failed", index)

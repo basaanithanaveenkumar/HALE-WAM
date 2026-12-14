@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--device", default=None)
     p.add_argument("--decoding", choices=("flow", "tokens"), default=None,
                    help="action output; default: tokens for a tokens-only checkpoint, else flow")
+    p.add_argument("--visualize", default=True, action=argparse.BooleanOptionalAction,
+                   help="render 2x2 ModelViewFilm 4-quadrant GIF by default")
     args = p.parse_args(argv)
 
     device = resolve_device(args.device)
@@ -46,7 +48,7 @@ def main(argv: list[str] | None = None) -> None:
         action_tokenizer=action_tokenizer,
     )
     results = RolloutEvaluator(
-        backend, policy, args.out, execute_steps=args.execute_steps
+        backend, policy, args.out, execute_steps=args.execute_steps, visualize=args.visualize
     ).evaluate(args.episodes)
 
     for task, r in results.items():

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
@@ -11,18 +10,10 @@ from lifting.geometry import Cameras, DepthBins, GridSpec
 from lifting.lifters import LIFTERS
 
 from .lifting_metrics import LiftingMetrics
+from .lifting_output import LiftingOutput
 
 #: Supported lifter names in HALE-WAM (``"none"`` disables lifting).
 LIFTING_TECHNIQUES: tuple[str, ...] = ("none", *LIFTERS.names())
-
-
-@dataclass
-class LiftingOutput:
-    """Result of :class:`SpatialLifter`: flattened tokens, 2D BEV map, and TB metrics."""
-
-    tokens: torch.Tensor
-    bev_map: torch.Tensor
-    metrics: dict[str, torch.Tensor]
 
 
 class SpatialLifter(nn.Module):
@@ -61,6 +52,7 @@ class SpatialLifter(nn.Module):
         num_heads: int = 4,
         depth_bins: int = 16,
         default_fov_deg: float = 70.0,
+        output_triplanes: bool = False,
     ) -> None:
         super().__init__()
         if lifting_type not in LIFTERS:
@@ -112,12 +104,16 @@ class SpatialLifter(nn.Module):
             kwargs.update({"feature_size": feature_size, "num_cameras": num_cameras})
 
         self.lifter = LIFTERS.build(lifting_type, **kwargs)
+        self.triplane_mode = bool(output_triplanes and hasattr(self.lifter, "lift_planes"))
         k_default, pose_default = self._canonical_rig(num_cameras, image_size, default_fov_deg)
         self.register_buffer("_default_intrinsics", k_default, persistent=False)
         self.register_buffer("_default_cam_to_ego", pose_default, persistent=False)
 
     @property
     def num_tokens(self) -> int:
+        if self.triplane_mode:
+            nx, ny, nz = self.grid.resolution
+            return nx * ny + nx * nz + ny * nz
         return self.grid.num_cells_bev
 
     @staticmethod
@@ -191,10 +187,31 @@ class SpatialLifter(nn.Module):
         flat = spatial_features.reshape(b * n_cam, c_in, h_f, w_f)  # [B*N, C_in, H_f, W_f]
         projected = self.in_proj(flat).view(b, n_cam, -1, h_f, w_f)  # [B, N, C_inner, H_f, W_f]
 
-        # 2. Build camera geometry and lift 2D -> BEV.
+        # 2. Build camera geometry and lift 2D -> 3D (tri-planes or BEV).
         cameras = self._build_cameras(
             b, n_cam, projected.device, projected.dtype, intrinsics, cam_to_ego
         )
+        if self.triplane_mode:
+            tpv = self.lifter.lift_planes([projected], cameras)
+            out_planes = {
+                "xy": self.out_proj(tpv.xy),
+                "xz": self.out_proj(tpv.xz),
+                "yz": self.out_proj(tpv.yz),
+            }
+            plane_tokens = {
+                name: self.norm(plane.flatten(2).transpose(1, 2))
+                for name, plane in out_planes.items()
+            }
+            tokens = torch.cat([plane_tokens["xy"], plane_tokens["xz"], plane_tokens["yz"]], dim=1)
+            metrics = LiftingMetrics.compute_triplanes(spatial_features, out_planes)
+            return LiftingOutput(
+                tokens=tokens,
+                bev_map=out_planes["xy"],
+                metrics=metrics,
+                planes=out_planes,
+                plane_tokens=plane_tokens,
+            )
+
         bev_inner = self.lifter([projected], cameras)  # [B, C_inner, X, Y]
 
         # 3. Project to out_channels and normalize tokens.

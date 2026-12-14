@@ -2,7 +2,7 @@
 
 Blog post and design doc: how a vision-language model's yes/no verdict can serve as a
 plug-and-play reward for PPO, with measured fidelity against a simulated ALOHA lifting
-task.  The code lives in `examples/vlm_reward_probe.py`.
+task.  The probe lives in `Halo_VLA.rl.vlm_reward.judge_fidelity` (`hale-wam-vlm-ppo probe`).
 
 ## Why replace the hand-shaped reward?
 
@@ -20,7 +20,7 @@ reward is useless or even misleading.
 
 ## What was built
 
-A small probe script (`examples/vlm_reward_probe.py`) that:
+A built-in fidelity probe (`hale-wam-vlm-ppo probe`) that:
 
 1. **Downloads one ALOHA episode** from the published HF dataset
    (`naveenkumarbasaanitha/hale-wam-data`).
