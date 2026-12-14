@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Per-robot streaming datasets on Hugging Face · HALE-WAM blog</title>
-  <meta name="description" content="Splitting ALOHA, Unitree G1, and DROID into separate public Hugging Face streaming Parquet repositories for pretraining, mid-training, and finetuning.">
+  <title>Per-Robot Streaming Datasets on Hugging Face · HALE-WAM</title>
+  <meta name="description" content="Isolating ALOHA (14-DoF), Unitree G1 (29-DoF), and DROID (7-DoF) into separate public Hugging Face streaming Parquet repositories with pretrain, midtrain, and finetune splits.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/streaming-robot-datasets/figures/streaming_repos_overview.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,54 +25,60 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Streaming Data</p>
-    <h1>Per-robot <em>streaming datasets</em> on Hugging Face</h1>
-    <p class="dek">No 14 GB local folders, no upfront video downloads: ALOHA, Unitree G1, and DROID each have their own public Hugging Face streaming repo with pretrain, midtrain, and finetune splits.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>8 min read</span></p>
+    <p class="kicker">Data Infrastructure · Per-Robot Streaming</p>
+    <h1>Zero-Copy <em>Streaming Datasets</em> per Robot</h1>
+    <p class="dek">Bundling 14-DoF bimanual ALOHA, 29-DoF humanoid Unitree G1, and 7-DoF Franka DROID trajectories inside external MP4 archives forced multi-gigabyte local clones and broken schema mixing. We rebuilt each embodiment into its own public Hugging Face Parquet streaming dataset with deterministic pretrain, midtrain, and finetune splits.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>8 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#repos">One repo per robot</a></li>
-        <li><a href="#stages">Pretraining, mid-training, finetuning</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#schema">Parquet shards &amp; deterministic splits</a></li>
+        <li><a href="#repos">Published robot repositories</a></li>
+        <li><a href="#pipeline">Master pretrain, midtrain &amp; finetune flow</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>Previously, training configs expected local `outputs/data/<robot>` folders totaling gigabytes of MP4s and caches, and a single combined Hub archive mixed robots with incompatible joint dimensions (14-DoF ALOHA vs 29-DoF G1 vs 7-DoF DROID). Moreover, `datasets.load_dataset(..., streaming=True)` couldn't stream frames directly because MP4 videos sat outside the Parquet tables.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Storing robot datasets as local trees of compressed <code>.mp4</code> videos alongside separate Parquet kinematics tables introduces two practical friction points. First, training workers cannot stream rows directly over HTTP with <code>datasets.load_dataset(..., streaming=True)</code> because decoding a frame requires random-seeking an external video file. Second, putting multiple robots inside one combined dataset conflates incompatible action spaces—7 joints on Franka DROID, 14 joints on bimanual ALOHA, and 29 joints on a Unitree G1 humanoid.</p>
+      <p>In <code>RobotStreamingBuilder</code> (<code>src/Halo_VLA/data_gen/streaming_builder.py</code>) and <code>StreamingRobotDataset</code> (<code>src/Halo_VLA/dataloader/hf_streaming/</code>), we eliminated both issues by publishing one standalone public Hub dataset per robot with embedded <code>224×224</code> JPEG frames and clean stage splits.</p>
 
-      <h2 id="what">What</h2>
-      <p>We built `RobotStreamingBuilder` (`src/Halo_VLA/data_gen/streaming_builder.py`, `examples/publish_robot_datasets.py`) and `StreamingRobotDataset` (`src/Halo_VLA/dataloader/hf_streaming/`). Each robot now has its own public Parquet streaming repo on Hugging Face with embedded 224×224 JPEG frames and deterministic `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits — wired into `hale-wam-train --dataset hf_stream`.</p>
+      <h2 id="schema">Parquet shards &amp; deterministic splits</h2>
+      <p>Each Parquet row contains frame JPEG bytes, joint state vector, joint action vector, task string, pre-quantized discrete action bin indices, and episode/frame indices. <code>RobotStreamingBuilder</code> partitions full episodes monotonically—never leaking adjacent timesteps from one episode across splits—using a fixed <b>60% pretrain / 25% midtrain / 15% finetune</b> allocation stored directly under <code>data/{stage}-*.parquet</code> (and exposed as named splits in Hub YAML metadata so <code>load_dataset(repo_id, split=stage, streaming=True)</code> streams the exact split with zero local caching).</p>
 
-      <div class="metric-row">
-        <div class="metric-pill"><small>ALOHA</small><strong>140 eps</strong><span>14-DoF · 10 Parquet shards · <code>hale-wam-aloha</code></span></div>
-        <div class="metric-pill"><small>Unitree G1</small><strong>90 eps</strong><span>29-DoF · 7 Parquet shards · <code>hale-wam-g1</code></span></div>
-        <div class="metric-pill"><small>DROID</small><strong>1 ep</strong><span>7-DoF · 3 Parquet shards · <code>hale-wam-droid</code></span></div>
-      </div>
+      <figure class="fig wide">
+        <img src="figures/streaming_repos_overview.webp" alt="Published HF streaming repo episode splits (ALOHA 140 eps, G1 90 eps, DROID 1 ep) and joint DoF comparison" loading="lazy">
+        <figcaption><b>Left:</b> Episode counts partitioned across <code>pretrain</code>, <code>midtrain</code>, and <code>finetune</code> splits for ALOHA and Unitree G1 (single-episode DROID stays shared across splits). <b>Right:</b> Action dimensionality and Parquet shard counts across the three public repositories.</figcaption>
+      </figure>
 
-      <h2 id="repos">1. One repo per robot</h2>
+      <h2 id="repos">Published robot repositories</h2>
+      <table>
+        <thead>
+          <tr><th>Robot</th><th>Public Hugging Face Dataset</th><th>Action DoF</th><th>Episodes</th><th>Shards</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>ALOHA Bimanual</td><td><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-aloha"><code>naveenkumarbasaanitha/hale-wam-aloha</code></a></td><td>14</td><td>140 (84 / 35 / 21)</td><td>10</td></tr>
+          <tr><td>Unitree G1 Humanoid</td><td><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-g1"><code>naveenkumarbasaanitha/hale-wam-g1</code></a></td><td>29</td><td>90 (54 / 22 / 14)</td><td>7</td></tr>
+          <tr><td>Franka DROID</td><td><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-droid"><code>naveenkumarbasaanitha/hale-wam-droid</code></a></td><td>7</td><td>1</td><td>3</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="pipeline">Master pretrain, midtrain &amp; finetune flow</h2>
+      <p><code>StreamingRobotDataset</code> buffers one episode at a time in memory, extracts historical frames (<code>num_frames</code>) and future targets (<code>num_predict_frames</code>), slices the <code>action_horizon=16</code> chunk, and yields collated dicts indistinguishable from local disk dataloaders—meaning Vision lifting, LoRA, universal discrete tokens (<code>decoding: both</code>), and MeanFlow DiT train identically on a laptop or multi-GPU node.</p>
       <ul>
-        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-aloha">naveenkumarbasaanitha/hale-wam-aloha</a> (ALOHA bimanual, 14-DoF)</li>
-        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-g1">naveenkumarbasaanitha/hale-wam-g1</a> (Unitree G1 humanoid, 29-DoF)</li>
-        <li><a href="https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-droid">naveenkumarbasaanitha/hale-wam-droid</a> (Franka DROID, 7-DoF)</li>
+        <li><b>Run all stages from the Master Config:</b> <code>make pretrain</code>, <code>make midtrain</code>, and <code>make finetune</code> (passing <code>ROBOT=g1</code> to switch embodiments cleanly).</li>
+        <li><b>Archive ingest:</b> <code>RobotStreamingBuilder.extract_archives()</code> supports both <code>.zip</code> and <code>.tar*</code> exports for future dataset additions.</li>
       </ul>
 
-      <h2 id="stages">2. Pretraining, mid-training, and finetuning configs</h2>
-      <p>Each stage has ready-to-run YAML configs (`configs/aloha_pretrain.yaml`, `configs/aloha_midtrain.yaml`, `configs/aloha_finetune.yaml`, and `g1_*` equivalents) that stream directly from the corresponding split, and `aloha_bimanual_bc.yaml` / `g1_humanoid_bc.yaml` now default to `hf_stream`.</p>
-
-      <h2 id="limits">3. Honest limits</h2>
-      <ul>
-        <li>Streaming `IterableDataset` does not support random-access `val_fraction &gt; 0` splitting; held-out evaluation requires a separate split or map-style dataset.</li>
-        <li>`hale-wam-droid` only contains the single episode (`episode_000000`) whose parquet and video were present in `hale-wam-data`.</li>
-      </ul>
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Isolating each embodiment into an image-embedded streaming Parquet repository removes gigabytes of local disk state and keeps action dimensionality consistent within every run. As an honest trade-off, PyTorch <code>IterableDataset</code> streams cannot perform random-access <code>val_fraction &gt; 0</code> splits on the fly, so validation uses the dedicated <code>finetune</code>/held-out split or local map-style datasets when metric depth consistency from <code>hale-wam-sim-replay</code> is needed.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>

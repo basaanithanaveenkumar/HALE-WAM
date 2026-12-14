@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MeanFlow: imagining a future frame in 4 jumps · HALE-WAM blog</title>
-  <meta name="description" content="How MeanFlow learns average chord velocity instead of instantaneous tangent velocity so HALE-WAM's DiT world model imagines sharp future frames in 1 to 4 steps.">
+  <title>MeanFlow for Fast World-Model Rollouts · HALE-WAM</title>
+  <meta name="description" content="Replacing tangent-only flow matching with MeanFlow average chord velocities via forward-mode JVP so HALE-WAM's DiT world model predicts 5 future frames in 4 steps.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/meanflow/figures/meanflow_chord_and_speed.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,71 +25,76 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Generative Samplers · MeanFlow</p>
-    <h1><em>MeanFlow</em>: imagining a future frame in 4 jumps</h1>
-    <p class="dek">Ordinary flow matching learns the direction at a single instant, so big jumps fly off the curve. MeanFlow learns the average velocity across the whole jump — giving HALE-WAM's world model crisp 4-step (and even 1-step) predictions.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>10 min read</span></p>
+    <p class="kicker">Generative Samplers · MeanFlow</p>
+    <h1>Four-Step Frame Imagination with <em>MeanFlow</em></h1>
+    <p class="dek">Ordinary flow matching learns the instantaneous direction at a single noise level, so large integration jumps drift off curved probability paths. MeanFlow learns the average chord velocity between any two times using a single forward-mode JVP pass—cutting 5-frame DiT rollouts from 341 ms to 88 ms at one step, and preserving sharp edges at four.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>10 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#chord">Tangent vs chord</a></li>
-        <li><a href="#jvp">The JVP training identity</a></li>
-        <li><a href="#tuning">Adaptive loss &amp; time sampling</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#identity">From tangent velocity to chord velocity</a></li>
+        <li><a href="#sampling">Logit-normal times and adaptive weighting</a></li>
+        <li><a href="#speed">Measured step sweeps on DROID</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>HALE-WAM's Diffusion Transformer (DiT) world model predicts 5 future camera frames (or depth + normal maps) every forward rollout. If each frame required 25–50 denoising steps like standard diffusion, imagining 5 frames would cost 125–250 DiT passes per robot control step — far too slow for real-time control.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>At every closed-loop observation, HALE-WAM's Diffusion Transformer (DiT) world model predicts <code>p = 5</code> future camera frames (or 7-channel RGB + depth + surface normal tensors). Using a conventional 25-step diffusion sampler across 5 frames requires 125 forward evaluations of an 8-layer DiT per control tick—prohibitively slow for real-time robotics and expensive during validation visualization.</p>
+      <p>The difficulty with simply lowering Euler steps in standard flow matching is curvature error. Suppose a sample travels along the 2D curve <code>z(t) = (1 − 2t, 1.1 sin(πt))</code> from noise at <code>t = 1</code> back to data <code>(1, 0)</code> at <code>t = 0</code>. At <code>t = 1</code>, the exact instantaneous velocity is <code>v = (−2, −1.1π ≈ −3.46)</code>. Taking one unit Euler step <code>z(1) − v</code> lands at <code>(1, +3.46)</code>—missing the target by <code>3.46</code> units. A network that directly predicts the average chord velocity <code>u(z_1, 0, 1) = (z_1 − z_0) / (1 − 0) = (−2, 0)</code> reaches <code>(1, 0)</code> in a single evaluation.</p>
 
-      <h2 id="what">What</h2>
-      <p>We trained the DiT world model with <b>MeanFlow</b> (`src/Halo_VLA/models/visual_prediction/mean_flow.py`), mixing 25% MeanFlow pairs <code>(r &lt; t)</code> with 75% standard flow matching <code>(r = t)</code>, logit-normal time sampling (<code>mean=0.0, std=1.6</code>), and adaptive error weighting (<code>power=0.5</code>). The default world model samples each future frame in just <b>4 steps</b> (`dit.num_sample_steps: 4`), and we verified step sweeps (`1, 2, 4, 8, 16, 24` steps) with `hale-wam-step-compare` and `hale-wam-step-study`.</p>
+      <h2 id="identity">From tangent velocity to chord velocity</h2>
+      <p>In <code>src/Halo_VLA/models/visual_prediction/mean_flow.py</code>, we parameterize the DiT to accept two scalar times <code>(r, t)</code> with <code>0 ≤ r ≤ t ≤ 1</code> and output the average velocity <code>u(z_t, r, t)</code> across <code>[r, t]</code>:</p>
+      <pre><code>u(z_t, r, t) = (1 / (t − r)) ∫_r^t v(z_τ, τ) dτ
+z_r = z_t − (t − r) · u(z_t, r, t)</code></pre>
+      <p>Differentiating <code>(t − r) u(z_t, r, t) = ∫_r^t v(z_τ, τ) dτ</code> with respect to <code>t</code> yields an exact local PDE without running an ODE solver inside the training loop:</p>
+      <pre><code>u_target = v(z_t, t) − (t − r) · (u · ∂_z u + ∂_t u)</code></pre>
+      <p>We compute the total time derivative <code>u · ∂_z u + ∂_t u</code> in one forward-mode Jacobian-vector product (<code>torch.func.jvp</code>) along tangent vector <code>(v_t, 0, 1)</code> and stop gradients on <code>u_target</code>. Setting <code>r = t</code> drops the second term identically to zero, recovering standard conditional flow matching.</p>
 
-      <h2 id="chord">1. Tangent vs chord: the core picture</h2>
-      <p>Think of driving along a winding mountain road from noise <code>z_1</code> at <code>t=1</code> to a clean image <code>z_0</code> at <code>t=0</code>. Standard flow matching teaches the network the <b>instantaneous velocity</b> <code>v(z_t, t)</code> — the direction your steering wheel points right now. If you drive blindfolded in 1 giant jump using only that starting tangent, you drive straight off the cliff.</p>
-      <p>MeanFlow instead teaches the network the <b>average velocity</b> <code>u(z_t, r, t)</code> between any start time <code>t</code> and end time <code>r</code> — the straight <b>chord</b> connecting <code>z_t</code> directly to <code>z_r</code>:</p>
-      <pre><code>z_r = z_t - (t - r) · u(z_t, r, t)</code></pre>
+      <figure class="fig wide">
+        <img src="figures/meanflow_chord_and_speed.webp" alt="2D curved ODE tangent overshoot vs MeanFlow chord and DROID 5-frame latency vs PSNR" loading="lazy">
+        <figcaption><b>Left:</b> Numerical comparison on a curved 2D trajectory: 1-step and 2-step Euler follow instantaneous tangents and overshoot; the MeanFlow chord connects <code>t=1</code> directly to <code>r=0</code>. <b>Right:</b> Measured 5-frame DROID world-model GPU latency vs PSNR on Apple M4 MPS (<code>docs/droid_comparison.md</code>): 1-step MeanFlow runs <code>3.8×</code> faster than 4-step (<code>88 ms</code> vs <code>341 ms</code>).</figcaption>
+      </figure>
 
-      <div class="diagram-card">
-        <svg viewBox="0 0 640 190" role="img" aria-label="Euler tangent overshoot vs MeanFlow chord">
-          <path d="M80 150 C 170 30, 380 30, 540 125" fill="none" stroke="#d8b6bc" stroke-width="4"/>
-          <line x1="80" y1="150" x2="295" y2="25" stroke="#701329" stroke-width="2.5" stroke-dasharray="6 4"/>
-          <line x1="80" y1="150" x2="540" y2="125" stroke="#b81d2c" stroke-width="3.5"/>
-          <circle cx="80" cy="150" r="7" fill="#701329"/>
-          <circle cx="540" cy="125" r="7" fill="#b81d2c"/>
-          <circle cx="295" cy="25" r="6" fill="#701329"/>
-          <text x="80" y="174" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Noise (t=1)</text>
-          <text x="540" y="150" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#b81d2c">Clean frame (r=0)</text>
-          <text x="295" y="16" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" fill="#701329">1-step Euler tangent misses</text>
-          <text x="320" y="128" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#b81d2c">MeanFlow chord u(z_t, r, t)</text>
-        </svg>
-        <p class="caption">Instantaneous Euler steps follow the dashed tangent and overshoot curved paths. MeanFlow integrates the average chord directly to the target.</p>
-      </div>
-
-      <h2 id="jvp">2. How we train it without an ODE solver in the loop</h2>
-      <p>Differentiating the definition of average velocity gives the exact MeanFlow identity:</p>
-      <pre><code>u_target = v_t - (t - r) · (u · ∂_z u + ∂_t u)</code></pre>
-      <p>In `mean_flow.py`, we compute <code>(u · ∂_z u + ∂_t u)</code> in one forward-mode Jacobian-vector product (`torch.func.jvp` with `v = (v_t, 0, 1)`) and stop gradients on `u_target`. When <code>r = t</code>, the second term vanishes and MeanFlow reduces cleanly to standard flow matching.</p>
-
-      <h2 id="tuning">3. Two practical fixes that mattered</h2>
+      <h2 id="sampling">Logit-normal times and adaptive weighting</h2>
+      <p>Computing a JVP doubles per-sample DiT memory and forward flops, so running MeanFlow on 100% of every batch slows wall-clock training unnecessarily. Across ablations, two hyperparameters stabilized 1-to-4-step generation:</p>
       <ul>
-        <li><b>Broad logit-normal times (`std=1.6`):</b> Narrow time distributions under-train the noisy end <code>t ≈ 1</code>, which ruins 1-step generation from pure noise. Broadening `std` to `1.6` fixed 1-step collapse.</li>
-        <li><b>Adaptive weighting (`1 / (error + eps)^0.5`):</b> Prevents rare high-error JVP samples from destabilizing the DiT weights early in training.</li>
+        <li><b>Mixing ratio (<code>meanflow_ratio: 0.25</code>):</b> 25% of each batch samples <code>r &lt; t</code> with the JVP target; the remaining 75% sets <code>r = t</code> as standard flow matching to anchor the base vector field cleanly.</li>
+        <li><b>Broad logit-normal sampling (<code>time_mean: 0.0</code>, <code>time_std: 1.6</code>):</b> Narrow distributions around <code>t = 0.5</code> leave the pure-noise endpoint <code>t ≈ 1</code> undertrained, causing 1-step collapse from Gaussian noise. Increasing <code>std</code> to <code>1.6</code> concentrates density toward both boundaries.</li>
+        <li><b>Adaptive weighting (<code>power: 0.5</code>, <code>eps: 1e-3</code>):</b> Scales per-sample loss by <code>1 / (error + eps)^0.5</code> so high-variance JVP samples early in training do not destabilize attention weights.</li>
       </ul>
 
-      <h2 id="limits">4. Honest limits</h2>
+      <h2 id="speed">Measured step sweeps on DROID</h2>
+      <p>On the single-episode DROID benchmark (Apple M4 MPS, 5 future frames at 224×224), dropping DiT steps from <code>4</code> to <code>1</code> reduces total world-model generation time from <code>341 ms</code> to <code>88 ms</code> on GPU (and <code>422 ms</code> to <code>111 ms</code> on CPU), a <code>3.8×</code> speedup at near-identical pixel PSNR (<code>22.29 dB</code> vs <code>22.28 dB</code>, against a copy-last-frame baseline of <code>21.65 dB</code>).</p>
+      <p>However, PSNR rewards averaging out uncertainty. Visual inspection in our <a href="../../docs/step_study.html">step-study tool</a> shows that 4 MeanFlow steps produce noticeably crisper gripper edges and background textures than 1 step, which is why HALE-WAM ships <code>dit.num_sample_steps: 4</code> as its default in <code>configs/base.yaml</code> and <code>configs/master/base.yaml</code>.</p>
+
+      <table>
+        <thead>
+          <tr><th>Setting</th><th>GPU Latency (5 frames)</th><th>CPU Latency (5 frames)</th><th>DROID 1-ep PSNR</th><th>Visual Sharpness</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Copy last observed frame</td><td>0 ms</td><td>0 ms</td><td>21.65 dB</td><td>Static / wrong motion</td></tr>
+          <tr><td>MeanFlow (1 step)</td><td>88 ms</td><td>111 ms</td><td>22.28 dB</td><td>Slight edge blur</td></tr>
+          <tr><td>MeanFlow (4 steps, default)</td><td>341 ms</td><td>422 ms</td><td>22.29 dB</td><td>Sharp object outlines</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li>Forward-mode `jvp` roughly doubles the memory/compute of each DiT training step compared to plain flow matching, which is why we apply it to 25% of samples per batch (`meanflow_ratio: 0.25`).</li>
-        <li>On high-frequency textures, 4 MeanFlow steps are markedly sharper than 1 step; 1-step jumps still smooth fine edges on complex scenes (`docs/step_study.md`).</li>
+        <li><b>Default config:</b> <code>model.world_model.dit</code> in <code>configs/master/base.yaml</code> sets <code>num_sample_steps: 4</code>, <code>meanflow_ratio: 0.25</code>, <code>meanflow_time_std: 1.6</code>, and <code>meanflow_adaptive_power: 0.5</code>.</li>
+        <li><b>Inspect step counts visually:</b> Run <code>hale-wam-step-compare</code> across <code>1, 2, 4, 8, 16, 24</code> steps on any checkpoint.</li>
       </ul>
+
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Training 25% of every batch with a MeanFlow JVP chord target turns a slow 24-step DiT world model into a 4-step generator with zero extra inference parameters and a <code>3.8×</code> latency drop when pushed to 1 step. Paired with depth and normal targets in <a href="../sharp-geometry/">Sharp Geometry</a>, 4-step MeanFlow gives fast enough future rollouts to visualize and score online without hurting edge fidelity.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>
