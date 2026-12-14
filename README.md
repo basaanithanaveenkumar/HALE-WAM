@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/hale_wam_icon.svg" alt="HALE-WAM icon" width="84" height="84">
+
 # HALE-WAM
 
 ### One transformer that **reads**, **acts** and **imagines**.
