@@ -159,7 +159,7 @@ class HaloVLMConfig:
     # DiT world model (models/visual_prediction)
     dit_in_channels: int = 3               # default RGB; overridden per head when needed
     dit_out_channels: int = 3                # velocity has same layout as x (flow matching)
-    
+
     # RGB channels of the predicted frames
     rgb_channels: int = 3
 
@@ -233,6 +233,12 @@ class HaloVLMConfig:
             raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
+        if self.action_decoding not in ("flow", "tokens", "both"):
+            raise HaloVLAConfigError(
+                f"action_decoding must be flow, tokens or both, got {self.action_decoding!r}"
+            )
+        if self.uses_action_tokens and self.llm_backbone is None and self.vocab_size == 49156:
+            self.vocab_size = 49156 + int(self.action_token_bins)
         from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 
         self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
@@ -253,6 +259,16 @@ class HaloVLMConfig:
             geometry = state.pop("world_model_geometry", False)
             state["world_model_targets"] = ("rgb", "depth", "normal") if geometry else ("rgb",)
         self.__dict__.update(state)
+
+    @property
+    def uses_action_tokens(self) -> bool:
+        """True when discrete ``<act_k>`` action tokens are trained/decoded."""
+        return self.action_decoding in ("tokens", "both")
+
+    @property
+    def resolved_action_token_steps(self) -> int:
+        """Number of future action steps emitted as discrete tokens."""
+        return int(self.action_token_steps or self.action_chunk_size)
 
     @property
     def resolved_vision_freeze(self) -> bool:

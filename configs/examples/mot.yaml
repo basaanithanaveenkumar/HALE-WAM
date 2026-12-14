@@ -2,4 +2,5 @@
 inherits: ../base.yaml
 variant: halo_vla_mot
 model:
+  llm: {backbone: null}
   mot: {enabled: true}

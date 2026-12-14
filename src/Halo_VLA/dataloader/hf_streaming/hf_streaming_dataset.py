@@ -15,7 +15,7 @@ from torch.utils.data import IterableDataset, get_worker_info
 
 from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
 from Halo_VLA.dataloader.eo_dataset import build_image_transform
-from Halo_VLA.exceptions import DatasetNotFoundError, HaloVLAConfigError
+from Halo_VLA.exceptions import DatasetNotFoundError
 
 from .hf_streaming_config import HFStreamingConfig
 

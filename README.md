@@ -120,10 +120,14 @@ future frames, so it trains only language and actions.
 | [Dual system](docs/dual_system.md) | System 2 / System 1 variants |
 | [DROID comparison](docs/droid_comparison.md) | MoT, sampler steps and a VITA head: speed against accuracy |
 | [VITA-WAM walkthrough](docs/vita_wam_walkthrough.md) | VITA flow matching explained, with a CPU toy (`hale-wam-vita-toy`) |
-| [LLM backbones](docs/llm_backbone.md) | pretrained LLM decoders with LoRA |
-| [Vision encoders and validation](docs/vision_encoders_and_validation.md) | SigLIP / CLIP, held-out metrics |
+| [LLM backbones](docs/llm_backbone.md) | pretrained LLM decoders (`LFM3-1.7B`, `LFM3-1.7B-Base`) with LoRA |
+| [Omni backbone](docs/omni_backbone.md) | `LFM3-Omni-2B` with no-lift default &amp; optional pre-projector lifting |
+| [Vision encoders and validation](docs/vision_encoders_and_validation.md) | FastViT, SigLIP, DINOv2, InternViT-300M, held-out metrics |
+| [Spatial lifting](docs/lifting.md) | all 8 Halos-lift 2D→BEV lifters and TensorBoard diagnostics |
+| [VLM-reward PPO](docs/vlm_ppo.md) | plug-and-play VLM reward judges (`LFM3-VL-2B`, Qwen-VL, SmolVLM2) |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
-| [Dataset on the Hub](docs/hf_dataset.md) | the published ALOHA / G1 / DROID data, streaming, restore |
+| [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`) |
+| [Blog](https://basaanithanaveenkumar.github.io/HALE-WAM/blog/) | topic-grouped engineering posts (source: `docs/blog/`) |
 | [Technical report](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) | the architecture, samplers and the one-episode experiment, with figures (source: `project-page/report/`) |
 | [LaTeX report](technical_report/main.tex) | LaTeX source |
 

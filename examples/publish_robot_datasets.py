@@ -39,7 +39,8 @@ ROBOT_SPECS: dict[str, dict[str, str]] = {
 }
 
 
-def write_card(out_dir: Path, spec: dict[str, str]) -> None:
+def write_card(out_dir: Path, spec: dict[str, str]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
     card = f"""---
 license: mit
 task_categories:
@@ -49,6 +50,15 @@ tags:
 - vla
 - streaming
 - robotics
+configs:
+- config_name: default
+  data_files:
+  - split: pretrain
+    path: "data/pretrain-*.parquet"
+  - split: midtrain
+    path: "data/midtrain-*.parquet"
+  - split: finetune
+    path: "data/finetune-*.parquet"
 ---
 
 # {spec['title']}
@@ -61,17 +71,14 @@ tags:
 from datasets import load_dataset
 
 for stage in ("pretrain", "midtrain", "finetune"):
-    ds = load_dataset(
-        "{spec['repo_id']}",
-        data_files={{stage: f"data/{{stage}}-*.parquet"}},
-        split=stage,
-        streaming=True,
-    )
+    ds = load_dataset("{spec['repo_id']}", split=stage, streaming=True)
     row = next(iter(ds))
     print(stage, row["episode_index"], row["task"], len(row["action"]))
 ```
 """
-    (out_dir / "README.md").write_text(card)
+    readme = out_dir / "README.md"
+    readme.write_text(card)
+    return readme
 
 
 def main() -> None:
@@ -79,8 +86,26 @@ def main() -> None:
     parser.add_argument("--work-dir", type=Path, default=Path("/tmp/hale_wam_streaming"))
     parser.add_argument("--tar-dir", type=Path, default=None, help="Optional folder with .tar archives")
     parser.add_argument("--push", action="store_true")
+    parser.add_argument("--card-only", action="store_true", help="Only update README.md on the Hub")
     parser.add_argument("--robots", nargs="+", default=list(ROBOT_SPECS.keys()))
     args = parser.parse_args()
+
+    api = HfApi() if (args.push or args.card_only) else None
+    if args.card_only:
+        for robot in args.robots:
+            spec = ROBOT_SPECS[robot]
+            out_dir = args.work_dir / f"hale-wam-{robot}"
+            readme = write_card(out_dir, spec)
+            api.create_repo(spec["repo_id"], repo_type="dataset", exist_ok=True, private=False)
+            api.upload_file(
+                path_or_fileobj=str(readme),
+                path_in_repo="README.md",
+                repo_id=spec["repo_id"],
+                repo_type="dataset",
+                commit_message=f"Update dataset card splits config for {robot}",
+            )
+            logger.info("updated card for {}", spec["repo_id"])
+        return
 
     raw_dir = args.work_dir / "raw"
     if args.tar_dir:
@@ -95,7 +120,6 @@ def main() -> None:
         allow_patterns=allow,
     )
 
-    api = HfApi() if args.push else None
     for robot in args.robots:
         spec = ROBOT_SPECS[robot]
         lerobot_root = raw_dir / spec["subdir"]

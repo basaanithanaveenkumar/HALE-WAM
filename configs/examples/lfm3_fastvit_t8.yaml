@@ -1,0 +1,11 @@
+# EdgeVLA-style ultra-lightweight vision (FastViT-T8, ~4M params) + LFM3-1.7B LoRA:
+#   hale-wam-train --config configs/examples/lfm3_fastvit_t8.yaml
+inherits: ../aloha_finetune.yaml
+variant: halo_vla_lfm3_fastvit_t8
+model:
+  vision:
+    encoder: fastvit_t8
+    lifting: {type: none}
+  llm:
+    backbone: lfm3-1.7b
+    use_lora: true

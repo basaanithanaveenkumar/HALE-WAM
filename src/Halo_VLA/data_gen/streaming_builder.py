@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import tarfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -48,22 +49,37 @@ class RobotStreamingBuilder:
         self.max_rows_per_shard = max_rows_per_shard
 
     @staticmethod
-    def extract_tar_archives(source_dir: Path, target_dir: Path) -> list[Path]:
-        """Extract any ``.tar`` / ``.tar.gz`` / ``.tar.zst`` archives found under ``source_dir``."""
+    def extract_archives(source_dir: Path, target_dir: Path) -> list[Path]:
+        """Extract any ``.zip``, ``.tar``, ``.tar.gz``, ``.tgz``, ``.bz2``, or ``.xz`` archives."""
         extracted: list[Path] = []
         if not source_dir.exists():
             return extracted
         target_dir.mkdir(parents=True, exist_ok=True)
-        for archive in sorted(source_dir.rglob("*.tar*")):
-            if archive.suffix not in {".tar", ".gz", ".tgz", ".bz2", ".xz"}:
+        for archive in sorted(source_dir.rglob("*")):
+            if not archive.is_file():
                 continue
-            dest = target_dir / archive.stem.removesuffix(".tar")
-            dest.mkdir(parents=True, exist_ok=True)
-            with tarfile.open(archive, "r:*") as tf:
-                tf.extractall(dest, filter="data")
-            extracted.append(dest)
-            logger.info("extracted {} -> {}", archive, dest)
+            if archive.suffix == ".zip":
+                dest = target_dir / archive.stem
+                dest.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(archive, "r") as zf:
+                    zf.extractall(dest)
+                extracted.append(dest)
+                logger.info("extracted zip {} -> {}", archive, dest)
+            elif archive.suffix in {".tar", ".gz", ".tgz", ".bz2", ".xz"} and (
+                archive.suffix == ".tar" or ".tar" in archive.name or archive.suffix == ".tgz"
+            ):
+                dest = target_dir / archive.stem.removesuffix(".tar")
+                dest.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(archive, "r:*") as tf:
+                    tf.extractall(dest, filter="data")
+                extracted.append(dest)
+                logger.info("extracted tar {} -> {}", archive, dest)
         return extracted
+
+    @classmethod
+    def extract_tar_archives(cls, source_dir: Path, target_dir: Path) -> list[Path]:
+        """Alias for :meth:`extract_archives`."""
+        return cls.extract_archives(source_dir, target_dir)
 
     def build_splits(self, lerobot_root: Path, output_dir: Path) -> dict[str, list[Path]]:
         """Convert ``lerobot_root`` into ``output_dir/data/{pretrain,midtrain,finetune}-*.parquet``."""
@@ -120,7 +136,16 @@ class RobotStreamingBuilder:
     def _read_episodes(root: Path) -> list[dict[str, Any]]:
         ep_file = root / "meta" / "episodes.jsonl"
         if ep_file.is_file():
-            return [json.loads(line) for line in ep_file.read_text().splitlines() if line.strip()]
+            eps = [json.loads(line) for line in ep_file.read_text().splitlines() if line.strip()]
+            existing = []
+            for ep in eps:
+                ep_idx = int(ep["episode_index"])
+                chunk = f"chunk-{ep_idx // 1000:03d}"
+                pq_path = ep.get("data_path") or (root / "data" / chunk / f"episode_{ep_idx:06d}.parquet")
+                if Path(pq_path).is_file():
+                    existing.append(ep)
+            if existing:
+                return existing
         parquets = sorted((root / "data").rglob("*.parquet"))
         return [{"episode_index": i, "data_path": p} for i, p in enumerate(parquets)]
 
@@ -149,6 +174,8 @@ class RobotStreamingBuilder:
         chunk = f"chunk-{ep_idx // 1000:03d}"
         pq_path = ep.get("data_path") or (root / "data" / chunk / f"episode_{ep_idx:06d}.parquet")
         pq_path = Path(pq_path)
+        if not pq_path.is_file():
+            return []
         table = pq.read_table(pq_path)
         cols = table.to_pydict()
         n_rows = table.num_rows

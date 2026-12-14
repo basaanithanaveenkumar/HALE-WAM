@@ -1,0 +1,15 @@
+# Per-robot streaming datasets on Hugging Face
+
+## Why
+
+Local `outputs/data` folders required gigabytes of disk space and mixed robots with different joint counts. Standard LeRobot MP4s also could not stream row-by-row through `datasets.load_dataset(..., streaming=True)`.
+
+## What
+
+`RobotStreamingBuilder` (`src/Halo_VLA/data_gen/streaming_builder.py`) and `StreamingRobotDataset` (`src/Halo_VLA/dataloader/hf_streaming/`) publish and stream three separate public Hugging Face datasets with embedded JPEG frames and `pretrain` / `midtrain` / `finetune` splits:
+
+- `naveenkumarbasaanitha/hale-wam-aloha` (14-DoF ALOHA)
+- `naveenkumarbasaanitha/hale-wam-g1` (29-DoF Unitree G1)
+- `naveenkumarbasaanitha/hale-wam-droid` (7-DoF DROID)
+
+Training configs (`configs/aloha_{pretrain,midtrain,finetune}.yaml`, `configs/g1_{pretrain,midtrain,finetune}.yaml`, `configs/aloha_bimanual_bc.yaml`, `configs/g1_humanoid_bc.yaml`) all stream via `--dataset hf_stream`.

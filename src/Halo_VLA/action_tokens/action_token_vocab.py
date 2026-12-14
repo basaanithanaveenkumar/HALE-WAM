@@ -49,17 +49,16 @@ class ActionTokenVocab:
         return cls(bins=bins, first_id=first_id)
 
     def add_to(self, tokenizer) -> None:
-        """Add the tokens to any Hugging Face tokenizer and sync ``self.first_id`` to its layout."""
+        """Add the tokens to a Hugging Face tokenizer and check they got ``self.first_id``..``end_id``."""
         missing = [s for s in self.strings if s not in tokenizer.get_vocab()]
         if missing:
             tokenizer.add_special_tokens({"additional_special_tokens": missing})
         ids = tokenizer.convert_tokens_to_ids(self.strings)
-        first_id = int(ids[0])
-        if ids != list(range(first_id, first_id + self.bins)):
+        if ids != list(range(self.first_id, self.end_id)):
             raise HaloVLAConfigError(
-                f"action tokens got non-contiguous ids {ids[0]}..{ids[-1]}; expected contiguous block"
+                f"action tokens got ids {ids[0]}..{ids[-1]}, expected {self.first_id}.."
+                f"{self.end_id - 1}; use ActionTokenVocab.for_tokenizer() for non-cosmo2 vocabularies"
             )
-        self.first_id = first_id
 
     def text(self, tokens: np.ndarray) -> str:
         """Bins ``[steps, D]`` as one string, step by step, value by value."""

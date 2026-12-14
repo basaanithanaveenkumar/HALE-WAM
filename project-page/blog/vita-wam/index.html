@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VITA-WAM and its inspiration in HALE-WAM · HALE-WAM blog</title>
+  <meta name="description" content="Why VITA flows directly from vision-language latents to robot actions without a separate diffusion head, and how HALE-WAM integrates it.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Topic: Generative Samplers · VITA-WAM</p>
+    <h1><em>VITA-WAM</em> and its inspiration in HALE-WAM</h1>
+    <p class="dek">Standard action diffusion starts from random Gaussian noise and needs a separate denoising network. VITA starts directly from the vision-language latent — and HALE-WAM adopts its latent flow path alongside its world model.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>10 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#intuition">Noise vs latent start</a></li>
+        <li><a href="#integration">How HALE-WAM integrates VITA</a></li>
+        <li><a href="#fla">Flow latent alignment (FLA)</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Most Vision-Language-Action (VLA) models bolt a separate diffusion or flow-matching action expert onto a language model. At inference time, the action head starts from pure Gaussian noise <code>z_0 ~ N(0, I)</code> and spends 10–50 steps sculpting a robot trajectory. That adds extra parameters, extra latency, and forces the action head to re-discover visual context through cross-attention.</p>
+
+      <h2 id="what">What</h2>
+      <p>We integrated <b>VITA</b> (Vision-Instruction-to-Action via Latent Flow Matching) into HALE-WAM (`src/Halo_VLA/models/vita/`, `configs/vita/`, and `hale-wam-vita-toy`). Instead of starting the flow ODE from random noise, VITA treats the Vision-Language Model's own hidden latent representation as <code>z_0</code> and flows it along a straight path to the target action latent <code>z_1</code>, with an optional Flow Latent Alignment (FLA) loss and <code>k</code>-step solver. On the DROID one-episode comparison, the VITA head provides an ultra-fast alternative to the 24-step Gaussian flow head.</p>
+
+      <h2 id="intuition">1. Starting from meaning instead of noise</h2>
+      <p>Imagine asking a sculptor to carve a mug. Starting from random noise is like handing them a shapeless boulder every time. Starting from a VLM latent is like handing them a rough clay mug already shaped by the camera image and the instruction — the flow network only needs a tiny push to refine it into exact joint angles.</p>
+
+      <div class="diagram-card">
+        <svg viewBox="0 0 680 180" role="img" aria-label="Standard Gaussian flow vs VITA latent flow">
+          <rect x="16" y="18" width="305" height="144" rx="14" fill="#fdf3f1" stroke="#e2b4b8" stroke-width="1.5"/>
+          <text x="168" y="42" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">Standard Flow Matching</text>
+          <circle cx="64" cy="96" r="22" fill="#fff" stroke="#701329" stroke-width="2" stroke-dasharray="4 3"/>
+          <text x="64" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">Noise z_0</text>
+          <path d="M92 96h126" stroke="#701329" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="155" y="86" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">24 ODE steps</text>
+          <rect x="224" y="72" width="76" height="48" rx="10" fill="#701329"/>
+          <text x="262" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Actions</text>
+
+          <rect x="358" y="18" width="306" height="144" rx="14" fill="#fff" stroke="#b81d2c" stroke-width="2"/>
+          <text x="511" y="42" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#b81d2c">VITA Latent Flow (HALE-WAM)</text>
+          <rect x="378" y="72" width="84" height="48" rx="10" fill="#f8dcd7" stroke="#b81d2c" stroke-width="1.5"/>
+          <text x="420" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#701329">VLM Latent z_0</text>
+          <path d="M468 96h88" stroke="#b81d2c" stroke-width="3"/>
+          <polygon points="556,90 568,96 556,102" fill="#b81d2c"/>
+          <text x="515" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#b81d2c">1–4 steps</text>
+          <rect x="572" y="72" width="76" height="48" rx="10" fill="#b81d2c"/>
+          <text x="610" y="100" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Actions</text>
+        </svg>
+        <p class="caption">Left: standard flow matching transports random Gaussian noise over 24 Euler steps. Right: VITA initializes the ODE directly at the vision-language latent <code>z_0</code>.</p>
+      </div>
+
+      <h2 id="integration">2. How HALE-WAM integrates VITA</h2>
+      <p>HALE-WAM's core insight is that one causal sequence can feed <b>both</b> an action head and a future-frame world model. VITA inspired two parts of our codebase:</p>
+      <ul>
+        <li><b>Direct latent conditioning (`src/Halo_VLA/models/vita/`):</b> `VitaPolicy` and `FeatureVitaPolicy` encode past frames + text into a compact latent <code>z_0</code>, integrate a lightweight flow velocity field <code>v(z_t, t)</code> for <code>k=1</code> or <code>k=2</code> steps, and decode the resulting latent into a 16-step action chunk via a pretrained action autoencoder.</li>
+        <li><b>Shared trunk + world model (`docs/droid_comparison.md`):</b> In HALE-WAM, the <code>&lt;halo_action&gt;</code> hidden state plays the exact role of VITA's latent anchor, while <code>&lt;halo_world_video&gt;</code> queries condition the MeanFlow Diffusion Transformer (DiT) world model.</li>
+      </ul>
+
+      <h2 id="fla">3. Flow Latent Alignment (FLA)</h2>
+      <p>Because VITA's starting point <code>z_0</code> is not fixed Gaussian noise, the latent space itself must stay well-behaved. VITA uses <b>Flow Latent Alignment</b> (cosine + L2 alignment between the vision-language latent and the action autoencoder's latent space) so the transport path <code>z_t = (1 - t) z_0 + t z_1</code> stays short and straight. You can toggle it directly in the CPU toy benchmark:</p>
+      <pre><code>hale-wam-vita-toy --config configs/vita/toy.yaml
+hale-wam-vita-toy --config configs/vita/toy_no_fla.yaml</code></pre>
+
+      <h2 id="limits">4. Honest limits</h2>
+      <ul>
+        <li>When the action distribution is strongly multimodal (two equally valid paths around an obstacle), starting deterministically from a single latent <code>z_0</code> without noise can average modes unless paired with a stochastic world-model or flow head.</li>
+        <li>In `HALE-WAM`, the main `HaloVLM` model still defaults to the Gaussian flow-matching action head (`FlowActionDecoder`) for full chunk diversity, while `VitaPolicy` and `hale-wam-droid-compare` let you benchmark VITA's few-step speed directly against it.</li>
+      </ul>
+    </article>
+  </div>
+
+  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+</body>
+</html>

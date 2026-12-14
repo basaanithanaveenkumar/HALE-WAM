@@ -1,25 +1,23 @@
 import torch
 import torch.nn as nn
-from Halo_VLA.exceptions import ModelStateError
 from loguru import logger
 
 from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
-
-# Flow matching action decoder replaces MLP ActionDecoder
-from Halo_VLA.nn.heads import FlowActionDecoder
+from Halo_VLA.exceptions import ModelStateError
 from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.models.halo_vla.visual_prediction_mixin import VisualPredictionMixin
-from Halo_VLA.nn.projectors import build_image_projector
 from Halo_VLA.models.language_decoder import PretrainedLanguageDecoder
 from Halo_VLA.models.omni import Lfm3OmniDecoder
-from Halo_VLA.nn.heads import LMHead
-from Halo_VLA.nn.heads import StateEncoder
+from Halo_VLA.models.vision_encoders import build_vision_encoder, encode_spatial_features
+from Halo_VLA.models.visual_prediction import VisualDiTPredictor
 from Halo_VLA.nn.backbones import DecoderTransformer
+
+# Flow matching action decoder replaces MLP ActionDecoder
+from Halo_VLA.nn.heads import FlowActionDecoder, LMHead, StateEncoder
 from Halo_VLA.nn.lifting import SpatialLifter
 from Halo_VLA.nn.mot import ExpertAssignment, MoTTransformer
-from Halo_VLA.models.vision_encoders import build_vision_encoder, encode_spatial_features
 from Halo_VLA.nn.positional import build_positional_encoding
+from Halo_VLA.nn.projectors import build_image_projector
 
 
 def pool_past_frame_embeddings_for_visual_dit(
@@ -455,8 +453,6 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         B = input_ids.size(0)
         device = input_ids.device
         network_config = self.config
-        image_token_id = network_config.image_token_id          # e.g. 151665
-        state_token_id = network_config.state_token_id          # e.g. 151667
         action_token_id = network_config.action_token_id        # e.g. 151666
         world_video_token_id = network_config.world_video_token_id  # e.g. 151668
 

@@ -1,0 +1,15 @@
+# Finetuning on Unitree G1 streaming dataset (naveenkumarbasaanitha/hale-wam-g1, split=finetune)
+#   hale-wam-train --config configs/g1_finetune.yaml
+inherits: g1_pretrain.yaml
+variant: halo_vla_g1_finetune
+model:
+  llm:
+    backbone: lfm3-1.7b
+    use_lora: true
+data:
+  hf_stream: {robot: g1, stage: finetune}
+train:
+  lr: 5.0e-5
+  checkpoint: {dir: outputs/experiments/g1_finetune, every_n_steps: 100, keep_last: 2}
+logging:
+  tensorboard_dir: outputs/experiments/g1_finetune/tb

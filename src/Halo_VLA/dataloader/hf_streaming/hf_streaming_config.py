@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 ROBOT_DEFAULT_REPOS: dict[str, str] = {
     "aloha": "naveenkumarbasaanitha/hale-wam-aloha",
@@ -16,7 +15,7 @@ ROBOT_DEFAULT_REPOS: dict[str, str] = {
 class HFStreamingConfig:
     """Settings for :class:`StreamingRobotDataset`."""
 
-    repo_id: Optional[str] = None
+    repo_id: str | None = None
     robot: str = "aloha"
     stage: str = "pretrain"  # pretrain | midtrain | finetune
     streaming: bool = True
@@ -30,17 +29,17 @@ class HFStreamingConfig:
     frame_stride: int = 5
     action_horizon: int = 16
     all_moments: bool = True
-    max_samples: Optional[int] = 2000
+    max_samples: int | None = 2000
     shuffle_buffer: int = 256
     seed: int = 42
 
     action_tokens: bool = False
     action_token_bins: int = 256
-    action_token_steps: Optional[int] = None
+    action_token_steps: int | None = None
 
     tokenizer_name: str = "LiquidAI/LFM3-1.7B"
-    img_mean: Tuple[float, ...] = (0.485, 0.456, 0.406)
-    img_std: Tuple[float, ...] = (0.229, 0.224, 0.225)
+    img_mean: tuple[float, ...] = (0.485, 0.456, 0.406)
+    img_std: tuple[float, ...] = (0.229, 0.224, 0.225)
     system_prefix: str = "<|im_start|>system\n"
     human_prefix: str = "<|im_start|>user\n"
     assistant_prefix: str = "<|im_start|>assistant\n"

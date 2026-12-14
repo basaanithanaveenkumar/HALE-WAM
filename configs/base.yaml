@@ -84,9 +84,8 @@ model:
     enabled: false                # context, world and action experts with one joint attention
 
   llm:
-    backbone: null                # null = built-in decoder; recommended default: lfm3-1.7b.
-                                  # Also: lfm3-1.7b-base, lfm3-omni-2b, qwen3.5-4b-base,
-                                  # gemma4-e4b, ministral3-3b, cosmos-reason2-2b,
+    backbone: lfm3-1.7b-base      # default VLA LLM backbone; or lfm3-1.7b, lfm3-omni-2b, null (built-in),
+                                  # qwen3.5-4b-base, gemma4-e4b, ministral3-3b, cosmos-reason2-2b,
                                   # lfm2.5-vl-1.6b, smolvlm2-500m, smollm3-3b, qwen3-1.7b, ...
     model_id: null
     checkpoint: null              # HaloDiffusionLLM .pt for hale-* backbones
