@@ -11,10 +11,12 @@ class LanguageConfig(VLASection):
     The number of dreamed chunks is ``model.world_model.num_predict_frames``.
     """
 
-    ARGS = {"dataset_name": "language_dataset", "text_column": "language_text_column",
-            "split": "language_split", "streaming": "language_streaming",
-            "words_per_frame": "language_words_per_frame", "context_chunks": "language_context_chunks"}
+    ARGS = {"enabled": "language_dream_enabled", "dataset_name": "language_dataset",
+            "text_column": "language_text_column", "split": "language_split",
+            "streaming": "language_streaming", "words_per_frame": "language_words_per_frame",
+            "context_chunks": "language_context_chunks"}
 
+    enabled: bool = False                  # language dream is disabled by default unless dataset=language
     dataset_name: str = "roneneldan/TinyStories"   # any Hugging Face text dataset
     text_column: str = "text"
     split: str = "train"

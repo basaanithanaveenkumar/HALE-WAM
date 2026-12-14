@@ -99,26 +99,7 @@
     </div>
 
     <a class="spotlight" href="./vision-backbones-and-lifting/">
-      <div class="thumb">
-        <svg viewBox="0 0 420 220" role="img" aria-label="2D camera features lifted into 3D BEV grid">
-          <rect x="14" y="46" width="96" height="128" rx="12" fill="#fdf1ee" stroke="#b81d2c" stroke-width="2"/>
-          <text x="62" y="106" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">2D Encoder</text>
-          <text x="62" y="126" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">FastViT / DINOv2</text>
-          <path d="M118 110h44" stroke="#b81d2c" stroke-width="2.5" stroke-linecap="round"/>
-          <polygon points="162,104 174,110 162,116" fill="#b81d2c"/>
-          <rect x="180" y="34" width="118" height="152" rx="14" fill="#fff" stroke="#701329" stroke-width="2"/>
-          <g stroke="#e5c8cc" stroke-width="1">
-            <line x1="204" y1="60" x2="204" y2="148"/><line x1="228" y1="60" x2="228" y2="148"/><line x1="252" y1="60" x2="252" y2="148"/><line x1="276" y1="60" x2="276" y2="148"/>
-            <line x1="192" y1="82" x2="288" y2="82"/><line x1="192" y1="104" x2="288" y2="104"/><line x1="192" y1="126" x2="288" y2="126"/>
-          </g>
-          <text x="239" y="168" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Halos-lift BEV</text>
-          <path d="M304 110h28" stroke="#b81d2c" stroke-width="2.5" stroke-linecap="round"/>
-          <polygon points="332,104 344,110 332,116" fill="#b81d2c"/>
-          <rect x="348" y="56" width="58" height="108" rx="12" fill="#b81d2c"/>
-          <text x="377" y="106" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">LFM3</text>
-          <text x="377" y="124" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#ffd8de">LoRA</text>
-        </svg>
-      </div>
+      <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Small SOTA vision encoder parameters vs tokens and TensorBoard lifting diagnostics" loading="lazy">
       <div>
         <span class="tag">Featured Architecture</span>
         <h2>Plug-and-play vision backbones &amp; 3-D spatial lifting</h2>
@@ -155,9 +136,7 @@
         </div>
         <div class="posts">
           <a class="post" href="./meanflow/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><path d="M30 130 C 90 25, 220 25, 290 110" fill="none" stroke="#e2b4b8" stroke-width="3" stroke-dasharray="6 5"/><line x1="30" y1="130" x2="290" y2="110" stroke="#b81d2c" stroke-width="3.5"/><circle cx="30" cy="130" r="6" fill="#701329"/><circle cx="290" cy="110" r="6" fill="#b81d2c"/><text x="160" y="96" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">Average velocity chord u(z_t, r, t)</text></svg>
-            </div>
+            <img src="./meanflow/figures/meanflow_chord_and_speed.webp" alt="MeanFlow average velocity chord vs Euler tangent and 5-frame DROID speed chart" loading="lazy">
             <div class="body">
               <small>MeanFlow · 10 min</small>
               <b>MeanFlow: imagining a future frame in 4 jumps</b>
@@ -166,9 +145,7 @@
             </div>
           </a>
           <a class="post" href="./vita-wam/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><rect x="20" y="45" width="76" height="70" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="58" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Latent z_0</text><path d="M102 80h108" stroke="#b81d2c" stroke-width="3"/><polygon points="210,74 222,80 210,86" fill="#b81d2c"/><text x="160" y="68" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#b81d2c">Flow Matching</text><rect x="226" y="45" width="76" height="70" rx="12" fill="#b81d2c"/><text x="264" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Action z_1</text></svg>
-            </div>
+            <img src="./vita-wam/figures/vita_fla_ablation.webp" alt="VITA-WAM Flow Latent Alignment ablation and timestep 1000 endpoint velocity chart" loading="lazy">
             <div class="body">
               <small>VITA-WAM · 10 min</small>
               <b>VITA-WAM and its inspiration in HALE-WAM</b>
@@ -215,9 +192,7 @@
         </div>
         <div class="posts">
           <a class="post" href="./vision-backbones-and-lifting/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><rect x="18" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#701329" stroke-width="2"/><text x="60" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">FastViT-T8</text><text x="60" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">4M · 49 tok</text><path d="M108 80h32" stroke="#b81d2c" stroke-width="2.5"/><rect x="144" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="186" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#b81d2c">8 Lifters</text><text x="186" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">BEV / TPV / LSS</text><path d="M234 80h24" stroke="#b81d2c" stroke-width="2.5"/><rect x="262" y="44" width="44" height="72" rx="8" fill="#701329"/><text x="284" y="84" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" font-weight="700" fill="#fff">Proj</text></svg>
-            </div>
+            <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Encoder parameters vs token counts and TensorBoard lifting diagnostics" loading="lazy">
             <div class="body">
               <small>Perception &amp; Lifting · 12 min</small>
               <b>Small SOTA vision encoders &amp; 2-D to 3-D lifting</b>
@@ -236,9 +211,7 @@
         </div>
         <div class="posts">
           <a class="post" href="./lfm3-backbones-lora/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><rect x="20" y="34" width="130" height="92" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="85" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#701329">LFM3-1.7B (-Base)</text><text x="85" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#6b5257">Conv + SWA + Full</text><rect x="170" y="34" width="130" height="92" rx="12" fill="#b81d2c"/><text x="235" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="13" font-weight="700" fill="#fff">LoRA + &lt;act_k&gt;</text><text x="235" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" fill="#ffd8de">Universal tokens</text></svg>
-            </div>
+            <img src="./lfm3-backbones-lora/figures/lfm3_lora_and_smoke.webp" alt="LFM3 LoRA trainable parameter split and ALOHA streaming loss trace" loading="lazy">
             <div class="body">
               <small>LLM Backbones · 9 min</small>
               <b>LFM3-1.7B with LoRA &amp; universal special tokens</b>
@@ -247,9 +220,7 @@
             </div>
           </a>
           <a class="post" href="./lfm3-omni/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><rect x="18" y="36" width="84" height="88" rx="12" fill="#fff" stroke="#701329" stroke-width="2"/><text x="60" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Vision Tower</text><text x="60" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">1024-d patches</text><rect x="118" y="48" width="84" height="64" rx="10" fill="#f8dcd7" stroke="#b81d2c" stroke-width="2" stroke-dasharray="4 3"/><text x="160" y="78" text-anchor="middle" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#701329">Optional Lift</text><text x="160" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">off by default</text><rect x="218" y="36" width="84" height="88" rx="12" fill="#b81d2c"/><text x="260" y="76" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#fff">Omni Proj</text><text x="260" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#ffd8de">→ LFM3 2048</text></svg>
-            </div>
+            <img src="./lfm3-omni/figures/omni_comparison.webp" alt="LFM3-Omni-2B native no-lift vs pre-projector BEVFormer comparison" loading="lazy">
             <div class="body">
               <small>Omni Multimodal · 9 min</small>
               <b>LFM3-Omni-2B: no-lift default &amp; pre-projector lifting</b>
@@ -268,9 +239,7 @@
         </div>
         <div class="posts">
           <a class="post" href="./streaming-robot-datasets/">
-            <div class="thumb">
-              <svg viewBox="0 0 320 160"><rect x="16" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="59" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">ALOHA</text><text x="59" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">14-DoF</text><rect x="117" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="160" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">Unitree G1</text><text x="160" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">29-DoF</text><rect x="218" y="28" width="86" height="104" rx="12" fill="#fff" stroke="#b81d2c" stroke-width="2"/><text x="261" y="74" text-anchor="middle" font-family="Geist,sans-serif" font-size="12" font-weight="700" fill="#701329">DROID</text><text x="261" y="94" text-anchor="middle" font-family="Geist,sans-serif" font-size="10" fill="#6b5257">7-DoF</text></svg>
-            </div>
+            <img src="./streaming-robot-datasets/figures/streaming_repos_overview.webp" alt="ALOHA, Unitree G1, and DROID HF streaming split and joint DoF counts" loading="lazy">
             <div class="body">
               <small>Data Pipeline · 8 min</small>
               <b>Per-robot streaming datasets on Hugging Face</b>

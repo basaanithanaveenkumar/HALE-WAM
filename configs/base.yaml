@@ -140,6 +140,12 @@ model:
       meanflow_time_std: 1.6      # broad, so times near the noise end are trained too
       meanflow_adaptive_power: 0.5   # loss weight 1/(error+eps)^power; 0 = plain MSE
       meanflow_adaptive_eps: 1.0e-3
+    consistency:                  # depth-action alignment enabled by default (active with sim depth + kinematics)
+      enabled: true
+      weight: 1.0
+      warmup_steps: 2000
+      ramp_steps: 2000
+      detach_depth: true
 
   dual_system:                    # docs/dual_system.md; configs/dual_system/*.yaml
     preset: none                  # none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
@@ -160,11 +166,13 @@ train:
   nproc: 0                        # DDP processes: 0 = every visible CUDA GPU (docs/distributed.md)
 
 data:
-  dataset: eo                     # eo | moma | droid
+  dataset: eo                     # eo | moma | droid | hf_stream (never `language` by default)
   subset: interleave-temporal     # EO-Data1.5M subset
   num_workers: 4
   max_seq_len: 256
   max_samples: 2000               # null = the whole dataset
+  language:
+    enabled: false                # language dream disabled by default
   droid:
     data_root: null
     camera: observation.images.exterior_image_1_left

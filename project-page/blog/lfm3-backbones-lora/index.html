@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LFM3-1.7B with LoRA &amp; universal special tokens · HALE-WAM blog</title>
-  <meta name="description" content="Making LiquidAI/LFM3-1.7B and LFM3-1.7B-Base the default VLA LLM backbones with LoRA and universal VLA + discrete action tokens.">
+  <title>LFM3-1.7B Backbones, LoRA &amp; Universal Action Tokens · HALE-WAM</title>
+  <meta name="description" content="Replacing HALE-WAM's from-scratch decoder and hardcoded vocab offsets with LiquidAI/LFM3-1.7B(-Base), LoRA across tri-hybrid layers, and dynamic universal special tokens.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/lfm3-backbones-lora/figures/lfm3_lora_and_smoke.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,44 +25,64 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Language Backbones</p>
-    <h1><em>LFM3-1.7B</em> with LoRA &amp; universal special tokens</h1>
-    <p class="dek">LiquidAI/LFM3-1.7B-Base and LFM3-1.7B are now the default VLA language backbones, paired with one universal special-token layout for both structural VLA markers and discrete &lt;act_k&gt; action bins.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>9 min read</span></p>
+    <p class="kicker">Language Backbones · LFM3 &amp; Universal Tokens</p>
+    <h1><em>LFM3-1.7B</em> with LoRA &amp; Universal Action Tokens</h1>
+    <p class="dek">Hardcoding discrete action bin IDs at offset 49156 breaks the moment you swap in a pretrained language model with a 65k or 151k tokenizer. We made LiquidAI/LFM3-1.7B-Base and LFM3-1.7B the default VLA backbones, replaced fixed offsets with universal dynamic token registration, and constrained training to 327.82M trainable parameters with LoRA.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>9 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#tokens">Universal special tokens</a></li>
-        <li><a href="#lora">LoRA on LFM3's tri-hybrid layers</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#tokens">Universal special &amp; action tokens</a></li>
+        <li><a href="#lora">Adapting LFM3's tri-hybrid layers</a></li>
+        <li><a href="#measured">Measured parameter budget &amp; streaming trace</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>Previously, `base.yaml` defaulted to a small from-scratch 8-layer decoder, and discrete action tokens (`&lt;act_0&gt;..&lt;act_255&gt;`) hardcoded token IDs starting at <code>49156</code> (Cosmo2's vocabulary size). Swapping in any modern LLM like LFM3 broke discrete action tokenization.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Early prototypes of HALE-WAM defaulted to an 8-layer from-scratch causal transformer with Cosmo2's vocabulary of <code>49,152</code> tokens. Because that layout baked token IDs directly into constants—placing <code>&lt;act_0&gt;</code> at index <code>49,156</code>—any pretrained backbone with a different vocabulary size silently collided with real subwords during RT-2 action-token decoding.</p>
+      <p>Starting with <code>configs/base.yaml</code> and <code>configs/master/</code>, we promoted <code>LiquidAI/LFM3-1.7B-Base</code> (pretraining default) and <code>LiquidAI/LFM3-1.7B</code> (midtraining and finetuning default) to first-class VLA backbones, adapting them via rank-16 LoRA and a dynamic tokenizer contract shared across LFM3, Qwen, Gemma, and built-in decoders.</p>
 
-      <h2 id="what">What</h2>
-      <p>We registered `lfm3-1.7b-base` (`LiquidAI/LFM3-1.7B-Base`, default in `configs/base.yaml` and pretraining configs) and `lfm3-1.7b` (`LiquidAI/LFM3-1.7B`, default in mid-training and finetuning configs) in `src/Halo_VLA/models/llm_registry.py`, and replaced hardcoded vocab offsets with `register_universal_special_tokens` (`src/Halo_VLA/config/tokens.py`) and `ActionTokenVocab.for_tokenizer`.</p>
+      <h2 id="tokens">Universal special &amp; action tokens</h2>
+      <p>Before LoRA wraps the language model, <code>register_universal_special_tokens()</code> (<code>src/Halo_VLA/config/tokens.py</code>) appends every missing structural token (<code>&lt;image&gt;</code>, <code>&lt;halo_action&gt;</code>, <code>&lt;state&gt;</code>, <code>&lt;halo_world_video&gt;</code>) followed immediately by the discrete action bins (<code>&lt;act_0&gt;..&lt;act_{bins-1}&gt;</code>, defaulting to <code>256</code> bins). The tokenizer then returns the true runtime IDs back to <code>HaloVLMConfig</code> via <code>sync_config_token_ids()</code>, setting <code>action_token_first_id</code> dynamically instead of guessing an offset.</p>
+      <p>Because newly appended embeddings start randomly initialized, <code>lora_train_embeddings: true</code> unlocks both the input token table and LM head so gradient updates align the discrete <code>&lt;act_k&gt;</code> bins and query tokens alongside the LoRA weights.</p>
 
-      <h2 id="tokens">1. Universal special tokens across every tokenizer</h2>
-      <p>Every VLA run — whether using the built-in decoder, LFM3-1.7B, Qwen3, or LFM3-Omni — now registers the exact same set of structural tokens (<code>&lt;image&gt;</code>, <code>&lt;halo_action&gt;</code>, <code>&lt;state&gt;</code>, <code>&lt;halo_world_video&gt;</code>) plus discrete action bins (<code>&lt;act_0&gt;..&lt;act_255&gt;</code>) before LoRA is applied, resolving `first_id` dynamically from the tokenizer.</p>
+      <h2 id="lora">Adapting LFM3's tri-hybrid layers</h2>
+      <p>LFM3-1.7B alternates gated short convolutions (<code>in_proj</code>, <code>out_proj</code>), sliding-window attention, global full attention (<code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code>), and SwiGLU MLPs (<code>w1</code>, <code>w2</code>, <code>w3</code>). Targeting all 9 projection matrices in <code>src/Halo_VLA/models/llm_registry.py</code> keeps cross-layer adaptation uniform while leaving the underlying 1.56B pretrained weights frozen.</p>
 
-      <h2 id="lora">2. LoRA on LFM3's tri-hybrid architecture</h2>
-      <p>LFM3-1.7B interleaves gated short convolutions (`in_proj`, `out_proj`), sliding-window attention, global attention (`q_proj`, `k_proj`, `v_proj`, `o_proj`), and SwiGLU MLPs (`w1`, `w2`, `w3`). Adapting all 9 target modules with rank-16 LoRA and trainable embeddings (`llm_lora_train_embeddings: true`) trains <b>327.82M</b> of <b>1,887.36M</b> total parameters (including vision projector, action head, DiT world model, and LoRA adapters) in our `lfm3-1.7b + siglip + bevformer` smoke test on Apple MPS.</p>
+      <figure class="fig wide">
+        <img src="figures/lfm3_lora_and_smoke.webp" alt="LFM3 parameter breakdown (327.8M trainable vs 1559.5M frozen) and 4-step ALOHA bfloat16 streaming sanity losses" loading="lazy">
+        <figcaption><b>Left:</b> Parameter split across two smoke runs: rank-16 LoRA, trainable embeddings, projector, spatial lifter, and DiT world model make up ~17–18% of total parameters. <b>Right:</b> Four streaming steps of <code>configs/aloha_pretrain.yaml</code> on Apple MPS in <code>bfloat16</code> (Language loss falls from <code>6.08</code> to <code>3.76</code> with finite world-model losses). Note: raw <code>float16</code> on MPS suffers AdamW <code>eps=1e-8</code> underflow on step 2, making <code>bfloat16</code> necessary.</figcaption>
+      </figure>
 
-      <h2 id="limits">3. Honest limits</h2>
+      <h2 id="measured">Measured parameter budget &amp; streaming trace</h2>
+      <table>
+        <thead>
+          <tr><th>Configuration</th><th>Trainable Params</th><th>Total Params</th><th>Step Loss Breakdown</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>lfm3-1.7b + siglip + bevformer</code></td><td>327.82M</td><td>1,887.36M</td><td>total 17.74 (lang 12.91, act 2.67, vis 2.17)</td><td>22.73s MPS smoke</td></tr>
+          <tr><td><code>lfm3-1.7b-base + dinov2_small + lift_splat</code></td><td>328.09M</td><td>1,816.80M</td><td>total 26.69 (lang 11.00, act 12.53, vis 3.16)</td><td>144 tokens / cam</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li>Fast offline smoke configs (`configs/overfit.yaml` and its children) explicitly keep `llm.backbone: null` so unit tests do not require downloading 3.4 GB weights.</li>
-        <li>LFM3 checkpoints require `trust_remote_code=True` (handled automatically in `HaloVLMConfig.llm_backbone_config()`).</li>
+        <li><b>Default master stages:</b> <code>make pretrain</code> starts with <code>lfm3-1.7b-base</code> (flow actions), and <code>make midtrain</code> / <code>make finetune</code> move to <code>lfm3-1.7b</code> with <code>action.decoding: both</code> so universal discrete action tokens and flow matching co-train.</li>
+        <li><b>Precision rule:</b> Always keep <code>llm.dtype: bfloat16</code> on Apple MPS or Ampere+ GPUs to avoid <code>float16</code> AdamW epsilon underflow.</li>
+        <li><b>Fast offline tests:</b> Smoke tests inheriting <code>configs/overfit.yaml</code> override <code>llm.backbone: null</code> to remain fast without downloading 3.4 GB weights.</li>
       </ul>
+
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Dynamic special-token registration turns swapping base language models from a brittle tokenizer rewrite into a single config key change. Pairing LFM3-1.7B(-Base) with rank-16 LoRA and trainable token embeddings updates less than 18% of weights while feeding identical hidden representations to discrete action tokens, continuous flow heads, and future-frame DiT predictors.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>

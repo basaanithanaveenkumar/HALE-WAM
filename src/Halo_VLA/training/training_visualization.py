@@ -9,9 +9,10 @@ from loguru import logger
 
 from Halo_VLA.visualization.showcase.architecture_film import ArchitectureFilm
 from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo
-from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.showcase.episode import Episode
+from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.showcase.prediction_collector import PredictionCollector
+from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 
 #: output width, smaller than for sharing because training writes many GIFs
 GIF_WIDTH = 1100
@@ -67,6 +68,10 @@ def generate_training_visualization(
                 moment = collector.collect(batch, index, footnote, diffusion_steps)
                 film = ArchitectureFilm(Episode([moment], decoder=DecoderInfo.from_config(model.config)), pace)
                 FilmWriter(GIF_WIDTH, video=False).save(film.frames(), folder / f"sample_{index}_step{global_step}")
+                qfilm = BatchQuadrantFilm(moment, pace)
+                FilmWriter(GIF_WIDTH, video=False).save(
+                    qfilm.frames(), folder / f"sample_{index}_step{global_step}_quadrant"
+                )
                 written += 1
             except Exception:  # a picture is never worth a training run
                 logger.exception("visualization of sample {} failed", index)

@@ -1,0 +1,99 @@
+# ============================================================
+# HALE-WAM Master Config (Single Base for Pretrain / Midtrain / Finetune / Consistency)
+# Inheritance: configs/base.yaml -> configs/master/base.yaml -> configs/master/{stage}.yaml
+#
+# Enabled by default in this Master Base:
+#   [1] Vision: siglip + trainable MLP projector + 3D lifting (Halos-lift: bevformer)
+#   [2] LLM:    lfm3-1.7b-base + LoRA + trainable universal special & action tokens
+#   [3] Action: Flow Matching (24 ODE steps) + discrete RT-2 tokens (decoding: both)
+#   [4] World:  MeanFlow DiT future-frame predictor + perceptual/SSIM/temporal losses
+#   [5] Data:   Per-robot HF Streaming (naveenkumarbasaanitha/hale-wam-aloha)
+#
+# Explicitly disabled by default:
+#   - Language Dream (data.language.enabled: false; dataset is hf_stream, not language)
+# ============================================================
+inherits: ../base.yaml
+variant: halo_vla_master
+
+model:
+  gradient_checkpointing: true
+
+  # [1] Plug-and-play Vision + Spatial Lifting (Halos-lift)
+  vision:
+    encoder: siglip               # siglip | siglip2 | dinov2_small | fastvit_t8 | fastvit_sa12 | internvit_300m
+    image_size: 224
+    projector_type: mlp           # projector is always trainable
+    lifting:
+      type: bevformer             # bevformer | depth_warp | lift_splat | simple_bev | tpvformer | tiim | alpamayo | mlp_view | none
+      resolution: [12, 12, 4]
+      lift_channels: 128
+      num_layers: 2
+      num_heads: 4
+      depth_bins: 16
+      default_fov_deg: 70.0
+
+  # [2] Pretrained LFM3 Backbone + LoRA + Universal Tokens
+  llm:
+    backbone: lfm3-1.7b-base      # midtrain/finetune switch to lfm3-1.7b
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.05
+    lora_train_embeddings: true   # learns <image>, <halo_action>, <state>, <halo_world_video>, <act_*>
+
+  # [3] Action Head (Continuous Flow Matching + Discrete Universal Tokens)
+  action:
+    action_dim: 14                # 14 ALOHA | 29 Unitree G1 | 7 DROID
+    state_dim: 14
+    chunk_size: 16
+    decoding: both                # flow | tokens | both
+    token_bins: 256
+    flow:
+      num_ode_steps: 24
+      prediction: data
+
+  # [4] World Model (MeanFlow DiT Future Prediction)
+  world_model:
+    enabled: true
+    num_predict_frames: 5
+    targets: [rgb]                # hf_stream supplies RGB; master/consistency.yaml adds [depth, normal]
+    perceptual_weight: 0.1
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+    consistency:
+      enabled: true               # active whenever sim depth + kinematics exist
+
+# [5] Data (Per-Robot HF Streaming; Language Dream OFF)
+data:
+  dataset: hf_stream
+  max_seq_len: 400
+  max_samples: 2000
+  hf_stream:
+    robot: aloha                  # aloha | g1 | droid
+    stage: pretrain               # pretrain | midtrain | finetune
+  moma:
+    num_frames: 3
+    frame_stride: 5
+  language:
+    enabled: false                # language dream disabled by default
+
+# [6] Training & TensorBoard Logging
+train:
+  epochs: 3
+  batch_size: 4
+  grad_accum_steps: 8
+  lr: 1.0e-4
+  checkpoint:
+    dir: outputs/experiments/master
+    every_n_steps: 100
+    keep_last: 2
+
+logging:
+  log_every: 10
+  tb_image_every: 50
+  tensorboard_dir: outputs/experiments/master/tb

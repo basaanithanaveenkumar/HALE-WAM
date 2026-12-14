@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Small SOTA vision encoders &amp; 3-D spatial lifting · HALE-WAM blog</title>
-  <meta name="description" content="Plug-and-play FastViT-T8/SA12, SigLIP, DINOv2, and InternViT-300M with fully trainable projectors, all 8 Halos-lift 3-D lifters, and TensorBoard feature diagnostics.">
+  <title>Plug-and-Play Vision Backbones &amp; 3-D Spatial Lifting · HALE-WAM</title>
+  <meta name="description" content="Benchmarking FastViT-T8, DINOv2-Small, SigLIP, and InternViT-300M with trainable projectors, integrating all 8 Halos-lift 3-D modules, and monitoring feature rank and entropy in TensorBoard.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/vision-backbones-and-lifting/figures/encoders_and_lifting.webp">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,71 +25,87 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Topic: Perception &amp; Lifting</p>
-    <h1>Small SOTA vision backbones &amp; <em>3-D spatial lifting</em></h1>
-    <p class="dek">From 4M-parameter FastViT-T8 (EdgeVLA scale) to SigLIP, DINOv2, and InternViT-300M — every encoder is plug-and-play, every projector stays fully trainable, and all 8 Halos-lift 2-D-to-BEV lifters log health metrics straight to TensorBoard.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>12 min read</span></p>
+    <p class="kicker">Perception &amp; 3-D Lifting · Registry + Halos-lift</p>
+    <h1>Small SOTA Vision Backbones &amp; <em>3-D Spatial Lifting</em></h1>
+    <p class="dek">EdgeVLA fits under 200M parameters by replacing heavy ViTs with convolutional FastViT backbones; SmolVLA shows frozen SigLIP features collapse under domain shift unless adapted. We wired a unified encoder registry (FastViT, DINOv2, SigLIP, InternViT-300M) with guaranteed-trainable projectors into all 8 Halos-lift 3-D BEV modules and live TensorBoard rank telemetry.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>11 min read</span></p>
   </div>
 
   <div class="layout">
     <aside class="toc" aria-label="Contents">
       <ol>
-        <li><a href="#why">Why</a></li>
-        <li><a href="#what">What</a></li>
-        <li><a href="#encoders">Small SOTA vision backbones</a></li>
-        <li><a href="#lifting">All 8 Halos-lift techniques</a></li>
-        <li><a href="#tensorboard">TensorBoard collapse checks</a></li>
-        <li><a href="#limits">Honest limits</a></li>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#encoders">Vision backbone tradeoffs</a></li>
+        <li><a href="#lifting">All 8 Halos-lift modules</a></li>
+        <li><a href="#telemetry">Monitoring collapse in TensorBoard</a></li>
+        <li><a href="#recipe">Recipe details</a></li>
+        <li><a href="#closing">Closing thoughts</a></li>
       </ol>
     </aside>
 
     <article class="prose">
-      <h2 id="why">Why</h2>
-      <p>Large ViT towers burn memory and emit 729+ tokens per frame, bottlenecking edge VLA inference. Meanwhile, 2-D patch tokens know <em>what</em> is in an image, not <em>where</em> it sits in 3-D robot workspace coordinates. And if a frozen vision encoder is paired with a frozen or poorly-aligned projector, gradients cannot adapt visual features to robotics.</p>
+      <h2 id="intro">Introduction</h2>
+      <p>Vision-Language-Action backbones face two coupled bottlenecks on the perception side. First, standard multimodal ViTs emit <code>196</code> to <code>729</code> tokens per camera frame and carry ~90M–400M parameters, dominating transformer sequence length when three or four historical frames enter a causal context window. Second, 2-D patch embeddings represent image semantics, not metric <code>(x, y, z)</code> workspace occupancy.</p>
+      <p>We rebuilt HALE-WAM's perception interface around two design invariants: (1) every registered vision encoder exposes a uniform 2-D spatial map <code>(B, C, H_f, W_f)</code> via <code>encode_spatial_features()</code> while forcing <code>image_projector.requires_grad_(True)</code> so frozen towers can still adapt to robotics, and (2) any of the 8 spatial lifters from <code>Halos-lift</code> can be enabled or bypassed (<code>lifting.type: none</code>) between the encoder and the LLM projector.</p>
 
-      <h2 id="what">What</h2>
-      <p>We added a plug-and-play vision registry (`src/Halo_VLA/models/vision_encoders/`) supporting `fastvit_t8`, `fastvit_sa12`, `convnext_tiny`, `eva02_tiny`, `siglip`, `siglip2`, `clip`, `dinov2_small`, `dinov2_base`, and `internvit_300m`, with `image_projector` always forced trainable (`requires_grad_(True)`). Every encoder exposes 2-D spatial maps `(B, C, H_f, W_f)` so all 8 lifters from `Halos-lift` (`src/Halo_VLA/nn/lifting/`) plug in seamlessly via `model.vision.lifting.type` (`none` disables lifting), logging 8 real-time `lifting/*` diagnostics to TensorBoard.</p>
+      <h2 id="encoders">Vision backbone tradeoffs</h2>
+      <p>Our unified vision registry (<code>src/Halo_VLA/models/vision_encoders/</code>) covers both lightweight <code>timm</code> backbones and Hugging Face transformers, resizing inputs automatically via bilinear interpolation when a checkpoint's native resolution (such as <code>448 px</code> for InternViT-300M) differs from the training config.</p>
 
-      <h2 id="encoders">1. Small SOTA vision backbones for VLA</h2>
       <table>
-        <thead><tr><th>Encoder</th><th>Params</th><th>Spatial grid (224px)</th><th>Strength</th></tr></thead>
+        <thead>
+          <tr><th>Registered Name</th><th>Architecture / Source</th><th>Params</th><th>Tokens (224 px)</th><th>Default Freeze</th></tr>
+        </thead>
         <tbody>
-          <tr><td><code>fastvit_t8</code></td><td>~4M</td><td>7×7 (49 tokens)</td><td>EdgeVLA-scale convolutional+rep-mixer speed</td></tr>
-          <tr><td><code>fastvit_sa12</code></td><td>~11M</td><td>7×7 (49 tokens)</td><td>Adds stage-4 self-attention for global context</td></tr>
-          <tr><td><code>dinov2_small</code></td><td>~22M</td><td>16×16 (256 tokens)</td><td>Dense self-supervised spatial geometry cues</td></tr>
-          <tr><td><code>siglip</code> / <code>siglip2</code></td><td>~86M</td><td>14×14 (196 tokens)</td><td>SmolVLA-recipe semantic alignment; adaptable projector</td></tr>
-          <tr><td><code>internvit_300m</code></td><td>~300M</td><td>bilinear-resized</td><td>High-capacity open VLM vision features</td></tr>
+          <tr><td><code>fastvit_t8</code></td><td>Hybrid conv + RepMixer (<code>timm</code>)</td><td>3.17M</td><td>49 (7×7)</td><td>Trainable</td></tr>
+          <tr><td><code>eva02_tiny</code></td><td>Compact ViT (<code>timm</code>)</td><td>5.50M</td><td>256 (16×16)</td><td>Trainable</td></tr>
+          <tr><td><code>fastvit_sa12</code></td><td>Conv + stage-4 self-attention (<code>timm</code>)</td><td>10.41M</td><td>49 (7×7)</td><td>Trainable</td></tr>
+          <tr><td><code>dinov2_small</code></td><td><code>facebook/dinov2-small</code></td><td>22.06M</td><td>257 (cls + 16×16)</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>convnext_tiny</code></td><td>Pure ConvNet (<code>timm</code>)</td><td>27.82M</td><td>49 (7×7)</td><td>Trainable</td></tr>
+          <tr><td><code>siglip</code> / <code>siglip2</code></td><td><code>google/siglip-base-patch16-224</code></td><td>92.9M</td><td>196 (14×14)</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>internvit_300m</code></td><td><code>OpenGVLab/InternViT-300M-448px-V2_5</code></td><td>~300M</td><td>Bilinear resized</td><td>Frozen (proj trains)</td></tr>
         </tbody>
       </table>
 
-      <h2 id="lifting">2. All 8 Halos-lift techniques in HALE-WAM</h2>
-      <p>Think of lifting as moving from a flat photograph to a top-down bird's-eye-view (BEV) table map. Instead of asking the LLM to infer 3-D depth from raw 2-D patches, `SpatialLifter` projects `(B, N_cam, C, H_f, W_f)` features onto a metric workspace grid (`x: [0.1, 1.3]m`, `y: [-0.6, 0.6]m`, `z: [-0.3, 0.7]m`):</p>
+      <figure class="fig wide">
+        <img src="figures/encoders_and_lifting.webp" alt="Measured encoder parameters vs output token counts and TensorBoard lifting effective_rank, entropy, and cosine similarity" loading="lazy">
+        <figcaption><b>Left:</b> Parameter count vs token footprint across registered backbones (red = trained end-to-end by default; slate = frozen with trainable projector). <b>Right:</b> Measured <code>lifting/*</code> telemetry in TensorBoard comparing dense attention lifting (<code>BEVFormer</code>, effective rank <code>49.8</code>) against sparse depth splatting (<code>Lift-Splat</code>, active cell fraction <code>0.139</code>).</figcaption>
+      </figure>
+
+      <h2 id="lifting">All 8 Halos-lift modules</h2>
+      <p>When <code>model.vision.lifting.type</code> is set to anything other than <code>none</code>, <code>SpatialLifter</code> (<code>src/Halo_VLA/nn/lifting/spatial_lifter.py</code>) maps multi-camera 2-D features onto a metric 3-D BEV grid (default <code>12 × 12 × 4</code> spanning <code>x ∈ [0.1, 1.3]m</code>, <code>y ∈ [−0.6, 0.6]m</code>, <code>z ∈ [−0.3, 0.7]m</code>), collapsing <code>196+</code> raw camera patches down to <code>X × Y = 144</code> metric workspace tokens:</p>
       <ul>
-        <li><code>none</code> — bypasses lifting (standard 2-D patch tokens).</li>
-        <li><code>simple_bev</code> — bilinearly samples camera features at every 3-D voxel center.</li>
-        <li><code>depth_warp</code> &amp; <code>lift_splat</code> — predicts per-pixel depth distributions and splats/warps features into BEV pillars.</li>
-        <li><code>bevformer</code> — learned BEV queries attend to camera features via 3-D deformable attention.</li>
-        <li><code>tpvformer</code> &amp; <code>alpamayo</code> — tri-plane (XY, XZ, YZ) queries with MipNeRF-360 ray parametrization.</li>
-        <li><code>tiim</code> — polar-ray transformer lifting along camera rays.</li>
-        <li><code>mlp_view</code> — geometry-free MLP view baseline (negative control).</li>
+        <li><b>Geometric samplers:</b> <code>simple_bev</code> (trilinear grid projection), <code>depth_warp</code>, and <code>lift_splat</code> (predicted per-pixel depth bins splatted into BEV pillars).</li>
+        <li><b>Attention lifters:</b> <code>bevformer</code> (3-D deformable attention from BEV queries), <code>tpvformer</code> and <code>alpamayo</code> (tri-plane XY/XZ/YZ queries with MipNeRF-360 ray encoding), and <code>tiim</code> (polar ray transformer).</li>
+        <li><b>Baseline:</b> <code>mlp_view</code> (geometry-free view projection control) and <code>none</code> (passthrough 2-D patches).</li>
       </ul>
 
-      <h2 id="tensorboard">3. Checking lifting health in TensorBoard</h2>
-      <p>A common failure mode in 3-D lifting is <b>representation collapse</b>: every BEV cell outputs nearly the same vector, or most cells stay near zero. On every training step, `LiftingMetrics` logs 8 detached scalars to TensorBoard:</p>
-      <div class="metric-row">
-        <div class="metric-pill"><small>SigLIP + BEVFormer</small><strong>rank 49.8</strong><span>cosine sim 0.139 · entropy 0.998 · active 1.00 (LFM3-1.7B).</span></div>
-        <div class="metric-pill"><small>DINOv2-Small + Lift-Splat</small><strong>rank 12.0</strong><span>cosine sim 0.485 · entropy 0.768 · active 0.139 (LFM3-1.7B-Base).</span></div>
-        <div class="metric-pill"><small>Omni + BEVFormer</small><strong>rank 10.7</strong><span>cosine sim 0.480 · entropy 0.9995 · active 1.00 (LFM3-Omni-2B).</span></div>
-      </div>
+      <h2 id="telemetry">Monitoring collapse in TensorBoard</h2>
+      <p>A subtle failure mode in 3-D lifting is <b>spatial representation collapse</b>: BEV queries either ignore camera geometry and output near-identical vectors across every cell, or depth splats concentrate all energy into a tiny band of pixels leaving most workspace cells empty. Because scalar training loss decreases even when lifted features collapse, <code>LiftingMetrics</code> computes 8 detached fp32 diagnostics on every step and forwards them directly to TensorBoard under <code>lifting/*</code>.</p>
 
-      <h2 id="limits">4. Honest limits</h2>
+      <table>
+        <thead>
+          <tr><th>Configuration (MPS smoke runs)</th><th><code>effective_rank</code></th><th><code>token_cosine_sim</code></th><th><code>spatial_energy_entropy</code></th><th><code>active_cell_fraction</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>lfm3-1.7b + siglip + bevformer</code></td><td>49.82</td><td>0.139</td><td>0.9983</td><td>1.000</td></tr>
+          <tr><td><code>lfm3-1.7b-base + dinov2_small + lift_splat</code></td><td>12.04</td><td>0.485</td><td>0.7678</td><td>0.139</td></tr>
+          <tr><td><code>lfm3-omni-2b + bevformer</code> (pre-proj)</td><td>10.68</td><td>0.480</td><td>0.9995</td><td>1.000</td></tr>
+        </tbody>
+      </table>
+
+      <p>Two practical numerical details emerged during Apple MPS testing. First, small spatial lifters on fp16 MPS can encounter occasional ill-conditioned matrices inside <code>torch.linalg.svdvals</code>; guarding non-finite inputs and <code>RuntimeError</code> ensures telemetry never aborts a training step. Second, look at the sharp contrast in <code>active_cell_fraction</code>: <code>bevformer</code> spreads energy evenly across the entire <code>12 × 12</code> grid (<code>1.000</code>, rank <code>49.82</code>), whereas an untrained depth predictor inside <code>lift_splat</code> initially puts energy into just <code>13.9%</code> of cells until depth distributions sharpen.</p>
+
+      <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li>When a dataset does not supply camera intrinsics/extrinsics, `SpatialLifter` synthesizes a canonical forward/downward robotics pinhole rig (`fov=70°`, `pitch=15°`). Real multi-camera calibration improves metric accuracy.</li>
-        <li>Attention-based lifters (`bevformer`, `tpvformer`, `alpamayo`) add compute proportional to grid resolution `X × Y × Z`; the default `(12, 12, 4)` keeps smoke tests fast on Apple MPS and single GPUs.</li>
+        <li><b>Configure any encoder + lifter:</b> Override <code>model.vision.encoder</code> and <code>model.vision.lifting.type</code> in YAML or pass <code>--vision_encoder fastvit_t8 --lifting_type bevformer</code>.</li>
+        <li><b>Verify locally:</b> <code>configs/examples/lfm3_siglip_lift.yaml</code>, <code>lfm3_dinov2_lift.yaml</code>, and <code>lfm3_fastvit_t8.yaml</code>.</li>
       </ul>
+
+      <h2 id="closing">Closing thoughts</h2>
+      <p>Combining compact backbones like FastViT-T8 (3.17M params) or DINOv2-Small (22.06M params) with trainable projectors and plug-in 3-D BEV lifting decouples token count from raw image resolution while forcing visual features into robot workspace coordinates. Keeping <code>lifting/*</code> rank and entropy visible in TensorBoard turns silent spatial collapse into an immediately observable signal.</p>
     </article>
   </div>
 
-  <footer class="report-foot">HALE-WAM blog · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
+  <footer class="report-foot">HALE-WAM engineering notes · <a href="../">All posts</a> · <a href="../../">Project page</a></footer>
 </body>
 </html>
