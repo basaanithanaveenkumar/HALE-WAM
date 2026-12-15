@@ -8,7 +8,11 @@ from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.models.halo_vla.visual_prediction_mixin import VisualPredictionMixin
 from Halo_VLA.models.language_decoder import PretrainedLanguageDecoder
 from Halo_VLA.models.omni import Lfm3OmniDecoder
-from Halo_VLA.models.vision_encoders import build_vision_encoder, encode_spatial_features
+from Halo_VLA.models.vision_encoders import (
+    build_vision_encoder,
+    encode_features_and_spatial,
+    encode_spatial_features,
+)
 from Halo_VLA.models.visual_prediction import VisualDiTPredictor
 from Halo_VLA.models.visual_prediction.rgb_frame_predictor import _frame_pos_embedding
 from Halo_VLA.nn.backbones import DecoderTransformer
@@ -89,6 +93,8 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         # 1. Vision encoder + optional spatial lifting, OR end-to-end Omni backbone.
         self.omni: Lfm3OmniDecoder | None = None
         self.spatial_lifter: SpatialLifter | None = None
+        self.share_image_features: bool = bool(getattr(network_config, "lifting_share_image_features", False))
+        raw_vision_dim: int | None = None
         if network_config.uses_omni_backbone:
             self.omni = Lfm3OmniDecoder(network_config)
             self.vit_vision_encoder = None
@@ -107,6 +113,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     self.vit_vision_encoder.train(was_training)
                 _, c_feat, h_f, w_f = dummy_spatial.shape
                 lift_out_ch = network_config.lifting_out_channels or c_feat
+                raw_vision_dim = int(vision.output_dim)
                 self.spatial_lifter = SpatialLifter(
                     lifting_type=network_config.lifting_type,
                     in_channels=c_feat,
@@ -126,7 +133,8 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     output_triplanes=getattr(network_config, "lifting_output_triplanes", True),
                 )
                 network_config.proj_vision_dim = lift_out_ch
-                network_config.vision_num_tokens = self.spatial_lifter.num_tokens
+                extra_2d = max(1, network_config.num_cameras) * int(vision.num_tokens) if self.share_image_features else 0
+                network_config.vision_num_tokens = self.spatial_lifter.num_tokens + extra_2d
             else:
                 if network_config.vision_encoder != "vit":
                     network_config.proj_vision_dim = vision.output_dim
@@ -175,6 +183,8 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         # 3. Turn vision features and robot state into decoder-width tokens (projector always trainable).
         self.triplane_projectors: nn.ModuleDict | None = None
         self.plane_type_embeddings: nn.ParameterDict | None = None
+        self.raw_image_projector: nn.Module | None = None
+        self.raw_image_type_embedding: nn.Parameter | None = None
         if self.omni is not None:
             self.image_projector = None
         elif self.spatial_lifter is not None and self.spatial_lifter.triplane_mode:
@@ -190,6 +200,10 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         else:
             self.image_projector = build_image_projector(network_config)
             self.image_projector.requires_grad_(True)
+        if self.omni is None and self.spatial_lifter is not None and self.share_image_features:
+            self.raw_image_projector = build_image_projector(network_config, vision_dim=raw_vision_dim)
+            self.raw_image_projector.requires_grad_(True)
+            self.raw_image_type_embedding = nn.Parameter(torch.zeros(1, 1, network_config.emb_dim))
         self.state_encoder = StateEncoder(config=network_config)
 
         # 4. Action head: predicts a whole flattened chunk (chunk_size * action_dim) per <halo_action>.
@@ -216,8 +230,13 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         else:
             self.meanflow_visual_predictor = None
 
-    def _project_lifted(self, lift_out) -> torch.Tensor:
-        """Project lifted BEV or 3 orthogonal tri-planes into LLM embedding space."""
+    def _project_lifted(
+        self,
+        lift_out,
+        *,
+        raw_tokens: list[torch.Tensor] | torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Project lifted BEV or 3 orthogonal tri-planes (plus optional raw 2D tokens) into VLA space."""
         metrics = dict(lift_out.metrics)
         if self.triplane_projectors is not None and lift_out.plane_tokens is not None:
             parts: list[torch.Tensor] = []
@@ -227,10 +246,32 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     proj_n = proj_n + self.plane_type_embeddings[name]
                 metrics[f"lifting/proj_{name}_norm"] = proj_n.detach().float().norm(dim=-1).mean()
                 parts.append(proj_n)
-            self.last_lifting_metrics = metrics
-            return torch.cat(parts, dim=1)
+            projected = torch.cat(parts, dim=1)
+        else:
+            projected = self.image_projector(lift_out.tokens)
+
+        if self.raw_image_projector is not None and raw_tokens is not None:
+            tok_list = raw_tokens if isinstance(raw_tokens, list) else [raw_tokens]
+            raw_parts: list[torch.Tensor] = []
+            for tok in tok_list:
+                raw_proj = self.raw_image_projector(tok)
+                if self.raw_image_type_embedding is not None:
+                    raw_proj = raw_proj + self.raw_image_type_embedding
+                raw_parts.append(raw_proj)
+            raw_cat = torch.cat(raw_parts, dim=1)
+            metrics["lifting/proj_2d_norm"] = raw_cat.detach().float().norm(dim=-1).mean()
+            projected = torch.cat([projected, raw_cat], dim=1)
+
         self.last_lifting_metrics = metrics
-        return self.image_projector(lift_out.tokens)
+        return projected
+
+    def _encode_lifted_single_frame(self, img: torch.Tensor) -> torch.Tensor:
+        """Run vision encoder, spatial lifting, and optional raw 2D sharing for one ``[B, 3, H, W]`` view."""
+        if self.raw_image_projector is not None:
+            raw_tok, spatial = encode_features_and_spatial(self.vit_vision_encoder, img)
+        else:
+            raw_tok, spatial = None, encode_spatial_features(self.vit_vision_encoder, img)
+        return self._project_lifted(self.spatial_lifter(spatial), raw_tokens=raw_tok)
 
     def encode_visual_context_from_past_vit(
         self, past_rgb: torch.Tensor, image_mask: torch.Tensor | None = None
@@ -251,9 +292,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             if self.omni is not None:
                 proj = self.omni.from_llm(self.omni.encode_images(x[:, t]))
             elif self.spatial_lifter is not None:
-                sp = encode_spatial_features(self.vit_vision_encoder, x[:, t])
-                lifted = self.spatial_lifter(sp)
-                proj = self._project_lifted(lifted)
+                proj = self._encode_lifted_single_frame(x[:, t])
             else:
                 feat = self.vit_vision_encoder(x[:, t])
                 proj = self.image_projector(feat)
@@ -318,20 +357,27 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             if n_cam > 1 and N_img % n_cam == 0:
                 frames_per_cam = N_img // n_cam
                 for t_idx in range(frames_per_cam):
-                    cam_feats = [
-                        encode_spatial_features(self.vit_vision_encoder, images[:, c * frames_per_cam + t_idx])
-                        for c in range(n_cam)
-                    ]
+                    if self.raw_image_projector is not None:
+                        pairs = [
+                            encode_features_and_spatial(self.vit_vision_encoder, images[:, c * frames_per_cam + t_idx])
+                            for c in range(n_cam)
+                        ]
+                        raw_list = [tok for tok, _ in pairs]
+                        cam_feats = [sp for _, sp in pairs]
+                    else:
+                        raw_list = None
+                        cam_feats = [
+                            encode_spatial_features(self.vit_vision_encoder, images[:, c * frames_per_cam + t_idx])
+                            for c in range(n_cam)
+                        ]
                     spatial = torch.stack(cam_feats, dim=1)        # [B, N_cam, C, H_f, W_f]
                     lift_out = self.spatial_lifter(spatial)
-                    all_img_proj.append(self._project_lifted(lift_out))
+                    all_img_proj.append(self._project_lifted(lift_out, raw_tokens=raw_list))
                     if self.last_lifting_metrics:
                         frame_lifting_metrics.append(dict(self.last_lifting_metrics))
             else:
                 for i in range(N_img):
-                    spatial = encode_spatial_features(self.vit_vision_encoder, images[:, i])
-                    lift_out = self.spatial_lifter(spatial)
-                    all_img_proj.append(self._project_lifted(lift_out))
+                    all_img_proj.append(self._encode_lifted_single_frame(images[:, i]))
                     if self.last_lifting_metrics:
                         frame_lifting_metrics.append(dict(self.last_lifting_metrics))
         else:

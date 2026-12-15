@@ -56,15 +56,22 @@ the lifter that uses them; unused ones are ignored.
 ```yaml
 model:
   vision:
-    encoder: fastvit_t8          # any encoder with a 2D feature map
-    lifting:
-      type: depth_warp           # none | simple_bev | depth_warp | ...
-      resolution: [12, 12, 4]    # X, Y, Z cells; output tokens = X * Y = 144
-      x_bounds: [0.1, 1.3]       # metres ahead of the robot
-      y_bounds: [-0.6, 0.6]      # metres left / right
-      z_bounds: [-0.3, 0.7]      # metres up / down, used by depth lifters
-      depth_bins: 16
-      lift_channels: 128
+    choice: fastvit_t8           # any encoder with a 2D feature map
+  projector:
+    choice: mlp
+  lifter:
+    choice: tpvformer            # none | simple_bev | depth_warp | tpvformer | ...
+    resolution: [12, 12, 4]      # X, Y, Z voxel grid; tri-planes = X*Y + X*Z + Y*Z tokens
+    x_bounds: [0.1, 1.3]         # metres ahead of the robot
+    y_bounds: [-0.6, 0.6]        # metres left / right
+    z_bounds: [-0.3, 0.7]        # metres up / down, used by depth lifters
+    lift_channels: 128
+    num_layers: 2
+    num_heads: 4
+    depth_bins: 16
+    default_fov_deg: 70.0
+    output_triplanes: true
+    share_image_features: true   # also project original 2D encoder tokens alongside the 3 tri-planes
 ```
 
 The same block is available as CLI flags (`--lifting_type`, `--lifting_resolution`, ...) because

@@ -36,6 +36,7 @@ model:
     depth_bins: 16
     default_fov_deg: 70.0
     output_triplanes: true
+    share_image_features: true
   llm:
     choice: lfm3-1.7b
     dtype: bfloat16

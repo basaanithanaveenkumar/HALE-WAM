@@ -9,6 +9,7 @@ from .vision_encoder_registry import (
     ENCODER_TYPES,
     VISION_ENCODERS,
     build_vision_encoder,
+    encode_features_and_spatial,
     encode_spatial_features,
 )
 
@@ -21,6 +22,7 @@ __all__ = [
     "VISION_ENCODERS",
     "VisionEncoderInfo",
     "build_vision_encoder",
+    "encode_features_and_spatial",
     "encode_spatial_features",
     "tokens_to_spatial_grid",
 ]

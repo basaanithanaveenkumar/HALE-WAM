@@ -83,6 +83,7 @@ class Lfm3OmniDecoder(nn.Module):
 
         # 5. Optional lifting before Omni's multi_modal_projector.
         self.spatial_lifter: SpatialLifter | None = None
+        self.share_image_features: bool = bool(getattr(config, "lifting_share_image_features", False))
         self.last_lifting_metrics: dict[str, torch.Tensor] = {}
         allow_lift = bool(getattr(config, "omni_allow_lifting_before_projector", False))
         lift_type = getattr(config, "lifting_type", "none")
@@ -155,16 +156,17 @@ class Lfm3OmniDecoder(nn.Module):
 
     @property
     def num_tokens_per_image(self) -> int:
+        factor = self.patch_size * self.merge_size
+        aligned = max(factor, ((self.img_size + factor - 1) // factor) * factor)
+        gh = aligned // self.patch_size
+        raw_count = (gh * gh) // (self.downsample_factor**2)
         if self.spatial_lifter is not None:
             x, y, _ = self.spatial_lifter.grid.resolution
             d = self.downsample_factor
             x_d = max(1, (x + d - 1) // d)
             y_d = max(1, (y + d - 1) // d)
-            return x_d * y_d
-        factor = self.patch_size * self.merge_size
-        aligned = max(factor, ((self.img_size + factor - 1) // factor) * factor)
-        gh = aligned // self.patch_size
-        return (gh * gh) // (self.downsample_factor**2)
+            return x_d * y_d + (raw_count if self.share_image_features else 0)
+        return raw_count
 
     def _patchify_images(self, images: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, int, int]:
         """Convert ``[B, 3, H, W]`` into ``Lfm3VlVisionModel`` patches and ``grid_thw``."""
@@ -236,7 +238,12 @@ class Lfm3OmniDecoder(nn.Module):
         )
         proj_dtype = core.multi_modal_projector.linear_1.weight.dtype
         proj = core.multi_modal_projector(grouped.to(proj_dtype))
-        return proj.view(b, (tx // d) * (ty // d), self.hidden_size).float()
+        lifted_proj = proj.view(b, (tx // d) * (ty // d), self.hidden_size).float()
+        if not self.share_image_features:
+            return lifted_proj
+        raw_proj = core.multi_modal_projector(raw_tokens).view(b, -1, self.hidden_size).float()
+        self.last_lifting_metrics["lifting/proj_2d_norm"] = raw_proj.detach().norm(dim=-1).mean()
+        return torch.cat([lifted_proj, raw_proj], dim=1)
 
     def embed_text(self, input_ids: torch.Tensor) -> torch.Tensor:
         return self.model.model.language_model.get_input_embeddings()(input_ids)

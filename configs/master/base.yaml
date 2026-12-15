@@ -31,6 +31,7 @@ model:
     depth_bins: 16
     default_fov_deg: 70.0
     output_triplanes: true        # emit xy, xz, yz tri-planes for per-plane projectors
+    share_image_features: true    # also project original 2D vision tokens and append alongside the 3 tri-planes
   llm:
     choice: lfm3-1.7b-base        # pretrained LLM (no halo_decoder/moe params allowed)
     dtype: bfloat16

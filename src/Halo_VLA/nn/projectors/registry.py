@@ -55,7 +55,12 @@ def _build_gated_xattn_projector(config: Any, vision_dim: int, llm_dim: int) -> 
 PROJECTOR_TYPES = tuple(IMAGE_PROJECTORS)
 
 
-def build_image_projector(config: Any) -> nn.Module:
+def build_image_projector(
+    config: Any,
+    *,
+    vision_dim: int | None = None,
+    llm_dim: int | None = None,
+) -> nn.Module:
     """Build the vision -> decoder projector selected by ``config.proj_type``.
 
     Raises:
@@ -63,6 +68,6 @@ def build_image_projector(config: Any) -> nn.Module:
     """
     if config.proj_type not in IMAGE_PROJECTORS:
         raise HaloVLAConfigError(f"Unknown proj_type {config.proj_type!r}; expected one of {PROJECTOR_TYPES}")
-    vision_dim = config.proj_vision_dim or config.emb_dim
-    llm_dim = config.proj_llm_dim or config.emb_dim
-    return IMAGE_PROJECTORS.get(config.proj_type)(config, vision_dim, llm_dim)
+    in_dim = vision_dim or config.proj_vision_dim or config.emb_dim
+    out_dim = llm_dim or config.proj_llm_dim or config.emb_dim
+    return IMAGE_PROJECTORS.get(config.proj_type)(config, in_dim, out_dim)

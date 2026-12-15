@@ -20,6 +20,7 @@ _GEOMETRY_FIELDS: frozenset[str] = frozenset({
     "depth_bins",
     "default_fov_deg",
     "output_triplanes",
+    "share_image_features",
 })
 
 
@@ -39,6 +40,7 @@ class LiftingConfig(VLASection):
         "depth_bins": "lifting_depth_bins",
         "default_fov_deg": "lifting_default_fov_deg",
         "output_triplanes": "lifting_output_triplanes",
+        "share_image_features": "lifting_share_image_features",
     }
 
     #: lifter method: none | tpvformer | bevformer | depth_warp | lift_splat | simple_bev | mlp_view | tiim | alpamayo
@@ -72,6 +74,8 @@ class LiftingConfig(VLASection):
     default_fov_deg: float = Field(70.0, gt=0)
     #: project 3D volume into 3 orthogonal tri-planes (xy, xz, yz)
     output_triplanes: bool = True
+    #: true also projects raw 2D image encoder tokens and appends them alongside the lifted tokens
+    share_image_features: bool = False
 
     @model_validator(mode="after")
     def _validate_choice(self) -> LiftingConfig:
