@@ -29,6 +29,8 @@ class VisualPredictionMixin:
         perceptual_weight: float = 0.1,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
+        future_optical_flow: torch.Tensor | None = None,
+        future_ego_motion: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, dict]:
         """
         Train the DiT video-prediction head to predict frames beyond the observed context.
@@ -66,7 +68,7 @@ class VisualPredictionMixin:
         else:
             last_ctx = last_observed_frame(images, image_mask)  # [B, 3, H, W]
 
-        # 4. MeanFlow loss plus the image-space losses.
+        # 4. MeanFlow loss plus the image-space / geometry / flow / ego-motion losses.
         out = self.meanflow_visual_predictor.compute_loss(
             future_targets, visual_context_emb,
             num_frames=p_predict,
@@ -77,6 +79,8 @@ class VisualPredictionMixin:
             last_context_frame=last_ctx,
             future_geometry=None if future_geometry is None else future_geometry[:, :p_predict],
             geometry_valid=None if future_valid is None else future_valid[:, :p_predict],
+            future_optical_flow=future_optical_flow,
+            future_ego_motion=future_ego_motion,
         )
         return out["loss_rgb_total"], out
 
@@ -171,4 +175,60 @@ class VisualPredictionMixin:
                 result["normal"] = torch.nn.functional.normalize(
                     frames[:, :, normal.start - offset : normal.stop - offset], dim=2
                 )
+            if "optical_flow" in vp.targets.names:
+                flow_slice = vp.targets.slice("optical_flow")
+                result["optical_flow"] = frames[:, :, flow_slice.start - offset : flow_slice.stop - offset]
+        if vp.ego_motion_head is not None:
+            cond = vp._create_all_frame_contexts(
+                visual_context_emb, num_frames, world_video_query_hiddens, context_frames=last_observed_frame(past_rgb, image_mask)
+            )
+            result["ego_motion"] = vp.ego_motion_head(cond).view(past_rgb.size(0), num_frames, 6)
         return result
+
+    @torch.no_grad()
+    def predict_n_depth_futures(
+        self,
+        past_rgb: torch.Tensor,
+        visual_context_emb: torch.Tensor | None = None,
+        num_frames: int = 4,
+        n_hypotheses: int = 1,
+        world_video_query_hiddens: torch.Tensor | None = None,
+        num_ode_steps: int | None = None,
+        image_mask: torch.Tensor | None = None,
+    ) -> dict[str, torch.Tensor]:
+        """Predict ``n_hypotheses`` stochastic future depth/flow/ego-motion rollouts ``[B, N, num_frames, ...]``.
+
+        Works directly when RGB and surface normals are omitted (e.g. ``world_model_targets=("depth",)``).
+        """
+        if self.meanflow_visual_predictor is None:
+            return {}
+        if past_rgb.dim() == 4:
+            past_rgb = past_rgb.unsqueeze(1)
+        if visual_context_emb is None:
+            visual_context_emb = self.encode_visual_context_from_past_vit(past_rgb, image_mask=image_mask)
+        H, W = past_rgb.shape[-2], past_rgb.shape[-1]
+        vp = self.meanflow_visual_predictor
+        ctx_frame = last_observed_frame(past_rgb, image_mask)
+        raw = vp.predict_n_future_frames(
+            H,
+            W,
+            visual_context_emb,
+            n_hypotheses=n_hypotheses,
+            num_frames=num_frames,
+            num_steps=num_ode_steps,
+            world_video_query_hiddens=world_video_query_hiddens,
+            context_frame=ctx_frame,
+        )
+        frames = raw["frames"]  # [B, N, F, C, H, W]
+        out: dict[str, torch.Tensor] = {}
+        if vp.targets.has_rgb:
+            out["rgb"] = frames[:, :, :, vp.targets.slice("rgb")]
+        if vp.targets.has_depth:
+            out["depth"] = decode_depth(frames[:, :, :, vp.targets.slice("depth")])
+        if vp.targets.has_normal:
+            out["normal"] = torch.nn.functional.normalize(frames[:, :, :, vp.targets.slice("normal")], dim=3)
+        if vp.targets.has_optical_flow:
+            out["optical_flow"] = frames[:, :, :, vp.targets.slice("optical_flow")]
+        if "ego_motion" in raw:
+            out["ego_motion"] = raw["ego_motion"]
+        return out

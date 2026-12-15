@@ -7,6 +7,13 @@ description: Set up, navigate and test HALE-WAM (World-Action VLA + TPVFormer tr
 
 Follow `/CLAUDE.md` and `/GEMINI.md` strictly: one class per file, strict `nn` / `simulation` / `rl` boundaries, YAML configs with Pydantic validation, `loguru` parameter summaries (`Total` / `Trainable` / `Non-trainable`), and per-epoch visualizations (`quadrant.gif`, `rollout_model_view.gif`, `rollout_task.gif`).
 
+## Project Page Theme Rule (Frozen)
+- **Freeze the current warm light-red `project-page/` aesthetic and theme** (`project-page/style.css`, hero canvas, rounded card grid, interactive tabs). Only extend blogs, results tables/charts, references, and architecture animations without redesigning the CSS theme or layout.
+
+## Precision & World Model Defaults
+- `lean_trainer` supports `--precision auto|fp32|bf16|fp16` (`train.precision: auto` selects `bfloat16` on Apple Silicon MPS and bf16-capable CUDA GPUs after verified MPS convergence benchmarks).
+- World model targets accept any non-empty subset of `rgb`, `depth`, `normal`, and `optical_flow` (RGB and normals may be omitted, e.g. `[depth, optical_flow]`), plus optional 6-DoF camera `ego_motion_enabled`, multi-hypothesis `num_depth_hypotheses`, and stochastic Flow-Matching SDE RL sampling (`flow.sde_enabled`, `flow.num_trajectories`).
+
 ## Quick Commands
 - `make trace CONFIG=configs/master/pretrain.yaml`
 - `make test` (`uv run --no-sync pytest tests/ai_generated -q -m "not slow"`)

@@ -9,19 +9,19 @@ import torch
 from Halo_VLA.exceptions import HaloVLAConfigError
 
 #: channels per target, in the fixed order they are stacked
-CHANNELS = {"rgb": 3, "depth": 1, "normal": 3}
-#: where each geometry target sits in a teacher label ``[4, H, W]`` (log-depth, normal xyz)
-LABEL_CHANNELS = {"depth": [0], "normal": [1, 2, 3]}
+CHANNELS = {"rgb": 3, "depth": 1, "normal": 3, "optical_flow": 2}
+#: where each geometry/motion target sits in a teacher label ``[4|6, H, W]``
+#: (log-depth [0], normal xyz [1,2,3], optical flow [4,5])
+LABEL_CHANNELS = {"depth": [0], "normal": [1, 2, 3], "optical_flow": [4, 5]}
 
 
 class WorldModelTargets:
-    """``depth`` and ``normal`` by default; ``rgb`` only when asked for.
+    """Configurable world-model targets: any non-empty subset of ``rgb``, ``depth``, ``normal``,
+    and ``optical_flow``. RGB and surface normals can be omitted freely (e.g. ``["depth"]`` or
+    ``["depth", "optical_flow"]``).
 
-    Channels are stacked in the order RGB, depth, normal, whichever are present: ``[depth,
-    normal]`` is 4 channels, ``[rgb, depth, normal]`` 7, ``[rgb]`` 3.
-
-    Args:
-        names: any non-empty subset of ``rgb``, ``depth``, ``normal``.
+    Channels are stacked in fixed order: ``rgb`` (3), ``depth`` (1), ``normal`` (3),
+    ``optical_flow`` (2).
     """
 
     def __init__(self, names: Iterable[str]) -> None:
@@ -38,9 +38,26 @@ class WorldModelTargets:
         return "rgb" in self.names
 
     @property
+    def has_depth(self) -> bool:
+        return "depth" in self.names
+
+    @property
+    def has_normal(self) -> bool:
+        return "normal" in self.names
+
+    @property
+    def has_optical_flow(self) -> bool:
+        return "optical_flow" in self.names
+
+    @property
     def geometry(self) -> tuple[str, ...]:
-        """The targets that come from a geometry teacher."""
+        """Targets derived from depth/normal/flow geometry teachers."""
         return tuple(name for name in self.names if name != "rgb")
+
+    @property
+    def spatial_surface_targets(self) -> tuple[str, ...]:
+        """Depth and normal targets supervised by :class:`GeometryLoss`."""
+        return tuple(name for name in self.names if name in ("depth", "normal"))
 
     @property
     def channels(self) -> int:
@@ -50,13 +67,21 @@ class WorldModelTargets:
     def rgb_channels(self) -> int:
         return CHANNELS["rgb"] if self.has_rgb else 0
 
+    @property
+    def surface_geometry_channels(self) -> int:
+        return sum(CHANNELS[name] for name in self.spatial_surface_targets)
+
+    @property
+    def optical_flow_channels(self) -> int:
+        return CHANNELS["optical_flow"] if self.has_optical_flow else 0
+
     def slice(self, name: str) -> slice:
         """Channels of ``name`` in a predicted frame."""
         start = sum(CHANNELS[n] for n in self.names[: self.names.index(name)])
         return slice(start, start + CHANNELS[name])
 
     def label_channels(self) -> list[int]:
-        """Channels of a teacher label ``[4, H, W]`` that the predicted geometry needs."""
+        """Channels of a teacher label ``[4|6, H, W]`` that the predicted non-RGB targets need."""
         return [c for name in self.geometry for c in LABEL_CHANNELS[name]]
 
     def flow_weights(self, rgb_weight: float) -> torch.Tensor | None:

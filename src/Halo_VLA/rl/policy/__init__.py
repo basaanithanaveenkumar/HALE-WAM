@@ -9,6 +9,7 @@ from Halo_VLA.rl.policy.mlp import MLP
 from Halo_VLA.rl.policy.normalized_mlp import NormalizedMLP
 from Halo_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
 from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Halo_VLA.rl.policy.sde_flow_policy import SDEFlowPolicy
 from Halo_VLA.rl.policy.trunk_checkpoint import TrunkCheckpoint
 from Halo_VLA.rl.policy.value_network import ValueNetwork
 
@@ -22,6 +23,7 @@ __all__ = [
     "NormalizedMLP",
     "PolicyCheckpoint",
     "PromptEncoder",
+    "SDEFlowPolicy",
     "TrunkCheckpoint",
     "ValueNetwork",
 ]

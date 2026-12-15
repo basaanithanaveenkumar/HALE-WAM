@@ -77,9 +77,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--consistency_dynamic_threshold_cm", type=float, default=3.0)
     p.add_argument("--consistency_visibility_tolerance_cm", type=float, default=2.0)
     p.add_argument("--world_model_targets", nargs="+", default=["depth", "normal"],
-                   choices=("rgb", "depth", "normal"),
-                   help="What the world model predicts. RGB only when listed; depth/normal need "
-                        "--droid_geometry_cache_dir.")
+                   choices=("rgb", "depth", "normal", "optical_flow"),
+                   help="What the world model predicts. Any subset (e.g. depth optical_flow, omitting rgb/normal).")
     p.add_argument("--droid_geometry_cache_dir", default=None,
                    help="Label every video with depth and normals (--droid_geometry_teacher) into this folder before "
                         "training; needed when the world model predicts geometry.")
@@ -198,6 +197,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="seed torch before the model is built, so two runs start from the same weights and data order "
                         "(default: unseeded)")
     p.add_argument("--device", default="auto", type=get_device, help="auto | cpu | cuda | rocm (AMD) | mps (Apple); falls back if unavailable")
+    p.add_argument(
+        "--precision",
+        choices=("auto", "fp32", "bf16", "fp16"),
+        default="auto",
+        help="mixed-precision autocast dtype; auto selects bf16 on Mac MPS & bf16-capable CUDA GPUs",
+    )
 
     # Logging & checkpoints
     p.add_argument("--log_every", type=int, default=10)

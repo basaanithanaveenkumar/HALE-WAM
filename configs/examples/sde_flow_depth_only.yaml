@@ -1,0 +1,27 @@
+# Multi-trajectory SDE Flow-Matching RL + N depth maps + Optical Flow + Ego-Motion
+# RGB and surface normals are intentionally omitted (targets: [depth, optical_flow]).
+inherits: ../master/base.yaml
+variant: halo_vla_sde_depth_flow
+
+model:
+  action:
+    decoding: flow
+    flow:
+      num_ode_steps: 12
+      sde_enabled: true
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 4
+  world_model:
+    enabled: true
+    targets: [depth, optical_flow]
+    ego_motion_enabled: true
+    ego_motion_loss_weight: 0.5
+    optical_flow_loss_weight: 1.0
+    optical_flow_smoothness_weight: 0.1
+    num_depth_hypotheses: 4
+    consistency:
+      enabled: true
+
+train:
+  precision: auto
