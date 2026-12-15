@@ -1,57 +1,113 @@
-"""The DiT world model that predicts future frames (docs/world_model.md)."""
+"""``model.world_model``: single choice of future-frame predictor (``meanflow_dit`` or ``none``)."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
+from Halo_VLA.exceptions import HaloVLAConfigError
 
-from .consistency_config import ConsistencyConfig
 from .dit_config import DiTConfig
+
+_TARGET_FIELDS: dict[str, set[str]] = {
+    "rgb": {"perceptual_weight", "ssim_weight", "temporal_weight", "rgb_flow_weight"},
+    "depth": {"depth_loss_weight", "depth_multiscale_weight", "num_depth_hypotheses"},
+    "normal": {"normal_loss_weight", "normal_multiscale_weight"},
+    "optical_flow": {"optical_flow_loss_weight", "optical_flow_smoothness_weight"},
+}
 
 
 class WorldModelConfig(VLASection):
-    """The DiT world model that predicts future frames (docs/world_model.md)."""
+    """Future visual/geometric predictor (MeanFlow DiT, or ``none`` to disable)."""
 
-    ARGS = {"loss_weight": "visual_loss_weight", "num_predict_frames": "num_predict_frames",
-            "perceptual_weight": "perceptual_weight", "ssim_weight": "ssim_weight",
-            "temporal_weight": "temporal_weight", "targets": "world_model_targets"}
-    OVERRIDES = {"enabled": "enable_visual_dit",
-                 "rgb_flow_weight": "rgb_flow_weight", "geometry_loss_weight": "geometry_loss_weight",
-                 "depth_loss_weight": "depth_loss_weight", "normal_loss_weight": "normal_loss_weight",
-                 "consistency_loss_weight": "consistency_loss_weight",
-                 "depth_multiscale_weight": "depth_multiscale_weight",
-                 "normal_multiscale_weight": "normal_multiscale_weight", "multiscale_levels": "multiscale_levels",
-                 "optical_flow_loss_weight": "optical_flow_loss_weight",
-                 "optical_flow_smoothness_weight": "optical_flow_smoothness_weight",
-                 "ego_motion_enabled": "ego_motion_enabled",
-                 "ego_motion_loss_weight": "ego_motion_loss_weight",
-                 "num_depth_hypotheses": "world_model_num_depth_hypotheses"}
+    ARGS = {
+        "loss_weight": "visual_loss_weight",
+        "num_predict_frames": "num_predict_frames",
+        "perceptual_weight": "perceptual_weight",
+        "ssim_weight": "ssim_weight",
+        "temporal_weight": "temporal_weight",
+        "targets": "world_model_targets",
+    }
+    OVERRIDES = {
+        "rgb_flow_weight": "rgb_flow_weight",
+        "geometry_loss_weight": "geometry_loss_weight",
+        "depth_loss_weight": "depth_loss_weight",
+        "normal_loss_weight": "normal_loss_weight",
+        "consistency_loss_weight": "consistency_loss_weight",
+        "depth_multiscale_weight": "depth_multiscale_weight",
+        "normal_multiscale_weight": "normal_multiscale_weight",
+        "multiscale_levels": "multiscale_levels",
+        "optical_flow_loss_weight": "optical_flow_loss_weight",
+        "optical_flow_smoothness_weight": "optical_flow_smoothness_weight",
+        "ego_motion_enabled": "ego_motion_enabled",
+        "ego_motion_loss_weight": "ego_motion_loss_weight",
+        "num_depth_hypotheses": "world_model_num_depth_hypotheses",
+    }
 
-    enabled: bool = True
-    loss_weight: float | None = None       # None = HaloVLMConfig.visual_loss_weight (8.0)
-    num_predict_frames: int = 5
-    perceptual_weight: float = 0.1
-    ssim_weight: float = 0.4
-    temporal_weight: float = 0.0
-    #: what the DiT predicts; RGB/normals optional (e.g. [depth] or [depth, optical_flow])
+    #: world model predictor: meanflow_dit (from-scratch MeanFlow DiT) | none
+    choice: Literal["meanflow_dit", "none"] = "meanflow_dit"
+    #: modalities predicted per future frame: subset of [rgb, depth, normal, optical_flow]
     targets: list[Literal["rgb", "depth", "normal", "optical_flow"]] = Field(
-        default_factory=lambda: ["depth", "normal"]
+        default_factory=lambda: ["rgb"]
     )
-    rgb_flow_weight: float = 0.25
-    geometry_loss_weight: float = 1.0
-    depth_loss_weight: float = 1.0
-    normal_loss_weight: float = 1.0
-    consistency_loss_weight: float = 0.1
-    depth_multiscale_weight: float = 0.5   # Depth-Pro-style derivative losses against blurred edges
-    normal_multiscale_weight: float = 0.5
-    multiscale_levels: int = 4
-    optical_flow_loss_weight: float = 1.0
-    optical_flow_smoothness_weight: float = 0.1
-    ego_motion_enabled: bool = False
-    ego_motion_loss_weight: float = 0.5
+    #: overall weight of the world-model loss (null = 8.0)
+    loss_weight: float | None = Field(None, ge=0.0)
+    #: number of future frames rolled out per context clip
+    num_predict_frames: int = Field(5, ge=1)
+    #: RGB-only perceptual, SSIM, temporal-consistency, and optical-flow losses
+    perceptual_weight: float = Field(0.1, ge=0.0)
+    ssim_weight: float = Field(0.4, ge=0.0)
+    temporal_weight: float = Field(0.0, ge=0.0)
+    rgb_flow_weight: float = Field(0.25, ge=0.0)
+    #: depth & surface-normal geometry losses (only when depth/normal in targets)
+    geometry_loss_weight: float = Field(1.0, ge=0.0)
+    depth_loss_weight: float = Field(1.0, ge=0.0)
+    normal_loss_weight: float = Field(1.0, ge=0.0)
+    consistency_loss_weight: float = Field(0.1, ge=0.0)
+    depth_multiscale_weight: float = Field(0.5, ge=0.0)
+    normal_multiscale_weight: float = Field(0.5, ge=0.0)
+    multiscale_levels: int = Field(4, ge=1)
+    #: parallel depth rollouts paired with parallel action trajectories (only when depth in targets)
     num_depth_hypotheses: int = Field(1, ge=1)
+    #: optical-flow prediction weights (only when optical_flow in targets)
+    optical_flow_loss_weight: float = Field(1.0, ge=0.0)
+    optical_flow_smoothness_weight: float = Field(0.1, ge=0.0)
+    #: 6-DoF relative camera ego-motion SE(3) prediction head
+    ego_motion_enabled: bool = False
+    ego_motion_loss_weight: float = Field(0.5, ge=0.0)
+    #: MeanFlow DiT architecture and sampling hyperparameters
     dit: DiTConfig = Field(default_factory=DiTConfig)
-    consistency: ConsistencyConfig = Field(default_factory=ConsistencyConfig)
+
+    @model_validator(mode="after")
+    def _validate_choice(self) -> WorldModelConfig:
+        if self.choice == "none":
+            self._require_allowed_fields("model.world_model", self.choice, set())
+            return self
+        if not self.targets:
+            raise HaloVLAConfigError("model.world_model.targets must be non-empty when choice='meanflow_dit'")
+
+        allowed: set[str] = {
+            "targets",
+            "loss_weight",
+            "num_predict_frames",
+            "ego_motion_enabled",
+            "dit",
+        }
+        target_set = set(self.targets)
+        for target, fields in _TARGET_FIELDS.items():
+            if target in target_set:
+                allowed |= fields
+        if target_set & {"depth", "normal"}:
+            allowed |= {"geometry_loss_weight", "consistency_loss_weight", "multiscale_levels"}
+        if self.ego_motion_enabled:
+            allowed.add("ego_motion_loss_weight")
+        self._require_allowed_fields("model.world_model", f"targets={self.targets}", allowed)
+        return self
+
+    def model_overrides(self) -> dict[str, Any]:
+        out = super().model_overrides()
+        if "choice" in self.model_fields_set:
+            out["enable_visual_dit"] = self.choice == "meanflow_dit"
+        return out

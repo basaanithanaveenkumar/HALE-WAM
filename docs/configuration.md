@@ -2,9 +2,11 @@
 
 A run is configured in two layers:
 
-* **YAML run configs** (`configs/*.yaml`, schema `src/Halo_VLA/config/run_config.py::VLARunConfig`). They use
-  the same layout and loader as Hale-VLM: `model.vision`, `model.llm`, `model.dual_system`, ...,
-  with `inherits:`. `hale-wam-train --config <yaml>` reads one, and command-line flags override it.
+* **YAML run configs** (`configs/*.yaml`, schema `src/Halo_VLA/config/run_config.py::VLARunConfig`). Each
+  standalone YAML uses explicit single-choice `choice:` blocks (`model.vision`, `model.projector`,
+  `model.lifter`, `model.llm`, `model.action`, `model.world_model`, `model.consistency`,
+  `model.dual_system`) without `inherits:`. `hale-wam-train --config <yaml>` reads one, and
+  command-line flags override it.
 * **`HaloVLMConfig`** (`src/Halo_VLA/config/model_config.py`), the model dataclass every run builds. YAML keys
   without a CLI flag (architecture sizes) are set on it directly, as is `--model_option KEY=VALUE`.
 
@@ -18,17 +20,19 @@ hale-wam-train --config configs/examples/llm_qwen3_5_4b_base.yaml --epochs 20
 ```
 
 ```yaml
-inherits: base.yaml               # up to two levels of inheritance (child -> parent -> grandparent)
 variant: my_run
 device: cuda
 model:
-  emb_dim: 512
-  vision:   {encoder: siglip, projector_type: qformer, qformer: {num_queries: 32}}
-  llm:      {backbone: gemma4-e4b, use_lora: true, lora_r: 16, attn_implementation: eager}
-  action:   {action_dim: 7, state_dim: 8, chunk_size: 16}
-  world_model: {enabled: true, num_predict_frames: 5}
-  dual_system: {preset: openhelix, async_steps: 10}
-train:  {epochs: 20, batch_size: 8, lr: 1.0e-4, checkpoint: {dir: checkpoints/run1}, ray: {enabled: false}}
+  latent_dim: 512                 # shared VLA latent width (maps to HaloVLMConfig.emb_dim)
+  vision:   {choice: siglip, image_size: 224}
+  projector: {choice: qformer, qformer: {num_queries: 32}}
+  lifter:   {choice: none}
+  llm:      {choice: gemma4-e4b, use_lora: true, lora_r: 16, attn_implementation: eager}
+  action:   {choice: halo_flow, action_dim: 7, state_dim: 8, chunk_size: 16}
+  world_model: {choice: meanflow_dit, targets: [rgb], num_predict_frames: 5}
+  consistency: {choice: none}
+  dual_system: {choice: openhelix, async_steps: 10}
+train:  {epochs: 20, batch_size: 8, lr: 1.0e-4, checkpoint: {dir: checkpoints/run1}}
 data:   {dataset: droid, droid: {data_root: /data/droid_100}, webdataset: {enabled: false}}
 eval:   {val_fraction: 0.05}
 logging: {tensorboard_dir: runs}
@@ -37,26 +41,18 @@ viz:    {every_n_steps: 100}
 
 | section | contents | reaches |
 |---|---|---|
-| `model` | `emb_dim`, `decoder`, `moe`, `vision` (`vit` / `qformer` / `gated_cross_attention`), `llm`, `action` (+ `flow`), `world_model` (+ `dit`), `dual_system` | CLI flags + `HaloVLMConfig` |
+| `model` | `latent_dim` (`emb_dim`) plus single-choice slots: `vision` (`halo_vit` / pretrained / `none`), `projector` (`mlp` / `qformer` / `gated_cross_attention` / `none`), `lifter`, `llm` (`halo_decoder` / `halo_mot` / HF / Omni), `action` (`halo_flow` / `rt2_tokens` / `both`), `world_model` (`meanflow_dit` / `none`), `consistency` (`depth_action` / `none`), `dual_system` | CLI flags + `HaloVLMConfig` |
 | `train` | epochs, batch size, optimiser, `resume`, `checkpoint`, `nproc` | CLI flags |
 | `data` | `dataset` (`eo` / `moma` / `droid`), `droid` (also `normalize`, `frame_cache_dir`, `all_moments`: [behaviour cloning](behaviour_cloning.md)), `moma`, `webdataset` | CLI flags |
 | `eval`, `logging`, `viz` | validation split, TensorBoard, training GIFs | CLI flags |
 
 Rules:
 
-* **Validation.** Every key is validated: unknown keys, unknown LLM backbones, bad encoders and
-  invalid dual-system combinations fail at load time.
-* **Precedence.** Only keys present in the YAML chain are forwarded. Anything else keeps the
-  script's or the dataclass's own default, and command-line flags override the YAML.
-* **Defaults.** `configs/base.yaml` matches the CLI defaults except `train.grad_accum_steps` (32)
-  and `train.action_loss_weight` (2.0).
-* **`model.llm`.** Same fields as Hale-VLM's (`backbone`, `use_lora` > `freeze_llm` > full,
-  `lora_*`, `checkpoint`). `backbone: null` keeps the built-in decoder.
-* **`model.dual_system`.** `preset` (`none`, `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`,
-  `dexvla`, `openhelix`, `custom`) plus any preset field as an override. `--dual_system_option`
-  flags merge on top. See `docs/dual_system.md`.
-* **Provenance.** The resolved YAML (inheritance applied, plus the command line) is saved as
-  `<ckpt_dir>/run_config.yaml`.
+* **Single choice & strict validation.** Every slot under `model` picks one `choice`. Unknown keys, unknown backbones, inactive sibling blocks (e.g. `halo_decoder` alongside `lfm3-1.7b-base`, or `halo_vit` alongside `fastvit_t8`), `depth_action` consistency without `depth` in `world_model.targets`, and invalid dual-system combinations fail immediately with `HaloVLAConfigError`.
+* **Precedence.** Only active keys set in the YAML are forwarded; command-line flags override the YAML.
+* **`model.llm`.** Pick `halo_decoder` (from-scratch causal transformer + optional MoE), `halo_mot` (Mixture of Transformers), or any registered pretrained LLM / Omni (`lfm3-1.7b-base`, `lfm3-1.7b`, `lfm3-omni-2b`, `qwen3.5-4b-base`, etc.).
+* **`model.dual_system`.** `choice` (`none`, `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`, `dexvla`, `openhelix`, `custom`) plus preset overrides. `--dual_system_option` flags merge on top. See `docs/dual_system.md`.
+* **Standalone configs.** Every YAML under `configs/` is self-contained (no `inherits:`). The resolved YAML plus CLI flags is saved as `<ckpt_dir>/run_config.yaml`.
 
 Shipped configs:
 

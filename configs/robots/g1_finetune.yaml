@@ -3,131 +3,70 @@
 variant: halo_vla_g1_finetune
 device: null
 model:
-  emb_dim: 512
-  pos_encoding: rope
-  rope_theta: 10000.0
-  max_position_embeddings: 2000
-  gradient_checkpointing: true
-  decoder:
-    num_layers: 8
-    num_heads: 16
-    mlp_dim: 512
-    dropout: 0.0
-  moe:
-    enabled: true
-    hid_scale: 1.2
-    num_routed_experts: 6
-    top_k: 2
-    num_shared_experts: 2
+  latent_dim: 512
   vision:
-    encoder: fastvit_t8
-    model_id: null
+    choice: fastvit_t8
     image_size: 224
-    freeze_encoder: null
     pretrained: true
-    projector_type: mlp
-    projector_vision_dim: null
-    projector_llm_dim: null
-    lifting:
-      type: bevformer
-      resolution:
-      - 12
-      - 12
-      - 4
-      x_bounds:
-      - 0.1
-      - 1.3
-      y_bounds:
-      - -0.6
-      - 0.6
-      z_bounds:
-      - -0.3
-      - 0.7
-      out_channels: null
-      lift_channels: 128
-      num_layers: 2
-      num_heads: 4
-      depth_bins: 16
-      default_fov_deg: 70.0
-      output_triplanes: true
-    vit:
-      patch_size: 16
-      num_layers: 6
-      num_heads: 16
-      mlp_dim: 512
-      dropout: 0.0
-    qformer:
-      num_queries: 32
-      hidden_dim: null
-      num_layers: 2
-      num_heads: 8
-      cross_attention_freq: 1
-      ffn_mult: 4
-      dropout: 0.0
-    gated_cross_attention:
-      num_latents: 32
-      hidden_dim: null
-      num_layers: 2
-      num_heads: 8
-      ffn_mult: 4
-      dropout: 0.0
-      gate_init: 1.0
-  mot:
-    enabled: false
+  projector:
+    choice: mlp
+  lifter:
+    choice: bevformer
+    resolution:
+    - 12
+    - 12
+    - 4
+    x_bounds:
+    - 0.1
+    - 1.3
+    y_bounds:
+    - -0.6
+    - 0.6
+    z_bounds:
+    - -0.3
+    - 0.7
+    lift_channels: 128
+    num_layers: 2
+    num_heads: 4
+    depth_bins: 16
+    default_fov_deg: 70.0
+    output_triplanes: true
   llm:
-    backbone: lfm3-1.7b
-    model_id: null
-    checkpoint: null
+    choice: lfm3-1.7b
     dtype: bfloat16
     use_lora: true
     freeze_llm: true
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
-    lora_target_modules: null
     lora_train_embeddings: true
     gradient_checkpointing: false
     attn_implementation: sdpa
-    trust_remote_code: null
-    omni_allow_lifting_before_projector: false
   action:
+    choice: halo_flow
     action_dim: 29
     state_dim: 29
     chunk_size: 16
-    decoding: flow
-    token_bins: 256
-    hidden_dims:
-    - 512
-    - 256
-    dropout: 0.1
-    use_layernorm: true
     state_hidden_dims:
     - 256
     - 512
     state_dropout: 0.1
-    flow:
+    halo_flow:
       hidden_dim: 1024
       time_embed_dim: 128
       num_ode_steps: 24
       prediction: data
       sde_enabled: false
-      sde_sigma: 0.15
-      sde_schedule: cosine
       num_trajectories: 1
   world_model:
-    enabled: true
+    choice: meanflow_dit
     targets:
     - rgb
-    loss_weight: null
     num_predict_frames: 5
+    ego_motion_enabled: false
     perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.0
-    ego_motion_enabled: false
-    ego_motion_loss_weight: 0.5
-    optical_flow_loss_weight: 1.0
-    optical_flow_smoothness_weight: 0.1
-    num_depth_hypotheses: 1
     dit:
       patch_size: 8
       hidden_size: 512
@@ -140,14 +79,10 @@ model:
       meanflow_time_std: 1.6
       meanflow_adaptive_power: 0.5
       meanflow_adaptive_eps: 0.001
-    consistency:
-      enabled: true
-      weight: 1.0
-      warmup_steps: 2000
-      ramp_steps: 2000
-      detach_depth: true
+  consistency:
+    choice: none
   dual_system:
-    preset: none
+    choice: none
 train:
   epochs: 2
   batch_size: 4

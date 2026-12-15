@@ -1,44 +1,78 @@
-"""Vision tower, spatial lifting, and projector."""
+"""``model.vision``: single choice of vision encoder (``halo_vit``, pretrained tower, or ``none``)."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
+from Halo_VLA.exceptions import HaloVLAConfigError
 
-from .gated_cross_attention_config import GatedCrossAttentionConfig
-from .lifting_config import LiftingConfig
-from .qformer_config import QFormerConfig
 from .vit_config import ViTConfig
+
+#: Registered non-ViT encoder names allowed without importing heavy model backends prematurely.
+PRETRAINED_VISION_CHOICES: frozenset[str] = frozenset({
+    "siglip",
+    "siglip2",
+    "clip",
+    "dinov2_small",
+    "dinov2_base",
+    "internvit_300m",
+    "fastvit_t8",
+    "fastvit_sa12",
+    "convnext_tiny",
+    "eva02_tiny",
+    "timm",
+})
 
 
 class VisionConfig(VLASection):
-    """Vision tower, optional 2D -> 3D/BEV lifting, and trainable projector."""
+    """Single-choice vision tower configuration."""
 
     ARGS = {
-        "encoder": "vision_encoder",
         "model_id": "vision_model_id",
         "freeze_encoder": "vision_freeze",
-        "projector_type": "projector_type",
     }
     OVERRIDES = {
         "image_size": "img_size",
         "pretrained": "vision_pretrained",
-        "projector_vision_dim": "proj_vision_dim",
-        "projector_llm_dim": "proj_llm_dim",
     }
 
-    encoder: str = "vit"
+    #: vision tower: halo_vit (from scratch) | fastvit_t8 | fastvit_sa12 | siglip | dinov2_* | none (Omni)
+    choice: str = "halo_vit"
+    #: input image resolution (HxW)
+    image_size: int = Field(224, gt=0)
+    #: HF repo or timm model name override (required for choice=timm)
     model_id: str | None = None
+    #: load pretrained weights (false for offline tests)
     pretrained: bool = True
-    image_size: int = 224
+    #: null: frozen for pretrained towers, trained for halo_vit
     freeze_encoder: bool | None = None
-    projector_type: Literal["mlp", "qformer", "gated_cross_attention"] = "mlp"
-    projector_vision_dim: int | None = None
-    projector_llm_dim: int | None = None
-    lifting: LiftingConfig = Field(default_factory=LiftingConfig)
-    vit: ViTConfig = Field(default_factory=ViTConfig)
-    qformer: QFormerConfig = Field(default_factory=QFormerConfig)
-    gated_cross_attention: GatedCrossAttentionConfig = Field(default_factory=GatedCrossAttentionConfig)
+    #: settings used only when choice=halo_vit
+    halo_vit: ViTConfig = Field(default_factory=ViTConfig)
+
+    @model_validator(mode="after")
+    def _validate_choice(self) -> VisionConfig:
+        valid = {"none", "halo_vit", *PRETRAINED_VISION_CHOICES}
+        if self.choice not in valid:
+            raise HaloVLAConfigError(
+                f"unknown vision choice {self.choice!r}; choose one of {sorted(valid)}"
+            )
+        if self.choice == "none":
+            self._require_allowed_fields("model.vision", self.choice, set())
+        elif self.choice == "halo_vit":
+            self._require_allowed_fields("model.vision", self.choice, {"image_size", "freeze_encoder", "halo_vit"})
+        else:
+            self._require_allowed_fields(
+                "model.vision", self.choice, {"image_size", "model_id", "pretrained", "freeze_encoder"}
+            )
+            if self.choice == "timm" and not self.model_id:
+                raise HaloVLAConfigError("model.vision choice='timm' requires model.vision.model_id")
+        return self
+
+    def train_arguments(self) -> dict[str, Any]:
+        out = super().train_arguments()
+        if "choice" in self.model_fields_set and self.choice != "none":
+            out["vision_encoder"] = "vit" if self.choice == "halo_vit" else self.choice
+        return out

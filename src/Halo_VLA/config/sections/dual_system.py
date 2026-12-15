@@ -1,4 +1,4 @@
-"""``model.dual_system``: slow System 2 / fast System 1 (docs/dual_system.md)."""
+"""``model.dual_system``: single choice of System 2 / System 1 architecture (``none`` or preset)."""
 
 from __future__ import annotations
 
@@ -12,20 +12,10 @@ PRESET_NAMES = ("none", "custom", "basic", "lcb", "dp_vla", "hirt", "robodual", 
 
 
 class DualSystemSection(VLASection):
-    """``preset`` picks a published design (or ``none`` / ``custom``); every other field set here
-    overrides that preset (``dual_system.config.DualSystemConfig``). Unset fields keep the
-    preset's value.
+    """Dual-system preset (``choice``) and optional overrides for its System 1 fast policy."""
 
-    YAML example::
-
-        model:
-          dual_system:
-            preset: openhelix
-            async_steps: 60
-            prealign_steps: 1000
-    """
-
-    preset: Literal[PRESET_NAMES] = "none"
+    #: dual-system preset: none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
+    choice: Literal[PRESET_NAMES] = "none"
     latent: Literal["act_token", "multi_act", "last_hidden", "pooled", "language", "middle_layer"] | None = None
     num_act_tokens: int | None = None
     multi_act_with_language: bool | None = None
@@ -48,20 +38,23 @@ class DualSystemSection(VLASection):
     system1_checkpoint: str | None = None
 
     def options(self) -> dict[str, Any]:
-        """Preset overrides given in the YAML (``null`` is kept: it can mean "no resampler")."""
-        return {k: v for k, v in self.explicitly_set().items() if k != "preset"}
+        """Preset overrides given in YAML (``null`` kept: e.g. ``obs_resampler_tokens: null``)."""
+        return {k: v for k, v in self.explicitly_set().items() if k != "choice"}
 
     @model_validator(mode="after")
     def _resolves(self) -> DualSystemSection:
+        if self.choice == "none":
+            self._require_allowed_fields("model.dual_system", self.choice, set())
+            return self
         from Halo_VLA.dual_system.config import resolve_dual_system_config
 
-        resolve_dual_system_config(self.preset, self.options() or None)  # raises on bad combinations
+        resolve_dual_system_config(self.choice, self.options() or None)
         return self
 
     def train_arguments(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
-        if "preset" in self.model_fields_set:
-            out["dual_system"] = self.preset
+        if "choice" in self.model_fields_set:
+            out["dual_system"] = self.choice
         options = self.options()
         if options:
             out["dual_system_option"] = [f"{k}={'none' if v is None else v}" for k, v in options.items()]

@@ -1,26 +1,39 @@
 """Shared machinery of the Halo-VLA run-config sections.
 
-Every section knows how its fields reach the training script: as a ``scripts/train.py``
-argument (``ARGS``: field -> argparse dest) or as a ``HaloVLMConfig`` field the CLI does not
-expose (``OVERRIDES``: field -> dataclass field). Only fields a YAML file actually sets are
-forwarded, so the CLI's and the dataclass's own defaults stay the single source of truth and
-command-line flags still override the YAML.
+Every section knows how its fields reach ``scripts/train.py``: as an argparse argument
+(``ARGS``: field -> dest) or a ``HaloVLMConfig`` override (``OVERRIDES``: field -> field).
+Only fields explicitly set in YAML are forwarded, and unused fields for an inactive ``choice``
+raise :class:`HaloVLAConfigError`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any, ClassVar
 
 from hale_core.config.sections.common import StrictModel
 
+from Halo_VLA.exceptions import HaloVLAConfigError
+
 
 class VLASection(StrictModel):
-    """A run-config section that maps its explicitly set fields onto train.py / HaloVLMConfig."""
+    """Run-config section that maps explicitly set fields and rejects inactive sibling fields."""
 
     #: field -> ``scripts/train.py`` argparse dest.
     ARGS: ClassVar[dict[str, str]] = {}
     #: field -> ``HaloVLMConfig`` field (architecture settings without a CLI flag).
     OVERRIDES: ClassVar[dict[str, str]] = {}
+
+    def _require_allowed_fields(self, slot: str, choice: str, allowed: Iterable[str]) -> None:
+        """Raise :class:`HaloVLAConfigError` if the user configured fields unused by ``choice``."""
+        allowed_set = set(allowed)
+        unused = sorted((self.model_fields_set - {"choice"}) - allowed_set)
+        if unused:
+            allowed_str = ", ".join(sorted(allowed_set)) if allowed_set else "none"
+            raise HaloVLAConfigError(
+                f"{slot} choice={choice!r} does not accept unused field(s) {unused}; "
+                f"allowed fields: [{allowed_str}]"
+            )
 
     def explicitly_set(self) -> dict[str, Any]:
         """Fields given in the YAML (or constructor), excluding nested sections."""

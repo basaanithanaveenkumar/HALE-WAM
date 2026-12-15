@@ -12,12 +12,13 @@ hale-wam-train --config configs/droid/droid_one_episode.yaml --model_option use_
 
 | Decoder | Config |
 |---|---|
-| single causal transformer (default) | `model.mot.enabled: false`, `model.llm.backbone: null` |
-| Mixture of Transformers | `model.mot.enabled: true` |
-| pretrained LLM | `model.llm.backbone: <name>` |
+| single causal transformer | `model.llm.choice: halo_decoder` |
+| Mixture of Transformers | `model.llm.choice: halo_mot` |
+| pretrained LLM | `model.llm.choice: <name>` |
 
-Setting both `mot.enabled` and `llm.backbone` is an error. MoT takes its layers, heads, widths
-and feed-forward type from `model.decoder` and `model.moe`.
+Because `model.llm.choice` picks one decoder, `halo_decoder` / `halo_mot` vs a pretrained LLM are
+mutually exclusive. Both `halo_decoder` and `halo_mot` read layer, head, positional encoding,
+and MoE settings from `model.llm.halo_decoder`.
 
 ## Idea
 

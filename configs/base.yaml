@@ -7,185 +7,95 @@
 # complete standalone default (no `inherits:` used anywhere in configs/). Command-line flags still win.
 # Field reference: docs/configuration.md.
 # ============================================================
-
 variant: halo_vla
-device: null                      # null = cuda if available, else cpu
-
+device: null                      # null = cuda/mps if available, else cpu
 model:
-  emb_dim: 512                    # width of the vision / action / video spaces
-  pos_encoding: rope              # rope | learned (built-in decoder only)
-  rope_theta: 10000.0
-  max_position_embeddings: 2000   # table size when pos_encoding is learned
-  gradient_checkpointing: true
-
-  decoder:                        # built-in decoder (ignored when llm.backbone is set)
-    num_layers: 8
-    num_heads: 16
-    mlp_dim: 512
-    dropout: 0.0
-  moe:                            # DeepSeekMoE feed-forwards of the built-in decoder
-    enabled: true
-    hid_scale: 1.2
-    num_routed_experts: 6
-    top_k: 2
-    num_shared_experts: 2
-
+  latent_dim: 512                 # shared VLA latent width (vision/state/action/world/LLM bridges)
   vision:
-    encoder: vit                  # vit | siglip | siglip2 | clip | dinov2_* | internvit_300m |
-                                  # fastvit_* | convnext_* | eva02_* | timm | any registered name
-    model_id: null                # encoder repo / timm name (null: the registered default)
-    image_size: 224
-    freeze_encoder: null          # null: frozen for pretrained encoders, trained for vit
-    pretrained: true              # false for offline tests with random weights
-    projector_type: mlp           # mlp | qformer | gated_cross_attention
-    projector_vision_dim: null
-    projector_llm_dim: null
-    lifting:                      # 2D -> 3D / BEV lifting, docs/lifting.md; `none` disables it
-      type: none                  # none | simple_bev | mlp_view | depth_warp | lift_splat |
-                                  # bevformer | tpvformer | tiim | alpamayo
-      resolution: [12, 12, 4]     # X, Y, Z cells; image tokens become X * Y
-      x_bounds: [0.1, 1.3]
-      y_bounds: [-0.6, 0.6]
-      z_bounds: [-0.3, 0.7]
-      out_channels: null
-      lift_channels: 128
-      num_layers: 2
-      num_heads: 4
-      depth_bins: 16
-      default_fov_deg: 70.0
-      output_triplanes: true
-    vit:
+    choice: halo_vit              # halo_vit (from scratch) | fastvit_t8 | siglip | dinov2_* | none (Omni)
+    image_size: 224               # input RGB height & width
+    halo_vit:
       patch_size: 16
       num_layers: 6
       num_heads: 16
       mlp_dim: 512
       dropout: 0.0
-    qformer:
-      num_queries: 32
-      hidden_dim: null
-      num_layers: 2
-      num_heads: 8
-      cross_attention_freq: 1
-      ffn_mult: 4
-      dropout: 0.0
-    gated_cross_attention:
-      num_latents: 32
-      hidden_dim: null
-      num_layers: 2
-      num_heads: 8
-      ffn_mult: 4
-      dropout: 0.0
-      gate_init: 1.0
-
-  # The decoder is one of three; set at most one of mot.enabled and llm.backbone:
-  #   built-in single causal transformer   (default: both off)
-  #   mixture of transformers              mot.enabled: true
-  #   a pretrained LLM                     llm.backbone: <name>
-  mot:
-    enabled: false                # context, world and action experts with one joint attention
-
+  projector:
+    choice: mlp                   # mlp | qformer | gated_cross_attention | none (Omni)
+  lifter:
+    choice: none                  # none | tpvformer | bevformer | depth_warp | lift_splat | ...
   llm:
-    backbone: lfm3-1.7b-base      # default VLA LLM backbone; or lfm3-1.7b, lfm3-omni-2b, null (built-in),
-                                  # qwen3.5-4b-base, gemma4-e4b, ministral3-3b, cosmos-reason2-2b,
-                                  # lfm2.5-vl-1.6b, smolvlm2-500m, smollm3-3b, qwen3-1.7b, ...
-    model_id: null
-    checkpoint: null              # HaloDiffusionLLM .pt for hale-* backbones
-    dtype: bfloat16
-    use_lora: true                # use_lora > freeze_llm > full fine-tuning (as in Hale-VLM)
+    choice: lfm3-1.7b-base        # halo_decoder | halo_mot | lfm3-1.7b-base | lfm3-1.7b | lfm3-omni-2b | ...
+    dtype: bfloat16               # float32 | float16 | bfloat16
+    use_lora: true                # LoRA adapters; set false for frozen/full fine-tuning
     freeze_llm: true
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
-    lora_target_modules: null     # null = the backbone's registered targets
-    lora_train_embeddings: true   # learn <image> / <halo_action> / <state> / <halo_world_video>
+    lora_train_embeddings: true   # train special tokens (<image>, <halo_action>, <state>, <halo_world_video>)
     gradient_checkpointing: false
-    attn_implementation: sdpa     # Gemma: eager
-    trust_remote_code: null       # null = auto for lfm3-* (auto_map custom modelling code)
-    omni_allow_lifting_before_projector: false   # Omni: lift before multi_modal_projector
-
+    attn_implementation: sdpa     # sdpa | eager (use eager for Gemma)
   action:
-    action_dim: 32
-    state_dim: 32
-    chunk_size: 16
-    decoding: flow                # flow | tokens | both
-    token_bins: 256
-    hidden_dims: [512, 256]
-    dropout: 0.1
-    use_layernorm: true
-    state_hidden_dims: [256, 512]
+    choice: halo_flow             # halo_flow | rt2_tokens | both
+    action_dim: 32                # control vector dimensionality
+    state_dim: 32                 # proprioceptive state dimensionality
+    chunk_size: 16                # action horizon per step
+    state_hidden_dims: [256, 512] # state encoder MLP widths
     state_dropout: 0.1
-    flow:
-      hidden_dim: 1024
-      time_embed_dim: 128
-      num_ode_steps: 24
-      prediction: data            # the head outputs the clean chunk ("velocity": older checkpoints)
-      sde_enabled: false
-      sde_sigma: 0.15
-      sde_schedule: cosine
-      num_trajectories: 1
-
-  world_model:                    # DiT future-frame predictor (docs/world_model.md)
-    enabled: true
-    # What the DiT predicts. The code default is [depth, normal] (docs/geometry_targets.md), which
-    # needs teacher labels: DROID data with data.droid.geometry_cache_dir. This file trains on EO,
-    # which has none, so it asks for RGB explicitly.
-    targets: [rgb]
-    loss_weight: null             # null = 8.0 (HaloVLMConfig.visual_loss_weight)
+    halo_flow:
+      hidden_dim: 1024            # flow velocity MLP width
+      time_embed_dim: 128         # flow timestep embedding dim
+      num_ode_steps: 24           # inference Euler integration steps
+      prediction: data            # data | velocity
+      sde_enabled: false          # true turns sampling ODE into stochastic SDE for RL
+      num_trajectories: 1         # parallel candidate action chunks
+  world_model:
+    choice: meanflow_dit          # meanflow_dit | none
+    targets: [rgb]                # subset of [rgb, depth, normal, optical_flow]
     num_predict_frames: 5
+    ego_motion_enabled: false     # 6-DoF relative camera SE(3) prediction head
     perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.0
-    ego_motion_enabled: false
-    ego_motion_loss_weight: 0.5
-    optical_flow_loss_weight: 1.0
-    optical_flow_smoothness_weight: 0.1
-    num_depth_hypotheses: 1
     dit:
       patch_size: 8
       hidden_size: 512
       depth: 8
       num_heads: 8
       mlp_ratio: 4.0
-      num_sample_steps: 4         # MeanFlow steps per predicted frame (1 = one jump)
-      meanflow_ratio: 0.25        # share of samples with r < t; the rest are flow matching
-      meanflow_time_mean: 0.0     # logit-normal times
-      meanflow_time_std: 1.6      # broad, so times near the noise end are trained too
-      meanflow_adaptive_power: 0.5   # loss weight 1/(error+eps)^power; 0 = plain MSE
-      meanflow_adaptive_eps: 1.0e-3
-    consistency:                  # depth-action alignment enabled by default (active with sim depth + kinematics)
-      enabled: true
-      weight: 1.0
-      warmup_steps: 2000
-      ramp_steps: 2000
-      detach_depth: true
-
-  dual_system:                    # docs/dual_system.md; configs/dual_system/*.yaml
-    preset: none                  # none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
-
+      num_sample_steps: 4         # MeanFlow steps per future frame
+      meanflow_ratio: 0.25        # fraction with r < t; remainder is standard flow matching
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+  consistency:
+    choice: none                  # depth_action (requires depth in world_model.targets) | none
+  dual_system:
+    choice: none                  # none | basic | lcb | dp_vla | hirt | robodual | dexvla | openhelix | custom
 train:
   epochs: 5
   batch_size: 1
-  lr: 1.0e-4
+  lr: 0.0001
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 32
   action_loss_weight: 2.0
-  precision: auto                 # auto | fp32 | bf16 | fp16 (auto picks bf16 on MPS & Ampere+ CUDA)
-  resume: null                    # checkpoint .pt
+  precision: auto
+  resume: null
   checkpoint:
     dir: checkpoints
-    every_n_steps: 100            # counted in epochs; the last epoch is always saved
-    keep_last: 3                  # 0 = keep all
-  nproc: 0                        # DDP processes: 0 = every visible CUDA GPU (docs/distributed.md)
-
+    every_n_steps: 100
+    keep_last: 3
+  nproc: 0
 data:
-  dataset: eo                     # eo | moma | droid | hf_stream (never `language` by default)
-  subset: interleave-temporal     # EO-Data1.5M subset
+  dataset: eo
+  subset: interleave-temporal
   num_workers: 4
   max_seq_len: 256
-  max_samples: 2000               # null = the whole dataset
+  max_samples: 2000
   language:
-    enabled: false                # language dream disabled by default
+    enabled: false
   hf_stream:
     robot: aloha
     repo_id: null
@@ -196,9 +106,9 @@ data:
   droid:
     data_root: null
     camera: observation.images.exterior_image_1_left
-    normalize: false              # standardise actions and states per joint (behaviour cloning)
-    frame_cache_dir: null         # decode videos once into this folder instead of holding them in memory
-    all_moments: false            # include the first and last moments of each episode
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
   moma:
     data_root: null
     camera: head
@@ -213,26 +123,23 @@ data:
     convert_workers: 0
     shuffle_buffer: 1000
     overwrite: false
-
 eval:
-  val_fraction: 0.0               # hold out this share of the training samples (0 = off)
+  val_fraction: 0.0
   val_seed: 0
   every_n_epochs: 1
   max_batches: null
   flow_steps: null
-
 logging:
   log_every: 10
-  tensorboard_dir: runs           # "" disables TensorBoard
-  tb_run_name: ""
+  tensorboard_dir: runs
+  tb_run_name: ''
   tb_image_every: 10
-
 viz:
-  every_n_steps: 10               # training GIFs; 0 = off
-  every_epoch: true               # render quadrant.gif, rollout_model_view.gif, rollout_task.gif every epoch
+  every_n_steps: 10
+  every_epoch: true
   quadrant: true
   rollout_model_view: true
   rollout_task: true
   max_videos: 4
-  pace: 1.0                       # above 1 is slower
-  diffusion_steps: null           # MeanFlow steps in the GIFs (null = world_model.dit.num_sample_steps)
+  pace: 1.0
+  diffusion_steps: null
