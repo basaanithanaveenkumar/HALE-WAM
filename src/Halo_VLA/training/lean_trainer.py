@@ -167,7 +167,7 @@ def train_lean(args: argparse.Namespace) -> None:
         optimizer.zero_grad()
 
         for number, batch in enumerate(train_loader, 1):
-            batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
+            batch = {k: v.to(device, non_blocking=True) if torch.is_tensor(v) else v for k, v in batch.items()}
             last_batch = batch
             if number == 1 and epoch == 1:
                 records.first_sample(batch, tokenizer)
