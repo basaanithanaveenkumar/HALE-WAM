@@ -37,3 +37,5 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
   end-to-end 4-stage recipe, live bug fixes, PPO collapse ablations, and 4-quadrant BC vs RL MuJoCo rollouts.
 - [PPO with a plug-and-play VLM reward generator](../ppo_vlm_reward.md) —
   `VLM_MODELS` (`LiquidAI/LFM3-VL-2B`, Qwen-VL, SmolVLM2) + `REWARD_JUDGES` for PPO.
+- [Stochastic Flow-Matching SDEs for Multi-Trajectory RL & Depth Consistency](../../project-page/blog/sde-flow-rl/index.html) —
+  ODE→SDE Gaussian log-probabilities across `N` trajectories, `N` depth maps (RGB/normals omissible), `EgoMotionHead`, `OpticalFlowLoss`, Mac MPS `bf16` vs `fp16` benchmarks, and flow-RL references.

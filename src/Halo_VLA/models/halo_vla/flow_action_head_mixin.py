@@ -2,6 +2,8 @@
 
 import torch
 
+from Halo_VLA.nn.heads.sde_flow_sampler import SDEFlowSampler
+
 
 class FlowActionHeadMixin:
     """Flow-matching action head of HaloVLM: training loss and Euler ODE sampling.
@@ -97,18 +99,13 @@ class FlowActionHeadMixin:
     # Inference: integrate the learned velocity from noise (t = 0) to an action (t = 1).
     @torch.no_grad()
     def sample_actions(self, action_hiddens, num_steps=None):
-        """Sample action chunks with Euler integration.
-
-        Args:
-            action_hiddens: ``[B, n_act, emb_dim]`` from the decoder, or ``None``.
-            num_steps: integration steps; ``config.flow_num_ode_steps`` when ``None``.
-
-        Returns:
-            ``[B, n_act, chunk_size, action_dim]``, or ``None`` without action tokens.
-        """
-        # Nothing to decode when the prompt had no action token.
+        """Sample action chunks with Euler ODE integration (or SDE when ``flow_sde_enabled``)."""
         if action_hiddens is None:
             return None
+
+        if getattr(self.config, "flow_sde_enabled", False):
+            sde = self.sample_actions_sde(action_hiddens, num_trajectories=1, num_steps=num_steps)
+            return sde["trajectories"][:, 0]
 
         if num_steps is None:
             num_steps = self.flow_num_ode_steps
@@ -136,3 +133,64 @@ class FlowActionHeadMixin:
         # 4. Back to [timestep, degree of freedom].
         action_preds = x.view(B, n_act, self.action_chunk_size, self.action_dim)
         return action_preds
+
+    def _sde_sampler(
+        self,
+        num_steps: int | None = None,
+        sigma: float | None = None,
+        schedule: str | None = None,
+    ) -> SDEFlowSampler:
+        return SDEFlowSampler(
+            num_steps=num_steps or self.flow_num_ode_steps,
+            sigma=float(getattr(self.config, "flow_sde_sigma", 0.15) if sigma is None else sigma),
+            schedule=str(getattr(self.config, "flow_sde_schedule", "cosine") if schedule is None else schedule),
+        )
+
+    @torch.no_grad()
+    def sample_actions_sde(
+        self,
+        action_hiddens: torch.Tensor | None,
+        num_trajectories: int | None = None,
+        num_steps: int | None = None,
+        sigma: float | None = None,
+        schedule: str | None = None,
+    ) -> dict[str, torch.Tensor] | None:
+        """Sample ``N`` stochastic SDE action trajectories with exact Gaussian step log-probs."""
+        if action_hiddens is None:
+            return None
+        B, n_act, D = action_hiddens.shape
+        n_traj = int(num_trajectories or getattr(self.config, "flow_num_trajectories", 4))
+        flat_dim = self.action_chunk_size * self.action_dim
+        sampler = self._sde_sampler(num_steps=num_steps, sigma=sigma, schedule=schedule)
+        raw = sampler.sample(
+            self.flow_matching_action_decoder,
+            action_hiddens.view(B * n_act, D),
+            flat_dim,
+            n_trajectories=n_traj,
+        )
+        steps_plus_one = raw["chain"].size(2)
+        return {
+            "trajectories": raw["samples"].view(B, n_act, n_traj, self.action_chunk_size, self.action_dim).permute(0, 2, 1, 3, 4),
+            "log_probs": raw["log_probs"].view(B, n_act, n_traj).permute(0, 2, 1),
+            "probs": raw["probs"].view(B, n_act, n_traj).permute(0, 2, 1),
+            "entropy": raw["entropy"].view(B, n_act, n_traj).permute(0, 2, 1),
+            "chain": raw["chain"].view(B, n_act, n_traj, steps_plus_one, flat_dim).permute(0, 2, 1, 3, 4),
+        }
+
+    def evaluate_action_sde_log_prob(
+        self,
+        action_hiddens: torch.Tensor,
+        chain: torch.Tensor,
+        sigma: float | None = None,
+        schedule: str | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Differentiable Gaussian SDE trajectory log-probs for PPO/GRPO policy updates."""
+        B, n_traj, n_act, steps_plus_one, flat_dim = chain.shape
+        D = action_hiddens.size(-1)
+        sampler = self._sde_sampler(num_steps=steps_plus_one - 1, sigma=sigma, schedule=schedule)
+        lp, ent = sampler.evaluate_log_prob(
+            self.flow_matching_action_decoder,
+            action_hiddens.view(B * n_act, D),
+            chain.permute(0, 2, 1, 3, 4).reshape(B * n_act, n_traj, steps_plus_one, flat_dim),
+        )
+        return lp.view(B, n_act, n_traj).permute(0, 2, 1), ent.view(B, n_act, n_traj).permute(0, 2, 1)

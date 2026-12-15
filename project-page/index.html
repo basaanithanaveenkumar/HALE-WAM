@@ -134,6 +134,7 @@
                 <tr><th scope="row">SigLIP variant (<code>siglip-base-patch16-224</code>)</th><td>1,888.76M total / 329.22M trainable (17.4%)</td></tr>
                 <tr><th scope="row">Stage 1 smoke (<code>egodex_rfm</code>, MPS, b=1)</th><td>Step 1 <code>5.13/2.16</code> → Step 2 <code>3.61/2.75</code> (lang/vis)</td></tr>
                 <tr><th scope="row">MeanFlow 5-frame DiT (DROID, M4 MPS)</th><td><strong>88 ms</strong> (1 step, 22.28 dB) · <strong>341 ms</strong> (4 steps, 22.29 dB)</td></tr>
+                <tr><th scope="row">M4 MPS mixed precision (<code>lean_trainer</code>, 20 steps)</th><td><strong><code>bf16</code></strong> <code>3.829→2.288</code> (497ms) · <code>fp16</code> <code>2.311</code> (517ms) · <code>fp32</code> <code>2.305</code> (431ms)</td></tr>
               </tbody>
             </table>
             <p class="note">Copy-last-frame DROID baseline scores <code>21.65 dB</code>. 4 MeanFlow steps preserve crisp gripper edges.</p>
@@ -304,6 +305,8 @@ uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small
           <li><strong>Depth Anything 3 (DA3)</strong> — ByteDance Seed, <em>Depth Anything 3: Recovering the Visual Space from Any Views</em> (2025). <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">GitHub</a>. Apache-2.0 geometry teacher producing HALE-WAM's sharp metric depth and surface-normal labels.</li>
           <li><strong>VITA-WAM</strong> — Zhao, Gao et al., <em>VITA-WAM</em> (2026). <a href="https://arxiv.org/abs/2611.31195">arXiv:2611.31195</a> · <a href="https://github.com/ucd-dare/VITA-WAM">GitHub</a>. Inspiration for Q-Former latent flow matching, action autoencoder compression, and Flow Latent Alignment (<a href="./blog/vita-wam/">VITA-WAM notes</a>).</li>
           <li><strong>LIBERO &amp; LeRobot</strong> — Liu et al., <em>LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning</em> (2023), streamed via <a href="https://huggingface.co/datasets/HuggingFaceVLA/libero">HuggingFaceVLA/libero</a> and <code>lerobot/libero_*_image</code>.</li>
+          <li><strong>OKAMI &amp; Flow-RL Prior Work</strong> — Motivating HALE-WAM's stochastic SDE flow sampler (<a href="./blog/sde-flow-rl/">SDE Flow RL post</a>) and 6-DoF ego-motion/geometry heads: <strong>OKAMI</strong> (humanoid manipulation &amp; retargeting); <strong>ReFlow [10]</strong> (zero to modest improvement at scale, unstable); <strong>Flow Policy Optimization (FPO) [2]</strong> (worked on simplest manipulation environments, not harder ones); <strong>Flow-GRPO [5]</strong> (worked on industrial tasks, extremely sample-inefficient); <strong>Reinforce Adjoint Matching [3]</strong> (behaved like Flow-GRPO without its advertised sample-efficiency gains).</li>
+          <li><strong>Video Reference</strong> — <a href="https://youtu.be/9UG4amweIjk?si=2vdNAm04KbUrEnJR">https://youtu.be/9UG4amweIjk?si=2vdNAm04KbUrEnJR</a>.</li>
         </ul>
       </div>
     </section>

@@ -112,6 +112,8 @@ class HaloVLATrainingStep(nn.Module):
             perceptual_weight=self.perceptual_weight,
             ssim_weight=self.ssim_weight,
             temporal_weight=self.temporal_weight,
+            future_optical_flow=batch.get("future_optical_flow"),
+            future_ego_motion=batch.get("future_ego_motion"),
         )
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
         if self.consistency is not None:
@@ -125,6 +127,7 @@ class HaloVLATrainingStep(nn.Module):
         vis_sub.pop("depth_estimate", None)  # tensors for the consistency term, not scalars to log
         vis_sub.pop("estimate_rows", None)
         vis_sub.pop("estimate_frames", None)
+        vis_sub.pop("ego_motion_pred", None)
         for key, value in getattr(model, "last_lifting_metrics", {}).items():
             vis_sub[key] = value
         return StepOutput(total=total, lang=lang, act=act, vis=vis, vis_sub=vis_sub,

@@ -75,6 +75,12 @@ token embedding and LM head 25.2M each, flow head 3.0M).
 - `visual_context_emb` averages decoder hidden states at the image positions of all input frames.
 - `--dataset` in `hale-wam-train` accepts `eo`, `moma` and `droid`.
 
+## Project Page Theme Rule (Frozen)
+
+- **Freeze the current warm light-red `project-page/` aesthetic and theme** (`project-page/style.css`, hero canvas, rounded card grid, interactive tabs). Only extend blogs, results tables/charts, references, and architecture animations without redesigning the CSS theme or layout.
+- `lean_trainer` supports `--precision auto|fp32|bf16|fp16` (`train.precision: auto` selects `bfloat16` on Apple MPS & bf16-capable CUDA GPUs).
+- World model targets accept any non-empty subset of `rgb`, `depth`, `normal`, and `optical_flow` (omitting RGB/normals cleanly), plus configurable `ego_motion_enabled`, multi-hypothesis `num_depth_hypotheses`, and Flow-Matching SDE RL sampling (`flow.sde_enabled`, `flow.num_trajectories`).
+
 ## Before committing
 
 ```bash
