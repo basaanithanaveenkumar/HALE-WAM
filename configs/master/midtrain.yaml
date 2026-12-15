@@ -10,7 +10,7 @@ device: null
 model:
   latent_dim: 512
   vision:
-    choice: fastvit_t8
+    choice: pe_spatial_large
     image_size: 224
     pretrained: true
   projector:

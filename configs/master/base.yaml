@@ -1,7 +1,7 @@
 # ============================================================
 # HALE-WAM Master Config (Standalone Reference for Pretrain / Midtrain / Finetune)
 # Single-choice architecture (strict validation via HaloVLAConfigError):
-#   [1] Vision:    fastvit_t8 (lightweight CNN+attention tower)
+#   [1] Vision:    pe_spatial_large (Meta PE-Spatial-L14-448, Apache-2.0, 32x32 spatial grid)
 #   [2] Projector: mlp (3 trainable xy/xz/yz tri-plane projectors -> latent_dim)
 #   [3] Lifter:    tpvformer (Halos-lift 2D -> 3D tri-plane spatial lifting)
 #   [4] LLM:       lfm3-1.7b-base + LoRA + trainable universal special & action tokens
@@ -14,7 +14,7 @@ device: null
 model:
   latent_dim: 512                 # shared VLA width across vision/state/action/DiT/LLM bridges
   vision:
-    choice: fastvit_t8            # single vision tower choice (no halo_vit params allowed)
+    choice: pe_spatial_large      # Meta PE-Spatial-L14-448 (Apache-2.0, auto-resized to 448px -> 32x32 grid)
     image_size: 224
     pretrained: true
   projector:
