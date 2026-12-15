@@ -1,4 +1,5 @@
 /** Entry point: wires the page's elements to their classes. */
+import { ArchSwitcher } from './arch_switcher.js';
 import { CitationCopier } from './citation_copier.js';
 import { HeroStream } from './hero_stream.js';
 import { LensViewer } from './lens_viewer.js';
@@ -28,6 +29,13 @@ byId('steps').addEventListener('input', (event) => {
 byId('replay').addEventListener('click', () => demos.forEach((demo) => demo.restart()));
 
 new LensViewer(byId('lens-frame'), byId('lens-open'), document.querySelectorAll('#lens [data-src]'));
+
+new ArchSwitcher(
+  byId('arch-demo-img'),
+  byId('arch-demo-link'),
+  byId('arch-demo-caption'),
+  document.querySelectorAll('#arch-tabs [data-arch-src]'),
+);
 
 new CitationCopier(byId('copy'), byId('bibtex'), byId('copy-status'));
 
