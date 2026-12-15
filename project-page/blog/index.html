@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Blog · HALE-WAM</title>
-  <meta name="description" content="How and why HALE-WAM works, grouped by topic: world-action models, MeanFlow, VITA-WAM, geometry and alignment, spatial lifting, LFM3 &amp; Omni, streaming data, and VLM-reward PPO.">
+  <meta name="description" content="HALE-WAM engineering notes organized by recipe stage: trunk &amp; LFM3 backbones, vision &amp; MeanFlow samplers, 3-D geometry &amp; consistency, and streaming data &amp; closed-loop PPO.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,48 +12,41 @@
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../report/report.css">
   <style>
-    .blog-hero { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
-    .blog-mark { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 16px 36px -18px rgb(184 29 44 / 55%); }
-    .built-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 26px 0 22px; }
-    .map-item { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); }
-    .map-item small { font: 700 11px var(--mono); color: var(--red); text-transform: uppercase; letter-spacing: .06em; }
-    .map-item strong { display: block; margin: 4px 0 3px; font: 700 15px/1.25 var(--display); color: var(--wine); }
-    .map-item span { font: 400 13px/1.4 var(--sans); color: var(--muted); }
+    .blog-hero { display: flex; align-items: center; gap: 18px; }
+    .blog-mark { width: 52px; height: 52px; border-radius: 14px; box-shadow: 0 12px 28px -14px rgb(184 29 44 / 48%); flex: 0 0 auto; }
 
-    .topic-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 34px; }
+    .topic-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 28px; }
     .chip { border: 1px solid var(--line); background: #fff; color: var(--wine); border-radius: 999px; padding: 7px 14px; font: 600 13px var(--sans); cursor: pointer; transition: all .15s; }
     .chip:hover { border-color: var(--red); transform: translateY(-1px); }
     .chip[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); }
 
-    .spotlight { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: center; background: linear-gradient(135deg, #fff, #fdf1ee); border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line), 0 22px 48px -32px rgb(112 19 41 / 38%); padding: 26px; margin-bottom: 44px; text-decoration: none !important; color: inherit !important; transition: transform .2s; }
+    .spotlight { display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: center; background: #fff; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line), 0 18px 42px -28px rgb(112 19 41 / 32%); padding: 22px; margin-bottom: 42px; text-decoration: none !important; color: inherit !important; transition: transform .2s; }
     .spotlight:hover { transform: translateY(-3px); }
-    .spotlight svg, .spotlight img { width: 100%; border-radius: 14px; display: block; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
-    .spotlight .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #f8dcd7; color: var(--wine); font: 700 11px var(--mono); text-transform: uppercase; }
-    .spotlight h2 { margin: 10px 0 8px; font: 750 clamp(24px, 3vw, 32px)/1.12 var(--display); color: var(--wine); }
-    .spotlight p { margin: 0 0 12px; font: 400 16px/1.55 var(--sans); color: var(--muted); }
-    .spotlight .learn { font: 600 13px/1.4 var(--sans); color: var(--red); }
+    .spotlight img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; display: block; box-shadow: inset 0 0 0 1px var(--line); }
+    .spotlight .tag { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #f8dcd7; color: var(--wine); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+    .spotlight h2 { margin: 10px 0 8px; font: 750 clamp(22px, 2.6vw, 30px)/1.15 var(--display); color: var(--wine); }
+    .spotlight p { margin: 0 0 10px; font: 400 15px/1.55 var(--sans); color: var(--muted); }
+    .spotlight .cta { font: 600 13px var(--sans); color: var(--red); }
 
-    .topics { margin: 12px 0 0; }
-    .topic { margin: 0 0 54px; padding-left: 18px; border-left: 3px solid var(--accent, var(--red)); }
+    .topic { margin: 0 0 44px; }
     .topic[hidden] { display: none; }
-    .topic-head { display: grid; gap: 6px; padding-bottom: 14px; margin-bottom: 22px; border-bottom: 1px solid var(--line); }
-    .topic-head h2 { margin: 0; font: 750 clamp(24px, 2.8vw, 32px)/1.1 var(--display); letter-spacing: -.02em; color: var(--wine); }
-    .topic-head p { margin: 0; max-width: 68ch; font: 400 15px/1.5 var(--sans); color: var(--muted); }
+    .topic-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 18px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+    .topic-head .kicker { margin: 0 0 2px; }
+    .topic-head h2 { margin: 0; font: 750 clamp(21px, 2.3vw, 27px)/1.15 var(--display); letter-spacing: -.02em; color: var(--wine); }
+    .topic-head p { margin: 0; font: 400 14px/1.45 var(--sans); color: var(--muted); }
 
-    .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 22px; }
-    .post { display: flex; flex-direction: column; background: #fff; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none !important; color: inherit !important; transition: transform .2s, box-shadow .2s; }
-    .post:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px var(--line), 0 18px 40px -26px rgb(112 19 41 / 50%); }
-    .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #f6ece9; }
-    .post .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(140deg, #fdf3f0, #f7e3e6); padding: 14px; box-sizing: border-box; }
-    .post .thumb svg { width: 100%; height: 100%; max-height: 150px; }
-    .post .body { display: flex; flex-direction: column; flex: 1; padding: 16px 20px 20px; font: 400 15px/1.5 var(--sans); }
+    .posts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .post { display: flex; flex-direction: column; background: #fff; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none !important; color: inherit !important; transition: transform .18s, box-shadow .18s; }
+    .post:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--line), 0 14px 32px -22px rgb(112 19 41 / 42%); }
+    .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #f8ece8; }
+    .post .body { display: flex; flex-direction: column; flex: 1; padding: 15px 18px 18px; font: 400 14px/1.5 var(--sans); color: var(--muted); }
     .post small { color: var(--red); font: 700 11px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
-    .post b { display: block; margin: 6px 0 8px; font: 750 20px/1.2 var(--display); color: var(--wine); }
-    .post .learn { margin-top: auto; padding-top: 12px; font: 600 13px/1.35 var(--sans); color: var(--wine); opacity: .82; }
+    .post b { display: block; margin: 5px 0 6px; font: 750 17px/1.25 var(--display); color: var(--wine); }
 
-    @media (max-width: 780px) {
-      .blog-hero { grid-template-columns: 1fr; }
-      .spotlight { grid-template-columns: 1fr; }
+    @media (max-width: 960px) { .posts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 680px) {
+      .spotlight, .posts { grid-template-columns: 1fr; }
+      .blog-hero { align-items: flex-start; }
     }
   </style>
 </head>
@@ -61,6 +54,7 @@
   <header class="report-top">
     <a href="../" aria-label="HALE-WAM project page">← HALE-WAM</a>
     <nav aria-label="Links">
+      <a href="../#results">Stage Results</a>
       <a href="../report/">Technical report</a>
       <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
     </nav>
@@ -68,211 +62,174 @@
 
   <div class="cover">
     <div class="blog-hero">
-      <img class="blog-mark" src="../assets/favicon.svg" alt="HALE-WAM mark" width="64" height="64">
+      <img class="blog-mark" src="../assets/favicon.svg" alt="HALE-WAM mark" width="52" height="52">
       <div>
-        <p class="kicker">Engineering Blog · Grouped by Topic</p>
-        <h1>What <em>HALE-WAM</em> has built, topic by topic</h1>
+        <p class="kicker">Engineering Blog · 4 Recipe Tracks</p>
+        <h1>How <em>HALE-WAM</em> works, stage by stage</h1>
       </div>
     </div>
-    <p class="dek">Each post starts from first principles — <b>Why</b> we needed it and <b>What</b> we built — written for anyone new to deep learning, with real measured numbers, diagrams, and honest limits.</p>
-
-    <div class="built-map" aria-label="Architecture map">
-      <div class="map-item"><small>01 · Core</small><strong>World-Action Trunk</strong><span>One causal stream for text, actions, and imagined frames.</span></div>
-      <div class="map-item"><small>02 · Samplers</small><strong>MeanFlow &amp; VITA</strong><span>4-step frame chords and latent flow-matching policies.</span></div>
-      <div class="map-item"><small>03 · 3-D</small><strong>Sharp Geometry &amp; Alignment</strong><span>DA3 + Depth-Pro edges and depth-language-action consistency.</span></div>
-      <div class="map-item"><small>04 · Perception</small><strong>Vision &amp; 8 Lifters</strong><span>FastViT, SigLIP, DINOv2, InternViT + Halos-lift BEV tokens.</span></div>
-      <div class="map-item"><small>05 · Language</small><strong>LFM3 &amp; Omni-2B</strong><span>Universal tokens, LoRA backbones, and optional Omni lifting.</span></div>
-      <div class="map-item"><small>06 · Data &amp; RL</small><strong>Streaming &amp; VLM PPO</strong><span>Per-robot Hub streams and plug-and-play LFM3-VL-2B rewards.</span></div>
-    </div>
+    <p class="dek">First-principles engineering notes organized along the training recipe: trunk &amp; LFM3 backbones, perception &amp; generative samplers, 3-D geometry consistency, and multi-worker streaming + closed-loop PPO.</p>
   </div>
 
   <div class="layout" style="display:block">
-    <div class="topic-bar" role="group" aria-label="Filter by topic">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All topics (11)</button>
-      <button type="button" class="chip" data-topic="wam" aria-pressed="false">World-action models</button>
-      <button type="button" class="chip" data-topic="samplers" aria-pressed="false">MeanFlow &amp; VITA</button>
-      <button type="button" class="chip" data-topic="geometry" aria-pressed="false">Geometry &amp; alignment</button>
-      <button type="button" class="chip" data-topic="perception" aria-pressed="false">Vision &amp; 3-D lifting</button>
-      <button type="button" class="chip" data-topic="backbones" aria-pressed="false">LFM3 &amp; Omni</button>
-      <button type="button" class="chip" data-topic="data" aria-pressed="false">Streaming data</button>
-      <button type="button" class="chip" data-topic="rl" aria-pressed="false">RL with VLM rewards</button>
+    <div class="topic-bar" role="group" aria-label="Filter by recipe track">
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (12)</button>
+      <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
+      <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
+      <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
+      <button type="button" class="chip" data-topic="rl" aria-pressed="false">04 · Streaming &amp; RL</button>
     </div>
 
     <a class="spotlight" href="./three-stage-rl-recipe/">
-      <img src="./three-stage-rl-recipe/figures/bimanual_rollout_task.gif" alt="4-quadrant rollout animation of ALOHA Carry-Bar comparing Behavior Cloning vs After RL PPO" loading="lazy">
+      <img src="./three-stage-rl-recipe/figures/transfer_rollout_task.gif" alt="ALOHA Bar-Transfer 4-quadrant comparison: Behavior Cloning vs After RL PPO" loading="lazy">
       <div>
-        <span class="tag">Featured Recipe</span>
+        <span class="tag">Start Here · End-to-End Recipe</span>
         <h2>From egocentric video to clipped PPO: the HALE-WAM recipe</h2>
-        <p>Why four loss regimes share one FastViT-T8 + TPVFormer + LFM3-1.7B trunk, three silent bugs caught in live runs, why VLM-PPO defaults collapsed BC, and 4-quadrant MuJoCo rollouts.</p>
-        <div class="learn">What you'll learn: 4-stage pipeline · prompt &amp; DiT fixes · PPO stability ablations →</div>
+        <p>Why Stages 1–4 split gradient regimes, the three silent bugs caught in live runs, why VLM-PPO defaults collapsed a 100% BC policy, and verified 4-quadrant MuJoCo rollouts.</p>
+        <span class="cta">Read the full recipe guide →</span>
       </div>
     </a>
 
     <div class="topics">
-      <section class="topic" data-topic="wam" style="--accent:#b81d2c">
+      <section class="topic" data-topic="trunk">
         <div class="topic-head">
-          <p class="kicker">Topic 01</p>
-          <h2>World-action models</h2>
-          <p>One causal trunk that reads, acts and imagines from a single sequence of tokens.</p>
+          <div>
+            <p class="kicker">Track 01 · Stage 1 Backbone</p>
+            <h2>Causal Trunk, LFM3 LoRA &amp; Omni</h2>
+          </div>
+          <p>One sequence routing vision, language, actions, and imagined frames.</p>
         </div>
         <div class="posts">
           <a class="post" href="./teaching-a-policy-to-imagine/">
-            <div class="thumb"><img src="../assets/favicon.svg" alt="" style="width:64px;height:64px;object-fit:contain;background:none"></div>
+            <img src="../assets/hale_wam_droid.webp" alt="HALE-WAM causal trunk predicting text, actions, and future frames" loading="lazy">
             <div class="body">
-              <small>World-Action Core · 9 min</small>
+              <small>Core Trunk · 9 min</small>
               <b>Teaching a robot policy to imagine</b>
-              One backbone, four kinds of token, three heads, and the tricks that kept the imagined frames from collapsing into blur.
-              <div class="learn">Learn: token routing · three-head losses · causal mask</div>
+              One causal decoder, four token types, three output heads, and the anti-blur training tricks.
             </div>
           </a>
-        </div>
-      </section>
-
-      <section class="topic" data-topic="samplers" style="--accent:#c94a38">
-        <div class="topic-head">
-          <p class="kicker">Topic 02</p>
-          <h2>Generative samplers: MeanFlow &amp; VITA-WAM</h2>
-          <p>Fast few-step frame imagination with MeanFlow, and VITA's latent flow-matching bridge into HALE-WAM.</p>
-        </div>
-        <div class="posts">
-          <a class="post" href="./meanflow/">
-            <img src="./meanflow/figures/meanflow_chord_and_speed.webp" alt="MeanFlow average velocity chord vs Euler tangent and 5-frame DROID speed chart" loading="lazy">
-            <div class="body">
-              <small>MeanFlow · 10 min</small>
-              <b>MeanFlow: imagining a future frame in 4 jumps</b>
-              Why Euler steps overshoot curved flow paths, and how learning the average chord velocity makes 1- to 4-step DiT sampling sharp.
-              <div class="learn">Learn: JVP identity · logit-normal times · 4-step vs 24-step</div>
-            </div>
-          </a>
-          <a class="post" href="./vita-wam/">
-            <img src="./vita-wam/figures/vita_fla_ablation.webp" alt="VITA-WAM Flow Latent Alignment ablation and timestep 1000 endpoint velocity chart" loading="lazy">
-            <div class="body">
-              <small>VITA-WAM · 10 min</small>
-              <b>VITA-WAM and its inspiration in HALE-WAM</b>
-              Flowing directly from vision-language latents to action chunks without a separate diffusion head, and what HALE-WAM borrowed from it.
-              <div class="learn">Learn: no-noise latent flow · FLA &amp; k-step · DROID comparison</div>
-            </div>
-          </a>
-        </div>
-      </section>
-
-      <section class="topic" data-topic="geometry" style="--accent:#9e1b32">
-        <div class="topic-head">
-          <p class="kicker">Topic 03</p>
-          <h2>Geometry &amp; alignment</h2>
-          <p>Sharp depth &amp; normals from DA3 + Depth Pro tiling, and keeping depth, language, and actions consistent.</p>
-        </div>
-        <div class="posts">
-          <a class="post" href="./alignment-depth-language-action/">
-            <img src="./depth-action-consistency/figures/warp.webp" alt="Depth warp consistency" loading="lazy">
-            <div class="body">
-              <small>Alignment · 14 min</small>
-              <b>Aligning depth, language, and robot action</b>
-              How predicted depth maps, task instructions, and arm kinematics must tell the same 3-D story — and the multi-camera loss that enforces it.
-              <div class="learn">Learn: camera-rig FK · depth-warp residual · language grounding</div>
-            </div>
-          </a>
-          <a class="post" href="./sharp-geometry/">
-            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="Sharp depth edges" loading="lazy">
-            <div class="body">
-              <small>3-D Targets · 14 min</small>
-              <b>Sharp depth from DA3 and ML Depth Pro</b>
-              Replacing blurry colour predictions with crisp metric depth and surface normals using DA3 + Depth-Pro-style zoomed tile fusion.
-              <div class="learn">Learn: DA3 Apache-2.0 teacher · zoomed tile sharpening · boundary F1</div>
-            </div>
-          </a>
-        </div>
-      </section>
-
-      <section class="topic" data-topic="perception" style="--accent:#84203b">
-        <div class="topic-head">
-          <p class="kicker">Topic 04</p>
-          <h2>Vision backbones &amp; 3-D lifting</h2>
-          <p>Plug-and-play small SOTA encoders, trainable projectors, all 8 Halos-lift techniques, and TensorBoard feature diagnostics.</p>
-        </div>
-        <div class="posts">
-          <a class="post" href="./vision-backbones-and-lifting/">
-            <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Encoder parameters vs token counts and TensorBoard lifting diagnostics" loading="lazy">
-            <div class="body">
-              <small>Perception &amp; Lifting · 12 min</small>
-              <b>Small SOTA vision encoders &amp; 2-D to 3-D lifting</b>
-              FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, all 8 Halos-lift lifters, and TensorBoard rank/entropy checks.
-              <div class="learn">Learn: trainable projector · BEVFormer vs Lift-Splat · collapse metrics</div>
-            </div>
-          </a>
-        </div>
-      </section>
-
-      <section class="topic" data-topic="backbones" style="--accent:#6c1024">
-        <div class="topic-head">
-          <p class="kicker">Topic 05</p>
-          <h2>Language backbones, universal tokens &amp; LFM3-Omni</h2>
-          <p>LiquidAI LFM3-1.7B defaults with LoRA, universal VLA/action tokens, and LFM3-Omni-2B with optional pre-projector lifting.</p>
-        </div>
-        <div class="posts">
           <a class="post" href="./lfm3-backbones-lora/">
-            <img src="./lfm3-backbones-lora/figures/lfm3_lora_and_smoke.webp" alt="LFM3 LoRA trainable parameter split and ALOHA streaming loss trace" loading="lazy">
+            <img src="./lfm3-backbones-lora/figures/lfm3_lora_and_smoke.webp" alt="LFM3 LoRA parameter breakdown and ALOHA loss curve" loading="lazy">
             <div class="body">
-              <small>LLM Backbones · 9 min</small>
+              <small>LLM Default · 9 min</small>
               <b>LFM3-1.7B with LoRA &amp; universal special tokens</b>
-              Making LiquidAI/LFM3-1.7B(-Base) the default VLA backbone and sharing one universal token layout across every tokenizer.
-              <div class="learn">Learn: LFM3 LoRA targets · dynamic &lt;act_k&gt; ids · smoke numbers</div>
+              Wiring LiquidAI/LFM3-1.7B(-Base) with LoRA and unified &lt;act_k&gt; token layouts.
             </div>
           </a>
           <a class="post" href="./lfm3-omni/">
-            <img src="./lfm3-omni/figures/omni_comparison.webp" alt="LFM3-Omni-2B native no-lift vs pre-projector BEVFormer comparison" loading="lazy">
+            <img src="./lfm3-omni/figures/omni_comparison.webp" alt="LFM3-Omni-2B native vs pre-projector BEV lifting comparison" loading="lazy">
             <div class="body">
-              <small>Omni Multimodal · 9 min</small>
+              <small>Omni Backbone · 9 min</small>
               <b>LFM3-Omni-2B: no-lift default &amp; pre-projector lifting</b>
-              How LFM3-Omni-2B runs cleanly without lifting by default, and how an explicit flag inserts 3-D lifting before its multimodal projector.
-              <div class="learn">Learn: Omni patchify · pre-projector BEV · measured memory</div>
+              Running LFM3-Omni-2B natively without lifting or toggling optional pre-projector 3-D BEV.
             </div>
           </a>
         </div>
       </section>
 
-      <section class="topic" data-topic="data" style="--accent:#a63d40">
+      <section class="topic" data-topic="samplers">
         <div class="topic-head">
-          <p class="kicker">Topic 06</p>
-          <h2>Streaming robot datasets</h2>
-          <p>Separate public Hugging Face streaming repositories per robot with pretrain, midtrain, and finetune splits.</p>
+          <div>
+            <p class="kicker">Track 02 · Stages 1–2 Perception &amp; Flows</p>
+            <h2>Vision Encoders, 3-D Lifting &amp; Fast Samplers</h2>
+          </div>
+          <p>Plug-and-play compact encoders, 8 spatial lifters, MeanFlow, and VITA latent flows.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./vision-backbones-and-lifting/">
+            <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Encoder parameter tradeoffs and TensorBoard lifting diagnostics" loading="lazy">
+            <div class="body">
+              <small>Perception · 12 min</small>
+              <b>Small SOTA vision encoders &amp; 2-D to 3-D lifting</b>
+              FastViT-T8, SigLIP, DINOv2, InternViT-300M, all 8 Halos-lift modules, and rank/entropy telemetry.
+            </div>
+          </a>
+          <a class="post" href="./meanflow/">
+            <img src="./meanflow/figures/meanflow_chord_and_speed.webp" alt="MeanFlow chord velocity vs Euler tangent and DROID latency sweep" loading="lazy">
+            <div class="body">
+              <small>World Model · 10 min</small>
+              <b>MeanFlow: imagining a future frame in 4 jumps</b>
+              Learning average chord velocities via forward-mode JVP so 5-frame DiT rollouts stay sharp in 4 steps.
+            </div>
+          </a>
+          <a class="post" href="./vita-wam/">
+            <img src="./vita-wam/figures/vita_fla_ablation.webp" alt="VITA-WAM Flow Latent Alignment ablation chart" loading="lazy">
+            <div class="body">
+              <small>Latent Flow · 10 min</small>
+              <b>VITA-WAM and its inspiration in HALE-WAM</b>
+              Flowing directly from Q-Former latents to action chunks without a separate diffusion head.
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="geometry">
+        <div class="topic-head">
+          <div>
+            <p class="kicker">Track 03 · Stage 2 Sim Grounding</p>
+            <h2>Sharp Geometry &amp; Depth-Action Alignment</h2>
+          </div>
+          <p>Crisp depth targets and 3-D kinematic residuals enforcing eye-hand agreement.</p>
+        </div>
+        <div class="posts">
+          <a class="post" href="./sharp-geometry/">
+            <img src="./sharp-geometry/figures/sim_zoom.webp" alt="Sharp zoomed-tile metric depth predictions vs blurry baseline" loading="lazy">
+            <div class="body">
+              <small>3-D Targets · 14 min</small>
+              <b>Sharp depth from DA3 and ML Depth Pro</b>
+              Replacing blurry colour pixels with sharp metric depth and normals via DA3 + zoomed-tile losses.
+            </div>
+          </a>
+          <a class="post" href="./depth-action-consistency/">
+            <img src="./depth-action-consistency/figures/wrist_strip.webp" alt="Wrist camera stream paired with depth warping consistency" loading="lazy">
+            <div class="body">
+              <small>Wrist Warp · 15 min</small>
+              <b>Making a robot's eyes and hands agree</b>
+              Enforcing that predicted depth shifts and executed arm motions describe the exact same 3-D displacement.
+            </div>
+          </a>
+          <a class="post" href="./alignment-depth-language-action/">
+            <img src="./alignment-depth-language-action/figures/fk_residuals_per_camera.webp" alt="Per-camera forward kinematics residual plot" loading="lazy">
+            <div class="body">
+              <small>Multi-Camera FK · 14 min</small>
+              <b>Aligning depth, language, and robot action</b>
+              Closing the loop between camera-rig forward kinematics, predicted depth maps, and language commands.
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="topic" data-topic="rl">
+        <div class="topic-head">
+          <div>
+            <p class="kicker">Track 04 · Stages 3–4 Data &amp; Post-Training</p>
+            <h2>Streaming Data, Recipe &amp; Closed-Loop PPO</h2>
+          </div>
+          <p>Zero-disk Hub streaming across robots and LIBERO suites, plus stabilized PPO and VLM rewards.</p>
         </div>
         <div class="posts">
           <a class="post" href="./streaming-robot-datasets/">
-            <img src="./streaming-robot-datasets/figures/streaming_repos_overview.webp" alt="ALOHA, Unitree G1, and DROID HF streaming split and joint DoF counts" loading="lazy">
+            <img src="./streaming-robot-datasets/figures/streaming_repos_overview.webp" alt="Per-robot Hugging Face streaming split architecture" loading="lazy">
             <div class="body">
-              <small>Data Pipeline · 8 min</small>
-              <b>Per-robot streaming datasets on Hugging Face</b>
-              Splitting ALOHA, Unitree G1, and DROID into separate streaming Parquet repos for pretraining, mid-training, and finetuning.
-              <div class="learn">Learn: zero-disk streaming · episode windowing · stage splits</div>
+              <small>Stage 3 Data · 8 min</small>
+              <b>Per-robot &amp; LIBERO streaming datasets on Hugging Face</b>
+              Isolated Parquet streams for ALOHA, G1, DROID, and all LIBERO suites with multi-worker pre-sharding.
             </div>
           </a>
-        </div>
-      </section>
-
-      <section class="topic" data-topic="rl" style="--accent:#8d1f32">
-        <div class="topic-head">
-          <p class="kicker">Topic 07</p>
-          <h2>RL with learned VLM rewards</h2>
-          <p>Replacing hand-shaped simulator rewards with a plug-and-play Vision-Language Model judge.</p>
-        </div>
-        <div class="posts">
           <a class="post" href="./three-stage-rl-recipe/">
-            <img src="./three-stage-rl-recipe/figures/ppo_stability_ablation.webp" alt="PPO stability ablation showing collapse recovery and SimHeight vs zero-shot VLM fidelity" loading="lazy">
+            <img src="./three-stage-rl-recipe/figures/ppo_stability_ablation.webp" alt="PPO stability ablation showing BC collapse recovery" loading="lazy">
             <div class="body">
               <small>Full Recipe · 16 min</small>
               <b>From egocentric video to clipped PPO: the HALE-WAM recipe</b>
-              Why pretrain, midtrain, finetune, and RL split gradients; live bug fixes; PPO collapse ablations; and 4-quadrant BC vs RL rollouts.
-              <div class="learn">Learn: FastViT-T8 + TPVFormer · PPO stability · 4-quadrant GIFs</div>
+              Stage-by-stage walkthrough, bug postmortems, stability ablations, and BC vs PPO MuJoCo rollouts.
             </div>
           </a>
           <a class="post" href="./ppo-vlm-reward/">
-            <img src="./ppo-vlm-reward/figures/vlm_fidelity.webp" alt="VLM reward probability vs bar height" loading="lazy">
+            <img src="./ppo-vlm-reward/figures/vlm_fidelity.webp" alt="VLM reward judge correlation probe chart" loading="lazy">
             <div class="body">
-              <small>PPO + VLM Reward · 12 min</small>
+              <small>Stage 4 RL · 12 min</small>
               <b>PPO with a plug-and-play VLM reward generator</b>
-              Step-by-step guide to scoring robot rollouts with LiquidAI/LFM3-VL-2B, Qwen-VL, or SmolVLM2 and training PPO on top.
-              <div class="learn">Learn: next-token softmax · VLM_MODELS registry · fidelity probe</div>
+              Scoring MuJoCo episodes with LFM3-VL-2B, Qwen-VL, or SmolVLM2 and probing reward rank fidelity.
             </div>
           </a>
         </div>
