@@ -1,320 +1,252 @@
 \documentclass[11pt]{article}
 
-\usepackage[margin=1in]{geometry}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage{microtype}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage{xcolor}
-\usepackage[numbers,sort&compress]{natbib}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,fit,calc}
-\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
-\usepackage{cleveref}
-
-\newcommand{\tok}[1]{\texttt{<#1>}}
-
-\title{\textbf{HALE-WAM Technical Report}\\[0.4em]\large A compact world--action model: language, actions and future frames from one transformer}
-\author{B A NaveenKumar\\
-\small Independent researcher\\
-\small \url{https://github.com/basaanithanaveenkumar/HALE-WAM}}
-\date{December 2026}
+\usepackage{deepseek_style}
 
 \begin{document}
-\maketitle
 
-\begin{abstract}
-Robot policies that can also \emph{predict the visual consequences} of their actions are
-easier to inspect and can learn from video without action labels. We present
-\textbf{HALE-WAM}, a 175M-parameter world--action model that, from a few camera frames, a
-proprioceptive state and a language instruction, jointly (i)~generates a text response,
-(ii)~samples a continuous action chunk with a conditional flow-matching head, and
-(iii)~imagines future RGB frames with a Diffusion Transformer (DiT). All three outputs are
-read from a single causal mixture-of-experts transformer through special tokens:
-\tok{halo\_action} hidden states condition the action velocity field, and
-\tok{halo\_world\_video} hidden states act as per-frame queries for the world model. Each
-predicted frame receives its own conditioning vector, built from a cross-attended query, a
-sinusoidal frame-index embedding, a pixel encoding of the last observed frame and a learned
-null token for classifier-free guidance. This vector modulates the DiT through a gated
-adaLN-Zero pathway. Frames are sampled with four MeanFlow steps, and training
-adds VGG-perceptual, SSIM and temporal-smoothness losses on the implied clean-frame
-estimate to reduce blur. We describe the architecture, the joint objective and the
-training infrastructure (mixed precision, gradient accumulation, gradient checkpointing,
-resumable checkpoints), and show qualitative results on AIRoA MoMa mobile-manipulation
-episodes.
-\end{abstract}
+\makeDSHeader
+  {HALE-WAM: Scaling World-Action Models Across Embodiments}
+  {3D Tri-Plane Lifting, 4-Step MeanFlow Imagination, Streaming Data, and Stabilized Clipped PPO}
+  {B A NaveenKumar}
+  {Independent Researcher \;\;|\;\; Code: \url{https://github.com/basaanithanaveenkumar/HALE-WAM} \;\;|\;\; Hub: \url{https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer}}
 
+\begin{dsabstract}
+A manipulation policy has three different consumers inside one network: next-token language prediction, continuous action trajectory generation, and multi-step future visual imagination. Optimizing a single objective across unaligned sources---human videos without robot joint torques, and physics simulators without visual diversity---produces either blurry frames or unstable control. We present \textbf{HALE-WAM}, a modular world--action foundation architecture ($1{,}798.80\text{M}$ total parameters, $328.97\text{M}$ trainable via LoRA at $18.3\%$) that unifies a compact 2D vision tower (\code{fastvit\_t8}, $3.17\text{M}$), trainable 3D orthogonal tri-plane lifting (\code{tpvformer}, $1.33\text{M}$), a \code{LiquidAI/LFM3-1.7B-Base} backbone, a $24$-step data-space action flow-matching decoder, a $4$-step MeanFlow Diffusion Transformer (DiT) world model, and training-time \code{depth\_action\_consistency}. We document the complete four-stage recipe---egocentric pretraining, geometry-grounded simulation mid-training, per-robot streaming fine-tuning across \textsc{LIBERO}, \textsc{ALOHA}, and Unitree \textsc{G1}, and closed-loop PPO refinement---together with the exact engineering failures caught in live runs: $128$-token prompt truncation of \tok{halo\_action}, spatiotemporal mean-pooling collapse before the DiT, unadjusted VLM-PPO defaults collapsing a $100\%$ Behavior Cloning (BC) policy to $0\%$, stand-edge release drops in multi-phase bimanual transfer, and negative rank correlation ($\rho=-0.280$) in zero-shot VLM digit judges. Stabilizing exploration scale, KL budget, and critic warm-up preserves $100\%$ evaluation success on ALOHA Bar-Lift ($11.2\text{ cm}$), lifts 40-episode Carry-Bar from $95.0\%$ to $100.0\%$, and improves Bar-Transfer judge score from $0.350$ to $0.403$ ($11.8\text{ cm}$ final, $13.9\text{ cm}$ peak).
+\end{dsabstract}
+
+% ===================================================================
 \section{Introduction}
+\label{sec:intro}
+% ===================================================================
 
-Vision--language--action (VLA) models~\cite{brohan2023rt2,kim2024openvla,black2024pi0} map
-observations and instructions to actions, but give little insight into \emph{why} a given
-action was chosen. World models~\cite{ha2018worldmodels,hafner2023dreamerv3} learn to predict
-how observations evolve, and recent robot-learning work uses video generation as a policy
-prior~\cite{du2023unipi,wu2023gr1}. Combining the two in one network is attractive. The
-imagined future is a directly inspectable explanation of the plan, and the video-prediction
-objective provides dense supervision even where action labels are missing or noisy.
+Robot foundation models face an architectural tension between \emph{semantic breadth} and \emph{physical precision}. Vision--language--action (VLA) models~\cite{brohan2023rt2,kim2024openvla,black2024pi0} predict actions directly from 2D patches and text instructions, whereas world-action models pair action decoding with explicit future-frame prediction~\cite{du2023unipi,wu2023gr1,zhao2026vitawam}. In practice, building a small-footprint world-action model that actually runs and improves under closed-loop reinforcement learning comes down to five systems bottlenecks rather than one headline loss function:
 
-HALE-WAM is a compact, from-scratch implementation of this idea. Its design goals are
-(1)~one shared backbone for language, action and imagination, (2)~continuous and multi-modal
-action distributions, and (3)~sharp, frame-specific future predictions at small scale.
-The report describes:
 \begin{itemize}
-  \item A \textbf{four-token interface} (\tok{image}, \tok{state}, \tok{halo\_action},
-        \tok{halo\_world\_video}) that routes one causal MoE decoder to three output heads
-        (\cref{sec:backbone}).
-  \item A \textbf{flow-matching action head} conditioned on \tok{halo\_action} hidden
-        states that predicts 16-step action chunks by integrating a learned velocity field
-        (\cref{sec:flow}).
-  \item A \textbf{per-frame conditioned DiT world model} with four stacked conditioning
-        signals, gated adaLN-Zero fusion, classifier-free guidance, trained with MeanFlow
-        (\cref{sec:dit}).
-  \item \textbf{Anti-blur auxiliary losses} computed on the analytic clean-frame estimate
-        $\hat x_1=z_r+(1-r)\,u_\theta(z_r,r,r)$ (\cref{sec:losses}).
+  \item \textbf{Perception vs.\ compute budget.} Swapping the frozen vision tower from \code{siglip-base-patch16-224} ($92.88\text{M}$) to \code{fastvit\_t8}~\cite{vasu2023fastvit} ($3.17\text{M}$) cuts model footprint by $\sim 90\text{M}$ parameters while leaving a trainable $1.33\text{M}$ \code{TPVFormer} lifter~\cite{huang2023tpvformer} to project features into orthogonal $\text{XY}/\text{XZ}/\text{YZ}$ tri-planes (\cref{tab:param_budget}).
+  \item \textbf{World-model sampling cost.} Generating $p=5$ future frames per control tick with standard 25-step diffusion requires $125$ DiT evaluations. Using forward-mode Jacobian-vector products (MeanFlow~\cite{geng2025meanflow}) on $25\%$ of training batches drops 5-frame GPU latency on Apple M4 MPS from $341\text{ ms}$ (4 steps) to $88\text{ ms}$ (1 step) while maintaining $22.29\text{ dB}$ PSNR at the 4-step default.
+  \item \textbf{Streaming I/O saturation.} Hardcoding \code{num\_workers=0}, decoding every unused frame, and calling the LLM tokenizer twice per frame serialized training behind HTTP downloads. Pre-decode shard splitting (\code{split\_dataset\_by\_node}), prompt caching, and vectorized tensor resizing restore multi-worker scaling across human egocentric clips, \textsc{LIBERO}~\cite{liu2023libero}, and per-robot streams.
+  \item \textbf{Silent multimodal bugs.} Unit tests on isolated layers passed while end-to-end runs revealed three bugs: \code{PromptEncoder} truncated \tok{halo\_action} at \code{max\_seq\_len=128}, DiT conditioning mean-pooled $[B, N_{\text{img}}, P, D] \to [B, D]$, and \code{torch.linalg.svdvals} triggered Apple MPS threadgroup size fallbacks ($737{,}280 > 32{,}768$ bytes).
+  \item \textbf{RL stability on narrow contact tasks.} Inheriting noisy VLM-PPO defaults (\code{baseline\_score=0.40}, \code{lr=3e-5}, \code{critic\_warmup=2}) collapsed a working $100\%$ BC checkpoint to $0\%$ in two iterations. Fixing advantage baseline bias, actor LR, KL ceiling, critic warm-up, and action noise std turned immediate collapse into steady exploration ($50\text{--}100\%$) and positive uplift on a newly added \textsc{TransferTask}.
 \end{itemize}
 
-\section{Related Work}
+\begin{table}[t]
+\centering
+\caption{\textbf{HALE-WAM module parameter and inference-only M4 MPS latency profile.} Default configuration replaces \code{siglip-base-patch16-224} ($92.88\text{M}$) with \code{fastvit\_t8} ($3.17\text{M}$) in \code{configs/master/base.yaml}. Training-only \code{depth\_action\_consistency} is excluded from inference-only profiling (\code{hale-wam-profile --inference-only --batch-size 1}).}
+\label{tab:param_budget}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Module} & \textbf{FastViT-T8 Total} & \textbf{Trainable} & \textbf{SigLIP Total} & \textbf{SigLIP Latency (ms)} \\
+\midrule
+\code{vit\_vision\_encoder} & $3.17\text{M}$ & $0.00\text{M}$ & $92.88\text{M}$ & --- \\
+\code{spatial\_lifter} (\code{tpvformer}) & $1.33\text{M}$ & $1.33\text{M}$ & $1.43\text{M}$ & $51.44\text{ ms}$ \\
+\code{language} (\code{LFM3-1.7B} + LoRA) & $1{,}747.01\text{M}$ & $280.35\text{M}$ & $1{,}747.01\text{M}$ & $974.12\text{ ms}$ \\
+\code{triplane\_projectors} & $0.79\text{M}$ & $0.79\text{M}$ & $0.79\text{M}$ & --- \\
+\code{state\_encoder} & $0.40\text{M}$ & $0.40\text{M}$ & $0.40\text{M}$ & --- \\
+\code{flow\_matching\_action\_decoder} & $3.21\text{M}$ & $3.21\text{M}$ & $3.21\text{M}$ & --- \\
+\code{meanflow\_visual\_predictor} (DiT) & $43.04\text{M}$ & $43.04\text{M}$ & $43.04\text{M}$ & --- \\
+\midrule
+\textbf{Total End-to-End} & $\mathbf{1{,}798.80\text{M}}$ & $\mathbf{328.97\text{M}\;(18.3\%)}$ & $\mathbf{1{,}888.76\text{M}\;(17.4\%)}$ & $\mathbf{1{,}349.68\text{ ms}}$ ($2634.6\text{ GF}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\paragraph{VLAs and action heads.} RT-2~\cite{brohan2023rt2} and
-OpenVLA~\cite{kim2024openvla} emit discretised action tokens. Octo~\cite{octo2024} uses a
-diffusion head and $\pi_0$~\cite{black2024pi0} a flow-matching action expert. ACT~\cite{zhao2023aloha}
-predicts action chunks. HALE-WAM follows $\pi_0$ in using flow matching over action chunks
-but keeps the velocity network small and conditions it on a single decoder hidden state.
-
-\paragraph{Flow matching and diffusion transformers.} Conditional flow
-matching~\cite{lipman2023flow} and rectified flow~\cite{liu2023rectified} learn straight-line
-probability paths between noise and data, and allow few-step deterministic sampling.
-DiT~\cite{peebles2023dit} replaces the U-Net with a transformer modulated by adaptive
-LayerNorm. Classifier-free guidance~\cite{ho2022cfg} trades diversity for fidelity, and
-MeanFlow~\cite{geng2025meanflow} learns average velocities so that few steps suffice.
-
-\paragraph{World models for robotics.} UniPi~\cite{du2023unipi} plans by generating videos
-and inverting them to actions. GR-1~\cite{wu2023gr1} pretrains a GPT-style model on video
-prediction before fine-tuning for manipulation. Stable Video Diffusion~\cite{blattmann2023svd}
-conditions generation on a context frame, which inspires our pixel-level anchor. HALE-WAM
-trains action prediction and video prediction jointly from the same hidden states.
-
-\section{Method}
+% ===================================================================
+\section{Architecture}
+\label{sec:arch}
+% ===================================================================
 
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
   node distance=5mm and 5mm,
-  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=7mm, inner sep=3pt},
-  inp/.style={box, fill=gray!10},
-  enc/.style={box, fill=blue!10},
-  core/.style={box, fill=orange!15, minimum width=118mm, minimum height=8mm},
-  head/.style={box, fill=green!12, minimum width=36mm},
-  arr/.style={-{Latex[length=2mm]}, thick}
+  box/.style={draw=dsborder, rounded corners=3pt, align=center, font=\small\sffamily, minimum height=7mm, inner sep=4pt},
+  inp/.style={box, fill=dsbg},
+  enc/.style={box, fill=blue!6},
+  core/.style={box, fill=orange!10, minimum width=124mm, minimum height=8.5mm},
+  head/.style={box, fill=teal!8, minimum width=38mm},
+  arr/.style={-{Latex[length=2mm]}, thick, color=dsblue}
 ]
-\node[inp] (img) {$N$ context frames};
-\node[inp, right=12mm of img] (txt) {instruction + \tok{state}\\\tok{halo\_action} \tok{halo\_world\_video}};
-\node[inp, right=12mm of txt] (st) {state $s$};
-\node[enc, below=of img] (vit) {ViT + projector};
-\node[enc, below=of txt] (emb) {token embedding};
-\node[enc, below=of st] (senc) {state MLP};
-\node[core, below=8mm of emb] (dec) {causal MoE decoder $\times 8$ \;(6 routed + 2 shared experts, top-2)};
+\node[inp] (img) {Frames $[B, T, 3, 224, 224]$};
+\node[inp, right=9mm of img] (txt) {Chat prompt + \tok{state}\\+ $5\times$\tok{halo\_world\_video} + \tok{halo\_action}};
+\node[inp, right=9mm of txt] (st) {State $s \in \mathbb{R}^{d_s}$};
+\node[enc, below=of img] (vit) {\code{fastvit\_t8} + \code{tpvformer}\\$\to$ XY/XZ/YZ tri-planes};
+\node[enc, below=of txt] (emb) {LFM3 embed\\(LoRA-tuned specials)};
+\node[enc, below=of st] (senc) {State MLP};
+\node[core, below=8mm of emb] (dec) {Causal Backbone (\code{LiquidAI/LFM3-1.7B-Base} + LoRA, or MoT / \code{LFM3-Omni-2B})};
 \draw[arr] (img) -- (vit); \draw[arr] (txt) -- (emb); \draw[arr] (st) -- (senc);
 \draw[arr] (vit) -- (vit |- dec.north); \draw[arr] (emb) -- (dec); \draw[arr] (senc) -- (senc |- dec.north);
-\node[head, below=10mm of dec] (fm) {Flow-matching head\\$v_\theta(x_t,t,h_{\text{act}})$\\$\Rightarrow$ action chunk $16{\times}d_a$};
-\node[head, left=6mm of fm] (lm) {LM head\\$\Rightarrow$ text};
-\node[head, right=6mm of fm] (dit) {DiT world model\\per-frame context $c_i$\\$\Rightarrow$ future frames};
-\draw[arr] (dec.south -| lm) -- node[left, font=\scriptsize]{all positions} (lm);
-\draw[arr] (dec) -- node[right, font=\scriptsize]{$h$ at \tok{halo\_action}} (fm);
-\draw[arr] (dec.south -| dit) -- node[right, font=\scriptsize, align=left]{$h$ at \tok{halo\_world\_video}\\+ pooled patch states} (dit);
+\node[head, below=9mm of dec] (fm) {Action Flow Matching\\$24$ ODE steps, $16\times d_a$\\(+ \code{depth\_action\_consistency})};
+\node[head, left=5mm of fm] (lm) {LM / Token Head\\Next token +\\$\langle\text{act}\_\text{*} \rangle$ bins};
+\node[head, right=5mm of fm] (dit) {MeanFlow DiT\\$4$ steps, $p=5$ frames\\+ sinusoidal frame pos};
+\draw[arr] (dec.south -| lm) -- node[left, font=\scriptsize\sffamily]{all tokens} (lm);
+\draw[arr] (dec) -- node[right, font=\scriptsize\sffamily]{$h$ at \tok{halo\_action}} (fm);
+\draw[arr] (dec.south -| dit) -- node[right, font=\scriptsize\sffamily, align=left]{$h$ at \tok{halo\_world\_video}\\+ full $[B, NT{\cdot}P, D]$ ctx} (dit);
 \end{tikzpicture}
-\caption{HALE-WAM overview. One decoder is read by three heads: the LM head at every
-position, the flow-matching action head at \tok{halo\_action} positions, and the DiT world
-model at \tok{halo\_world\_video} positions.}
+\caption{\textbf{HALE-WAM causal trunk and three readouts.} Vision patches lifted through orthogonal tri-planes, proprioceptive state, and special query tokens form one causal sequence read by language/discrete action tokens, continuous flow matching, and the 4-step MeanFlow DiT.}
 \label{fig:arch}
 \end{figure}
 
-\subsection{Shared backbone}
-\label{sec:backbone}
+\subsection{Shared Trunk and Modular Separation}
 
-Text is tokenised with the 49{,}152-token cosmo2 tokenizer used by SmolLM~\cite{allal2025smollm2},
-which follows the ChatML format but is about $3\times$ smaller than Qwen's vocabulary. Four
-special tokens extend it to $V=49{,}156$. Each $224\times224$ context frame is encoded by a
-dense six-layer ViT~\cite{dosovitskiy2021vit} (patch size 16, 196 patches) and a
-three-layer MLP projector, and the patches of all frames are prepended to the text. State
-vectors are encoded by an MLP and written in place of their \tok{state} tokens. The combined
-sequence, with rotary position embeddings (RoPE) applied inside attention, is processed by
-8 pre-LN causal transformer blocks ($d=512$, 16 heads) whose feed-forward layers are
-DeepSeekMoE~\cite{dai2024deepseekmoe} layers with 2 shared and 6 routed SwiGLU~\cite{shazeer2020glu}
-experts (noisy top-2 routing~\cite{shazeer2017outrageously}). Unlike Hale-VLA,
-the decoder applies a key-padding mask built from the text attention mask (image patches are
-always valid) and uses gradient checkpointing~\cite{chen2016checkpointing} to fit long
-multi-frame sequences in memory.
+To prevent domain leakage across learning modules, \code{Halo\_VLA} enforces a strict three-layer boundary: \code{Halo\_VLA.nn} contains pure tensor blocks (transformers, projectors, encoders, and lifting wrappers) with zero imports from \code{models}, \code{simulation}, or \code{rl}; \code{Halo\_VLA.simulation} owns MuJoCo scenes, IK solvers, scripted experts, and registered tasks; and \code{Halo\_VLA.rl} implements PPO, GRPO, behavior cloning, and pluggable VLM reward judges.
 
-The decoder output feeds three heads. The \textbf{LM head} predicts next tokens at every
-position. The hidden states at \tok{halo\_action} positions, $h_{\text{act}}$, condition the
-\textbf{action head}. The hidden states at \tok{halo\_world\_video} positions,
-$h_{\text{wv},i}$, together with a visual context vector $\bar h_{\text{vis}}$, condition
-the \textbf{world model}. $\bar h_{\text{vis}}$ is the mean of the decoder outputs at the
-patch positions of each input frame, averaged over the input frames.
+\subsection{Plug-and-Play Vision Backbones and 3D Spatial Lifting}
 
-\subsection{Flow-matching action head}
-\label{sec:flow}
+Camera observations $[B, T, 3, 224, 224]$ are processed per frame by any registered backbone (\code{fastvit\_t8}, \code{fastvit\_sa12}, \code{siglip}, \code{siglip2}, \code{dinov2\_small}, \code{internvit\_300m}). Because 2D patch grids lack explicit metric depth ordering, \code{SpatialLifter} exposes eight 2D$\to$3D lifting algorithms from \code{halos-lift} (\code{tpvformer}, \code{bevformer}, \code{depth\_warp}, \code{lift\_splat}, \code{simple\_bev}, \code{tiim}, \code{alpamayo}, \code{mlp\_view}, or \code{none}). Under the master default, \code{tpvformer} with \code{output\_triplanes: true} emits three orthogonal views ($\text{XY}, \text{XZ}, \text{YZ}$) projected by separate trainable \code{triplane\_projectors} into the LLM width. Every step logs effective singular-value rank and spectral entropy of lifted features to TensorBoard to detect representation collapse (\cref{fig:lifting}). When using unified native-multimodal \code{LFM3-Omni-2B}, spatial lifting defaults to off (\code{omni\_allow\_lifting\_before\_projector: false}) and can be toggled prior to the projector.
 
-Let $x_1\in\mathbb{R}^{C d_a}$ be a flattened ground-truth action chunk ($C=16$ steps) and
-$x_0\sim\mathcal N(0,I)$. Following conditional flow matching with the optimal-transport
-path~\cite{lipman2023flow,liu2023rectified},
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/encoders_and_lifting.png}
+\caption{\textbf{Vision encoders and TensorBoard lifting diagnostics.} Parameter-versus-token tradeoffs across compact encoders (\code{FastViT-T8} vs \code{SigLIP} vs \code{InternViT-300M}) alongside spectral rank and entropy logs used to verify that 3D lifting avoids trivial low-rank collapse.}
+\label{fig:lifting}
+\end{figure}
+
+\subsection{Continuous Action Flow Matching, Discrete Action Tokens, and MeanFlow DiT}
+
+\paragraph{Action generation (\code{decoding: both}).} At \tok{halo\_action}, a flow-matching head predicts clean action trajectories directly ($\hat x_0(x_t, t, h_{\text{act}})$, $24$ Euler steps during evaluation over chunks $16 \times d_a$). Predicting data rather than raw velocity keeps trajectories bounded near the action manifold on small batches. When \code{decoding} is \code{both} or \code{tokens}, $256$-bin RT-2 discrete tokens \tok{act\_*} share universal token IDs alongside continuous flow matching. We also support a VITA-style no-noise latent flow option inspired by~\cite{zhao2026vitawam}.
+
+\paragraph{MeanFlow world model.} Standard flow matching learns the instantaneous velocity $v(z_t, t)$, which overshoots curved probability paths under coarse step sizes. Following MeanFlow~\cite{geng2025meanflow}, our \code{VisualDiTPredictor} conditions on two times $(r, t)$ ($0 \le r \le t \le 1$) and predicts the average chord velocity $u(z_t, r, t) = \frac{1}{t-r}\int_r^t v(z_\tau, \tau)\,d\tau$. Differentiating with respect to $t$ gives the local PDE target
 \begin{equation}
-  x_t=(1-t)\,x_0+t\,x_1,\qquad t\sim\mathcal U(0,1),\qquad
-  \mathcal L_{\text{act}}=\big\lVert v_\theta(x_t,t,h_{\text{act}})-(x_1-x_0)\big\rVert_2^2 .
+  u_{\text{target}} = v(z_t, t) - (t - r)\,\bigl(u \cdot \partial_z u + \partial_t u\bigr),
 \end{equation}
-A four-layer MLP $f_\theta$ (width 1024, ReLU) predicts the clean chunk, and
-$v_\theta=(f_\theta-x_t)/\max(1-t,\,0.05)$. It is applied to the concatenation of $x_t$, a
-128-dimensional sinusoidal embedding of $t$, and $h_{\text{act}}$. At inference we
-integrate $\dot x=v_\theta(x,t,h_{\text{act}})$ from $t=0$ to $1$ with 24 Euler steps.
-Unlike a regression head, this can represent multi-modal action distributions.
+evaluated without inner ODE solves using a single forward-mode \code{torch.func.jvp} pass along tangent $(v_t, 0, 1)$ on $25\%$ of batch samples (\code{meanflow\_ratio=0.25}), with broad logit-normal noise sampling (\code{time\_mean=0.0}, \code{time\_std=1.6}) and adaptive error weighting ($p=0.5$). On a 5-frame DROID evaluation on M4 MPS (\cref{fig:meanflow}), 1-step MeanFlow runs $3.8\times$ faster than 4-step ($88\text{ ms}$ vs.\ $341\text{ ms}$) at near-identical PSNR ($22.28\text{ dB}$ vs.\ $22.29\text{ dB}$, above the $21.65\text{ dB}$ copy-last-frame baseline), while 4 steps preserve sharper gripper boundaries.
 
-\subsection{DiT world model}
-\label{sec:dit}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/meanflow_chord_and_speed.png}
+\caption{\textbf{MeanFlow chord identity and measured 5-frame DROID step sweep.} \textbf{Left:} Instantaneous Euler steps overshoot a curved trajectory; MeanFlow connects noise $t=1$ to $r=0$ in one chord jump. \textbf{Right:} Measured latency vs.\ PSNR on DROID (M4 MPS): $88\text{ ms}$ (1 step) vs.\ $341\text{ ms}$ (4-step default).}
+\label{fig:meanflow}
+\end{figure}
 
-\paragraph{Denoiser.} Future frames are generated in pixel space by a DiT~\cite{peebles2023dit}
-with patch size 8 (784 tokens at $224\times224$), hidden size 512, depth 8 and 8 heads.
-Every block uses adaLN-Zero modulation (shift, scale and gate for attention and MLP,
-zero-initialised). The same flow-matching objective as the action head is used, with
-$x_1$ a target frame.
+\subsection{Sharp Geometry Targets and Depth-Action Consistency}
 
-\paragraph{Per-frame conditioning.} Frame $i$ (global index $f+i$) gets its own conditioning
-vector $c_i$, built from four stacked signals:
-\begin{align}
-  q_i &= \begin{cases} W_q\,h_{\text{wv},i} & \text{if a \tok{halo\_world\_video} token is present}\\ w_{f+i} & \text{otherwise (learned per-frame token)}\end{cases}\\
-  b_i &= \mathrm{LN}\!\big(u_i + \mathrm{FFN}(u_i)\big),\quad u_i=\mathrm{LN}\big(q_i+\mathrm{CrossAttn}(q_i,\ \bar h_{\text{vis}})\big),\\
-  c_i &= b_i + W_p\,\mathrm{PE}(f+i) + \mathrm{Drop}_{0.2}\big(E_{\text{pix}}(I_{\text{last}})\big).
-\end{align}
-The sinusoidal frame-index term $\mathrm{PE}$ makes frames distinguishable even when the
-queries are similar. $E_{\text{pix}}$, two strided convolutions, global pooling and a linear
-layer, encodes the last observed frame $I_{\text{last}}$ as a pixel-level scene anchor in
-the spirit of Stable Video Diffusion~\cite{blattmann2023svd}. It is dropped out so the model
-does not over-rely on perfect context frames. With probability 0.1 during training, $c_i$
-is replaced by a learned null vector $c_\varnothing$ to enable classifier-free
-guidance~\cite{ho2022cfg}.
+Because L1/L2 RGB losses blur edges and over-smooth depth discontinuities, geometry targets distilled from Apache-2.0 Depth Anything 3 (\code{DA3})~\cite{bytedance2025da3} combine multi-scale gradient/Laplacian derivative losses and zoomed-tile supervision adapted from Depth Pro~\cite{bochkovskii2024depthpro}. Whenever simulation depth maps and \code{meta/kinematics.npz} exist (\code{hale-wam-sim-replay}), \code{depth\_action\_consistency\_enabled: true} enforces multi-view 3D projection alignment between predicted future depth reprojections and end-effector kinematics (\cref{fig:consistency}); the module logs idle cleanly on action-free human pretraining clips and adds zero inference overhead when excluded during deployment.
 
-\paragraph{Gated fusion.} Inside the DiT the conditioning multiplicatively gates the timestep
-embedding rather than being added to it,
-\begin{equation}
-  \tilde c = \sigma(W_g c_i)\odot \mathrm{emb}(t) + W_c\,c_i ,
-\end{equation}
-and $\tilde c$ drives adaLN in every block. The gate bias is zero-initialised, so time and
-context are blended equally at the start of training.
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fk_residuals_per_camera.png}
+\caption{\textbf{Forward-kinematics alignment residuals across camera views.} Quantifies reprojection consistency between MuJoCo camera extrinsics/depth and end-effector action kinematics prior to closed-loop RL.}
+\label{fig:consistency}
+\end{figure}
 
-\paragraph{MeanFlow.} The world model learns the average velocity $u(z_r,r,t)$ over an interval
-$[r,t]$ of the straight path $z_t=(1-t)x_0+t x_1$~\cite{geng2025meanflow}. With $v=x_1-x_0$ it is
-trained towards $\mathrm{sg}\big(v+(t-r)\,\tfrac{\mathrm d}{\mathrm dr}u\big)$, the total derivative
-being a Jacobian--vector product along $(v,1,0)$. A quarter of the samples use $r<t$; the others use
-$r=t$, which is flow matching. Each sample's squared error is weighted by $1/\sqrt{\text{error}+10^{-3}}$, and the logit-normal
-times use mean 0 and standard deviation 1.6. Times are logit-normal. A frame is sampled with four jumps
-$x\leftarrow x+(t-r)\,u(x,r,t)$, and longer horizons are rolled out autoregressively.
+% ===================================================================
+\section{Streaming Data Infrastructure and Throughput}
+\label{sec:streaming}
+% ===================================================================
 
-\subsection{Training objective}
-\label{sec:losses}
+Every stage streams directly from Hugging Face Hub without local extracted dataset archives:
+\begin{enumerate}
+  \item \textbf{Human egocentric video (\code{StreamingEgocentricDataset}):} Streams \code{jesbu1/egodex\_rfm} MP4 clips with \code{action\_mask} zeroed for visual-transition and language pretraining.
+  \item \textbf{All \textsc{LIBERO} benchmark suites (\code{StreamingLiberoDataset}):} Added \code{--dataset libero} (and \code{--hf\_robot libero\_*}) supporting \code{all}/\code{100} (\code{HuggingFaceVLA/libero}, $40$ tasks, $1{,}693$ episodes), \code{spatial} (\code{lerobot/libero\_spatial\_image}), \code{object} (\code{lerobot/libero\_object\_image}), \code{goal} (\code{lerobot/libero\_goal\_image}), \code{10} (\code{lerobot/libero\_10\_image}), and \code{pi} (\code{physical-intelligence/libero}), resolving \code{task\_index} prompts from \code{meta/tasks.parquet} or \code{meta/tasks.jsonl} and normalizing primary + wrist camera streams across all schemas.
+  \item \textbf{Per-robot datasets (\code{StreamingRobotDataset}):} Streams separate Hub repos (\code{aloha}, \code{g1}, \code{droid}) across \code{pretrain}, \code{midtrain}, and \code{finetune} Parquet splits.
+\end{enumerate}
 
-Pure velocity MSE in pixel space produces blurry frames. Because the OT path gives an exact
-estimate of the clean frame, $\hat x_1 = x_t+(1-t)\,v_\theta$, we add image-space losses on
-$\hat x_1$ after undoing the input normalisation and clipping both images to $[0,1]$:
-\begin{equation}
-  \mathcal L_{\text{vis}} = \mathcal L_{\text{CFM}}
-  + \lambda_{p}\,\mathcal L_{\text{VGG}}(\hat x_1,x_1)
-  + \lambda_{s}\,\big(1-\mathrm{SSIM}(\hat x_1,x_1)\big)
-  + \lambda_{\tau}\,\tfrac{1}{F-1}\textstyle\sum_i \lVert v_{i+1}-v_i\rVert_2^2 ,
-\end{equation}
-where $\mathcal L_{\text{VGG}}$ is a feature-space MSE at VGG-16~\cite{simonyan2015vgg}
-relu1\_2 and relu2\_2~\cite{johnson2016perceptual}, SSIM uses an $11\times11$ Gaussian
-window~\cite{wang2004ssim}, and the last term encourages temporally smooth velocity fields
-across the $F$ predicted frames. The full objective is
-\begin{equation}
-  \mathcal L = \mathcal L_{\text{lang}} + \lambda_{a}\,\mathcal L_{\text{act}} + \lambda_{v}\,\mathcal L_{\text{vis}},
-\end{equation}
-with $\mathcal L_{\text{lang}}$ the next-token cross-entropy on assistant tokens (offset by
-the prepended patches). The defaults are $\lambda_a=1$, $\lambda_v=8$, $\lambda_p=0.1$,
-$\lambda_s=0.4$ and $\lambda_\tau=0.2$.
+\paragraph{Eliminating streaming stalls.} Profiling the original streaming loader exposed four pure systems bottlenecks: \code{num\_workers=0} was hardcoded in \code{train\_dataloaders.py}; multi-worker sharding ran \emph{after} downloading and decoding $100\%$ of every episode in every worker; static episode instructions were re-tokenized twice per frame ($320$ tokenizer calls per 160-step episode); and images passed one-by-one through PIL resize transforms. Fixing all four---propagating \code{num\_workers} with \code{prefetch\_factor=2} and \code{persistent\_workers=True}, calling \code{datasets.distributed.split\_dataset\_by\_node} (falling back to modulo episode indexing before decoding), adding an LRU prompt-token cache (\code{\_tokenise\_cached}, dropping tokenization to $2$ calls/episode), batching tensor resizing with \code{F.interpolate}, and enabling \code{non\_blocking=True} H2D transfers---allowed a live 2-worker stream over \code{HuggingFaceVLA/libero} ($377$ Parquet shards) to deliver $4$ batches ($8$ multi-camera temporal windows) in $19.17\text{ s}$.
 
-\section{Implementation}
-
-\Cref{tab:params} gives the measured parameter budget of the default configuration. Training
-uses AdamW~\cite{loshchilov2019adamw}, automatic mixed precision with a gradient scaler,
-gradient accumulation (the loss is divided by the number of micro-steps so accumulated
-gradients equal the large-batch average), gradient clipping at 1.0 and checkpoints that
-restore model, optimiser, scheduler and scaler state. Data loaders support
-EO-Data1.5M~\cite{qu2025eo1}, the AIRoA MoMa mobile-manipulation dataset~\cite{airoamoma}
-(multi-frame clips with configurable stride, sampled as $N$ context frames plus $F$ future
-frames) and DROID~\cite{khazatsky2024droid} in LeRobot format. The training script writes
-GIFs that show the context frames, the generated answer, predicted versus ground-truth
-action curves and predicted versus ground-truth future frames.
+% ===================================================================
+\section{Four-Stage Recipe and Universal Task Interface}
+\label{sec:recipe}
+% ===================================================================
 
 \begin{table}[t]
 \centering
-\caption{Parameter budget of the default HALE-WAM configuration (measured from the released code).}
-\label{tab:params}
-\begin{tabular}{lrl}
+\caption{\textbf{Four-stage training recipe in \code{configs/master/} and \code{configs/rl/}.} \code{language\_dream} is disabled by default; \code{depth\_action\_consistency} activates automatically whenever simulation depth and kinematics are available.}
+\label{tab:stages}
+\small
+\begin{tabular}{@{}lllll@{}}
 \toprule
-Module & Parameters & Notes \\
+\textbf{Stage} & \textbf{Config / Target} & \textbf{Data Stream} & \textbf{Active Losses} & \textbf{Core Hyperparameters} \\
 \midrule
-Vision encoder (ViT) & 10.0M & 6 dense layers, patch 16 \\
-Image projector & 0.23M & $512\to128\to256\to512$ \\
-Token embedding & 25.2M & $V=49{,}156$ \\
-Decoder (MoE) & 68.8M & 8 layers, 6 routed / 2 shared experts, top-2 \\
-LM head & 25.2M & \\
-State encoder & 0.40M & \\
-Flow-matching action head & 3.0M & 4-layer MLP, width 1024 \\
-DiT world model & 42.5M & DiT 39.5M + conditioning 3.0M \\
-\midrule
-Total & 175.2M & \\
+1. Pretrain & \code{master/pretrain.yaml} & \code{jesbu1/egodex\_rfm} & LM CE + MeanFlow DiT & \code{fastvit\_t8}, \code{LFM3-1.7B-Base} LoRA, \code{lr=1e-4} \\
+2. Midtrain & \code{master/midtrain.yaml} & MuJoCo replay + depth & + Action Flow + Consistency & Warm-start Stage 1, $24$ ODE steps \\
+3. Finetune & \code{master/finetune.yaml} / \code{libero} & \code{aloha} / \code{g1} / \code{libero} & + Discrete \tok{act\_*} bins & Per-robot adaptation, \code{lr=5e-5} \\
+4a. RL (Carry) & \code{rl/bimanual.yaml} & $300$ MuJoCo demos & BC ($100$ ep) $\to$ PPO ($60\times 32$) & \code{clip=0.2}, \code{kl=0.03}, \code{ent=0.005} \\
+4b. RL (Lift) & \code{rl/vlm\_ppo\_sim\_height\_small.yaml} & ALOHA Lift + \code{HaleTrunk} & BC ($8$ ep) $\to$ PPO ($8\times 4$) & \code{baseline=0.0}, \code{lr=5e-6}, \code{kl=0.012}, \code{std=0.05} \\
+4c. RL (Transfer) & \code{rl/vlm\_ppo\_transfer\_small.yaml} & ALOHA Transfer + \code{HaleTrunk} & BC ($12$ ep) $\to$ PPO ($8\times 4$) & \code{baseline=0.0}, \code{lr=2e-6}, \code{kl=0.008}, \code{std=0.02} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Qualitative Results}
+\paragraph{Universal \code{ManipulationTask} interface.} Previously, BC demonstration collection (\code{DemoCollector}), fidelity probing (\code{JudgeFidelity}), rollout collection (\code{JudgedRolloutPool}), policy sizing (\code{VlmPpoPipeline}), and 4-quadrant visualization (\code{EpochVisualizer}) were coupled directly to \code{LiftTask} and \code{BimanualEnv} internals (\code{STATE\_DIM}, \code{ACT\_DIM}, \code{LiftExpert}). We abstracted these behind a uniform \code{ManipulationTask} ABC and \code{MANIPULATION\_TASKS} registry in \code{src/Halo\_VLA/simulation/tasks/manipulation\_task.py}. Adding a new task (such as \code{TransferTask}) requires one registered subclass exposing \code{state\_dim}, \code{act\_dim}, \code{progress()}, \code{prepare\_expert()}, \code{expert\_action()}, and optional \code{hand\_poses()} without editing any trainer, pool, or visualization code. Every RL and training run writes three artifacts by default: \code{rollout\_task.gif} (4-quadrant Upper-2 BC vs.\ Bottom-2 PPO), \code{quadrant.gif}, and \code{rollout\_model\_view.gif}.
+
+% ===================================================================
+\section{Engineering Postmortem, Ablations, and Honest Failures}
+\label{sec:ablations}
+% ===================================================================
+
+\subsection{Three Bugs Only End-to-End Runs Exposed}
+
+\begin{enumerate}
+  \item \textbf{Prompt truncation at 128 tokens (\code{PromptEncoder}).} Expanding natural-language ALOHA instructions pushed the trailing \tok{halo\_action} query token past \code{max\_seq\_len=128}, yielding \code{in\_ids=0} and crashing \code{HaleTrunk}. Raising \code{max\_seq\_len=512} and asserting \tok{halo\_action} presence resolved the crash permanently.
+  \item \textbf{Mean-pooling erased spatiotemporal order before DiT imagination.} \code{HaloVLM.forward} previously reduced past patch embeddings $[B, N_{\text{img}}, P, D]$ via \code{mean(dim=2)} down to $[B, D]$, losing left/right spatial layout and temporal order across video clips. Replacing it with \code{spatiotemporal\_frame\_context\_for\_visual\_dit} preserves $[B, N_{\text{img}}{\cdot}P, D]$ tokens stamped with learned sinusoidal \code{\_frame\_pos\_embedding} across $t=0\dots N{-}1$.
+  \item \textbf{MPS \code{linalg.svdvals} threadgroup fallback.} Computing lifting collapse diagnostics on Apple MPS emitted threadgroup memory limit warnings ($737{,}280 > 32{,}768$ bytes); detaching and moving only the centered metric matrix to CPU on \code{mps} eliminated warnings without altering gradients.
+\end{enumerate}
+
+\subsection{Why PPO Collapsed Before It Worked}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.92\linewidth]{figures/qualitative.png}
-\caption{Output of the training visualiser at step 24{,}000 on an AIRoA MoMa episode
-(``Pull the chain to turn off the light''). Top: the generated response matches the ground
-truth. Right: predicted (dashed) versus ground-truth (solid) action dimensions over the
-16-step chunk. Bottom: ground-truth versus DiT-predicted fifth future frame. The prediction
-recovers the scene layout, the lamp being switched off and the gripper position, but shows
-saturated contrast and blocky artefacts at the $8\times8$ patch scale.}
-\label{fig:qual}
+\includegraphics[width=0.96\linewidth]{figures/ppo_stability_ablation.png}
+\caption{\textbf{PPO stability ablation and reward judge fidelity.} \textbf{Left:} Unadjusted VLM-PPO defaults (\code{baseline=0.40}, \code{lr=3e-5}, \code{kl=0.025}, \code{warmup=2}) drove rollout success to $[25\%, 0\%, \dots, 0\%]$ and destroyed a $100\%$ BC policy. Fixing baseline offset, LR, KL ceiling, and critic warm-up holds exploration at $50\text{--}100\%$ and evaluation at $100\%$. \textbf{Right:} Ground-truth \code{SimHeightJudge} ($\rho=0.984$) vs.\ inverted zero-shot \code{LFM3-VL-2B} ($\rho=-0.280$).}
+\label{fig:ppo_ablation}
 \end{figure}
 
-\Cref{fig:qual} shows a sample produced during training. The language head reproduces the
-target response, and the world model predicts the correct \emph{semantic} change: the lamp
-turns dark after the chain is pulled. However, the predicted frame is over-contrasted and
-shows patch-scale artefacts, which is typical of pixel-space DiTs at this size. The action
-curves follow the overall range of the ground truth but not individual high-frequency
-dimensions. We stress that this is a qualitative sample from a single run, not a benchmark
-result.
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/rollout_comparison.png}
+\caption{\textbf{4-quadrant MuJoCo comparison (\code{rollout\_task.gif} final frames).} \textbf{Left:} ALOHA Carry-Bar (\code{bimanual.yaml}): Behavior Cloning ($95.0\%$ over 40 episodes) vs.\ After RL PPO ($100.0\%$ over 40 episodes). \textbf{Right:} ALOHA Bar-Transfer (\code{TransferTask} via \code{MANIPULATION\_TASKS}): Upper 2 = BC ($11.6\text{ cm}$), Bottom 2 = Stabilized PPO ($11.8\text{ cm}$, judge score $0.350 \to 0.403$, $100\%$ eval).}
+\label{fig:rollouts}
+\end{figure}
 
-No quantitative results have been measured yet. A full evaluation would cover action MSE and success-weighted metrics on
-held-out MoMa episodes, PSNR/SSIM/LPIPS of predicted frames as a function of horizon, CFG
-scale and number of sampling steps, and ablations of each conditioning signal in \cref{sec:dit}.
+\begin{table}[t]
+\centering
+\caption{\textbf{Empirical RL and VLM-reward ablation ledger across ALOHA Carry-Bar, Bar-Lift, and Bar-Transfer.} Negative results are reported alongside stabilized runs under exact held-out seeds.}
+\label{tab:rl_ledger}
+\small
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Run / Variant} & \textbf{Task} & \textbf{Probe ($\rho$ / AUC)} & \textbf{Before (BC)} & \textbf{After RL} & \textbf{Mechanism} \\
+\midrule
+\code{bimanual.yaml} (MLP PPO) & Carry-Bar & Sim sparse ($1.0$) & $95.0\%$ (40 eps) & $\mathbf{100.0\%}$ (40 eps) & Score $0.9423 \to 0.9548$ \\
+\code{vlm\_ppo\_small} (\code{LFM3-VL-2B}) & Bar-Lift & $\mathbf{-0.280}$ / $0.195$ & $1.7\text{ cm}$ & $\mathbf{0.0\text{ cm}}$ & Inverted zero-shot digit softmax \\
+\code{vlm\_grpo\_small} (GRPO) & Bar-Lift & --- & --- & Iter 3 diverged & $16.7\%$ iter 1; \code{ref\_kl=0.5008} \\
+Unadjusted \code{SimHeight} & Bar-Lift & $0.984$ / $1.000$ & $100\%$ ($12.9\text{ cm}$) & $\mathbf{0\%}$ ($0.0\text{ cm}$) & \code{baseline=0.40}, \code{critic\_loss=13.5} \\
+Stabilized \code{SimHeight} & Bar-Lift & $0.984$ / $1.000$ & $100\%$ ($12.9\text{ cm}$) & $\mathbf{100\%}$ ($11.2\text{ cm}$) & $50\text{--}100\%$ exploration across $8$ iters \\
+\code{TransferTask} (\code{std=0.05}) & Bar-Transfer & $0.997$ / $1.000$ & $100\%$ ($11.6\text{ cm}$) & $\mathbf{0\%}$ ($0.0\text{ cm}$) & Stand-edge drop at release; max $11.9\text{ cm}$ \\
+\textbf{Tightened \code{TransferTask}} & Bar-Transfer & $\mathbf{0.997}$ / $\mathbf{1.000}$ & $0.350$ ($11.6\text{ cm}$) & $\mathbf{0.403}$ ($\mathbf{11.8\text{ cm}}$) & \code{std=0.02}, \code{lr=2e-6}, \code{kl=0.008}; $\mathbf{100\%}$ eval \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\section{Limitations and Future Work}
+\paragraph{Failure diagnosis.} On narrow-tolerance manipulation (\code{Bar-Lift} and \code{Bar-Transfer}), inheriting VLM-reward hyperparameters created two distinct failure modes (\cref{fig:ppo_ablation,tab:rl_ledger}):
+(1)~Subtracting \code{baseline\_score=0.40} when the dense judge begins at $0$ assigned negative advantages to every early frame, while \code{critic\_warmup=2} left \code{critic\_loss=13.5}, causing \code{lr=3e-5} actor steps to destroy BC in two iterations.
+(2)~On \code{TransferTask} ($135$ steps, $2.5\text{ cm}$ goal stand), \code{initial\_std=0.05} lifted the bar cleanly to $11.9\text{ cm}$ mid-carry but knocked it off the stand top during final gripper release (\cref{fig:transfer_quadrant}). Lowering \code{initial\_std} to $0.02$, \code{lr} to $2{\times}10^{-6}$, \code{target\_kl} to $0.008$, and \code{progress\_weight} to $0.5$ resolved release variance and lifted mean judge score ($0.350 \to 0.403$) and peak progress ($13.4\text{ cm} \to 13.9\text{ cm}$) at $100\%$ eval.
 
-The DiT operates on raw pixels, which limits resolution and sharpness. A latent space
-would reduce the
-784-token sequence and improve fidelity. The action head samples with first-order Euler
-steps and conditions only on one hidden state. Frames are predicted per frame, with
-temporal coherence enforced only through the conditioning and a smoothness loss rather
-than temporal attention. The configuration exposes an ALBERT-style factored embedding size
-that is not yet implemented, and depth and optical-flow heads are planned but disabled.
-Finally, the vision encoder and decoder are trained from scratch, so the model needs much
-more data than fine-tuned VLAs to generalise.
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/transfer_quadrant.png}
+\caption{\textbf{Stabilized \code{TransferTask} 4-quadrant telemetry (\code{quadrant.png}).} Both BC and stabilized PPO place the orange bar squarely on top of the goal stand at step $135$, with PPO completing grasp-and-transfer faster between steps $70$ and $90$ (score $0.350 \to 0.403$).}
+\label{fig:transfer_quadrant}
+\end{figure}
 
-\section{Conclusion}
+% ===================================================================
+\section{Conclusion, Limitations, and Open Problems}
+\label{sec:conclusion}
+% ===================================================================
 
-In HALE-WAM a single small transformer is read out as a language model,
-a flow-matching policy and a conditional video world model at the same time. The design
-choices that make the world model usable at this scale are per-frame conditioning with
-explicit frame identity and a pixel anchor, gated adaLN fusion, CFG with a learned null
-token, MeanFlow sampling and anti-blur losses on the analytic clean-frame estimate. We release
+HALE-WAM demonstrates that one compact modular stack---combining \code{FastViT-T8}, \code{TPVFormer} tri-planes, \code{LFM3-1.7B} LoRA, 4-step MeanFlow imagination, \code{depth\_action\_consistency}, parallel LIBERO/per-robot streaming, and stabilized clipped PPO---can be trained end-to-end across human video and MuJoCo manipulation tasks. Three open gaps remain: (i)~zero-shot VLM digit prompts still invert progress on subtle manipulation steps ($\rho=-0.280$), requiring goal-contrastive prompting or pairwise preference fine-tuning; (ii)~Bar-Lift and Bar-Transfer BC warm-starts already hit $100\%$ on fixed workspace offsets, requiring randomized hard-initial-state benchmarks where BC falls below $60\%$ to measure large RL sample-efficiency gains; and (iii)~measured M4 MPS inference ($1{,}349.68\text{ ms}$) runs at $0.74\text{ Hz}$, motivating INT4/FP8 backbone quantization and multi-step action chunk caching for $10\text{--}50\text{ Hz}$ hardware deployment.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
+
+\appendix
+\section{Reproducible Targets and Artifact Registry}
+\label{app:reproduce}
+\begin{itemize}
+  \item \textbf{Multi-stage training:} \code{make master ROBOT=aloha} (\code{pretrain} $\to$ \code{midtrain} $\to$ \code{finetune}), \code{make profile}.
+  \item \textbf{LIBERO streaming:} \code{hale-wam-train --config configs/libero\_finetune.yaml --libero\_suite spatial} (supports \code{all}, \code{spatial}, \code{object}, \code{goal}, \code{10}, \code{100}, \code{pi}).
+  \item \textbf{Closed-loop RL + 4-quadrant GIFs:} \code{make vlm-ppo-solve}, \code{hale-wam-bimanual --config configs/rl/bimanual.yaml all}, and \code{hale-wam-vlm-ppo all --config configs/rl/vlm\_ppo\_transfer\_small.yaml}.
+  \item \textbf{Published checkpoints \& rollouts:} \url{https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer}.
+\end{itemize}
 
 \end{document}
