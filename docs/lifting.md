@@ -93,20 +93,52 @@ slash. You therefore get, every logged step:
 | `lifting/token_cosine_sim` | mean cosine between neighbouring BEV cells |
 | `lifting/spatial_energy_entropy` | how evenly energy is spread over the grid |
 | `lifting/active_cell_fraction` | share of cells above a small energy threshold |
+| `lifting/proj_xy_norm`, `proj_xz_norm`, `proj_yz_norm` | mean projected token norm emitted by each tri-plane projector |
+| `lifting/inter_plane_cosine_sim` | cosine similarity across projected `xy`/`xz`/`yz` planes (detects plane collapse) |
+| `lifting/proj_2d_norm` | mean projected norm of raw 2-D patch tokens when `share_image_features: true` |
 
 A healthy run keeps `norm_ratio` within roughly 0.5-2.0 and `active_cell_fraction` near 1. If the
 lifter collapses (`norm_ratio` -> 0) the projector and the action head see a constant grid, and
 the loss plateaus; check the depth bounds first.
 
+## TPVFormer step-by-step (inside Halos-lift + HaloVLM)
+
+Unlike dense voxel grids ($O(X \cdot Y \cdot Z)$) or height-collapsed BEV ($O(X \cdot Y)$ only),
+TPVFormer decomposes 3-D space into three orthogonal planes: **top** `xy` ($X \times Y$), **side**
+`xz` ($X \times Z$), and **front** `yz` ($Y \times Z$).
+
+```mermaid
+flowchart LR
+    V["2-D Vision Encoder<br/>tokens [B, N_2d, C] + spatial [B, N_cam, C, H_f, W_f]"] --> P1["1x1 in_proj -> inner channels"]
+    V -. "share_image_features: true" .-> RP["raw_image_projector + 2D type emb"]
+    P1 --> L["num_layers x TPVFormerLayer:<br/>1. CVHA across xy, xz, yz<br/>2. Per-plane deformable ICA into 2-D maps<br/>3. Post-norm FFN"]
+    L --> SP["TPVPlanes.from_tokens + out_proj + LayerNorm"]
+    SP --> TP["3 Trainable Plane Projectors (xy, xz, yz)<br/>+ learned plane_type_embeddings"]
+    TP & RP --> LLM["Concat [xy, xz, yz (, 2D)] -> LLM & DiT context"]
+```
+
+1. **2-D extraction + `in_proj`**: `encode_features_and_spatial` runs the vision tower once to yield both raw 2-D tokens and spatial maps, then `SpatialLifter.in_proj` maps `C` into `inner` (a multiple of `num_heads` near `lift_channels`).
+2. **Queries & 3-D reference points (`TPVReferencePoints`)**: initializes `X*Y + X*Z + Y*Z` learned plane queries (`240` tokens at `[12, 12, 4]`), `hybrid_reference_points` (`[B, Q, 3, 2]` across all three planes), and `camera_reference_points` (`(4, 8, 8)` normal-axis anchors projected into 2-D normalized `(u, v)` + visibility masks).
+3. **Layer stack (`CVHA -> ICA -> FFN`)**: inside `TPVFormerLayer` in `Halos-lift`, **Cross-View Hybrid Attention (CVHA)** runs *first* so orthogonal planes exchange 3-D structure around `hybrid_reference_points`; **Image Cross-Attention (ICA)** runs *second* per split plane (`xy`, `xz`, `yz`) with deformable offsets around projected 3-D anchors; then post-norm `FFN` finishes each layer.
+4. **Tri-plane extraction (`output_triplanes: true`)**: calls `TPVFormerLifter.lift_planes` directly—skipping voxel broadcast + `HeightCompressor`—and emits separate `xy`, `xz`, `yz` maps through `out_proj` + `LayerNorm`.
+5. **Per-plane projectors & optional raw 2-D sharing (`share_image_features`)**: `HaloVLM` projects each plane through `triplane_projectors["xy"|"xz"|"yz"]` + learned `plane_type_embeddings`. Setting `share_image_features: true` also projects the original 2-D patch tokens through `raw_image_projector` + `raw_image_type_embedding` and appends them after `[xy, xz, yz]`.
+
 ## Measured smoke checks
 
-Run on CPU with the repo's `.venv` (`PYTHONPATH=src`), 64 px images:
+Run on CPU with the repo's `.venv` (`PYTHONPATH=src`):
 
 ```
-vit + simple_bev             36 BEV tokens, projector width 64, 12 ms/frame
-fastvit_t8 + depth_warp       36 BEV tokens, 3.17M encoder params, forward ok
-LFM3-Omni-2B, lifting 0       4 tokens/image at 64 px (49 at 224 px)
-LFM3-Omni-2B, lifting 1       9 tokens/image at 64 px (144 at 224 px)
+64 px tiny checks:
+  vit + simple_bev               36 BEV tokens, projector width 64, 12 ms/frame
+  fastvit_t8 + depth_warp        36 BEV tokens, 3.17M encoder params, forward ok
+  LFM3-Omni-2B, lifting 0        4 tokens/image at 64 px (49 at 224 px)
+  LFM3-Omni-2B, lifting 1        9 tokens/image at 64 px (144 at 224 px)
+
+224 px FastViT-T8 + TPVFormer (12x12x4, latent_dim=512, 2 layers, Apple M4 CPU):
+  no lifter                      49 tokens/frame | lifter 0      | proj 214,656  | 46.9 ms/fwd
+  tpvformer (BEV collapse)      144 tokens/frame | lifter 1.33M  | proj 214,656  | 56.4 ms/fwd
+  tpvformer (3 tri-planes)      240 tokens/frame | lifter 1.33M  | proj 643,968  | 64.9 ms/fwd
+  tpvformer + 2D share          289 tokens/frame | lifter 1.33M  | proj + 214,656| 75.0 ms/fwd
 ```
 
 `lifting/*` metrics on an untrained `simple_bev` forward: `pre_norm 8.0`, `post_norm 0.95`,
