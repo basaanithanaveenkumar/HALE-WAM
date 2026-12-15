@@ -118,9 +118,9 @@ hale-wam-train --config configs/robots/aloha_consistency_wrist.yaml      # one c
 hale-wam-train --config configs/robots/aloha_consistency_multicam.yaml   # three cameras in one model
 ```
 
-| Setting (`model.world_model.consistency.`) | Default | Meaning |
+| Setting (`model.consistency.`) | Default | Meaning |
 |---|---|---|
-| `enabled` | false | switch |
+| `choice` | `none` | `depth_action` (requires active `meanflow_dit` with `depth` target) or `none` |
 | `weight` | 1.0 | the term is in cm squared (Huber), so 1 is already a strong pull |
 | `warmup_steps`, `ramp_steps` | 2000, 2000 | weight 0 first (the depth head needs something to be consistent with), then linear up |
 | `detach_depth` | true | only the action head learns from this term; `false` also trains the depth head |

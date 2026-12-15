@@ -25,9 +25,9 @@ use a video dataset (DROID or AIRoA MoMa).
 
 | Decoder | Config |
 |---|---|
-| single causal transformer (default) | nothing to set |
-| [Mixture of Transformers](mixture_of_transformers.md): context, world and action experts with one shared attention | `model.mot.enabled: true` |
-| pretrained LLM | `model.llm.backbone: <name>` |
+| single causal transformer (from scratch) | `model.llm.choice: halo_decoder` |
+| [Mixture of Transformers](mixture_of_transformers.md): context, world and action experts with one shared attention | `model.llm.choice: halo_mot` |
+| pretrained LLM | `model.llm.choice: <name>` |
 
 MoT has not been compared with the single decoder on any benchmark.
 

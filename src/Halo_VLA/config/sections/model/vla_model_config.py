@@ -1,40 +1,73 @@
-"""Halo-VLA architecture; nested sections as in Hale-VLM (``vision``, ``llm``)."""
+"""``model``: single-choice Halo-VLA architecture with cross-component validation."""
 
 from __future__ import annotations
 
-from typing import Literal
-
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
 from Halo_VLA.config.sections.dual_system import DualSystemSection
-from Halo_VLA.config.sections.llm import LLMConfig
-from Halo_VLA.config.sections.vision import VisionConfig
+from Halo_VLA.config.sections.vision import LiftingConfig, ProjectorConfig, VisionConfig
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 from .action_config import ActionConfig
-from .decoder_config import DecoderConfig
-from .moe_config import MoEConfig
-from .mot_config import MoTConfig
+from .consistency_config import ConsistencyConfig
+from .llm_config import LLMConfig
 from .world_model_config import WorldModelConfig
 
 
 class VLAModelConfig(VLASection):
-    """Halo-VLA architecture; nested sections as in Hale-VLM (``vision``, ``llm``)."""
+    """Single-choice architecture slots for Halo-VLA (vision, projector, lifter, llm, action, world_model, consistency)."""
 
-    OVERRIDES = {"emb_dim": "emb_dim", "max_position_embeddings": "max_position_embeddings",
-                 "gradient_checkpointing": "gradient_checkpointing",
-                 "pos_encoding": "pos_encoding", "rope_theta": "rope_theta"}
+    OVERRIDES = {"latent_dim": "emb_dim"}
 
-    emb_dim: int = 512
-    pos_encoding: Literal["rope", "learned"] = "rope"
-    rope_theta: float = 10000.0
-    max_position_embeddings: int = 2000
-    gradient_checkpointing: bool = True
-    decoder: DecoderConfig = Field(default_factory=DecoderConfig)
-    moe: MoEConfig = Field(default_factory=MoEConfig)
-    mot: MoTConfig = Field(default_factory=MoTConfig)
+    #: shared internal VLA latent width connecting vision, state, action, world model, and LLM bridges
+    latent_dim: int = Field(512, gt=0)
+    #: single choice per module slot
     vision: VisionConfig = Field(default_factory=VisionConfig)
+    projector: ProjectorConfig = Field(default_factory=ProjectorConfig)
+    lifter: LiftingConfig = Field(default_factory=LiftingConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     action: ActionConfig = Field(default_factory=ActionConfig)
     world_model: WorldModelConfig = Field(default_factory=WorldModelConfig)
+    consistency: ConsistencyConfig = Field(default_factory=ConsistencyConfig)
     dual_system: DualSystemSection = Field(default_factory=DualSystemSection)
+
+    @model_validator(mode="after")
+    def _validate_cross_choices(self) -> VLAModelConfig:
+        is_omni = self.llm.choice in ("lfm3-omni-2b", "omni")
+
+        if self.vision.choice == "none" and self.projector.choice != "none":
+            raise HaloVLAConfigError(
+                "model.projector.choice must be 'none' when model.vision.choice is 'none'"
+            )
+        if self.vision.choice != "none" and self.projector.choice == "none":
+            raise HaloVLAConfigError(
+                "model.projector.choice cannot be 'none' when a vision encoder is chosen"
+            )
+
+        if is_omni:
+            if self.vision.choice != "none":
+                raise HaloVLAConfigError(
+                    f"model.llm.choice={self.llm.choice!r} uses its native vision tower; "
+                    "set model.vision.choice: none (and model.projector.choice: none)"
+                )
+            if self.lifter.choice != "none" and not self.llm.omni_allow_lifting_before_projector:
+                raise HaloVLAConfigError(
+                    f"model.llm.choice={self.llm.choice!r} forbids 3D lifting unless "
+                    "model.llm.omni_allow_lifting_before_projector: true"
+                )
+        elif self.vision.choice == "none":
+            raise HaloVLAConfigError(
+                "model.vision.choice='none' is only valid with an end-to-end Omni backbone (lfm3-omni-2b)"
+            )
+
+        if self.consistency.choice != "none":
+            if self.world_model.choice != "meanflow_dit":
+                raise HaloVLAConfigError(
+                    "model.consistency requires an active world model (model.world_model.choice: meanflow_dit)"
+                )
+            if "depth" not in self.world_model.targets:
+                raise HaloVLAConfigError(
+                    "model.consistency requires 'depth' in model.world_model.targets"
+                )
+        return self

@@ -1,16 +1,25 @@
-"""Flow-matching action decoder."""
+"""Continuous Flow Matching action decoder settings (``halo_flow`` / ``both``)."""
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
 
+_BASE_FLOW_FIELDS: frozenset[str] = frozenset({
+    "hidden_dim",
+    "time_embed_dim",
+    "num_ode_steps",
+    "prediction",
+    "sde_enabled",
+    "num_trajectories",
+})
+
 
 class FlowConfig(VLASection):
-    """Flow-matching action decoder (Euler ODE or stochastic SDE for RL)."""
+    """Flow-matching action decoder (Euler ODE, or stochastic SDE for RL)."""
 
     OVERRIDES = {
         "hidden_dim": "flow_hidden_dim",
@@ -23,11 +32,26 @@ class FlowConfig(VLASection):
         "num_trajectories": "flow_num_trajectories",
     }
 
-    hidden_dim: int = 1024
-    time_embed_dim: int = 128
-    num_ode_steps: int = 24
+    #: MLP width inside velocity network
+    hidden_dim: int = Field(1024, gt=0)
+    #: sinusoidal diffusion/flow time embedding dim
+    time_embed_dim: int = Field(128, gt=0)
+    #: integration steps at inference
+    num_ode_steps: int = Field(24, ge=1)
+    #: head predicts clean action chunk ("data") or velocity field
     prediction: Literal["data", "velocity"] = "data"
+    #: convert sampling ODE into stochastic SDE for RL exploration & log-probs
     sde_enabled: bool = False
+    #: Gaussian SDE noise scale and decay schedule (only when sde_enabled=true)
     sde_sigma: float = Field(0.15, ge=0.0)
     sde_schedule: Literal["constant", "cosine", "linear_decay"] = "cosine"
+    #: parallel trajectory samples generated per observation
     num_trajectories: int = Field(1, ge=1)
+
+    @model_validator(mode="after")
+    def _validate_sde(self) -> FlowConfig:
+        allowed = set(_BASE_FLOW_FIELDS)
+        if self.sde_enabled:
+            allowed |= {"sde_sigma", "sde_schedule"}
+        self._require_allowed_fields("model.action.halo_flow", f"sde_enabled={self.sde_enabled}", allowed)
+        return self

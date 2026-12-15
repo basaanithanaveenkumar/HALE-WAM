@@ -1,38 +1,65 @@
-"""Action / proprioception spaces and their encoders."""
+"""``model.action``: single choice of action decoder (``halo_flow``, ``rt2_tokens``, or ``both``)."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
 
+from .action_tokens_config import ActionTokensConfig
 from .flow_config import FlowConfig
+
+_DECODING_MAP: dict[str, str] = {
+    "halo_flow": "flow",
+    "rt2_tokens": "tokens",
+    "both": "both",
+}
 
 
 class ActionConfig(VLASection):
-    """Action / proprioception spaces and their encoders."""
+    """Action / proprioception spaces and active action head parameters."""
 
-    ARGS = {"action_dim": "action_dim", "state_dim": "state_dim", "chunk_size": "action_chunk_size",
-            "decoding": "action_decoding", "token_bins": "action_token_bins",
-            "token_steps": "action_token_steps"}
-    OVERRIDES = {"hidden_dims": "action_hidden_dims", "dropout": "action_dropout",
-                 "use_layernorm": "action_use_layernorm", "state_hidden_dims": "state_hidden_dims",
-                 "state_dropout": "state_dropout"}
+    ARGS = {
+        "action_dim": "action_dim",
+        "state_dim": "state_dim",
+        "chunk_size": "action_chunk_size",
+    }
+    OVERRIDES = {
+        "state_hidden_dims": "state_hidden_dims",
+        "state_dropout": "state_dropout",
+    }
 
-    action_dim: int = 32
-    state_dim: int = 32
-    chunk_size: int = 16
-    hidden_dims: list[int] = Field(default_factory=lambda: [512, 256])
-    dropout: float = 0.1
-    use_layernorm: bool = True
+    #: action decoder: halo_flow (continuous Flow Matching) | rt2_tokens (discrete) | both
+    choice: Literal["halo_flow", "rt2_tokens", "both"] = "halo_flow"
+    #: robot action vector dim (e.g. 14 ALOHA, 29 G1, 7 LIBERO/DROID)
+    action_dim: int = Field(32, gt=0)
+    #: proprioceptive state vector dim
+    state_dim: int = Field(32, gt=0)
+    #: future action steps predicted per chunk
+    chunk_size: int = Field(16, gt=0)
+    #: proprioceptive state encoder MLP dims and dropout
     state_hidden_dims: list[int] = Field(default_factory=lambda: [256, 512])
-    state_dropout: float = 0.1
-    flow: FlowConfig = Field(default_factory=FlowConfig)
-    #: flow head, RT-2-style action tokens, or both (docs/action_tokens.md)
-    decoding: Literal["flow", "tokens", "both"] = "flow"
-    #: tokens per action value; must match the dataset's meta/action_tokens.json
-    token_bins: int = Field(256, ge=2)
-    #: future steps written as tokens (null = chunk_size); steps x action_dim tokens per sample
-    token_steps: int | None = Field(None, ge=1)
+    state_dropout: float = Field(0.1, ge=0.0, lt=1.0)
+    #: Flow Matching action head settings (when choice=halo_flow or both)
+    halo_flow: FlowConfig = Field(default_factory=FlowConfig)
+    #: RT-2 quantile token settings (when choice=rt2_tokens or both)
+    rt2_tokens: ActionTokensConfig = Field(default_factory=ActionTokensConfig)
+
+    @model_validator(mode="after")
+    def _validate_choice(self) -> ActionConfig:
+        shared = {"action_dim", "state_dim", "chunk_size", "state_hidden_dims", "state_dropout"}
+        allowed_by_choice = {
+            "halo_flow": shared | {"halo_flow"},
+            "rt2_tokens": shared | {"rt2_tokens"},
+            "both": shared | {"halo_flow", "rt2_tokens"},
+        }
+        self._require_allowed_fields("model.action", self.choice, allowed_by_choice[self.choice])
+        return self
+
+    def train_arguments(self) -> dict[str, Any]:
+        out = super().train_arguments()
+        if "choice" in self.model_fields_set:
+            out["action_decoding"] = _DECODING_MAP[self.choice]
+        return out

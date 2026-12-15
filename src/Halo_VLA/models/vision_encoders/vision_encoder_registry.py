@@ -37,6 +37,7 @@ VISION_ENCODERS = NamedRegistry("vision encoder")
 EncoderBuilder = Callable[..., tuple[nn.Module, VisionEncoderInfo | None]]
 
 
+@VISION_ENCODERS.register_module(name="halo_vit")
 @VISION_ENCODERS.register_module(name="vit")
 def _build_vit(config, freeze: bool) -> tuple[nn.Module, VisionEncoderInfo]:
     """The built-in ``VisTransformer``, trained from scratch at ``emb_dim`` width."""

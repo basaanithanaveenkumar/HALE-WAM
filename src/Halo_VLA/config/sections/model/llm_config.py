@@ -1,0 +1,130 @@
+"""``model.llm``: single choice of decoder backbone (``halo_decoder``, ``halo_mot``, or pretrained LLM/Omni)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
+
+from Halo_VLA.config.sections.base import VLASection
+from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.models.llm_registry import register_hale_wam_llms
+
+from .halo_decoder_config import HaloDecoderConfig
+
+_BUILTIN_CHOICES: frozenset[str] = frozenset({"halo_decoder", "halo_mot"})
+_PRETRAINED_BASE_FIELDS: frozenset[str] = frozenset({
+    "model_id",
+    "dtype",
+    "use_lora",
+    "freeze_llm",
+    "gradient_checkpointing",
+    "attn_implementation",
+    "trust_remote_code",
+})
+_LORA_FIELDS: frozenset[str] = frozenset({
+    "lora_r",
+    "lora_alpha",
+    "lora_dropout",
+    "lora_target_modules",
+    "lora_train_embeddings",
+})
+
+
+class LLMConfig(VLASection):
+    """Language / causal decoder backbone choice and its active settings."""
+
+    ARGS = {
+        "model_id": "llm_model_id",
+        "checkpoint": "llm_checkpoint",
+        "dtype": "llm_dtype",
+        "lora_r": "llm_lora_r",
+        "lora_alpha": "llm_lora_alpha",
+        "lora_dropout": "llm_lora_dropout",
+        "gradient_checkpointing": "llm_gradient_checkpointing",
+        "attn_implementation": "llm_attn_implementation",
+    }
+    OVERRIDES = {
+        "lora_target_modules": "llm_lora_target_modules",
+        "trust_remote_code": "llm_trust_remote_code",
+        "omni_allow_lifting_before_projector": "omni_allow_lifting_before_projector",
+    }
+
+    #: decoder choice: halo_decoder | halo_mot | lfm3-1.7b-base | lfm3-1.7b | lfm3-omni-2b | qwen3.5-* | ...
+    choice: str = "lfm3-1.7b-base"
+    #: from-scratch transformer & MoE settings (only for halo_decoder / halo_mot)
+    halo_decoder: HaloDecoderConfig = Field(default_factory=HaloDecoderConfig)
+
+    #: HF repo / local path override (required for choice=custom)
+    model_id: str | None = None
+    #: HaloDiffusionLLM .pt checkpoint (only for hale-* backbones)
+    checkpoint: str | None = None
+    #: LLM weight/compute precision
+    dtype: Literal["float32", "float16", "bfloat16"] = "bfloat16"
+    #: adaptation mode: use_lora > freeze_llm > full
+    use_lora: bool = True
+    freeze_llm: bool = True
+    #: LoRA rank, scaling alpha, dropout, target modules, and embedding training (only when use_lora=true)
+    lora_r: int = Field(16, ge=1)
+    lora_alpha: int = Field(32, ge=1)
+    lora_dropout: float = Field(0.05, ge=0.0, lt=1.0)
+    lora_target_modules: list[str] | None = None
+    lora_train_embeddings: bool = True
+    #: recompute pretrained LLM activations during backward pass
+    gradient_checkpointing: bool = False
+    #: attention backend (use eager for Gemma)
+    attn_implementation: str | None = "sdpa"
+    #: allow HF custom modeling code (null = auto for lfm3-*)
+    trust_remote_code: bool | None = None
+    #: run 3D lifting before Omni's native projector (only for lfm3-omni-2b)
+    omni_allow_lifting_before_projector: bool = False
+
+    @model_validator(mode="after")
+    def _validate_choice(self) -> LLMConfig:
+        if self.choice in _BUILTIN_CHOICES:
+            self._require_allowed_fields("model.llm", self.choice, {"halo_decoder"})
+            return self
+
+        if self.choice != "custom":
+            register_hale_wam_llms()
+            from hale_core.nn.llm import is_registered, list_llm_backbones
+
+            if not is_registered(self.choice):
+                raise HaloVLAConfigError(
+                    f"unknown LLM choice {self.choice!r}; choose 'halo_decoder', 'halo_mot', "
+                    f"'custom', or one of {list_llm_backbones()}"
+                )
+        elif not self.model_id:
+            raise HaloVLAConfigError("model.llm choice='custom' requires model.llm.model_id")
+
+        allowed = set(_PRETRAINED_BASE_FIELDS)
+        if self.use_lora:
+            allowed |= _LORA_FIELDS
+        if self.choice.startswith("hale-"):
+            allowed.add("checkpoint")
+        if self.choice in ("lfm3-omni-2b", "omni"):
+            allowed.add("omni_allow_lifting_before_projector")
+        self._require_allowed_fields("model.llm", self.choice, allowed)
+        return self
+
+    @property
+    def finetune(self) -> str:
+        return "lora" if self.use_lora else ("frozen" if self.freeze_llm else "full")
+
+    def train_arguments(self) -> dict[str, Any]:
+        out = super().train_arguments()
+        given = self.model_fields_set
+        if "choice" in given:
+            out["llm_backbone"] = None if self.choice in _BUILTIN_CHOICES else self.choice
+        if self.choice not in _BUILTIN_CHOICES:
+            if given & {"use_lora", "freeze_llm"}:
+                out["llm_finetune"] = self.finetune
+            if "lora_train_embeddings" in given:
+                out["llm_freeze_embeddings"] = not self.lora_train_embeddings
+        return out
+
+    def model_overrides(self) -> dict[str, Any]:
+        out = super().model_overrides()
+        if "choice" in self.model_fields_set:
+            out["use_mot"] = self.choice == "halo_mot"
+        return out

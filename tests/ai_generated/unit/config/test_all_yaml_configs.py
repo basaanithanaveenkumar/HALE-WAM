@@ -1,4 +1,4 @@
-"""Verify every VLA YAML config loads and passes apply_model_overrides."""
+"""Verify every YAML config is standalone, uses single-choice blocks without unused params, and loads cleanly."""
 
 from __future__ import annotations
 
@@ -37,5 +37,5 @@ def test_vla_yaml_loads_and_applies_overrides(yaml_path: Path) -> None:
     run = load_vla_config(yaml_path)
     cfg = HaloVLMConfig()
     apply_model_overrides(cfg, run.model_overrides())
-    assert run.model.world_model.consistency.enabled is True
-    assert cfg.depth_action_consistency_enabled is True
+    expected_consistency = run.model.consistency.choice == "depth_action"
+    assert cfg.depth_action_consistency_enabled is expected_consistency
