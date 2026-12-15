@@ -9,7 +9,7 @@ from torch.utils.data import DataLoader
 
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 
-from .egocentric_dataset import StreamingEgocentricDataset
+from .egocentric_dataset import DEFAULT_EGOCENTRIC_REPO, StreamingEgocentricDataset
 from .hf_streaming_config import LIBERO_SUITE_REPOS, ROBOT_DEFAULT_REPOS, HFStreamingConfig
 from .hf_streaming_dataset import StreamingRobotDataset
 from .libero_dataset import StreamingLiberoDataset
@@ -28,26 +28,29 @@ def _dataloader_perf_kwargs(
 def build_egocentric_streaming_dataloader(
     *,
     repo_id: str | None = None,
-    egocentric_config: str = "egodex_test",
+    egocentric_config: str = "default",
     batch_size: int = 4,
     num_workers: int = 4,
     tokenizer: Any = None,
     img_size: int = 224,
     max_seq_len: int = 256,
-    action_dim: int = 14,
-    state_dim: int = 14,
+    action_dim: int = 20,
+    state_dim: int = 20,
     num_sample_frames: int = 3,
     num_predict_frames: int = 5,
     frame_stride: int = 5,
     action_horizon: int = 16,
     all_moments: bool = False,
     max_samples: int | None = 500,
+    action_tokens: bool = False,
+    action_token_bins: int = 256,
+    action_token_steps: int | None = None,
     prefetch_factor: int = 2,
     persistent_workers: bool = True,
 ) -> DataLoader:
-    """Build a parallel streaming PyTorch ``DataLoader`` over human egocentric hand videos."""
+    """Build a parallel streaming PyTorch ``DataLoader`` over human egocentric hand manipulation."""
     cfg = HFStreamingConfig(
-        repo_id=repo_id or "jesbu1/egodex_rfm",
+        repo_id=repo_id or DEFAULT_EGOCENTRIC_REPO,
         img_size=img_size,
         max_seq_len=max_seq_len,
         action_dim=action_dim,
@@ -58,7 +61,9 @@ def build_egocentric_streaming_dataloader(
         action_horizon=action_horizon,
         all_moments=all_moments,
         max_samples=max_samples,
-        action_tokens=False,
+        action_tokens=action_tokens,
+        action_token_bins=action_token_bins,
+        action_token_steps=action_token_steps,
         prefetch_factor=prefetch_factor,
         persistent_workers=persistent_workers,
     )

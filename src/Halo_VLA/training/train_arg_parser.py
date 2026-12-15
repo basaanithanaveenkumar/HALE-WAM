@@ -26,7 +26,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
              "hf_stream: per-robot HF streaming datasets (aloha/g1/droid/libero*); "
              "libero: all LIBERO Hugging Face streaming suites (all/spatial/object/goal/10/pi); "
-             "egocentric: streaming human egocentric hand video (jesbu1/egodex_rfm); "
+             "egocentric: streaming human egocentric hand video + 3D actions (arete-robotics/egocentric-10k-actions-sample); "
              "simulation_bc: MuJoCo ALOHA Behavior Cloning demonstrations; "
              "language: text in, the model dreams the next chunks as words and as text-on-white pictures",
     )
@@ -42,8 +42,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="LIBERO suite to stream when --dataset libero (default: all 40 tasks in HuggingFaceVLA/libero).")
     p.add_argument("--libero_wrist_camera", default=True, action=argparse.BooleanOptionalAction,
                    help="Include wrist camera frame alongside primary camera when available in LIBERO.")
-    p.add_argument("--egocentric_config", default="egodex_test",
-                   help="Dataset config/subset for --dataset egocentric (default: egodex_test).")
+    p.add_argument("--egocentric_config", default="default",
+                   help="Dataset config/subset for --dataset egocentric (default: default).")
     p.add_argument(
         "--droid_data_root",
         default=None,

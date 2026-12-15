@@ -58,3 +58,35 @@ def apply_model_overrides(config: HaloVLMConfig, overrides: dict[str, Any]) -> H
         setattr(config, key, value)
     config.__post_init__()
     return config
+
+
+_OVERRIDE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Vision / Lifting", ("img_size", "vision_", "lifting_", "proj_", "qformer_", "gated_xattn_", "omni_")),
+    ("LLM / Backbone", ("emb_dim", "pos_encoding", "rope_", "max_position_", "gradient_checkpointing", "use_mo", "dec_", "moe_", "llm_")),
+    ("Action / Flow", ("state_", "action_", "flow_")),
+    ("World Model / DiT", ("enable_visual_dit", "dit_", "meanflow_", "ego_motion_", "depth_", "normal_", "optical_flow_", "world_model_", "consistency_", "rgb_", "geometry_")),
+)
+
+
+def _group_for_key(key: str) -> str:
+    for group_name, prefixes in _OVERRIDE_GROUPS:
+        if any(key == p or key.startswith(p) for p in prefixes):
+            return group_name
+    return "Other"
+
+
+def format_model_overrides_summary(overrides: dict[str, Any]) -> str:
+    """Format model config overrides as grouped, human-readable lines."""
+    grouped: dict[str, list[tuple[str, Any]]] = {}
+    for key in sorted(overrides):
+        grouped.setdefault(_group_for_key(key), []).append((key, overrides[key]))
+
+    lines: list[str] = []
+    ordered_names = [name for name, _ in _OVERRIDE_GROUPS] + ["Other"]
+    for name in ordered_names:
+        items = grouped.get(name)
+        if not items:
+            continue
+        pairs = ", ".join(f"{k}={v!r}" for k, v in items)
+        lines.append(f"  [{name}] {pairs}")
+    return "\n".join(lines)

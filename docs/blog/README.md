@@ -23,6 +23,8 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
   learning the average chord velocity `u(z_t, r, t)` for 1- to 4-step DiT imagination.
 - [VITA-WAM and its inspiration in HALE-WAM](../../project-page/blog/vita-wam/index.html) —
   flowing directly from Q-Former latents to action chunks ([walkthrough](../vita_wam_walkthrough.md)).
+- [ACT Flow Matching & action-labeled egocentric pretraining](../../project-page/blog/act-flow-and-egocentric-actions/index.html) —
+  53.69M Action Chunking Transformer (`ACTFlowBlock`), 235.12M MeanFlow DiT, clean startup logging, and 20-D `arete-robotics/egocentric-10k-actions-sample` streaming.
 
 ## Track 03 · Stage 2 Sharp Geometry & Depth-Action Consistency
 

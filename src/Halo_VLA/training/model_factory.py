@@ -9,7 +9,11 @@ from loguru import logger
 from torch import nn
 
 from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.overrides import apply_model_overrides, parse_model_options
+from Halo_VLA.config.overrides import (
+    apply_model_overrides,
+    format_model_overrides_summary,
+    parse_model_options,
+)
 from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
 from Halo_VLA.dual_system.config import parse_overrides
 from Halo_VLA.exceptions import HaloVLAConfigError
@@ -70,7 +74,7 @@ class ModelFactory:
         overrides = {**getattr(args, "model_overrides", {}), **parse_model_options(args.model_option)}
         if overrides:
             apply_model_overrides(config, overrides)
-            logger.info("HaloVLMConfig overrides: {}", overrides)
+            logger.info("Model Overrides Summary:\n{}", format_model_overrides_summary(overrides))
         if config.enable_visual_dit and config.num_visual_predict_frames < self.MIN_PREDICT_FRAMES:
             raise HaloVLAConfigError(
                 f"the world model must predict at least {self.MIN_PREDICT_FRAMES} frames, "

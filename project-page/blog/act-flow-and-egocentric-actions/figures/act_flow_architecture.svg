@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 540" role="img" aria-labelledby="title desc">
+  <title id="title">HALE-WAM ACT-Style Flow Action Decoder, 235M MeanFlow DiT, and Action-Labeled Egocentric Pretraining</title>
+  <desc id="desc">Comparison between old 3.21M flat MLP + zero-action EgoDex pretraining and the upgraded 53.69M ACT Flow Transformer + 235.12M MeanFlow DiT + 20-D action-labeled LeRobot v3.0 egocentric streaming.</desc>
+  <defs>
+    <style>
+      .bg { fill: #fdf9f7; }
+      .card { fill: #ffffff; stroke: #eadcd6; stroke-width: 1.5; rx: 16; }
+      .card-hi { fill: #ffffff; stroke: #b81d2c; stroke-width: 2; rx: 16; }
+      .title { font: 700 18px system-ui, -apple-system, sans-serif; fill: #5e1022; }
+      .sub { font: 500 13px system-ui, -apple-system, sans-serif; fill: #6f5b5d; }
+      .box { fill: #faf3ef; stroke: #dfc9c0; stroke-width: 1.2; rx: 10; }
+      .box-accent { fill: #f9e6e2; stroke: #c93b47; stroke-width: 1.5; rx: 10; }
+      .box-green { fill: #edf7f1; stroke: #2f7d57; stroke-width: 1.5; rx: 10; }
+      .lbl { font: 700 13px system-ui, -apple-system, sans-serif; fill: #3b131d; }
+      .mono { font: 600 11.5px ui-monospace, SFMono-Regular, monospace; fill: #701329; }
+      .badge-old { fill: #f2e8e5; }
+      .badge-new { fill: #b81d2c; }
+      .badge-txt-old { font: 700 11px ui-monospace, monospace; fill: #6f5b5d; }
+      .badge-txt-new { font: 700 11px ui-monospace, monospace; fill: #ffffff; }
+      .arrow { stroke: #b81d2c; stroke-width: 2; fill: none; marker-end: url(#ah); }
+      .arrow-muted { stroke: #9d8b8c; stroke-width: 1.8; fill: none; stroke-dasharray: 4 3; marker-end: url(#ah-m); }
+    </style>
+    <marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#b81d2c"/>
+    </marker>
+    <marker id="ah-m" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#9d8b8c"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1100" height="540" rx="18"/>
+
+  <!-- Left column: Previous Pipeline -->
+  <rect class="card" x="28" y="28" width="490" height="484" rx="16"/>
+  <rect class="badge-old" x="48" y="48" width="136" height="24" rx="12"/>
+  <text class="badge-txt-old" x="62" y="64">BEFORE · 3 silent gaps</text>
+  <text class="title" x="48" y="98">Video-only Stage 1 &amp; tiny 3.21M MLP head</text>
+  <text class="sub" x="48" y="120">Zero action tokens in pretraining, flat vector MLP, 43M DiT</text>
+
+  <rect class="box" x="52" y="144" width="442" height="72" rx="10"/>
+  <text class="lbl" x="70" y="170">1. Data: jesbu1/egodex_rfm (video clips only)</text>
+  <text class="mono" x="70" y="192">actions = zeros, action_mask = 0, no &lt;halo_action&gt; token</text>
+  <text class="sub" x="70" y="208">Result: "no &lt;halo_action&gt; token in this batch: no action loss"</text>
+
+  <path class="arrow-muted" d="M273 216 L273 242"/>
+
+  <rect class="box" x="52" y="244" width="442" height="104" rx="10"/>
+  <text class="lbl" x="70" y="270">2. Action Head: 4-Layer Flat MLP (3.21M params)</text>
+  <text class="mono" x="70" y="292">concat([x_t [B, 224], time_emb [128], obs [512]]) -&gt; Linear x4</text>
+  <text class="sub" x="70" y="314">No temporal self-attention across the 16 chunk steps;</text>
+  <text class="sub" x="70" y="332">every joint/step mixed into one flat vector (breaks transfer).</text>
+
+  <path class="arrow-muted" d="M273 348 L273 374"/>
+
+  <rect class="box" x="52" y="376" width="442" height="114" rx="10"/>
+  <text class="lbl" x="70" y="402">3. World Model DiT: 512w × 8d × 8h (43.04M params)</text>
+  <text class="mono" x="70" y="424">+ Debug registry spam + LFM3 FutureWarning every step</text>
+  <text class="sub" x="70" y="448">Small capacity for future visual rollouts; noisy console logs</text>
+  <text class="sub" x="70" y="466">hid real action_loss=0 signal during Stage 1 pretraining.</text>
+
+  <!-- Right column: Upgraded Pipeline -->
+  <rect class="card-hi" x="546" y="28" width="526" height="484" rx="16"/>
+  <rect class="badge-new" x="566" y="48" width="166" height="24" rx="12"/>
+  <text class="badge-txt-new" x="580" y="64">AFTER · Verified Fix</text>
+  <text class="title" x="566" y="98">ACT Flow Transformer (53.7M) &amp; 235M DiT</text>
+  <text class="sub" x="566" y="120">20-D egocentric hand actions + cross-embodiment chunk transformer</text>
+
+  <rect class="box-green" x="570" y="144" width="478" height="78" rx="10"/>
+  <text class="lbl" x="588" y="170">1. Data: arete-robotics/egocentric-10k-actions-sample</text>
+  <text class="mono" x="588" y="191">action [20], observation.hands.ee [20], action_mask = 1</text>
+  <text class="sub" x="588" y="210">Emits &lt;halo_action&gt; + &lt;act_k&gt; tokens + real hand trajectories</text>
+
+  <path class="arrow" d="M809 222 L809 246"/>
+
+  <rect class="box-accent" x="570" y="248" width="478" height="130" rx="10"/>
+  <text class="lbl" x="588" y="274">2. ACT Flow Decoder: 4x ACTFlowBlock (53.69M params)</text>
+  <text class="mono" x="588" y="295">x_t [B, 16, Da] -&gt; in_proj(Da-&gt;768) + chunk_pos_embed</text>
+  <text class="mono" x="588" y="314">4x (AdaLN Self-Attn + Cross-Attn(obs) + 4x FFN) -&gt; out_proj</text>
+  <text class="sub" x="588" y="338">Bidirectional chunk attention across 16 steps + SDE RL compatible.</text>
+  <text class="sub" x="588" y="358">Transformer weights transfer 20-D -&gt; 14-D ALOHA via WarmStartLoader!</text>
+
+  <path class="arrow" d="M809 378 L809 402"/>
+
+  <rect class="box-accent" x="570" y="404" width="478" height="86" rx="10"/>
+  <text class="lbl" x="588" y="430">3. MeanFlow DiT: 1024w × 12d × 16h (235.12M params)</text>
+  <text class="mono" x="588" y="451">Total: 2,041.59M · Trainable: 571.76M (28.0%) with LoRA</text>
+  <text class="sub" x="588" y="472">Clean grouped config summary · zero registry noise · suppressed LFM3 warnings</text>
+</svg>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ACT Flow Matching &amp; Action-Labeled Egocentric Pretraining · HALE-WAM</title>
+  <meta name="description" content="Replacing HALE-WAM's 3.21M flat action MLP with a 53.69M Action Chunking Transformer, scaling MeanFlow DiT to 235.12M, cleaning startup logs, and streaming 20-D egocentric hand actions.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Action Head &amp; Stage 1 Data · Engineering Fix</p>
+    <h1>From a 3M Flat MLP to <em>ACT Flow &amp; Action-Labeled Egocentric Pretraining</em></h1>
+    <p class="dek">Running Stage 1 pretraining exposed three coupled bottlenecks: the action head was a tiny 3.21M flat MLP with no chunk attention, the world model DiT was only 43M params, and the video-only EgoDex stream emitted zero actions—silently skipping action loss on every single batch. Here is what caused each issue, how we fixed all seven log/architecture findings, and the verified parameter &amp; loss counts.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Architecture &amp; data note</span><span>9 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why: zero action loss &amp; tiny heads</a></li>
+        <li><a href="#what">What: 53.7M ACT Flow + 235M DiT + 20-D ego</a></li>
+        <li><a href="#worked-example">A worked example: flat MLP vs ACT chunk tokens</a></li>
+        <li><a href="#egocentric">Why Stage 1 logged zero action tokens</a></li>
+        <li><a href="#sde">Does ACT Flow preserve SDE RL log-probs?</a></li>
+        <li><a href="#logs-warnings">Fixing registry spam &amp; LFM3 warnings</a></li>
+        <li><a href="#measured">Measured module breakdown</a></li>
+        <li><a href="#limits">Honest limits &amp; next steps</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why: silent zero action loss and an under-parameterized policy head</h2>
+      <p>Think of teaching someone to catch a ball by letting them watch videos while keeping both of their hands tied behind their back, and using a pocket calculator as their motor cortex. That is close to what our first Stage 1 pretraining logs revealed when running <code>make pretrain</code>:</p>
+      <ul>
+        <li>Every training batch printed <code>no &lt;halo_action&gt; token in this batch: no action loss</code>—so Stage 1 never exercised the action decoder or proprioceptive state encoder at all.</li>
+        <li>Even once active, <code>flow_matching_action_decoder</code> was a 4-layer fully-connected Multi-Layer Perceptron (<b>MLP</b>) totaling <b>3.21M</b> parameters out of 1.89B (0.17% of the model), while <code>meanflow_visual_predictor</code> was <b>43.04M</b> parameters.</li>
+        <li>Startup logs dumped hundreds of <code>DEBUG | hale_core.registry.base:add:48</code> registration lines, raw one-line Python override dicts, and repeated Hugging Face <code>FutureWarning</code> messages on every forward pass.</li>
+      </ul>
+
+      <h2 id="what">What: a 53.69M ACT Flow Transformer, 235.12M DiT, and 20-D hand actions</h2>
+      <p>We upgraded the action head to an <b>Action Chunking Transformer (ACT)</b> for continuous Flow Matching (<b>53.69M</b> trainable parameters across 4 bidirectional chunk-attention + cross-attention blocks at width <code>768</code>), scaled the <b>MeanFlow Diffusion Transformer (DiT)</b> world model to <b>235.12M</b> parameters (<code>hidden_size=1024, depth=12, num_heads=16</code>), switched Stage 1 pretraining to the action-labeled Hugging Face LeRobot v3.0 dataset <code>arete-robotics/egocentric-10k-actions-sample</code> (211 episodes with 20-D bimanual human hand end-effector states and actions), and cleaned startup logging and LFM3 warnings.</p>
+
+      <figure class="fig wide">
+        <img src="figures/act_flow_architecture.svg" alt="Comparison between old 3.21M flat MLP + zero-action EgoDex pretraining and the upgraded 53.69M ACT Flow Transformer + 235.12M MeanFlow DiT + 20-D action-labeled LeRobot v3.0 egocentric streaming" loading="lazy">
+        <figcaption><b>Before vs. After:</b> Moving Stage 1 from clip-only <code>jesbu1/egodex_rfm</code> to LeRobot v3.0 <code>arete-robotics/egocentric-10k-actions-sample</code> activates both <code>&lt;halo_action&gt;</code> continuous flow loss and <code>&lt;act_k&gt;</code> discrete action tokens from step 1, while restructuring <code>FlowActionDecoder</code> as a chunk-tokenized ACT transformer keeps weights transferable across 20-D human hands and 14-D ALOHA.</figcaption>
+      </figure>
+
+      <h2 id="worked-example">A worked example: flat MLP vs. ACT chunk tokens</h2>
+      <p>Suppose we predict <code>chunk_size = 16</code> future actions, each with <code>action_dim = 20</code> dimensions (10 values for left hand position, 6-D orientation rotation vector, and pinch, plus 10 for the right hand).</p>
+      <p>In the old MLP head, all <code>16 × 20 = 320</code> numbers were flattened into one static vector, glued next to the <code>128</code>-D flow-time embedding and <code>512</code>-D language hidden state, and pushed through 4 dense linear layers. That creates two problems: step 1 and step 16 have no structured weight sharing across time, and changing robot embodiment from <code>20</code>-D human hands to <code>14</code>-D ALOHA changes the input layer width completely—forcing <code>WarmStartLoader</code> to throw away all weights in the head.</p>
+      <p>In the new <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/heads/flow_action_decoder.py"><code>FlowActionDecoder</code></a> backed by <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/blocks/act_flow_block.py"><code>ACTFlowBlock</code></a>, we keep the 16 future steps as 16 sequence tokens:</p>
+      <ol>
+        <li>Reshape noisy flat input <code>x_t [B, 320]</code> into <code>[B, 16, 20]</code>, project each step independently into width <code>768</code> via <code>action_in_proj</code>, and add a learned <code>chunk_pos_embed [1, 16, 768]</code>.</li>
+        <li>Project the pooled <code>&lt;halo_action&gt;</code> observation hidden state <code>obs_cond [B, 512]</code> into <code>[B, 768]</code> to serve as both cross-attention memory and—summed with sinusoidal <code>ScalarTimestepEmbedder(t)</code>—the Adaptive LayerNorm (<b>adaLN-Zero</b>) conditioning vector.</li>
+        <li>Run <b>4 ACT blocks</b> in sequence: bidirectional self-attention across all 16 trajectory steps (smoothing velocity &amp; coordination), cross-attention into the VLM observation token, and a 4× GELU feed-forward network.</li>
+        <li>Project each token back via <code>action_out_proj</code> (<code>768 → 20</code>) and flatten to <code>[B, 320]</code> so every existing Euler ODE and stochastic SDE caller works with zero signature changes.</li>
+      </ol>
+      <div class="takeaway"><b>Why cross-stage transfer now works cleanly:</b> Because <code>action_in_proj</code> and <code>action_out_proj</code> sit at the boundaries, all <b>53.6M</b> parameters inside the 4 ACT transformer layers, chunk embeddings, and <code>obs_proj</code> stay identical across <code>20</code>-D human hands (Stage 1) and <code>14</code>-D ALOHA (Stage 2/3)—so <code>WarmStartLoader</code> transfers the temporal coordination backbone intact.</div>
+
+      <h2 id="egocentric">Why Stage 1 logged zero action tokens</h2>
+      <p>Inspecting <code>jesbu1/egodex_rfm</code> on Hugging Face Hub showed schema columns <code>['id', 'task', 'lang_vector', 'data_source', 'frames', 'is_robot', 'quality_label', 'partial_success']</code>—no joint targets and no hand pose actions. Consequently, <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/dataloader/hf_streaming/egocentric_dataset.py"><code>StreamingEgocentricDataset</code></a> emitted all-zero <code>actions</code>, all-zero <code>action_mask</code>, and omitted <code>&lt;halo_action&gt;</code> from assistant prompts.</p>
+      <p>We upgraded <code>StreamingEgocentricDataset</code> to detect and stream LeRobot v3.0 action-labeled egocentric datasets automatically—defaulting Stage 1 to <code>arete-robotics/egocentric-10k-actions-sample</code> (211 episodes with <code>observation.hands.ee</code> 20-D states, 20-D <code>action</code> trajectories, <code>meta/episodes/*.parquet</code>, and timestamp-indexed MP4 video)—while keeping <code>jesbu1/egodex_rfm</code> as a working clip-only fallback. We also changed <code>HaloVLM.forward</code> so batches intentionally lacking <code>&lt;halo_action&gt;</code> log a warning once per model rather than spamming every batch.</p>
+
+      <h2 id="sde">Does ACT Flow support SDE log-probabilities?</h2>
+      <p>Yes—both before and after this change. HALE-WAM separates the velocity network (<code>FlowActionDecoder</code>) from the stochastic sampler (<a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/heads/sde_flow_sampler.py"><code>SDEFlowSampler</code></a>). When <code>model.action.halo_flow.sde_enabled: true</code> (typically Stage 4 RL), Euler ODE integration converts into an Euler-Maruyama Stochastic Differential Equation (<b>SDE</b>) that injects cosine-scheduled Gaussian noise at each step, tracks closed-form isotropic Gaussian transition log-probabilities across <code>N</code> candidate trajectories, normalizes softmax trajectory probabilities, and preserves full intermediate chains for clipped PPO gradients. Stage 1–3 configs keep <code>sde_enabled: false</code> for deterministic supervised imitation.</p>
+
+      <h2 id="logs-warnings">Why the LFM3 docstring error &amp; warnings appeared</h2>
+      <p>Three startup noisy outputs had three distinct causes:</p>
+      <ul>
+        <li><b><code>DEBUG | hale_core.registry.base:add:48 - registered ...</code>:</b> <code>loguru</code>'s default stderr sink level is <code>DEBUG</code>, so importing <code>hale_core</code> printed every registered dataset, block, and optimizer. Setting default stderr level to <code>INFO</code> in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/__init__.py"><code>Halo_VLA/__init__.py</code></a> (overridable via <code>HALE_LOG_LEVEL=DEBUG</code>) silences it cleanly.</li>
+        <li><b><code>[ERROR] `past_key_values` is part of Lfm3Model.forward's signature...</code> and repeated <code>FutureWarning</code>:</b> LiquidAI's cached <code>modeling_lfm3.py</code> on Hugging Face Hub was authored against Transformers v4. Under installed <code>transformers==5.26.0</code>, <code>@auto_docstring</code> flags undocumented <code>past_key_values</code> at import time (harmless lint output from upstream hub code—never edit local HF cache snapshots), and every forward step triggers <code>FutureWarning</code> inside <code>create_causal_mask</code> / <code>create_sliding_window_causal_mask</code> / <code>create_recurrent_attention_mask</code>. We added a targeted <code>FutureWarning</code> filter for <code>past_key_values</code>/<code>cache_params</code> in <code>Halo_VLA/__init__.py</code> without modifying upstream cache files.</li>
+        <li><b>Raw override dict dump:</b> <code>ModelFactory.config()</code> now prints a grouped <code>Model Overrides Summary</code> sorted by Vision/Lifting, LLM/Backbone, Action/Flow, and World Model/DiT.</li>
+      </ul>
+
+      <h2 id="measured">Measured module parameter counts (Stage 1 Master Pretrain)</h2>
+      <table class="data">
+        <thead>
+          <tr><th>Module</th><th>Before</th><th>After (ACT + Scaled DiT)</th><th>Trainable Share</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>vit_vision_encoder</code> (FastViT-T8)</td><td>3.17M</td><td>3.17M</td><td>0.00M (frozen)</td></tr>
+          <tr><td><code>spatial_lifter</code> (TPVFormer 12×12×4)</td><td>1.33M</td><td>1.33M</td><td>1.33M</td></tr>
+          <tr><td><code>triplane_projectors</code> + <code>raw_image_projector</code></td><td>0.85M</td><td>0.85M</td><td>0.85M</td></tr>
+          <tr><td><code>language</code> (LFM3-1.7B-Base + LoRA r=16)</td><td>1,747.01M</td><td>1,747.01M</td><td>280.35M</td></tr>
+          <tr><td><code>flow_matching_action_decoder</code></td><td>3.21M (4-layer MLP)</td><td><b>53.69M (4-layer ACT)</b></td><td><b>53.69M (16.7×)</b></td></tr>
+          <tr><td><code>meanflow_visual_predictor</code> (DiT)</td><td>43.04M (512w × 8d)</td><td><b>235.12M (1024w × 12d)</b></td><td><b>235.12M (5.5×)</b></td></tr>
+          <tr><td><b>TOTAL Model (FastViT-T8)</b></td><td>—</td><td><b>2,041.59M</b></td><td><b>571.76M (28.0%)</b></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="limits">Honest limits &amp; next steps</h2>
+      <p><b>Cross-attention memory width:</b> Our ACT decoder currently cross-attends into a single pooled observation memory token <code>[B, 1, 768]</code> derived from <code>&lt;halo_action&gt;</code>; attending over the full sequence of VLM hidden states or tri-plane spatial tokens is left as a clean follow-up. <b>Upstream LFM3 docstring check:</b> Filtering <code>FutureWarning</code> removes per-step noise, while the one-time <code>[ERROR] past_key_values ... not documented</code> lines emitted by Transformers' <code>auto_docstring</code> when loading LiquidAI's hub code will vanish once LiquidAI updates <code>modeling_lfm3.py</code> on Hugging Face Hub. <b>Training convergence:</b> Longer multi-epoch convergence runs on <code>arete-robotics/egocentric-10k-actions-sample</code> feeding into Stage 2 ALOHA BC are the next milestone.</p>
+    </article>
+  </div>
+</body>
+</html>
