@@ -60,6 +60,8 @@ class HFStreamingConfig:
     action_token_steps: int | None = None
 
     tokenizer_name: str = "LiquidAI/LFM3-1.7B"
+    prompt_template: str = "auto"
+    llm_backbone: str | None = None
     img_mean: tuple[float, ...] = (0.485, 0.456, 0.406)
     img_std: tuple[float, ...] = (0.229, 0.224, 0.225)
     system_prefix: str = "<|im_start|>system\n"

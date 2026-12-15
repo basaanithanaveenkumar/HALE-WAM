@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import Tuple
 
 import torch
 
 from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.prompts import get_prompt_template
 
 
 class DroidPromptMixin:
@@ -71,59 +72,11 @@ class DroidPromptMixin:
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         from Halo_VLA.config import HaloVLMConfig
         model_cfg = HaloVLMConfig()
-        system_msg = f"{self.cfg.system_prefix}{model_cfg.system_prompt}{self.cfg.turn_end}"
-        human_msg = f"{self.cfg.human_prefix}{user_body}{self.cfg.turn_end}"
-        asst_msg = f"{self.cfg.assistant_prefix}{assistant_body}{self.cfg.turn_end}"
-        full_text = system_msg + human_msg + asst_msg
-
-        enc = self.tokenizer(
-            full_text,
-            max_length=self.cfg.max_seq_len,
-            truncation=True,
-            padding=False,
-            return_tensors="pt",
+        tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
+        return tpl.encode_supervised(
+            self.tokenizer,
+            user_body=user_body,
+            assistant_body=assistant_body,
+            system_prompt=model_cfg.system_prompt,
+            max_seq_len=self.cfg.max_seq_len,
         )
-        input_ids = enc["input_ids"].squeeze(0)
-        attention_mask = enc["attention_mask"].squeeze(0)
-        labels = input_ids.clone()
-
-        # Mask system + user spans so loss only trains on the assistant reply
-        parts = [system_msg, human_msg, asst_msg]
-        is_asst = [False, False, True]
-        labels = self._mask_non_assistant(full_text, parts, is_asst, labels)
-        labels[attention_mask == 0] = -100
-
-        return input_ids, attention_mask, labels
-
-    def _mask_non_assistant(
-        self,
-        full_text: str,
-        parts: List[str],
-        is_asst: List[bool],
-        labels: torch.Tensor,
-    ) -> torch.Tensor:
-        cursor = 0
-        for part, assistant in zip(parts, is_asst):
-            start = full_text.find(part, cursor)
-            if start == -1:
-                continue
-            end = start + len(part)
-            if not assistant:
-                prefix_ids = self.tokenizer(
-                    full_text[:end],
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                start_ids = self.tokenizer(
-                    full_text[:start],
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                tok_start = len(start_ids)
-                tok_end = len(prefix_ids)
-                if tok_end <= labels.numel():
-                    labels[tok_start:tok_end] = -100
-            cursor = end
-        return labels

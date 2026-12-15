@@ -112,16 +112,28 @@ class EpochVisualizer:
             im_mask = torch.ones((1, images.size(1)), device=device, dtype=torch.long)
             st = self._encode_aloha_state(raw_state, model, device)
 
-            img_tok = getattr(getattr(model, "config", None), "image_token", "<image>")
-            st_tok = getattr(getattr(model, "config", None), "state_token", "<state>")
-            act_tok = getattr(getattr(model, "config", None), "action_token", "<halo_action>")
+            from Halo_VLA.prompts import get_prompt_template
+
+            cfg = getattr(model, "config", None)
+            img_tok = getattr(cfg, "image_token", "<image>")
+            st_tok = getattr(cfg, "state_token", "<state>")
+            act_tok = getattr(cfg, "action_token", "<halo_action>")
             img_tags = " ".join([img_tok] * images.size(1))
-            prompt_text = (
-                "<|im_start|>system\nYou are a robotic VLA assistant. Given images and states, "
-                "describe observations or predict the action trajectory.<|im_end|>\n"
-                f"<|im_start|>user\n{img_tags} {st_tok} Task: {instruction}\n"
-                "Predict the robot motion and describe the next action.<|im_end|>\n"
-                f"<|im_start|>assistant\n{act_tok}"
+            tpl = get_prompt_template(
+                getattr(cfg, "prompt_template", "auto"),
+                llm_backbone=getattr(cfg, "llm_backbone", None),
+            )
+            prompt_text = tpl.build_generation_prompt(
+                system_prompt=getattr(
+                    cfg,
+                    "system_prompt",
+                    "You are a robotic VLA assistant. Given images and states, describe observations or predict the action trajectory.",
+                ),
+                user_body=(
+                    f"{img_tags} {st_tok} Task: {instruction}\n"
+                    "Predict the robot motion and describe the next action."
+                ),
+                assistant_prefix_tokens=act_tok,
             )
             enc = tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False).to(device)
             with torch.no_grad(), torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):

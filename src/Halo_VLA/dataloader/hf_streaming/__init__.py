@@ -47,6 +47,8 @@ def build_egocentric_streaming_dataloader(
     action_token_steps: int | None = None,
     prefetch_factor: int = 2,
     persistent_workers: bool = True,
+    prompt_template: str = "auto",
+    llm_backbone: str | None = None,
 ) -> DataLoader:
     """Build a parallel streaming PyTorch ``DataLoader`` over human egocentric hand manipulation."""
     cfg = HFStreamingConfig(
@@ -66,6 +68,8 @@ def build_egocentric_streaming_dataloader(
         action_token_steps=action_token_steps,
         prefetch_factor=prefetch_factor,
         persistent_workers=persistent_workers,
+        prompt_template=prompt_template,
+        llm_backbone=llm_backbone,
     )
     ds = StreamingEgocentricDataset(cfg, tokenizer=tokenizer, egocentric_config=egocentric_config)
     return DataLoader(
@@ -98,6 +102,8 @@ def build_libero_streaming_dataloader(
     include_wrist_camera: bool = True,
     prefetch_factor: int = 2,
     persistent_workers: bool = True,
+    prompt_template: str = "auto",
+    llm_backbone: str | None = None,
 ) -> DataLoader:
     """Build a parallel streaming PyTorch ``DataLoader`` over any LIBERO suite."""
     cfg = HFStreamingConfig(
@@ -117,6 +123,8 @@ def build_libero_streaming_dataloader(
         max_samples=max_samples,
         prefetch_factor=prefetch_factor,
         persistent_workers=persistent_workers,
+        prompt_template=prompt_template,
+        llm_backbone=llm_backbone,
     )
     ds = StreamingLiberoDataset(cfg, tokenizer=tokenizer)
     return DataLoader(
@@ -152,6 +160,8 @@ def build_hf_streaming_dataloader(
     action_token_steps: int | None = None,
     prefetch_factor: int = 2,
     persistent_workers: bool = True,
+    prompt_template: str = "auto",
+    llm_backbone: str | None = None,
 ) -> DataLoader:
     """Build a parallel PyTorch ``DataLoader`` backed by :class:`StreamingRobotDataset` or :class:`StreamingLiberoDataset`."""
     if robot == "libero" or robot.startswith("libero_"):
@@ -174,6 +184,8 @@ def build_hf_streaming_dataloader(
             max_samples=max_samples,
             prefetch_factor=prefetch_factor,
             persistent_workers=persistent_workers,
+            prompt_template=prompt_template,
+            llm_backbone=llm_backbone,
         )
 
     cfg = HFStreamingConfig(
@@ -195,6 +207,8 @@ def build_hf_streaming_dataloader(
         action_token_steps=action_token_steps,
         prefetch_factor=prefetch_factor,
         persistent_workers=persistent_workers,
+        prompt_template=prompt_template,
+        llm_backbone=llm_backbone,
     )
     ds = StreamingRobotDataset(cfg, tokenizer=tokenizer)
     return DataLoader(

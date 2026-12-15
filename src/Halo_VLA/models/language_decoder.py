@@ -7,6 +7,7 @@ import torch.nn as nn
 
 from Halo_VLA.config.tokens import get_universal_special_tokens
 from Halo_VLA.models.llm_registry import register_hale_wam_llms
+from Halo_VLA.models.lora_targets import resolve_lora_target_modules
 
 
 class PretrainedLanguageDecoder(nn.Module):
@@ -20,13 +21,35 @@ class PretrainedLanguageDecoder(nn.Module):
 
     def __init__(self, config) -> None:
         super().__init__()
-        from hale_core.nn.llm import build_language_backbone  # lazy: optional HaleBlocks extra
+        from hale_core.nn.llm import (
+            configure_finetuning,
+            load_language_backbone,
+        )
 
         register_hale_wam_llms()
-        # 1. Load the LLM and add universal VLA + discrete action tokens to its tokenizer.
+        # 1. Load the LLM and add universal VLA + discrete action tokens before LoRA wrapping.
         action_bins = int(getattr(config, "action_token_bins", 256))
         tokens = get_universal_special_tokens(action_token_bins=action_bins)
-        self.llm, ids = build_language_backbone(config.llm_backbone_config(), special_tokens=tokens)
+        backbone_cfg = config.llm_backbone_config()
+        backbone = load_language_backbone(backbone_cfg)
+        token_ids = backbone.add_special_tokens(tokens) if tokens else []
+
+        raw_target = getattr(config, "llm_lora_target", None)
+        if raw_target is None:
+            raw_target = getattr(config, "llm_lora_target_modules", None)
+        if backbone_cfg.finetune == "lora" and raw_target is not None:
+            resolved_targets = resolve_lora_target_modules(
+                raw_target,
+                model=backbone.base,
+                default_targets=backbone.default_lora_targets(),
+            )
+            backbone_cfg = backbone_cfg.model_copy(
+                update={"lora": backbone_cfg.lora.model_copy(update={"target_modules": resolved_targets})}
+            )
+
+        configure_finetuning(backbone, backbone_cfg)
+        self.llm = backbone
+        ids = dict(zip(tokens, token_ids, strict=True))
         # 2. Write the resolved ids back into config so dataloaders and heads agree.
         config.image_token_id = ids["<image>"]
         config.action_token_id = ids["<halo_action>"]

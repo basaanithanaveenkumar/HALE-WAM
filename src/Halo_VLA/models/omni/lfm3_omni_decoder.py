@@ -136,7 +136,16 @@ class Lfm3OmniDecoder(nn.Module):
                     "LFM3-Omni LoRA needs peft; install the finetune extra or set llm_finetune: frozen"
                 ) from exc
 
-            targets = list(config.llm_lora_target_modules or LFM3_TARGETS)
+            from Halo_VLA.models.lora_targets import resolve_lora_target_modules
+
+            raw_target = getattr(config, "llm_lora_target", None)
+            if raw_target is None:
+                raw_target = getattr(config, "llm_lora_target_modules", None)
+            targets = resolve_lora_target_modules(
+                raw_target,
+                model=core.language_model,
+                default_targets=LFM3_TARGETS,
+            ) or list(LFM3_TARGETS)
             lora_cfg = LoraConfig(
                 r=config.llm_lora_r,
                 lora_alpha=config.llm_lora_alpha,

@@ -44,7 +44,9 @@ class DROIDConfig:
     # Episodes per chunk directory (default matches lerobot droid_100)
     episodes_per_chunk: int = 1000
 
-    # Conversation template (ChatML, matches other loaders)
+    # Conversation template (LLaMA-Factory style or legacy ChatML prefix defaults)
+    prompt_template: str = "auto"
+    llm_backbone: Optional[str] = None
     system_prefix: str = "<|im_start|>system\n"
     human_prefix: str = "<|im_start|>user\n"
     assistant_prefix: str = "<|im_start|>assistant\n"

@@ -199,6 +199,8 @@ def build_eo_dataloader(
         streaming=streaming,
         cache_dir=cache_dir,
         max_samples=kwargs.pop("max_samples", None),
+        prompt_template=kwargs.pop("prompt_template", "auto"),
+        llm_backbone=kwargs.pop("llm_backbone", None),
     )
 
     dataset = EODataset(config=cfg, tokenizer=tokenizer, **kwargs)

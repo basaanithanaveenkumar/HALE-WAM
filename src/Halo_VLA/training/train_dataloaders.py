@@ -41,10 +41,9 @@ def _build_eo_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) ->
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
-
-
-@TRAIN_DATALOADERS.register_module(name="droid")
 def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
     """DROID in LeRobot format from ``--droid_data_root``."""
     if not args.droid_data_root:
@@ -79,6 +78,8 @@ def _build_droid_loader(args: argparse.Namespace, img_size: int, tokenizer: Any)
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 
@@ -104,6 +105,8 @@ def _build_moma_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) 
         shuffle=True,
         max_samples=args.max_samples,
         tokenizer=tokenizer,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 
@@ -132,6 +135,8 @@ def _build_hf_stream_loader(args: argparse.Namespace, img_size: int, tokenizer: 
         action_tokens=args.action_decoding != "flow",
         action_token_bins=args.action_token_bins,
         action_token_steps=args.action_token_steps or args.action_chunk_size,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 
@@ -157,6 +162,8 @@ def _build_libero_loader(args: argparse.Namespace, img_size: int, tokenizer: Any
         all_moments=args.droid_all_moments,
         max_samples=args.max_samples,
         include_wrist_camera=getattr(args, "libero_wrist_camera", True),
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 
@@ -184,6 +191,8 @@ def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer:
         action_tokens=args.action_decoding != "flow",
         action_token_bins=args.action_token_bins,
         action_token_steps=args.action_token_steps or args.action_chunk_size,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 
@@ -207,6 +216,8 @@ def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokeniz
         action_tokens=args.action_decoding != "flow",
         action_token_bins=args.action_token_bins,
         action_token_steps=args.action_token_steps or args.action_chunk_size,
+        prompt_template=getattr(args, "prompt_template", "auto"),
+        llm_backbone=getattr(args, "llm_backbone", None),
     )
 
 

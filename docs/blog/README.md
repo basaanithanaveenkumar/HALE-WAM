@@ -17,6 +17,10 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
 
 - [Small SOTA vision encoders & 2-D to 3-D lifting](../../project-page/blog/vision-backbones-and-lifting/index.html) —
   FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, trainable projectors, and all 8 Halos-lift lifters ([docs guide](../lifting.md)).
+- [Vision encoder variants & sub-variants in HALE-WAM](../../project-page/blog/vision-encoder-variants/index.html) —
+  paper-style taxonomy and layer internals across `timm` (`fastvit_t8`/`sa12`, `convnext_tiny`, `eva02_tiny`), HF ViTs (`clip`, `dinov2`, `siglip`, `siglip2`, `internvit_300m`), and `halo_vit` ([reference doc](../vision_and_lifting.md)).
+- [All 8 spatial lifting techniques in Halos-lift & HALE-WAM](../../project-page/blog/lifting-techniques/index.html) —
+  high-level architecture and core equations across `mlp_view`, `simple_bev`, `depth_warp`, `lift_splat`, `tiim`, `bevformer`, `tpvformer`, and `alpamayo` ([reference doc](../vision_and_lifting.md)).
 - [TPVFormer tri-planes: CVHA, ICA, and 2-D sharing](../../project-page/blog/tpvformer-triplanes/index.html) —
   orthogonal `xy`/`xz`/`yz` planes, `CVHA -> ICA -> FFN` layer walkthrough, 3 plane projectors, and `share_image_features` ([lifting docs](../lifting.md)).
 - [MeanFlow: imagining a future frame in 4 jumps](meanflow.md) —

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
+from Halo_VLA.exceptions import HaloVLAConfigError
 
 from .droid_config import DroidConfig
 from .hf_stream_config import HFStreamConfig
@@ -23,11 +24,19 @@ class VLADataConfig(VLASection):
     or ``language`` (``language``: a text dataset, no robot data).
     """
 
-    ARGS = {"dataset": "dataset", "subset": "subset", "num_workers": "num_workers", "max_seq_len": "max_seq_len",
-            "max_samples": "max_samples"}
+    ARGS = {
+        "dataset": "dataset",
+        "subset": "subset",
+        "template": "prompt_template",
+        "num_workers": "num_workers",
+        "max_seq_len": "max_seq_len",
+        "max_samples": "max_samples",
+    }
 
     dataset: Literal["eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc", "libero"] = "eo"
     subset: str = "interleave-temporal"
+    #: LLaMA-Factory style conversation template ("auto", "lfm3", "chatml", "qwen", "llama3", "gemma", "mistral", "alpaca", "vicuna", "plain")
+    template: str = "auto"
     num_workers: int = 4
     max_seq_len: int = 256
     max_samples: int | None = 2000         # null = the whole dataset
@@ -36,3 +45,14 @@ class VLADataConfig(VLASection):
     moma: MomaConfig = Field(default_factory=MomaConfig)
     language: LanguageConfig = Field(default_factory=LanguageConfig)
     webdataset: WebDatasetSection = Field(default_factory=WebDatasetSection)
+
+    @model_validator(mode="after")
+    def _validate_template(self) -> VLADataConfig:
+        if self.template != "auto":
+            from Halo_VLA.prompts import PROMPT_TEMPLATES
+
+            if self.template not in PROMPT_TEMPLATES:
+                raise HaloVLAConfigError(
+                    f"unknown data.template {self.template!r}; choose 'auto' or one of {sorted(PROMPT_TEMPLATES.module_dict)}"
+                )
+        return self

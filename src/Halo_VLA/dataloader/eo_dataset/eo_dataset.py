@@ -10,6 +10,7 @@ from loguru import logger
 from torch.utils.data import Dataset
 
 from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.prompts import get_prompt_template
 
 from .eo_dataset_config import EODatasetConfig
 
@@ -377,63 +378,33 @@ class EODataset(Dataset):
         pair = pairs[pair_idx]
         images_left = max_images
 
-        text_parts: List[str] = []
-        role_is_assistant: List[bool] = []
-
-        # 1. System prompt
+        # Build prompt turns and delegate formatting & -100 span masking to PromptTemplate.
         from Halo_VLA.config import HaloVLMConfig
-        model_cfg = HaloVLMConfig()
-        system_msg = f"{self.cfg.system_prefix}{model_cfg.system_prompt}{self.cfg.turn_end}"
-        text_parts.append(system_msg)
-        role_is_assistant.append(False)
 
-        # 2. One user turn + one assistant turn
+        model_cfg = HaloVLMConfig()
+        turns: List[Tuple[str, str]] = []
         for turn in pair:
             role = turn.get("from", turn.get("role", "human")).lower()
             value = turn.get("value", turn.get("content", ""))
-            # Keep only as many image slots as there are frames, counted across both turns.
             if images_left is not None:
                 value, images_left = self._limit_image_slots(value, images_left)
-            # EO-Data marks action turns as "<action>" (and tags the question "<vla>").
             value = value.replace("<vla>", "")
             if role not in ("human", "user"):
                 value = value.replace("<action>", ACTION_TOKEN)
-            if role in ("human", "user"):
-                text_parts.append(f"{self.cfg.human_prefix}{value}{self.cfg.turn_end}")
-                role_is_assistant.append(False)
-            else:
-                # Inject one <halo_world_video> token per predicted future frame before
-                # <halo_action> so each frame gets its own transformer hidden state for
-                # DiT conditioning.
                 if predicts_frames and ACTION_TOKEN in value and WORLD_VIDEO_TOKEN not in value:
                     wv_tokens = WORLD_VIDEO_TOKEN * self.cfg.num_predict_frames
                     value = value.replace(ACTION_TOKEN, f"{wv_tokens}{ACTION_TOKEN}", 1)
-                text_parts.append(f"{self.cfg.assistant_prefix}{value}{self.cfg.turn_end}")
-                role_is_assistant.append(True)
+                turns.append(("assistant", value))
+            else:
+                turns.append(("user", value))
 
-        full_text = "".join(text_parts)
-
-        # Tokenise - no padding here; collate pads to per-batch max
-        encoding = self.tokenizer(
-            full_text,
-            max_length=self.cfg.max_seq_len,
-            truncation=True,
-            padding=False,
-            return_tensors="pt",
+        tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
+        return tpl.encode_turns(
+            self.tokenizer,
+            turns=turns,
+            system_prompt=model_cfg.system_prompt,
+            max_seq_len=self.cfg.max_seq_len,
         )
-        input_ids = encoding["input_ids"].squeeze(0)             # [seq_len]
-        attention_mask = encoding["attention_mask"].squeeze(0)    # [seq_len]
-
-        # Build labels: mask out human turns (set to -100 so loss ignores them)
-        labels = input_ids.clone()
-        # Simple heuristic: tokenise each turn individually to find boundaries
-        labels = self._mask_human_turns(
-            full_text, text_parts, role_is_assistant, labels
-        )
-        # Also mask padding
-        labels[attention_mask == 0] = -100
-
-        return input_ids, attention_mask, labels
 
     @staticmethod
     def _limit_image_slots(text: str, allowed: int) -> Tuple[str, int]:
@@ -448,45 +419,6 @@ class EODataset(Dataset):
         # Re-join with a placeholder after each of the first ``kept`` pieces only.
         limited = IMAGE_TOKEN.join(pieces[: kept + 1]) + "".join(pieces[kept + 1 :])
         return limited, allowed - kept
-
-    def _mask_human_turns(
-        self,
-        full_text: str,
-        text_parts: List[str],
-        role_is_assistant: List[bool],
-        labels: torch.Tensor,
-    ) -> torch.Tensor:
-        """Set labels to -100 for tokens corresponding to human turns."""
-        cursor = 0
-        for part, is_assistant in zip(text_parts, role_is_assistant):
-            start_char = full_text.find(part, cursor)
-            if start_char == -1:
-                continue
-            end_char = start_char + len(part)
-
-            if not is_assistant:
-                # Find token offsets for this span
-                prefix = full_text[:end_char]
-                prefix_ids = self.tokenizer(
-                    prefix,
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                start_prefix = full_text[:start_char]
-                start_ids = self.tokenizer(
-                    start_prefix,
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                tok_start = len(start_ids)
-                tok_end = len(prefix_ids)
-                if tok_end <= self.cfg.max_seq_len:
-                    labels[tok_start:tok_end] = -100
-
-            cursor = end_char
-        return labels
 
     def _empty_text(self):
         """Return minimal empty tensors when no conversation is present."""

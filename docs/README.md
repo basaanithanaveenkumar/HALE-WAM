@@ -13,6 +13,7 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
 | [Pretrained LLM backbones](llm_backbone.md) | LoRA/frozen/full, LFM3, measured parameter counts |
 | [LFM3-Omni-2B](omni_backbone.md) | one any-to-any backbone, pre-projector lifting, measured smoke checks |
+| [Vision encoders, lifters, LoRA & templates](vision_and_lifting.md) | full reference of all 13 vision encoder keys/sub-variants, all 8 Halos-lift lifters, `lora_target: all`, `PromptTemplate`, and `resume` vs `init_from` |
 | [Spatial lifting](lifting.md) | 2D features -> metric BEV, techniques, TensorBoard metrics |
 | [VLM-reward PPO](vlm_ppo.md) | plug-and-play VLM reward judges (LFM3-VL-2B, Qwen-VL, SmolVLM2) for PPO |
 | [Dataset on the Hub](hf_dataset.md) | the published simulation data, per-robot streaming and restore |

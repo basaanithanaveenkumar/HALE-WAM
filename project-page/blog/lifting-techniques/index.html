@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2D-to-3D Spatial Lifting Techniques in HALE-WAM · Halos-lift</title>
+  <meta name="description" content="High-level taxonomy and core mathematical mechanics of all 8 spatial lifting architectures in Halos-lift + HALE-WAM: MLP-View, Simple-BEV, Depth-Warp, Lift-Splat-Shoot, TIIM Polar Rays, BEVFormer, TPVFormer, and Alpamayo MipNeRF-360.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/lifting-techniques/figures/lifting_taxonomy_overview.webp">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Perception Part II · 2-D to 3-D Spatial Lifting</p>
+    <h1>All 8 Spatial Lifting Techniques in <em>Halos-lift &amp; HALE-WAM</em></h1>
+    <p class="dek">Cameras measure projected 2-D pixels `(u, v)`, while robot arms move in 3-D meters `(x, y, z)`. Here is both the high-level taxonomy and the exact core math behind every 2-D-to-3-D lifting module wired into HALE-WAM—from geometry-free view MLPs and LSS depth frustums to polar transformers, BEVFormer, TPVFormer, and MipNeRF-360 tri-planes.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Paper walkthrough &amp; math</span><span>14 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why lift 2-D camera maps into 3-D?</a></li>
+        <li><a href="#what">What: 8 lifters behind one SpatialLifter API</a></li>
+        <li><a href="#taxonomy">High-level taxonomy &amp; TensorBoard telemetry</a></li>
+        <li><a href="#core-math">Core mechanics of every lifting paper</a></li>
+        <li><a href="#comparison">Complexity &amp; geometry comparison</a></li>
+        <li><a href="#limits">Honest limits &amp; camera assumptions</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why lift 2-D image patches into a 3-D metric space?</h2>
+      <p>Move a camera 15 cm higher or mount a second wrist camera at 45 degrees, and the same wooden block jumps to completely different <code>(u, v)</code> pixels even though its real-world <code>(x, y, z)</code> pose in front of the robot has not moved a millimeter. Vision encoders output 2-D image grids indexed in pixels; our continuous ACT Flow action head predicts joint trajectories in physical 3-D workspace coordinates. **Spatial lifting** bridges those two coordinate systems before language/action decoding.</p>
+
+      <h2 id="what">What: `SpatialLifter` + `Halos-lift` (`LIFTING_TECHNIQUES`)</h2>
+      <p>In <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/lifting/spatial_lifter.py"><code>SpatialLifter</code></a>, switching between <code>none</code> and any of the <b>8 lifting papers</b> registered in <code>Halos-lift</code> (<code>LIFTERS</code>) requires changing one YAML key (<code>model.lifter.choice</code>). Regardless of technique, <code>SpatialLifter</code> projects channels via a `1×1` <code>in_proj</code>, builds synthetic or explicit pinhole camera intrinsics/extrinsics `(K, R|t)` for the workspace grid (<code>x ∈ [0.1, 1.3]m</code>, <code>y ∈ [−0.6, 0.6]m</code>, <code>z ∈ [−0.3, 0.7]m</code>), runs the active lifter, normalizes outputs via <code>out_proj + LayerNorm</code>, optionally preserves raw 2-D tokens (<code>share_image_features</code>), and logs <code>LiftingMetrics</code> to TensorBoard.</p>
+
+      <h2 id="taxonomy">High-level taxonomy &amp; TensorBoard collapse monitoring</h2>
+      <figure class="fig wide">
+        <img src="figures/lifting_taxonomy_overview.webp" alt="4-column Halos-lift Spatial Lifting Taxonomy: 2D Camera Features & Rig, Four Lifting Families, Unified SpatialLifter Bridge, and Live Collapse Telemetry" loading="lazy">
+        <figcaption><b>High-Level System Flow:</b> Multi-camera 2-D feature maps and calibrated intrinsics/extrinsics `K[R|t]` enter four architectural families (`mlp_view`, projection/depth-splat `simple_bev`/`depth_warp`/`lift_splat`, polar ray transformer `tiim`, and deformable 3-D/tri-plane attention `bevformer`/`tpvformer`/`alpamayo`). Every run logs `lifting/*` diagnostics to catch representation or plane collapse early.</figcaption>
+      </figure>
+
+      <h2 id="core-math">Core mechanics of every lifting architecture</h2>
+      <p>Each family answers a fundamental question differently: <i>do you push image rays out along predicted depth, pull from 3-D voxel grids back into cameras, or query images sparsely with deformable attention?</i></p>
+
+      <figure class="fig wide">
+        <img src="figures/lifting_core_mechanics.webp" alt="Core mechanics of Simple-BEV, Depth-Warp & Lift-Splat, TIIM Polar Ray Transformer, BEVFormer vs TPVFormer Deformable Pillars, and Alpamayo MipNeRF-360 Tri-Planes" loading="lazy">
+        <figcaption><b>Core Geometry &amp; Math:</b> <b>(1)</b> `simple_bev` averages bilinear projections across Z pillars while `depth_warp` / `lift_splat` lift features across categorical depth bins `α_d`. <b>(2)</b> `tiim` transforms each 1-D image column independently into polar depth rays before Cartesian resampling. <b>(3)</b> `bevformer` queries 2-D BEV anchors whereas `tpvformer` runs `CVHA → ICA → FFN` over orthogonal `XY/XZ/YZ` planes. <b>(4)</b> `alpamayo` contracts distant coordinates with MipNeRF-360 radial warping.</figcaption>
+      </figure>
+
+      <ol>
+        <li><b>`mlp_view` — Geometry-Free View Projection Network (`MLPViewLifter`, Pan et al., RAL 2020):</b> Sets <code>uses_geometry = False</code>. Flattens every camera's `H_f × W_f` grid and applies a learned view-specific linear layer mapping directly to `X · Y` BEV cells, summed across views. Useful as a strict control baseline proving how much explicit `K[R|t]` camera geometry actually helps.</li>
+        <li><b>`simple_bev` — Parameter-Free Bilinear Sampling (`BilinearSamplingLifter`, Harley et al., ICRA 2023):</b> Generates all `X × Y × Z` 3-D voxel centers in ego coordinates, projects each center `(x, y, z)` into every camera using `K[R|t]`, bilinearly samples `[B, N, C, H_f, W_f]` at `(u, v)`, takes the masked multi-camera average (`masked_camera_mean`), and folds height `Z` through a `HeightCompressor`. Zero learned depth parameters, super fast!</li>
+        <li><b>`depth_warp` — Pull-Based Frustum Warping (`DepthWarpLifter`, Simple-BEV `liftnet`):</b> Predicts per-pixel discrete depth probabilities <code>α ∈ [B·N, D, H_f, W_f]</code> and context features via `DepthHead`, forms the outer-product frustum <code>context ⊗ α</code> (`[B, N, C', D, H_f, W_f]`), and **pulls** (trilinearly samples via `grid_sample`) at each voxel's `(u, v, depth)`. No scatter collisions and zero empty holes.</li>
+        <li><b>`lift_splat` — Lift-Splat-Shoot (`LiftSplatLifter`, Philion &amp; Fidler, ECCV 2020):</b> Unprojects every `(u, v, depth_bin)` ray cell into ego-frame 3-D points `(B, N, D·H·W, 3)`, lifts per-pixel context scaled by predicted depth weights, and **splats** them via `voxel_pooling` scatter-addition into BEV pillars. Explicit ray physics, though sparse pixels can leave unhit cells (`active_cell_fraction &lt; 1.0`).</li>
+        <li><b>`tiim` — Translating Images into Maps (`PolarRayLifter`, Saha et al., ICRA 2022):</b> Exploits perspective geometry directly: every vertical image column corresponds to one horizontal azimuth ray in the top-down map. For each column separately, a 1-D transformer self-attends along image height `H`, `D` learned radial depth queries cross-attend to that column (`[B, N, C, D, W]`), and each BEV coordinate resamples its polar `(azimuth, range)` ray bilinearly.</li>
+        <li><b>`bevformer` — Spatiotemporal BEV Deformable Attention (`BEVFormerLifter`, Li et al., ECCV 2022):</b> Creates `X · Y` learned BEV queries; each query spawns `num_anchors` height points along Z, projects them into camera image coordinates, and runs **Spatial Cross-Attention (SCA)** with learned deformable `2-D` offsets around the projected anchors alongside grid self-attention. Scales cleanly to multi-level pyramids.</li>
+        <li><b>`tpvformer` — Tri-Perspective View Planes (`TPVFormerLifter`, Huang et al., CVPR 2023):</b> Replaces height-collapsed BEV with three perpendicular 2-D query planes: **top `XY`**, **side `XZ`**, and **front `YZ`** (`X·Y + X·Z + Y·Z = 240` tokens at `12×12×4`, cutting `58.3%` of dense voxel tokens). Each `TPVFormerLayer` executes **CVHA (cross-plane attention) → per-plane deformable ICA → FFN**. Setting `output_triplanes: true` emits independent `[xy, xz, yz]` sequences routed to three dedicated trainable projectors in HALE-WAM.</li>
+        <li><b>`alpamayo` — MipNeRF-360 Tri-Planes (`AlpamayoTriplaneLifter`, Ivanovic et al., arXiv:2506.12251 / Alpamayo-R1):</b> Uses the exact TPVFormer dual-attention backbone (`CVHA → ICA → FFN`), but replaces uniform reference sampling with **MipNeRF-360 non-linear radial ray contraction** (`MipNeRF360Parametrizer`): points inside the inner manipulation zone stay linear/high-resolution, while distant background context compresses smoothly into an outer spherical shell.</li>
+      </ol>
+
+      <h2 id="comparison">Comparison of all 9 choices (`none` + 8 Halos-lift modules)</h2>
+      <table class="data">
+        <thead>
+          <tr><th>Key</th><th>Class</th><th>Depth Reasoning</th><th>Output Mode</th><th>Compute Cost</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>none</code></td><td>Passthrough</td><td>None (2-D pixels)</td><td><code>[N_2d, C]</code></td><td>Zero extra</td></tr>
+          <tr><td><code>mlp_view</code></td><td><code>MLPViewLifter</code></td><td>None (view MLP)</td><td>BEV <code>X·Y</code></td><td>Very low</td></tr>
+          <tr><td><code>simple_bev</code></td><td><code>BilinearSamplingLifter</code></td><td>Uniform Z sampling</td><td>BEV <code>X·Y</code></td><td>Low</td></tr>
+          <tr><td><code>depth_warp</code></td><td><code>DepthWarpLifter</code></td><td>Categorical depth pull</td><td>BEV <code>X·Y</code></td><td>Low–Med</td></tr>
+          <tr><td><code>lift_splat</code></td><td><code>LiftSplatLifter</code></td><td>Categorical depth splat</td><td>BEV <code>X·Y</code></td><td>Med</td></tr>
+          <tr><td><code>tiim</code></td><td><code>PolarRayLifter</code></td><td>1-D column ray cross-attn</td><td>BEV <code>X·Y</code></td><td>Med</td></tr>
+          <tr><td><code>bevformer</code></td><td><code>BEVFormerLifter</code></td><td>Z-pillar deformable attn</td><td>BEV <code>X·Y</code></td><td>Med–High</td></tr>
+          <tr><td><code>tpvformer</code></td><td><code>TPVFormerLifter</code></td><td>Orthogonal CVHA + ICA</td><td>BEV or Tri-Plane</td><td>High (Master Default)</td></tr>
+          <tr><td><code>alpamayo</code></td><td><code>AlpamayoTriplaneLifter</code></td><td>MipNeRF-360 contracted TPV</td><td>BEV or Tri-Plane</td><td>High</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="limits">Honest limits &amp; camera assumptions</h2>
+      <p>Notice one subtle detail when running single-camera web datasets (`egocentric`, `eo`, `libero`) without per-sample intrinsics files: <code>SpatialLifter</code> synthesizes pinhole camera intrinsics from <code>default_fov_deg=70.0</code> and default forward-down extrinsic pose. While calibrated metric rigs (`droid`, MuJoCo multi-camera replay) feed exact per-camera projections, synthetic default extrinsics mean metric bounds (`x_bounds`, `y_bounds`, `z_bounds`) act as a structured 3-D inductive coordinate frame rather than exact meter-accurate SLAM depth across arbitrary YouTube viewpoints.</p>
+    </article>
+  </div>
+</body>
+</html>

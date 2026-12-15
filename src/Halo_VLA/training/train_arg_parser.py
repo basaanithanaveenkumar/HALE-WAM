@@ -44,6 +44,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Include wrist camera frame alongside primary camera when available in LIBERO.")
     p.add_argument("--egocentric_config", default="default",
                    help="Dataset config/subset for --dataset egocentric (default: default).")
+    p.add_argument("--prompt_template", default="auto",
+                   help="Conversation prompt template (LLaMA-Factory style: auto, lfm3, chatml, qwen, "
+                        "llama3, gemma, mistral, alpaca, vicuna, plain).")
     p.add_argument(
         "--droid_data_root",
         default=None,
@@ -299,6 +302,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     llm.add_argument("--llm_lora_r", type=int, default=16)
     llm.add_argument("--llm_lora_alpha", type=int, default=32)
     llm.add_argument("--llm_lora_dropout", type=float, default=0.05)
+    llm.add_argument("--llm_lora_target", default=None,
+                     help="LoRA target modules (LLaMA-Factory style: 'all', 'attention', 'mlp', "
+                          "'default', or comma-separated names like 'q_proj,v_proj')")
     llm.add_argument("--llm_freeze_embeddings", action="store_true",
                      help="keep token embeddings / LM head frozen (default: trained, so the VLA's new "
                           "special tokens are learned)")

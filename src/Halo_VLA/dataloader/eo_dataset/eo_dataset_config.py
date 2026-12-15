@@ -27,7 +27,9 @@ class EODatasetConfig:
     # Image normalisation (ImageNet defaults)
     img_mean: Tuple[float, ...] = (0.485, 0.456, 0.406)
     img_std: Tuple[float, ...] = (0.229, 0.224, 0.225)
-    # Conversation formatting
+    # Conversation formatting (LLaMA-Factory style or legacy prefix overrides)
+    prompt_template: str = "auto"
+    llm_backbone: Optional[str] = None
     system_prefix: str = "<|im_start|>system\n"
     human_prefix: str = "<|im_start|>user\n"
     assistant_prefix: str = "<|im_start|>assistant\n"
