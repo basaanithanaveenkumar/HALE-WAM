@@ -1,7 +1,48 @@
 # Two Euler steps, in training (the FLA rollout) and at run time; like the released k1/k2 models,
 # each step count is its own training run.
 #   hale-wam-vita-toy --config configs/vita/toy_k2.yaml
-inherits: toy.yaml
 name: toy_with_fla_k2
+seed: 0
+device: cpu
+horizon: 32
+image_size: 32
+eval_samples: 2000
+eval_steps:
+- 1
+- 2
+- 10
+output_dir: outputs/vita_toy
+model:
+  latent_dim: 64
+  video_dim: 128
+  text_dim: 128
+  source_width: 128
+  num_queries: 16
+  source_layers: 2
+  source_heads: 4
+  source_ffn_dim: 512
+  encoder_hidden_dim: 64
+  decoder_channels:
+  - 64
+  - 64
+  - 48
+  - 32
+  - 24
+  velocity_width: 256
+  velocity_layers: 3
+  velocity_heads: 4
+  velocity_head_dim: 64
+  velocity_ffn_dim: 512
+  frequency_dim: 64
 train:
+  steps: 3000
+  batch_size: 128
+  learning_rate: 0.001
+  min_learning_rate: 1.0e-05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  fm_weight: 1.0
+  ae_weight: 0.5
+  fla_weight: 0.25
   rollout_steps: 2
+  log_every: 500

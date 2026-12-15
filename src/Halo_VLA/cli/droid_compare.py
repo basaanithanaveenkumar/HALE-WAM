@@ -24,7 +24,7 @@ PARTS = ("accuracy", "speed", "vita", "vita_speed", "controls")
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read the command line."""
     parser = argparse.ArgumentParser(description="Compare finished DROID runs.")
-    parser.add_argument("--config", default="configs/droid_compare.yaml")
+    parser.add_argument("--config", default="configs/droid/droid_compare.yaml")
     parser.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS))
     return parser.parse_args(argv)
 

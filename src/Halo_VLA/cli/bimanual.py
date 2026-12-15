@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from pathlib import Path
 
 from hale_core.config import load_registered_config
@@ -12,6 +13,8 @@ from Halo_VLA.exceptions import HaloVLAError
 from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
 from Halo_VLA.rl.bc.bc_trainer import BCTrainer
 from Halo_VLA.rl.config import BimanualConfig
+from Halo_VLA.rl.policy.actor import Actor
+from Halo_VLA.rl.policy.critic import Critic
 from Halo_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
 from Halo_VLA.rl.rollout.evaluator import Evaluator
 from Halo_VLA.rl.rollout.rollout_pool import RolloutPool
@@ -85,9 +88,15 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
                 model_name=f"HALE-WAM ({Path(args.ckpt).stem})",
             )
     else:
-        bc_path = args.ckpt or config.bc.checkpoint
-        actor, critic = PolicyCheckpoint.load(bc_path)
-        bc_actor, _ = PolicyCheckpoint.load(bc_path)
+        ckpt_path = args.ckpt or (config.bc.checkpoint if getattr(config, "bc_warm_start", False) else None)
+        if ckpt_path is not None and Path(ckpt_path).is_file():
+            actor, critic = PolicyCheckpoint.load(ckpt_path)
+            before_actor = deepcopy(actor)
+        else:
+            actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
+            critic = Critic(BimanualEnv.OBS_DIM)
+            before_actor = deepcopy(actor)
+            logger.info("initializing bimanual PPO policy directly without Behavior Cloning warm-start")
         log_module_parameters(actor, model_name="Actor (Bimanual RL)", logger_fn=logger)
         log_module_parameters(critic, model_name="Critic (Bimanual RL)", logger_fn=logger)
         workers = args.workers or config.ppo.workers
@@ -98,14 +107,18 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
             PPOTrainer(actor, critic, pool, config.ppo).train()
             logger.info("A/B  before: {}  |  after: {}", baseline, evaluator.evaluate(actor))
         if getattr(args, "vis", True):
+            used_bc = bool(args.ckpt or getattr(config, "bc_warm_start", False))
             EpochVisualizer().render_bimanual_actor(
                 Path(config.ppo.checkpoint).parent,
                 actor,
                 config.scene,
                 config.env,
-                bc_actor=bc_actor,
+                bc_actor=before_actor,
                 seed=config.eval.first_seed,
                 model_name="HALE-WAM PPO",
+                before_title="BEFORE RL · BEHAVIOR CLONING" if used_bc else "BEFORE RL · INIT",
+                after_title="AFTER RL · PPO",
+                header_title="Behavior Cloning vs. After RL PPO" if used_bc else "Initial Policy vs. After RL PPO",
             )
 
 

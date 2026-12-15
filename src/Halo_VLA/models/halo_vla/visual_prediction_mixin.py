@@ -191,13 +191,15 @@ class VisualPredictionMixin:
         past_rgb: torch.Tensor,
         visual_context_emb: torch.Tensor | None = None,
         num_frames: int = 4,
-        n_hypotheses: int = 1,
+        n_hypotheses: int | None = None,
         world_video_query_hiddens: torch.Tensor | None = None,
         num_ode_steps: int | None = None,
         image_mask: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """Predict ``n_hypotheses`` stochastic future depth/flow/ego-motion rollouts ``[B, N, num_frames, ...]``.
 
+        Defaults ``n_hypotheses`` to ``config.world_model_num_depth_hypotheses`` (``1`` by default),
+        so depth-action consistency evaluates against 1 depth rollout unless configured otherwise.
         Works directly when RGB and surface normals are omitted (e.g. ``world_model_targets=("depth",)``).
         """
         if self.meanflow_visual_predictor is None:
@@ -208,12 +210,13 @@ class VisualPredictionMixin:
             visual_context_emb = self.encode_visual_context_from_past_vit(past_rgb, image_mask=image_mask)
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
+        n_hyp = int(n_hypotheses if n_hypotheses is not None else getattr(self.config, "world_model_num_depth_hypotheses", 1))
         ctx_frame = last_observed_frame(past_rgb, image_mask)
         raw = vp.predict_n_future_frames(
             H,
             W,
             visual_context_emb,
-            n_hypotheses=n_hypotheses,
+            n_hypotheses=n_hyp,
             num_frames=num_frames,
             num_steps=num_ode_steps,
             world_video_query_hiddens=world_video_query_hiddens,

@@ -1,4 +1,4 @@
-"""``hale-wam-vlm-ppo``: pretrain -> probe -> train -> visualize."""
+"""``hale-wam-vlm-ppo``: probe -> train -> visualize (direct RL without BC warm-start by default)."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def run(stage: str, config: VlmPpoConfig, all_plots: bool = False) -> None:
     """Run one stage, or all of them in order."""
     pipeline = VlmPpoPipeline(config)
     out = pipeline.output
-    if stage in ("pretrain", "all"):
+    if stage == "pretrain" or (stage == "all" and getattr(config, "bc_warm_start", False)):
         pipeline.pretrain()
     if stage in ("probe", "all"):
         pipeline.probe()

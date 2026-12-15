@@ -114,8 +114,8 @@ Reading it:
 ## Training with it
 
 ```bash
-hale-wam-train --config configs/aloha_consistency_wrist.yaml      # one camera
-hale-wam-train --config configs/aloha_consistency_multicam.yaml   # three cameras in one model
+hale-wam-train --config configs/robots/aloha_consistency_wrist.yaml      # one camera
+hale-wam-train --config configs/robots/aloha_consistency_multicam.yaml   # three cameras in one model
 ```
 
 | Setting (`model.world_model.consistency.`) | Default | Meaning |
@@ -152,7 +152,7 @@ hale-wam-train --config configs/aloha_consistency_multicam.yaml   # three camera
 
 ## Short run (what is and is not shown)
 
-`configs/aloha_consistency_wrist.yaml` on one replayed episode (one episode, the left wrist camera,
+`configs/robots/aloha_consistency_wrist.yaml` on one replayed episode (one episode, the left wrist camera,
 the pico model), 10 epochs = 640 steps, seed 0, term off for 150 steps then ramped over 150.
 Measured on 48 fixed moments of that episode (3 noise seeds), the disagreement between the camera
 movement implied by the predicted actions and by the predicted depth:

@@ -19,7 +19,7 @@ hale-wam-train --config configs/base.yaml                 # every visible CUDA G
 hale-wam-train --config configs/base.yaml --nproc 2       # two processes
 CUDA_VISIBLE_DEVICES=0 hale-wam-train --config configs/base.yaml   # one GPU, no DDP
 torchrun --nproc_per_node 4 -m Halo_VLA.cli.train --config configs/base.yaml   # torchrun / multi-node
-hale-wam-train --config configs/overfit.yaml --device cpu --nproc 2   # DDP over Gloo, for testing
+hale-wam-train --config configs/smoke/overfit.yaml --device cpu --nproc 2   # DDP over Gloo, for testing
 ```
 
 `--batch_size` is per process; the effective batch is `batch_size x grad_accum_steps x processes`.

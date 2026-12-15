@@ -19,11 +19,11 @@ Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `
 | Unitree G1 | <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-g1> | 29 | `pretrain`, `midtrain`, `finetune` |
 | Franka (DROID) | <https://huggingface.co/datasets/naveenkumarbasaanitha/hale-wam-droid> | 7 | `pretrain`, `midtrain`, `finetune` |
 
-Train directly by streaming without local copies (`configs/aloha_pretrain.yaml`, `configs/aloha_midtrain.yaml`, `configs/aloha_finetune.yaml`, `configs/g1_pretrain.yaml`, `configs/g1_midtrain.yaml`, `configs/g1_finetune.yaml`):
+Train directly by streaming without local copies (`configs/robots/aloha_pretrain.yaml`, `configs/robots/aloha_midtrain.yaml`, `configs/robots/aloha_finetune.yaml`, `configs/robots/g1_pretrain.yaml`, `configs/robots/g1_midtrain.yaml`, `configs/robots/g1_finetune.yaml`):
 
 ```bash
-hale-wam-train --config configs/aloha_pretrain.yaml
-hale-wam-train --config configs/g1_finetune.yaml
+hale-wam-train --config configs/robots/aloha_pretrain.yaml
+hale-wam-train --config configs/robots/g1_finetune.yaml
 ```
 
 ## What is published
@@ -118,7 +118,7 @@ hf download naveenkumarbasaanitha/hale-wam-data --repo-type dataset \
 ```
 
 Repo paths mirror `outputs/data`, so `data_root: outputs/data/aloha_bimanual` works unchanged
-afterwards (`configs/aloha_bimanual_bc.yaml`, `configs/g1_humanoid_bc.yaml`).
+afterwards (`configs/robots/aloha_bimanual_bc.yaml`, `configs/robots/g1_humanoid_bc.yaml`).
 
 ## Upload it again
 

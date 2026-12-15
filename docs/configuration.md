@@ -12,7 +12,7 @@ A run is configured in two layers:
 
 ```bash
 hale-wam-train --config configs/base.yaml                      # every default, spelled out
-hale-wam-train --config configs/overfit.yaml                   # CPU smoke test
+hale-wam-train --config configs/smoke/overfit.yaml                   # CPU smoke test
 hale-wam-train --config configs/dual_system/openhelix.yaml --dual_system_option async_steps=60
 hale-wam-train --config configs/examples/llm_qwen3_5_4b_base.yaml --epochs 20
 ```
@@ -63,10 +63,10 @@ Shipped configs:
 | file | what |
 |---|---|
 | `configs/base.yaml` | every field with its default |
-| `configs/overfit.yaml` | small model, 16 samples, no DiT: smoke test |
-| `configs/overfit_world_model.yaml` | the same with a small DiT: smoke test of the world model |
-| `configs/halo_vla_qformer.yaml`, `halo_vla_gated_xattn.yaml` | Q-Former / gated cross-attention projectors |
-| `configs/halo_vla_flow_matching.yaml` | larger flow head, longer schedule, validation |
+| `configs/smoke/overfit.yaml` | small model, 16 samples, no DiT: smoke test |
+| `configs/smoke/overfit_world_model.yaml` | the same with a small DiT: smoke test of the world model |
+| `configs/examples/halo_vla_qformer.yaml`, `halo_vla_gated_xattn.yaml` | Q-Former / gated cross-attention projectors |
+| `configs/examples/halo_vla_flow_matching.yaml` | larger flow head, longer schedule, validation |
 | `configs/dual_system/{basic,lcb,dp_vla,hirt,robodual,dexvla,openhelix,custom_middle_layer}.yaml` | dual-system presets |
 | `configs/examples/llm_qwen3_5_4b_base.yaml`, `llm_gemma4_e4b.yaml`, `llm_cosmos_reason2_2b.yaml` | 2026 LLM backbones (multimodal text towers) |
 | `configs/examples/webdataset.yaml` | DDP training from WebDataset shards |

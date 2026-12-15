@@ -14,7 +14,7 @@ dreams the next frames, all from the same stream of tokens.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Project page](https://img.shields.io/badge/project%20page-live-C8102E)](https://basaanithanaveenkumar.github.io/HALE-WAM/)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-hale--wam--tpvformer-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer)
-[![arXiv Bundle](https://img.shields.io/badge/arXiv%20bundle-DeepSeek--V3%20style-B31B1B)](technical_report/main.tex)
+[![arXiv Bundle](https://img.shields.io/badge/arXiv%20bundle-Technical%20Report-B31B1B)](technical_report/main.tex)
 [![Technical report](https://img.shields.io/badge/technical%20report-HTML-444)](https://basaanithanaveenkumar.github.io/HALE-WAM/report/)
 
 [**Project page**](https://basaanithanaveenkumar.github.io/HALE-WAM/) ·
@@ -76,7 +76,7 @@ typed on a white background**.
 ```
 
 ```bash
-hale-wam-train --config configs/language_dream_smoke.yaml        # CPU smoke test on TinyStories
+hale-wam-train --config configs/smoke/language_dream_smoke.yaml        # CPU smoke test on TinyStories
 hale-wam-dream --checkpoint checkpoints/halo_vla_epoch5.pt \
     --text "One day, a little girl named Lily found a needle in her room."
 ```
@@ -105,7 +105,7 @@ cd HALE-WAM
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e .          # use uv: it reads the HaleBlocks git source from pyproject.toml
 
-hale-wam-train --config configs/overfit.yaml     # smoke test, about 1 minute on an Apple GPU
+hale-wam-train --config configs/smoke/overfit.yaml     # smoke test, about 1 minute on an Apple GPU
 hale-wam-train --config configs/base.yaml        # base experiment on EO-Data1.5M
 ```
 
@@ -174,7 +174,7 @@ make master
 
 ### Stage 4 — Post-training (MuJoCo RL + `LiquidAI/LFM3-VL-2B` VLM Reward)
 
-Runs trunk BC pretrain → VLM judge fidelity probe → PPO/GRPO → default GIF visualization:
+Runs VLM judge fidelity probe → direct PPO/GRPO → default GIF visualization (`bc_warm_start: false`, no BC warm-start in RL):
 
 ```bash
 make vlm-ppo-small    # Fast 80-step VLM-PPO (configs/rl/vlm_ppo_small.yaml)
@@ -205,7 +205,7 @@ Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **
 | Command | What it does |
 |---|---|
 | `hale-wam-train` | train Stages 1–3 (`make pretrain` / `midtrain` / `finetune`, DDP on CUDA by default) |
-| `hale-wam-vlm-ppo` | run MuJoCo ALOHA RL post-training with pluggable VLM reward judges (PPO or GRPO) |
+| `hale-wam-vlm-ppo` | run direct MuJoCo ALOHA RL post-training (no BC warm-start by default) with pluggable VLM reward judges (PPO or GRPO) |
 | `hale-wam-publish` | push per-robot streaming datasets or multi-stage checkpoints + configs to HF Hub |
 | `hale-wam-infer` | chat with a checkpoint, or evaluate it |
 | `hale-wam-dream` | continue a text: the next words and the pictures of them |
@@ -235,10 +235,10 @@ Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **
 | [VLM-reward PPO](docs/vlm_ppo.md) | plug-and-play VLM reward judges (`LFM3-VL-2B`, Qwen-VL, SmolVLM2) |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
 | [Model checkpoints on the Hub](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer) | Stage 1–4 checkpoints, resolved `run_config.yaml`, metrics, and rollout GIFs |
-| [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`, and all `libero` suites via `configs/libero_finetune.yaml`) |
+| [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`, and all `libero` suites via `configs/robots/libero_finetune.yaml`) |
 | [Blog](https://basaanithanaveenkumar.github.io/HALE-WAM/blog/) | topic-grouped engineering posts (source: `docs/blog/`) |
 | [Technical report (HTML)](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) | web technical report (source: `project-page/report/`) |
-| [Technical report (arXiv LaTeX)](technical_report/main.tex) | DeepSeek-V3 style LaTeX preprint + [style](technical_report/deepseek_style.sty) + [arXiv upload bundle](technical_report/arxiv_submission.tar.gz) (`make -C technical_report bundle`) |
+| [Technical report (arXiv LaTeX)](technical_report/main.tex) | arXiv LaTeX preprint + [style](technical_report/deepseek_style.sty) + [arXiv upload bundle](technical_report/arxiv_submission.tar.gz) (`make -C technical_report bundle`) |
 
 Reinforcement-learning, test and deployment code are on the `backup/rl-and-tests` branch;
 notebooks are on `backup/notebooks`.
