@@ -48,6 +48,9 @@ vlm-ppo:
 vlm-ppo-small:
 	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_small.yaml
 
+vlm-ppo-solve:
+	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_sim_height_small.yaml
+
 vlm-grpo-small:
 	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_grpo_small.yaml
 

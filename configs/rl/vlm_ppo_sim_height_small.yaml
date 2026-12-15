@@ -1,0 +1,32 @@
+# Fast ALOHA Bar-Lift task solved with Behavior Cloning + PPO (`sim_height` judge),
+# producing Before PPO (BC) vs After PPO (RL) 4-quadrant, rollout_model_view, and rollout_task GIFs.
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_sim_height_small.yaml
+inherits: vlm_ppo_sim_height.yaml
+variant: vlm_ppo_sim_height_small
+output_dir: outputs/vlm_ppo_sim_height_small
+
+task:
+  max_steps: 80
+
+pretrain:
+  episodes: 24
+  demo_lift: 0.14
+  epochs: 8
+  checkpoint: outputs/vlm_ppo_sim_height_small/bc.pt
+
+ppo:
+  iterations: 8
+  episodes_per_iteration: 4
+  epochs: 3
+  batch_size: 64
+  lr: 1.0e-5
+  critic_lr: 3.0e-3
+  target_kl: 0.02
+  ent_coef: 0.002
+  clip_vloss: true
+  critic_warmup: 4
+  checkpoint: outputs/vlm_ppo_sim_height_small/ppo.pt
+
+initial_std: 0.03
+eval_episodes: 4
+tensorboard: true
