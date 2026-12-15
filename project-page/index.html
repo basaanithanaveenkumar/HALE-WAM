@@ -3,181 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="HALE-WAM: a compact world-action model unifying 3D TPVFormer lifting, 4-step MeanFlow future prediction, streaming LIBERO + per-robot datasets, and stabilized PPO.">
-  <meta name="theme-color" content="#080b10">
-  <meta property="og:title" content="HALE-WAM: Scaling World-Action Models Across Embodiments">
-  <meta property="og:description" content="One causal transformer that reads, lifts into 3D, predicts actions, imagines future frames, and refines control with PPO.">
+  <meta name="description" content="HALE-WAM: a compact world-action model. One causal transformer writes a reply, samples an action chunk and predicts future frames.">
+  <meta name="theme-color" content="#fdf6f4">
+  <meta property="og:title" content="HALE-WAM: A Compact World-Action Model">
+  <meta property="og:description" content="One causal transformer that reads, acts and imagines.">
   <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/assets/hale_wam_droid.webp">
   <meta name="twitter:card" content="summary_large_image">
-  <title>HALE-WAM · World-Action Foundation Model</title>
+  <title>HALE-WAM: A Compact World-Action Model</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./gr00t.css">
   <script type="module" src="./js/main.js"></script>
 </head>
 <body>
   <main>
-    <header class="site-header">
-      <a class="brand" href="#top"><img src="./assets/favicon.svg" alt="" width="30" height="30"><span>HALE-WAM</span></a>
-      <nav aria-label="Page navigation">
-        <a href="#architecture">Model</a>
-        <a href="#data">Pretraining Data</a>
-        <a href="#adaptability">Rollouts</a>
-        <a href="#lens">NeuralLens</a>
-        <a href="#meanflow">MeanFlow</a>
-        <a href="#results">Benchmarks</a>
-        <a href="./blog/">Blog</a>
-        <a href="./report/">Report</a>
-        <a href="#citation">Cite</a>
-      </nav>
-    </header>
-
-    <section class="hero gr00t-hero" id="top" aria-labelledby="project-title">
+    <section class="hero" id="top" aria-labelledby="project-title">
       <canvas id="hero-canvas" aria-hidden="true"></canvas>
-      <div class="gr00t-hero-inner">
-        <div class="gr00t-hero-head">
-          <span class="hero-pill">World-Action VLA · TPVFormer + MeanFlow + Clipped PPO</span>
-          <h1 id="project-title">
-            <span class="wordmark">HALE-WAM</span>
-            <span class="paper-title">Scaling <strong>World-Action Models</strong> for Generalization &amp; Adaptation</span>
-          </h1>
-          <p class="hero-subtitle">One causal Transformer unifies 2D-to-3D spatial tri-planes, 4-step MeanFlow visual imagination, streaming human + LIBERO + per-robot data, and closed-loop PPO post-training.</p>
-          <p class="author">B A NaveenKumar <span>· Independent Research</span></p>
-          <nav class="resources" aria-label="Project resources">
-            <a class="primary" href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub <small>Code &amp; Recipes</small></a>
-            <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer">Hugging Face <small>Weights &amp; Rollouts</small></a>
-            <a href="./blog/three-stage-rl-recipe/">Recipe Blog <small>Pretrain → PPO</small></a>
-            <a href="./report/">Technical Report <small>Architecture</small></a>
-          </nav>
-        </div>
+      <header class="site-header">
+        <a class="brand" href="#top"><img src="./assets/favicon.svg" alt="" width="30" height="30"><span>HALE-WAM</span></a>
+        <nav aria-label="Page navigation">
+          <a href="#model">Model</a>
+          <a href="#lens">Inside</a>
+          <a href="#meanflow">MeanFlow</a>
+          <a href="#results">Results</a>
+          <a href="#recipe">Recipe</a>
+          <a href="./report/">Report</a>
+          <a href="./blog/">Blog</a>
+          <a href="#references">References</a>
+          <a href="#citation">Cite</a>
+        </nav>
+      </header>
 
-        <div class="rollout-theater" aria-label="Interactive closed-loop rollout showcase">
-          <div class="theater-bar">
-            <div class="theater-tabs" role="group" aria-label="Select task rollout">
-              <button type="button" data-hero-rollout="transfer" aria-pressed="true">Bar-Transfer · PPO</button>
-              <button type="button" data-hero-rollout="carry" aria-pressed="false">Carry-Bar · 40-ep 100%</button>
-              <button type="button" data-hero-rollout="lift" aria-pressed="false">Bar-Lift · HaleTrunk</button>
-              <button type="button" data-hero-rollout="droid" aria-pressed="false">DROID World Model</button>
-            </div>
-            <div class="theater-actions">
-              <button type="button" id="hero-replay">↻ Replay GIF</button>
-              <button type="button" id="pause" aria-pressed="false">Pause</button>
-            </div>
-          </div>
-          <div class="theater-stage">
-            <img id="hero-rollout-img" src="./blog/three-stage-rl-recipe/figures/transfer_rollout_task.gif" alt="ALOHA Bar-Transfer 4-quadrant rollout comparing Behavior Cloning upper two quadrants vs After RL PPO bottom two quadrants">
-            <div class="theater-meta">
-              <span class="theater-badge" id="hero-rollout-badge">ALOHA 2 · TransferTask (MANIPULATION_TASKS)</span>
-              <h3 id="hero-rollout-title">Bimanual Bar-Transfer: Behavior Cloning vs Stabilized PPO</h3>
-              <p id="hero-rollout-desc">Upper two quadrants play the deterministic Behavior Cloning baseline (100% eval, 11.6 cm progress). Bottom two quadrants play the stabilized PPO policy (<code>initial_std=0.02</code>, <code>lr=2e-6</code>, <code>target_kl=0.008</code>), completing placement squarely on the blue goal stand.</p>
-              <div class="metric-strip">
-                <div class="metric-box"><small>Judge / Fidelity</small><strong id="hero-m1">0.350 → 0.403 (ρ 0.997)</strong></div>
-                <div class="metric-box"><small>Final → Max Progress</small><strong id="hero-m2">11.8 cm / 13.9 cm</strong></div>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div class="hero-copy">
+        <h1 id="project-title">
+          <span class="wordmark">HALE-WAM</span>
+          <span class="paper-title"><strong>One Transformer</strong> that reads, acts <span class="nowrap">and <strong>imagines</strong></span></span>
+        </h1>
+        <p class="author">B A NaveenKumar <span>· Independent researcher</span></p>
+        <nav class="resources" aria-label="Project resources" style="grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,720px)">
+          <a class="primary" href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub<small>Source code</small></a>
+          <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer">Hugging Face<small>Checkpoints &amp; GIFs</small></a>
+          <a href="./blog/three-stage-rl-recipe/">Recipe Blog<small>BC → Clipped PPO</small></a>
+          <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex">Technical Paper<small>arXiv LaTeX &amp; HTML</small></a>
+        </nav>
+      </div>
+
+      <div class="hero-footer">
+        <p class="flow-labels"><span>Vision · State · Instruction</span><a href="#model">Explore the model ↓</a><span>Reply · Actions · Future frames</span></p>
+        <button type="button" id="pause" aria-pressed="false">Pause</button>
       </div>
     </section>
 
-    <section class="band light" id="architecture" aria-labelledby="model-title">
+    <section class="band" id="model" aria-labelledby="model-title">
       <div class="inner">
-        <p class="kicker">Introducing HALE-WAM · Unified Architecture</p>
-        <h2 id="model-title">One sequence, <em>three coupled heads</em></h2>
-        <p class="lead">Past frames, robot proprioception, and task instructions enter a single causal Transformer (<code>FastViT-T8</code> + trainable <code>TPVFormer</code> 3D tri-planes + <code>LiquidAI/LFM3-1.7B-Base</code> LoRA, <code>1,798.80M</code> total / <code>328.97M</code> trainable = <code>18.3%</code>). A 4-step MeanFlow DiT predicts future visual frames alongside 24-step flow-matching action chunks.</p>
+        <p class="kicker">One causal sequence, three heads</p>
+        <h2 id="model-title">What is <em>HALE-WAM?</em></h2>
+        <p class="lead">A compact world-action model (<code>1,798.80M</code> total / <code>328.97M</code> trainable with <code>FastViT-T8</code> + <code>TPVFormer</code> + <code>LFM3-1.7B</code> LoRA). Camera frames, robot state and an instruction become one token sequence, and each head reads the transformer's output at its own tokens.</p>
+        <figure class="card demo">
+          <a href="./assets/hale_wam_droid.webp" title="Open at full size"><img src="./assets/hale_wam_droid.webp" width="1840" height="1236" loading="lazy" alt="Animation of HALE-WAM on a DROID episode: it observes three frames, writes a reply, imagines five future frames and predicts the next 16 actions."></a>
+          <figcaption>Real model output at training step 8,000 of 8,000, overfitting a single DROID episode, on a moment it was trained on. Future frames still show blocky patches. An illustration, not a benchmark. Click to open at full size.</figcaption>
+        </figure>
         <ol class="stages">
-          <li><b>01</b><h3>3D Perception</h3><p><code>FastViT-T8</code> (3.17M) feeds trainable <code>TPVFormer</code> orthogonal XY/XZ/YZ tri-planes + 3 separate plane projectors (0.79M).</p></li>
-          <li><b>02</b><h3>Causal Backbone</h3><p><code>LiquidAI/LFM3-1.7B</code> with LoRA (280.35M trainable) and universal special/discrete action tokens.</p></li>
-          <li><b>03</b><h3>MeanFlow DiT</h3><p>Predicts 5 future RGB/depth/normal frames in <strong>4 chord steps</strong> with sinusoidal frame positional embeddings.</p></li>
-          <li><b>04</b><h3>Flow + RL Policy</h3><p>24-step action flow matching, <code>depth_action_consistency</code> geometry regularization, and clipped PPO refinement.</p></li>
+          <li><b>01</b><h3>Observe</h3><p><code>FastViT-T8</code> (3.17M) + trainable <code>TPVFormer</code> orthogonal tri-planes, a state encoder and token embeddings form the input sequence.</p></li>
+          <li><b>02</b><h3>Decode</h3><p>One causal backbone reads the whole sequence: <code>LiquidAI/LFM3-1.7B</code> LoRA, <code>LFM3-Omni-2B</code>, or a Mixture of Transformers.</p></li>
+          <li><b>03</b><h3>Imagine</h3><p>A Diffusion Transformer predicts 5 future frames, <strong>4 MeanFlow steps</strong> each (or 1 step in 88 ms), with spatiotemporal frame positions.</p></li>
+          <li><b>04</b><h3>Act</h3><p>A 24-step flow-matching head predicts <strong>16-step action chunks</strong> alongside universal <code>&lt;act_*&gt;</code> tokens and <code>depth_action_consistency</code>.</p></li>
         </ol>
       </div>
     </section>
 
-    <section class="band dark" id="data" aria-labelledby="data-title">
-      <div class="inner">
-        <p class="kicker">Pretraining Data &amp; High-Throughput Streaming</p>
-        <h2 id="data-title">Human video, <em>all LIBERO suites</em> &amp; per-robot streams</h2>
-        <p class="lead">Every training stage streams directly from Hugging Face Hub without local dataset archives. Pre-decode episode sharding (<code>split_dataset_by_node</code>), cached prompt tokenization, vectorized frame transforms, multi-worker prefetching, and async <code>non_blocking</code> GPU transfers eliminate single-worker I/O stalls.</p>
-        <div class="data-grid">
-          <article class="data-card">
-            <span class="tag">Stage 1 · Human Prior</span>
-            <h3>Human Egocentric Video</h3>
-            <p>Streams <code>jesbu1/egodex_rfm</code> without action labels to train world-model motion and hand-object transitions.</p>
-            <ul>
-              <li>Clip sharding before HF Hub download &amp; PyAV decode</li>
-              <li>Batched GPU/CPU tensor resize instead of per-frame PIL loops</li>
-              <li>Zero action loss until Stage 2</li>
-            </ul>
-          </article>
-          <article class="data-card">
-            <span class="tag">Benchmark Suite · All 40+ Tasks</span>
-            <h3>All LIBERO Datasets</h3>
-            <p>Native <code>--dataset libero</code> (<code>StreamingLiberoDataset</code>) covering every public LeRobot Parquet LIBERO repository.</p>
-            <ul>
-              <li><code>all</code> / <code>100</code>: <code>HuggingFaceVLA/libero</code></li>
-              <li><code>spatial</code>, <code>object</code>, <code>goal</code>, <code>10</code>: <code>lerobot/libero_*_image</code></li>
-              <li><code>pi</code>: <code>physical-intelligence/libero</code></li>
-            </ul>
-          </article>
-          <article class="data-card">
-            <span class="tag">Stages 2–3 · Cross-Embodiment</span>
-            <h3>Per-Robot Hub Streams</h3>
-            <p>Separate public Hugging Face streaming repositories with <code>pretrain</code>, <code>midtrain</code>, and <code>finetune</code> Parquet splits.</p>
-            <ul>
-              <li><code>aloha</code> (14-DoF bimanual)</li>
-              <li><code>g1</code> (29-DoF humanoid)</li>
-              <li><code>droid</code> (7-DoF Franka) + local <code>moma</code></li>
-            </ul>
-          </article>
-          <article class="data-card">
-            <span class="tag">Throughput Engineering</span>
-            <h3>Fast Streaming Pipeline</h3>
-            <p>Removes the <code>num_workers=0</code> serialization bottleneck across <code>hf_stream</code>, <code>egocentric</code>, and <code>libero</code>.</p>
-            <ul>
-              <li><code>split_dataset_by_node</code> skips remote shards per worker</li>
-              <li>Prompt tokenization LRU cache (2 calls/ep vs 320/ep)</li>
-              <li><code>persistent_workers</code>, <code>prefetch_factor=2</code>, <code>pin_memory</code></li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="band dark" id="adaptability" aria-labelledby="adapt-title">
-      <div class="inner">
-        <p class="kicker">Closed-Loop RL &amp; Cross-Task Validation (<code>MANIPULATION_TASKS</code>)</p>
-        <h2 id="adapt-title">BC warm-start + <em>stabilized PPO</em> rollouts</h2>
-        <p class="lead">Every registered manipulation task emits three diagnostics by default: <code>rollout_task.gif</code> (Upper 2 = Behavior Cloning vs Bottom 2 = After RL PPO), <code>quadrant.gif</code> (reward &amp; progress telemetry), and <code>rollout_model_view.gif</code> (3D hand trajectories).</p>
-        <div class="comparison">
-          <figure class="card demo">
-            <a href="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif"><img src="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif" loading="lazy" alt="ALOHA Carry-Bar 4-quadrant rollout: upper 2 Behavior Cloning vs bottom 2 After RL PPO"></a>
-            <figcaption><strong>Carry-Bar (<code>bimanual.yaml</code>):</strong> BC <code>95.0%</code> → PPO <code>100.0%</code> over 40 evaluation episodes (judge score <code>0.9423 → 0.9548</code>).</figcaption>
-          </figure>
-          <figure class="card demo">
-            <a href="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif"><img src="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif" loading="lazy" alt="ALOHA Bar-Transfer 4-quadrant telemetry comparing BC and RL PPO"></a>
-            <figcaption><strong>Bar-Transfer Telemetry (<code>TransferTask</code>):</strong> <code>Spearman ρ = 0.997</code>, <code>AUC = 1.000</code>; PPO clears the stand faster (steps 70–90) and lifts score <code>0.350 → 0.403</code>.</figcaption>
-          </figure>
-          <figure class="card demo">
-            <a href="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif"><img src="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif" loading="lazy" alt="ALOHA Bar-Lift 4-quadrant rollout: upper 2 BC vs bottom 2 After RL PPO"></a>
-            <figcaption><strong>Bar-Lift (<code>HaleTrunk</code>, <code>LiftTask</code>):</strong> Stabilized PPO (<code>baseline=0.0, lr=5e-6, kl=0.012, warmup=5</code>) sustains <code>50–100%</code> exploration and <code>100%</code> eval where defaults collapsed to <code>0%</code>.</figcaption>
-          </figure>
-          <figure class="card demo">
-            <a href="./blog/three-stage-rl-recipe/figures/transfer_model_view.gif"><img src="./blog/three-stage-rl-recipe/figures/transfer_model_view.gif" loading="lazy" alt="3D MuJoCo end-effector model view for Bar-Transfer rollout"></a>
-            <figcaption><strong>3D Hand Path View (<code>rollout_model_view.gif</code>):</strong> Offscreen MuJoCo perspective showing coordinated dual-arm wrist paths from start stand to goal stand.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="band light" id="lens" aria-labelledby="lens-title">
+    <section class="band" id="lens" aria-labelledby="lens-title">
       <div class="inner">
         <p class="kicker">Every block, linked to its code</p>
         <h2 id="lens-title">Inside the <em>network</em></h2>
-        <p class="lead">Rendered by <a href="https://github.com/basaanithanaveenkumar/Hale-NeuralLens" style="color:var(--red);text-decoration:underline">Hale-NeuralLens</a> from one real forward pass: click any block to inspect the source that builds it.</p>
+        <p class="lead">Drawn by <a href="https://github.com/basaanithanaveenkumar/Hale-NeuralLens">Hale-NeuralLens</a> from one real forward pass of the base model: the vision encoder, the causal decoder with its repeated blocks folded into one, the flow-matching action head and the DiT world model. Click a block to read the source that builds it.</p>
         <div class="controls lens-controls">
           <div class="tabs" role="group" aria-label="Lens view">
             <button type="button" data-src="./assets/neurallens/halewam_code.html" aria-pressed="true">Diagram and code</button>
@@ -187,24 +88,24 @@
         </div>
         <figure class="card lens">
           <iframe id="lens-frame" src="./assets/neurallens/halewam_code.html" title="Interactive diagram of the HALE-WAM network, linked to its source code" loading="lazy"></iframe>
-          <figcaption>Interactive model graph with linked module definitions. Scroll to pan, use + and − to zoom.</figcaption>
+          <figcaption>Random weights, batch of one: shapes are real, values are not. Scroll to move, use + and − to zoom.</figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="band dark" id="meanflow" aria-labelledby="meanflow-title">
+    <section class="band tinted" id="meanflow" aria-labelledby="meanflow-title">
       <div class="inner">
-        <p class="kicker">How the world model samples in 4 steps</p>
+        <p class="kicker">How the world model samples frames</p>
         <h2 id="meanflow-title">Why <em>MeanFlow?</em></h2>
-        <p class="lead">Instantaneous flow matching overshoots curved trajectories when taking large Euler steps. MeanFlow learns the average chord velocity via forward-mode JVP so 1- to 4-step DiT rollouts stay sharp on object edges.</p>
+        <p class="lead">Sampling a frame means carrying a cloud of noise to the picture, one step at a time. Flow matching learns the velocity at one instant, so a large step runs straight along the tangent and misses the curved path. MeanFlow learns the average chord velocity over the step, cutting 5-frame DiT sampling on M4 MPS from 341 ms (4 steps) to 88 ms (1 step).</p>
         <div class="comparison">
           <figure class="card">
             <figcaption><h3>Instantaneous velocity</h3><p class="formula">x ← x + Δt · v(x, t)</p></figcaption>
-            <canvas id="euler-canvas" role="img" aria-label="Euler steps along curved paths miss the digit at low step counts."></canvas>
+            <canvas id="euler-canvas" role="img" aria-label="A cloud of dots takes straight Euler steps along the tangent of curved paths towards a handwritten 2; with large steps the dots miss the digit."></canvas>
           </figure>
           <figure class="card">
             <figcaption><h3>Average velocity</h3><p class="formula">x ← x + (t − r) · u(x, r, t)</p></figcaption>
-            <canvas id="mean-canvas" role="img" aria-label="MeanFlow chords jump directly onto the target paths from 1 step onward."></canvas>
+            <canvas id="mean-canvas" role="img" aria-label="The same cloud of dots jumps along chords of the curved paths and lands exactly on the handwritten 2 for any number of steps."></canvas>
           </figure>
         </div>
         <div class="controls">
@@ -212,14 +113,15 @@
           <label for="steps">Sampling steps <output id="steps-value" for="steps">4</output></label>
           <input type="range" id="steps" min="1" max="12" value="4">
         </div>
+        <p class="note">A 2-D illustration with exact velocities, and the dashed lines are each dot's true path. Move the slider: with many Euler steps the 2 sharpens, MeanFlow is right from one step.</p>
       </div>
     </section>
 
-    <section class="band light" id="results" aria-labelledby="results-title">
+    <section class="band" id="results" aria-labelledby="results-title">
       <div class="inner">
-        <p class="kicker">Verified training curves &amp; stability ablations</p>
-        <h2 id="results-title">Empirical <em>benchmarks</em></h2>
-        <p class="lead">Observed losses on DROID (Single Decoder vs Mixture of Transformers) alongside closed-loop MuJoCo PPO ablations across Bar-Lift, Carry-Bar, and Bar-Transfer.</p>
+        <p class="kicker">DROID curves · MuJoCo RL ablations · Streaming &amp; latency</p>
+        <h2 id="results-title">Measured <em>results</em></h2>
+        <p class="lead">One-episode DROID training losses (Single Decoder vs Mixture of Transformers), plus closed-loop MuJoCo evaluations, RL stability ablations, M4 MPS latency profiling, and multi-worker LIBERO Hub streaming benchmarks.</p>
         <div class="results-grid">
           <figure class="card chart">
             <div class="chart-head">
@@ -231,58 +133,153 @@
               </div>
             </div>
             <svg id="loss-chart" viewBox="0 0 640 300" role="img" aria-label="Training loss against training step for both decoders."></svg>
-            <figcaption>DROID per-epoch average loss (log scale) across 8,000 steps.</figcaption>
+            <figcaption>Per-epoch average loss (log scale) against optimizer step on one DROID episode.</figcaption>
           </figure>
           <div class="card table-card">
-            <h3>RL Stability Summary</h3>
+            <h3>DROID step 8,000</h3>
             <table>
-              <thead><tr><th scope="col">Task / Setting</th><th scope="col">BC</th><th scope="col">After RL</th></tr></thead>
+              <thead><tr><th scope="col">Training run</th><th scope="col">Single</th><th scope="col">MoT</th></tr></thead>
               <tbody>
-                <tr><th scope="row">Carry-Bar (40 eps, <code>bimanual</code>)</th><td>95.0%</td><td>100.0%</td></tr>
-                <tr><th scope="row">Bar-Lift (unadjusted VLM defaults)</th><td>100%</td><td>0%</td></tr>
-                <tr><th scope="row">Bar-Lift (stabilized PPO)</th><td>100%</td><td>100%</td></tr>
-                <tr><th scope="row">Bar-Transfer (<code>TransferTask</code>, <code>std=0.05</code>)</th><td>100%</td><td>0%</td></tr>
-                <tr><th scope="row">Bar-Transfer (tightened <code>std=0.02</code>)</th><td>0.350</td><td>0.403 (100%)</td></tr>
+                <tr><th scope="row">Parameters</th><td>21.73M</td><td>22.26M</td></tr>
+                <tr><th scope="row">Language loss</th><td>0.0008</td><td>0.0008</td></tr>
+                <tr><th scope="row">Action loss</th><td>0.0448</td><td>0.0400</td></tr>
+                <tr><th scope="row">Video loss</th><td>0.3544</td><td>0.3573</td></tr>
               </tbody>
             </table>
-            <p class="note">Full iteration logs and honest negative results (zero-shot <code>LFM3-VL-2B</code> <code>ρ = −0.280</code>) are documented in the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">recipe blog post</a>.</p>
+            <p class="note">M4 MPS inference-only profile (SigLIP + TPVFormer + LFM3-1.7B, batch 1): <strong>1,349.68 ms</strong> (<code>2,634.611 GFLOPs</code>; language <code>974.12 ms</code>, spatial lifter <code>51.44 ms</code>).</p>
           </div>
+        </div>
+
+        <div class="card table-card" style="margin-top:22px">
+          <h3>Closed-loop MuJoCo RL &amp; Streaming Results</h3>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Task / Benchmark</th>
+                <th scope="col">Judge / Probe</th>
+                <th scope="col">Before (BC)</th>
+                <th scope="col">After RL / Setting</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">ALOHA Carry-Bar (40 eps, <code>bimanual.yaml</code>)</th>
+                <td>Sim sparse + score</td>
+                <td>95.0% (0.9423)</td>
+                <td><strong>100.0%</strong> (0.9548)</td>
+              </tr>
+              <tr>
+                <th scope="row">ALOHA Bar-Lift (unadjusted VLM defaults)</th>
+                <td>SimHeight (ρ=0.984)</td>
+                <td>100% (12.9 cm)</td>
+                <td>0% (0.0 cm, critic=13.5)</td>
+              </tr>
+              <tr>
+                <th scope="row">ALOHA Bar-Lift (stabilized PPO, <code>HaleTrunk</code>)</th>
+                <td>SimHeight (ρ=0.984)</td>
+                <td>100% (12.9 cm)</td>
+                <td><strong>100%</strong> (11.2 cm, 50–100% rollouts)</td>
+              </tr>
+              <tr>
+                <th scope="row">ALOHA Bar-Lift (zero-shot <code>LFM3-VL-2B</code>)</th>
+                <td>VLM digit (ρ=-0.280)</td>
+                <td>1.7 cm</td>
+                <td>0.0 cm (inverted probe)</td>
+              </tr>
+              <tr>
+                <th scope="row">ALOHA Bar-Transfer (<code>TransferTask</code>, <code>std=0.05</code>)</th>
+                <td>Transfer (ρ=0.997)</td>
+                <td>100% (11.6 cm)</td>
+                <td>0% (0.0 cm stand-edge drop)</td>
+              </tr>
+              <tr>
+                <th scope="row">ALOHA Bar-Transfer (<code>TransferTask</code>, <code>std=0.02</code>)</th>
+                <td>Transfer (ρ=0.997)</td>
+                <td>0.350 (11.6 cm)</td>
+                <td><strong>0.403</strong> (<strong>11.8 cm</strong> final, 13.9 cm max, 100%)</td>
+              </tr>
+              <tr>
+                <th scope="row">LIBERO Multi-Worker Streaming (<code>HuggingFaceVLA/libero</code>)</th>
+                <td>40 tasks, 2 workers</td>
+                <td><code>actions (B,16,7)</code></td>
+                <td>4 batches in <strong>19.17s</strong> (<code>num_workers=2</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note">Negative and positive RL runs are reported under fixed seeds alongside live streaming verification across <code>HuggingFaceVLA/libero</code> and <code>lerobot/libero_spatial_image</code>. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">engineering recipe blog</a> and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex" style="color:var(--red);text-decoration:underline">DeepSeek-V3 style LaTeX report</a>.</p>
         </div>
       </div>
     </section>
 
-    <section class="band light" id="start" aria-labelledby="start-title">
+    <section class="band tinted" id="recipe" aria-labelledby="recipe-title">
+      <div class="inner">
+        <p class="kicker">Pretrain → Midtrain → Finetune → Stabilized Clipped PPO</p>
+        <h2 id="recipe-title">Training <em>recipe</em> &amp; MuJoCo rollouts</h2>
+        <p class="lead">HALE-WAM separates egocentric video pretraining (<code>FastViT-T8</code> + <code>TPVFormer</code> + <code>LiquidAI/LFM3-1.7B-Base</code> LoRA), MuJoCo geometry mid-training with <code>depth_action_consistency</code>, per-robot &amp; LIBERO Hub fine-tuning, and stabilized closed-loop PPO over the universal <code>MANIPULATION_TASKS</code> registry. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">full engineering write-up</a> and <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer" style="color:var(--red);text-decoration:underline">Hugging Face checkpoints</a>.</p>
+        <ol class="stages" style="margin-bottom:36px">
+          <li><b>01</b><h3>Egocentric Pretrain</h3><p>Streams human hand manipulation (<code>egodex_rfm</code>) to train language CE and 4-step MeanFlow DiT without action labels.</p></li>
+          <li><b>02</b><h3>Sim Midtrain</h3><p>Grounds flow-matching action chunks with MuJoCo depth and kinematics via <code>depth_action_consistency</code>.</p></li>
+          <li><b>03</b><h3>Robot &amp; LIBERO SFT</h3><p>Adapts LoRA weights and <code>TPVFormer</code> projectors to <code>aloha</code>, <code>g1</code>, or all 6 <code>libero</code> suites with multi-worker streaming.</p></li>
+          <li><b>04</b><h3>Stabilized PPO</h3><p>BC warm-start + clipped PPO (<code>baseline_score=0.0</code>, tight <code>initial_std</code>, <code>target_kl</code>, 5-iter critic warm-up).</p></li>
+        </ol>
+        <div class="comparison">
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif" title="Open Carry-Bar 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif" loading="lazy" alt="ALOHA Carry-Bar 4-quadrant rollout: upper 2 Behavior Cloning (95% eval) vs bottom 2 After RL PPO (100% eval)"></a>
+            <figcaption><strong>ALOHA Carry-Bar (<code>rollout_task.gif</code>):</strong> Upper 2 = Behavior Cloning (<code>95.0%</code> over 40 eps) vs Bottom 2 = After RL PPO (<code>100.0%</code> over 40 eps; judge score <code>0.9423 → 0.9548</code>).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/bimanual_quadrant.gif" title="Open Carry-Bar quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/bimanual_quadrant.gif" loading="lazy" alt="ALOHA Carry-Bar 4-quadrant telemetry comparing BC and RL PPO"></a>
+            <figcaption><strong>Carry-Bar telemetry (<code>quadrant.gif</code>):</strong> Synchronized overhead camera, trajectory score, and bar lift curves across BC and PPO checkpoints.</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif" title="Open Bar-Lift 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif" loading="lazy" alt="ALOHA Bar-Lift HaleTrunk 4-quadrant rollout: upper 2 BC vs bottom 2 After RL PPO"></a>
+            <figcaption><strong>ALOHA Bar-Lift (<code>HaleTrunk</code>, <code>rollout_task.gif</code>):</strong> Upper 2 = BC vs Bottom 2 = Stabilized PPO (<code>100% → 100%</code> eval with <code>50–100%</code> rollout exploration; unadjusted defaults collapsed to <code>0%</code>).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/barlift_quadrant.gif" title="Open Bar-Lift quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/barlift_quadrant.gif" loading="lazy" alt="ALOHA Bar-Lift SimHeightJudge 4-quadrant plot comparing BC vs RL PPO"></a>
+            <figcaption><strong>Bar-Lift telemetry (<code>SimHeightJudge</code>, <code>quadrant.gif</code>):</strong> Monotone progress probe (<code>Spearman ρ = 0.984</code>, <code>AUC = 1.0</code>) keeping <code>HaleTrunk</code> PPO updates centered on true elevation.</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/transfer_rollout_task.gif" title="Open Bar-Transfer 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/transfer_rollout_task.gif" loading="lazy" alt="ALOHA Bar-Transfer HaleTrunk 4-quadrant rollout: upper 2 BC vs bottom 2 After RL PPO"></a>
+            <figcaption><strong>ALOHA Bar-Transfer (<code>TransferTask</code>, <code>rollout_task.gif</code>):</strong> Grasp, lift, carry <code>+12 cm</code> to goal stand, and release. Tightening <code>initial_std=0.02</code>, <code>lr=2e-6</code>, <code>target_kl=0.008</code> lifted judge score <code>0.350 → 0.403</code> (<code>11.6 → 11.8 cm</code> final, <code>13.4 → 13.9 cm</code> max, <code>100%</code> eval).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif" title="Open Bar-Transfer quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif" loading="lazy" alt="ALOHA Bar-Transfer 4-quadrant telemetry comparing BC vs RL PPO"></a>
+            <figcaption><strong>Bar-Transfer telemetry (<code>TransferTask</code>, <code>quadrant.gif</code>):</strong> <code>Spearman ρ = 0.997</code>, <code>AUC = 1.000</code>. After PPO clears the stand faster (steps <code>70–90</code>) and aligns squarely on the goal stand.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="start" aria-labelledby="start-title">
       <div class="inner narrow">
         <h2 id="start-title">Quick <em>start</em></h2>
         <pre><code>git clone https://github.com/basaanithanaveenkumar/HALE-WAM.git
 cd HALE-WAM &amp;&amp; uv sync
 
-# Multi-stage training (FastViT-T8 + TPVFormer + LFM3-1.7B + depth consistency)
-make master ROBOT=aloha
-
-# Stream any LIBERO suite (all | spatial | object | goal | 10 | pi)
+make master ROBOT=aloha         # Stage 1 pretrain -&gt; Stage 2 midtrain -&gt; Stage 3 finetune
 uv run --no-sync hale-wam-train --config configs/libero_finetune.yaml --libero_suite spatial
-
-# Closed-loop RL + default 3-GIF visualizations (rollout_task, quadrant, rollout_model_view)
-make vlm-ppo-solve
+make vlm-ppo-solve              # Stabilized BC -&gt; PPO on ALOHA Bar-Lift (+ 3 default GIFs)
+uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
 uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml</code></pre>
       </div>
     </section>
 
-    <section class="band dark" id="references" aria-labelledby="references-title">
+    <section class="band tinted" id="references" aria-labelledby="references-title">
       <div class="inner narrow">
         <p class="kicker">Open-source inspirations &amp; teachers</p>
         <h2 id="references-title"><em>References</em></h2>
-        <ul class="ref-list" style="margin:18px 0 0;padding-left:20px;line-height:1.75;color:#cfd8e8">
-          <li><strong>ML Depth Pro</strong> — Bochkovskii et al., <em>Depth Pro: Sharp Monocular Metric Depth in Less Than a Second</em> (Apple, 2024). <a href="https://arxiv.org/abs/2410.02073">arXiv:2410.02073</a>. Multi-scale derivative/Laplacian losses &amp; boundary F1 used in <a href="./blog/sharp-geometry/" style="color:var(--accent-soft)">Sharp Geometry</a>.</li>
-          <li><strong>Depth Anything 3 (DA3)</strong> — ByteDance Seed (2025). <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">GitHub</a>. Apache-2.0 geometry teacher for depth and surface normals.</li>
-          <li><strong>VITA-WAM</strong> — Zhao, Gao et al. (2026). <a href="https://arxiv.org/abs/2611.31195">arXiv:2611.31195</a>. Latent flow-matching &amp; Flow Latent Alignment (<a href="./blog/vita-wam/" style="color:var(--accent-soft)">VITA-WAM notes</a>).</li>
-          <li><strong>LIBERO &amp; LeRobot</strong> — Liu et al., <em>LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning</em> (2023), streamed via <a href="https://huggingface.co/datasets/HuggingFaceVLA/libero" style="color:var(--accent-soft)">HuggingFaceVLA/libero</a> and <code>lerobot/libero_*_image</code>.</li>
+        <ul class="ref-list" style="margin:18px 0 0;padding-left:20px;line-height:1.7">
+          <li><strong>Technical Report (DeepSeek-V3 arXiv style)</strong> — <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex">LaTeX source</a> · <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/arxiv_submission.tar.gz">arXiv submission tarball</a> · <a href="./report/">HTML report</a>.</li>
+          <li><strong>ML Depth Pro</strong> — Bochkovskii et al., <em>Depth Pro: Sharp Monocular Metric Depth in Less Than a Second</em> (Apple, 2024). <a href="https://arxiv.org/abs/2410.02073">arXiv:2410.02073</a> · <a href="https://github.com/apple/ml-depth-pro">GitHub</a>. Source of the multi-scale derivative/Laplacian losses, zoomed-tile methodology, and boundary F1 metric used in <a href="./blog/sharp-geometry/">Sharp Geometry</a>.</li>
+          <li><strong>Depth Anything 3 (DA3)</strong> — ByteDance Seed, <em>Depth Anything 3: Recovering the Visual Space from Any Views</em> (2025). <a href="https://github.com/ByteDance-Seed/Depth-Anything-3">GitHub</a>. Apache-2.0 geometry teacher producing HALE-WAM's sharp metric depth and surface-normal labels.</li>
+          <li><strong>VITA-WAM</strong> — Zhao, Gao et al., <em>VITA-WAM</em> (2026). <a href="https://arxiv.org/abs/2611.31195">arXiv:2611.31195</a> · <a href="https://github.com/ucd-dare/VITA-WAM">GitHub</a>. Inspiration for Q-Former latent flow matching, action autoencoder compression, and Flow Latent Alignment (<a href="./blog/vita-wam/">VITA-WAM notes</a>).</li>
+          <li><strong>LIBERO &amp; LeRobot</strong> — Liu et al., <em>LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning</em> (2023), streamed via <a href="https://huggingface.co/datasets/HuggingFaceVLA/libero">HuggingFaceVLA/libero</a> and <code>lerobot/libero_*_image</code>.</li>
         </ul>
       </div>
     </section>
 
-    <section class="band light" id="citation" aria-labelledby="citation-title">
+    <section class="band" id="citation" aria-labelledby="citation-title">
       <div class="inner narrow">
         <div class="citation-head">
           <h2 id="citation-title">Citation</h2>
@@ -298,6 +295,6 @@ uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small
       </div>
     </section>
   </main>
-  <footer>MIT License · HALE-WAM · <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer" style="text-decoration:underline">Hugging Face Hub</a></footer>
+  <footer>MIT License · HALE-WAM</footer>
 </body>
 </html>
