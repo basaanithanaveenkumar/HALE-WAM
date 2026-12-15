@@ -82,3 +82,108 @@ def test_real_vlm_scores_are_probabilities(tmp_path):
     pipeline = VlmPpoPipeline(tiny_config(tmp_path))
     scores = pipeline.judge.score([np.zeros((64, 64, 3), np.uint8)], [0.0])
     assert scores.shape == (1,) and 0.0 <= scores[0] <= 1.0
+
+
+def test_manipulation_task_registry_supports_custom_and_transfer_tasks(tmp_path, tokenizer):
+    from Halo_VLA.exceptions import HaloVLAConfigError
+    from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask, TransferTask
+
+    assert "lift" in MANIPULATION_TASKS and "transfer" in MANIPULATION_TASKS
+    cfg = tiny_config(tmp_path)
+    cfg.task.kind = "transfer"
+    transfer = VlmPpoPipeline(cfg, tokenizer=tokenizer).new_task()
+    assert isinstance(transfer, TransferTask) and isinstance(transfer, ManipulationTask)
+    assert transfer.state_dim == 27 and transfer.act_dim == 14
+
+    bad = tiny_config(tmp_path)
+    bad.task.kind = "nonexistent_task"
+    with pytest.raises(HaloVLAConfigError):
+        VlmPpoPipeline(bad, tokenizer=tokenizer).new_task()
+
+
+def test_custom_registered_task_runs_full_pipeline_with_custom_dims(tmp_path, tokenizer, fake_vlm):
+    """Any task registered in MANIPULATION_TASKS with its own state/action dims runs end-to-end."""
+    import mujoco
+
+    from Halo_VLA.rl.vlm_reward import SimHeightJudge
+    from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
+
+    custom_name = "_unit_custom_point_task"
+
+    @MANIPULATION_TASKS.register_module(name=custom_name, force=True)
+    class _CustomPointTask(ManipulationTask):
+        def __init__(self, scene, env, task_cfg):
+            del scene, env
+            self.cfg = task_cfg
+            self._model = mujoco.MjModel.from_xml_string(
+                "<mujoco><worldbody><body name='p'><joint name='z' type='slide' axis='0 0 1'/><geom size='0.05'/></body></worldbody><actuator><motor joint='z'/></actuator></mujoco>"
+            )
+            self._data = mujoco.MjData(self._model)
+            self._renderer = mujoco.Renderer(self._model, task_cfg.image_size, task_cfg.image_size)
+
+        @property
+        def state_dim(self) -> int:
+            return 3
+
+        @property
+        def act_dim(self) -> int:
+            return 2
+
+        @property
+        def max_steps(self) -> int:
+            return self.cfg.max_steps
+
+        @property
+        def success_threshold(self) -> float:
+            return self.cfg.success_height
+
+        @property
+        def model(self):
+            return self._model
+
+        @property
+        def data(self):
+            return self._data
+
+        def reset(self, seed: int) -> None:
+            del seed
+            mujoco.mj_resetData(self._model, self._data)
+
+        def step(self, action: np.ndarray) -> None:
+            self._data.qpos[0] += float(action[0]) * 0.015
+
+        def state(self) -> np.ndarray:
+            return np.array([float(self._data.qpos[0]), 0.0, 1.0], dtype=np.float32)
+
+        def render(self, renderer: mujoco.Renderer) -> np.ndarray:
+            del renderer
+            return np.full((self.cfg.image_size, self.cfg.image_size, 3), 128, dtype=np.uint8)
+
+        def new_renderer(self) -> mujoco.Renderer:
+            return self._renderer
+
+        def progress(self) -> float:
+            return float(max(0.0, self._data.qpos[0]))
+
+        def prepare_expert(self, level: float | None = None) -> None:
+            del level
+
+        def expert_action(self, step: int) -> np.ndarray:
+            del step
+            return np.array([1.0, 0.0], dtype=np.float32)
+
+    try:
+        cfg = tiny_config(tmp_path)
+        cfg.task.kind = custom_name
+        cfg.task.max_steps = 12
+        pipeline = VlmPpoPipeline(cfg, judge=SimHeightJudge(), tokenizer=tokenizer)
+        trunk, actor = pipeline.new_policy()
+        assert actor.net[-1].out_features == 2
+        assert trunk.state_mean.shape == (3,)
+        pipeline.pretrain()
+        fidelity = pipeline.probe()
+        assert fidelity.spearman == pytest.approx(1.0)
+        before, after = pipeline.train()
+        assert before.episodes == after.episodes == 2
+    finally:
+        MANIPULATION_TASKS.module_dict.pop(custom_name, None)

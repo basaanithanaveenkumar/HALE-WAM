@@ -1,0 +1,90 @@
+% DeepSeek-V3 / DeepSeek-R1 Technical Report LaTeX Style for HALE-WAM
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{deepseek_style}[2026/12/15 DeepSeek-V3 Technical Report Style]
+
+\RequirePackage[margin=0.85in,top=0.9in,bottom=0.9in]{geometry}
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{lmodern}
+\RequirePackage{microtype}
+\RequirePackage{amsmath,amssymb,amsfonts}
+\RequirePackage{booktabs,array,tabularx,multirow}
+\RequirePackage{graphicx}
+\RequirePackage{xcolor}
+\RequirePackage{fancyhdr}
+\RequirePackage{titlesec}
+\RequirePackage{enumitem}
+\RequirePackage[numbers,sort&compress]{natbib}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\RequirePackage[colorlinks=true,linkcolor=dsblue,citecolor=dsblue,urlcolor=dsblue]{hyperref}
+\RequirePackage{cleveref}
+
+% DeepSeek-V3 palette with clean technical contrast
+\definecolor{dsblue}{RGB}{24, 73, 169}
+\definecolor{dscrimson}{RGB}{141, 31, 50}
+\definecolor{dsbg}{RGB}{244, 247, 252}
+\definecolor{dsborder}{RGB}{209, 220, 238}
+\definecolor{dsgray}{RGB}{92, 102, 118}
+\definecolor{dsink}{RGB}{22, 27, 36}
+
+\color{dsink}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=0.25em,topsep=0.3em}
+\setlist[enumerate]{leftmargin=1.5em,itemsep=0.25em,topsep=0.3em}
+
+% Running header / footer in DeepSeek report style
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{dsgray}\textbf{HALE-WAM} Technical Report}
+\fancyhead[R]{\small\sffamily\color{dsgray}\rightmark}
+\fancyfoot[C]{\small\sffamily\color{dsgray}\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Crisp section typography
+\titleformat{\section}
+  {\Large\bfseries\sffamily\color{dsblue}}
+  {\thesection}{0.7em}{}
+\titleformat{\subsection}
+  {\large\bfseries\sffamily\color{dsink}}
+  {\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\sffamily\color{dsgray}}
+  {\thesubsubsection}{0.5em}{}
+
+% DeepSeek-style centered title banner + boxed abstract
+\newcommand{\makeDSHeader}[4]{%
+  \thispagestyle{plain}
+  \begin{center}
+    {\color{dsblue}\rule{\linewidth}{1.6pt}}\\[0.7em]
+    {\sffamily\bfseries\color{dscrimson}\footnotesize TECHNICAL REPORT \;\;|\;\; PREPRINT \;\;|\;\; DECEMBER 2026}\\[0.5em]
+    {\LARGE\bfseries\sffamily\color{dsink} #1}\\[0.55em]
+    {\large\sffamily\color{dsgray} #2}\\[0.85em]
+    {\normalsize\bfseries #3}\\[0.3em]
+    {\small\color{dsgray} #4}\\[0.6em]
+    {\color{dsborder}\rule{\linewidth}{0.8pt}}
+  \end{center}
+  \vspace{0.3em}
+}
+
+\newenvironment{dsabstract}{%
+  \begin{center}
+  \begin{minipage}{0.96\linewidth}
+  \noindent\fcolorbox{dsborder}{dsbg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+    \vspace{0.4em}
+    {\sffamily\bfseries\color{dsblue}\normalsize Abstract}\\[0.35em]
+    \small\color{dsink}
+}{%
+    \vspace{0.4em}
+    \end{minipage}%
+  }
+  \end{minipage}
+  \end{center}
+  \vspace{0.6em}
+}
+
+\newcommand{\tok}[1]{\texttt{<#1>}}
+\newcommand{\code}[1]{\texttt{\small #1}}
