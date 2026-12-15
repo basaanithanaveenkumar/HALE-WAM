@@ -27,6 +27,7 @@
           <a href="#model">Model</a>
           <a href="#lens">Inside</a>
           <a href="#meanflow">MeanFlow</a>
+          <a href="#recipe">Recipe</a>
           <a href="./report/">Report</a>
           <a href="./blog/">Blog</a>
           <a href="#results">Results</a>
@@ -41,10 +42,11 @@
           <span class="paper-title"><strong>One Transformer</strong> that reads, acts <span class="nowrap">and <strong>imagines</strong></span></span>
         </h1>
         <p class="author">B A NaveenKumar <span>· Independent researcher</span></p>
-        <nav class="resources" aria-label="Project resources">
+        <nav class="resources" aria-label="Project resources" style="grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,720px)">
           <a class="primary" href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub<small>Source code</small></a>
-          <a href="./report/">Report<small>Read the technical report</small></a>
-          <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/README.md">Docs<small>Run and extend</small></a>
+          <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer">Hugging Face<small>Checkpoints &amp; GIFs</small></a>
+          <a href="./blog/three-stage-rl-recipe/">Recipe Blog<small>BC → Clipped PPO</small></a>
+          <a href="./report/">Report<small>Technical report</small></a>
         </nav>
       </div>
 
@@ -150,19 +152,61 @@
       </div>
     </section>
 
-    <section class="band tinted" id="start" aria-labelledby="start-title">
+    <section class="band tinted" id="recipe" aria-labelledby="recipe-title">
+      <div class="inner">
+        <p class="kicker">Pretrain → Midtrain → Finetune → Stabilized Clipped PPO</p>
+        <h2 id="recipe-title">Training <em>recipe</em> &amp; MuJoCo rollouts</h2>
+        <p class="lead">HALE-WAM separates egocentric video pretraining (<code>FastViT-T8</code> + <code>TPVFormer</code> + <code>LiquidAI/LFM3-1.7B-Base</code> LoRA, <code>1,798.80M</code> total / <code>328.97M</code> trainable), MuJoCo geometry midtraining with <code>depth_action_consistency</code>, per-robot adaptation, and stabilized closed-loop PPO over the universal <code>MANIPULATION_TASKS</code> registry. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">full engineering write-up</a> and <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer" style="color:var(--red);text-decoration:underline">Hugging Face checkpoints</a>.</p>
+        <ol class="stages" style="margin-bottom:36px">
+          <li><b>01</b><h3>Egocentric Pretrain</h3><p>Streams human hand manipulation (<code>egodex_rfm</code>) to train language CE and 4-step MeanFlow DiT without action labels.</p></li>
+          <li><b>02</b><h3>Sim Midtrain</h3><p>Grounds flow-matching action chunks with MuJoCo depth and kinematics via <code>depth_action_consistency</code>.</p></li>
+          <li><b>03</b><h3>Robot Finetune</h3><p>Adapts LoRA weights and <code>TPVFormer</code> projectors to <code>aloha</code> or <code>g1</code> per-robot Hub streams.</p></li>
+          <li><b>04</b><h3>Stabilized PPO</h3><p>BC warm-start + clipped PPO (<code>baseline_score=0.0</code>, <code>lr=5e-6</code>, <code>target_kl=0.012</code>, <code>critic_warmup=5</code>, <code>std=0.05</code>).</p></li>
+        </ol>
+        <div class="comparison">
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif" title="Open Carry-Bar 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/bimanual_rollout_task.gif" loading="lazy" alt="ALOHA Carry-Bar 4-quadrant rollout: upper 2 Behavior Cloning (95% eval) vs bottom 2 After RL PPO (100% eval)"></a>
+            <figcaption><strong>ALOHA Carry-Bar (<code>rollout_task.gif</code>):</strong> Upper 2 = Behavior Cloning (<code>95.0%</code> over 40 eps) vs Bottom 2 = After RL PPO (<code>100.0%</code> over 40 eps; judge score <code>0.9423 → 0.9548</code>).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/bimanual_quadrant.gif" title="Open Carry-Bar quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/bimanual_quadrant.gif" loading="lazy" alt="ALOHA Carry-Bar 4-quadrant telemetry comparing BC and RL PPO"></a>
+            <figcaption><strong>Carry-Bar telemetry (<code>quadrant.gif</code>):</strong> Synchronized overhead camera, trajectory score, and bar lift curves across BC and PPO checkpoints.</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif" title="Open Bar-Lift 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/barlift_rollout_task.gif" loading="lazy" alt="ALOHA Bar-Lift HaleTrunk 4-quadrant rollout: upper 2 BC vs bottom 2 After RL PPO"></a>
+            <figcaption><strong>ALOHA Bar-Lift (<code>HaleTrunk</code>, <code>rollout_task.gif</code>):</strong> Upper 2 = BC vs Bottom 2 = Stabilized PPO (<code>100% → 100%</code> single-seed eval with <code>50–100%</code> rollout exploration; unadjusted defaults collapsed to <code>0%</code>).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/barlift_quadrant.gif" title="Open Bar-Lift quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/barlift_quadrant.gif" loading="lazy" alt="ALOHA Bar-Lift SimHeightJudge 4-quadrant plot comparing BC vs RL PPO"></a>
+            <figcaption><strong>Bar-Lift telemetry (<code>SimHeightJudge</code>, <code>quadrant.gif</code>):</strong> Monotone progress probe (<code>Spearman ρ = 0.984</code>, <code>AUC = 1.0</code>) keeping <code>HaleTrunk</code> PPO updates centered on true elevation.</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/transfer_rollout_task.gif" title="Open Bar-Transfer 4-quadrant rollout at full size"><img src="./blog/three-stage-rl-recipe/figures/transfer_rollout_task.gif" loading="lazy" alt="ALOHA Bar-Transfer HaleTrunk 4-quadrant rollout: upper 2 BC vs bottom 2 After RL PPO"></a>
+            <figcaption><strong>ALOHA Bar-Transfer (<code>TransferTask</code>, <code>rollout_task.gif</code>):</strong> Grasp, lift, carry <code>+12 cm</code> to goal stand, and release. Tightening <code>initial_std=0.02</code>, <code>lr=2e-6</code>, <code>target_kl=0.008</code> lifted judge score <code>0.350 → 0.403</code> (<code>11.6 → 11.8 cm</code> final, <code>13.4 → 13.9 cm</code> max, <code>100%</code> eval).</figcaption>
+          </figure>
+          <figure class="card demo">
+            <a href="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif" title="Open Bar-Transfer quadrant telemetry at full size"><img src="./blog/three-stage-rl-recipe/figures/transfer_quadrant.gif" loading="lazy" alt="ALOHA Bar-Transfer 4-quadrant telemetry comparing BC vs RL PPO"></a>
+            <figcaption><strong>Bar-Transfer telemetry (<code>TransferTask</code>, <code>quadrant.gif</code>):</strong> <code>Spearman ρ = 0.997</code>, <code>AUC = 1.000</code>. After PPO reaches peak clearance faster (steps <code>70–90</code>) and aligns squarely on the goal stand.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="start" aria-labelledby="start-title">
       <div class="inner narrow">
         <h2 id="start-title">Quick <em>start</em></h2>
         <pre><code>git clone https://github.com/basaanithanaveenkumar/HALE-WAM.git
 cd HALE-WAM
-uv venv --python 3.12 &amp;&amp; source .venv/bin/activate
-uv pip install -e .
+uv sync
 
-hale-wam-train --config configs/overfit.yaml   # smoke test</code></pre>
+make master ROBOT=aloha         # Stage 1 pretrain -> Stage 2 midtrain -> Stage 3 finetune
+make vlm-ppo-solve              # Stabilized BC -> PPO on ALOHA Bar-Lift (+ 3 default GIFs)
+uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
+uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml</code></pre>
       </div>
     </section>
 
-    <section class="band" id="references" aria-labelledby="references-title">
+    <section class="band tinted" id="references" aria-labelledby="references-title">
       <div class="inner narrow">
         <p class="kicker">Open-source inspirations &amp; teachers</p>
         <h2 id="references-title"><em>References</em></h2>
@@ -174,7 +218,7 @@ hale-wam-train --config configs/overfit.yaml   # smoke test</code></pre>
       </div>
     </section>
 
-    <section class="band tinted" id="citation" aria-labelledby="citation-title">
+    <section class="band" id="citation" aria-labelledby="citation-title">
       <div class="inner narrow">
         <div class="citation-head">
           <h2 id="citation-title">Citation</h2>

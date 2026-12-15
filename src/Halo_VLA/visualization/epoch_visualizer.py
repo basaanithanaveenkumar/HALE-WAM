@@ -16,6 +16,8 @@ from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.config.task_config import TaskConfig
+from Halo_VLA.simulation.tasks import MANIPULATION_TASKS
 from Halo_VLA.visualization.rollout import (
     HandPathView,
     ModelViewFilm,
@@ -474,35 +476,24 @@ class EpochVisualizer:
             b_lifts = bdata["lifts"]
             a_lifts = adata["lifts"]
 
-        success_h = float(getattr(getattr(config, "task", None), "success_height", 0.06))
-        instruction = getattr(getattr(config, "task", None), "instruction", "Lift the orange bar.")
+        task_cfg = getattr(config, "task", TaskConfig())
+        success_h = float(getattr(task_cfg, "success_height", 0.06))
+        instruction = getattr(task_cfg, "instruction", "Lift the orange bar.")
+        task_kind = getattr(task_cfg, "kind", "lift")
         scene_cfg = getattr(config, "scene", SceneConfig())
         env_cfg = getattr(config, "env", EnvConfig())
 
-        env = BimanualEnv(scene_cfg, env_cfg)
-        renderer = mujoco.Renderer(env.model, 224, 224)
+        task = MANIPULATION_TASKS.get(task_kind)(scene_cfg, env_cfg, task_cfg)
+        renderer = mujoco.Renderer(task.model, 224, 224)
         a_frames, a_states, a_cmds = [], [], []
         try:
             for qpos in a_pos:
-                env.data.qpos[:] = qpos
-                mujoco.mj_forward(env.model, env.data)
-                renderer.update_scene(env.data, camera="overhead_cam")
+                task.data.qpos[:] = qpos
+                mujoco.mj_forward(task.model, task.data)
+                renderer.update_scene(task.data, camera=task.camera_names[0])
                 a_frames.append(renderer.render().copy())
-                a_states.append(
-                    np.concatenate(
-                        [
-                            env.data.qpos[env.left.qadr],
-                            [env.data.ctrl[env.left.grip]],
-                            env.data.qpos[env.right.qadr],
-                            [env.data.ctrl[env.right.grip]],
-                        ]
-                    ).astype(np.float32)
-                )
-                a_cmds.append(
-                    np.concatenate(
-                        [env.data.qpos[env.left.qadr], [0.0], env.data.qpos[env.right.qadr], [0.0]]
-                    ).astype(np.float32)
-                )
+                a_states.append(task.arm_state())
+                a_cmds.append(task.expert_command())
         finally:
             renderer.close()
 
@@ -512,12 +503,12 @@ class EpochVisualizer:
                 step=0,
                 history=a_frames[:3],
                 future=a_frames[3 : min(8, len(a_frames))] or [a_frames[-1]],
-                reply=f"{model_name}: Lift task rollout",
+                reply=f"{model_name}: {task_kind} rollout",
                 chunk=a_cmd_arr[: min(16, len(a_cmd_arr))],
             )
         ]
         after_rec = EpisodeRecording(
-            task="lift_bar",
+            task=task_kind,
             instruction=instruction,
             success=bool(len(a_lifts) and a_lifts[-1] >= success_h),
             frames=a_frames,
@@ -527,7 +518,7 @@ class EpochVisualizer:
             expert=a_cmd_arr,
         )
         before_rec = EpisodeRecording(
-            task="lift_bar",
+            task=task_kind,
             instruction=instruction,
             success=bool(len(b_lifts) and b_lifts[-1] >= success_h),
             frames=a_frames[: len(b_pos)],
@@ -540,12 +531,18 @@ class EpochVisualizer:
         writer = FilmWriter(gif_width=self.gif_width, video=False)
         label = RunLabel("MuJoCo · ALOHA 2", model_name)
         written: list[Path] = []
-        hand_view = HandPathView(after_rec, env.model, env.data, self._aloha_hands_fn(env))
-        mv_path = out_path / "rollout_model_view"
-        writer.save(ModelViewFilm(after_rec, hand_view, label).frames(every=every), mv_path)
-        written.append(mv_path.with_suffix(".gif"))
+        if task.hand_poses(a_states[0]):
+            hand_view = HandPathView(
+                after_rec,
+                task.model,
+                task.data,
+                lambda s: [HandPose(side, pos, opening) for side, pos, opening in task.hand_poses(s)],
+            )
+            mv_path = out_path / "rollout_model_view"
+            writer.save(ModelViewFilm(after_rec, hand_view, label).frames(every=every), mv_path)
+            written.append(mv_path.with_suffix(".gif"))
 
-        cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
+        cam = SceneCamera(task.model, task.data, task.camera_names)
         try:
             task_path = out_path / "rollout_task"
             writer.save(
