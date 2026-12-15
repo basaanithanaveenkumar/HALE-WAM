@@ -73,8 +73,9 @@ class JudgedRolloutPool:
 
         # 1. Play every episode side by side.
         _, features = self._observe(tasks)
-        obs, actions, log_probs, lifts, looks, look_steps = [], [], [], [], [], []
+        obs, actions, log_probs, lifts, looks, look_steps, qpos_steps = [], [], [], [], [], [], []
         for step in range(steps):
+            qpos_steps.append([task.env.data.qpos.copy() for task in tasks])
             with torch.no_grad():
                 dist = actor.distribution(features)
                 action = dist.mean
@@ -122,6 +123,7 @@ class JudgedRolloutPool:
                     score_steps=np.array(look_steps),
                     frames=np.stack([look[i] for look in looks]),
                     success_height=task.config.success_height,
+                    positions=np.stack([row[i] for row in qpos_steps]),
                 )
             )
         return episodes

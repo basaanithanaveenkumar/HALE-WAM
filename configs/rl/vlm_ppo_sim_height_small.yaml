@@ -19,14 +19,14 @@ ppo:
   episodes_per_iteration: 4
   epochs: 3
   batch_size: 64
-  lr: 1.0e-5
+  lr: 5.0e-6
   critic_lr: 3.0e-3
-  target_kl: 0.02
-  ent_coef: 0.002
+  target_kl: 0.012
+  ent_coef: 0.001
   clip_vloss: true
-  critic_warmup: 4
+  critic_warmup: 5
   checkpoint: outputs/vlm_ppo_sim_height_small/ppo.pt
 
-initial_std: 0.03
+initial_std: 0.05
 eval_episodes: 4
 tensorboard: true

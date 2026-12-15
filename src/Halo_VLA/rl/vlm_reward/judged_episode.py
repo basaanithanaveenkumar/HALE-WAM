@@ -26,6 +26,7 @@ class JudgedEpisode(Episode):
     score_steps: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
     frames: np.ndarray = field(default_factory=lambda: np.zeros((0, 0, 0, 3), np.uint8))
     success_height: float = 0.0
+    positions: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), np.float64))
 
     @property
     def success(self) -> bool:
