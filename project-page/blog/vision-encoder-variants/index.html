@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Perception Part I · Architecture &amp; Sub-Variants</p>
     <h1>Vision Encoder Variants &amp; Sub-Variants in <em>HALE-WAM</em></h1>
-    <p class="dek">From a 3.17M parameter mobile convolutional FastViT-T8 emitting 49 tokens to a 300M high-resolution InternViT-300M-448px tower, HALE-WAM wraps 13 registered vision encoder keys across three architectural families under a single <code>(tokens, spatial_map)</code> contract—plus an always-trainable projector bridge.</p>
+    <p class="dek">From a 3.17M parameter mobile convolutional FastViT-T8 emitting 49 tokens to Meta's Apache-2.0 Perception Encoder family (`PE-Core`, `PE-Lang`, `PE-Spatial`, 5.60M to 1.85B), HALE-WAM wraps 25 registered vision encoder keys across four architectural families under a single <code>(tokens, spatial_map)</code> contract—plus an always-trainable projector bridge.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Paper walkthrough &amp; architecture</span><span>12 min read</span></p>
   </div>
 
@@ -71,6 +71,13 @@
         <li><b>CLIP vs. DINOv2 (<code>clip</code>, <code>dinov2_small</code>, <code>dinov2_base</code>):</b> Both prepend a global `[CLS]` token (`1 + 196 = 197` tokens for CLIP ViT-B/16; `1 + 256 = 257` tokens for DINOv2 ViT-14). Because `SpatialLifter` needs pure square spatial grids, <code>tokens_to_spatial_grid</code> detects `N = 1 + S²`, slices off the leading `[CLS]` token, and reshapes `S × S` patches cleanly into `[B, C, S, S]`. DINOv2 also passes <code>interpolate_pos_encoding=True</code> so non-default resolutions stay crisp.</li>
         <li><b>SigLIP &amp; SigLIP2 (<code>siglip</code>, <code>siglip2</code>):</b> Replace InfoNCE softmax with pairwise sigmoid loss, omit `[CLS]` entirely (`196` pure spatial patches at `224 px`), and add Multihead Attention Pooling (**MAP**). `SigLIP2` further adds dense captioning &amp; self-distillation objectives (`interpolate_pos_encoding=True`), and `LFM3-Omni-2B` bundles its own native **SigLIP2-NaFlex** tower inside <code>Lfm3OmniDecoder</code>.</li>
         <li><b>InternViT-300M (<code>internvit_300m</code>):</b> Loads `OpenGVLab/InternViT-300M-448px-V2_5`. Because its native resolution is `448×448`, `HFVisionEncoder` detects `native != img_size`, bilinearly upsamples `224 px` batches on the fly (`_resize_to_native`), drops `[CLS]`, and exposes high-res spatial features without changing dataset loaders.</li>
+        <li><b>Meta Perception Encoder (<code>pe_core_*</code>, <code>pe_lang_*</code>, <code>pe_spatial_*</code> — Apache-2.0):</b> All 12 pure-ViT variants are registered natively via <code>timm</code> with automatic bilinear native-resolution resizing inside <code>TimmVisionEncoder</code>:
+          <ul>
+            <li><b><code>PE-Core</code> (`T/16-384`, `S/16-384`, `B/16-224`, `L/14-336`, `G/14-448`):</b> `G` (`1.85B`) is the main vision-language teacher, while `L` (`303.51M`), `B` (`85.80M`), `S` (`21.81M`), and `T` (`5.60M`) are distilled from it for fast classification and open-vocabulary VLA alignment.</li>
+            <li><b><code>PE-Lang</code> (`L14-448`, `G14-448`):</b> Multimodal-aligned variants (`291.42M` and `1.74B`) powering PLM-3B and PLM-8B (`-Tiling` checkpoints also available on HF).</li>
+            <li><b><code>PE-Spatial</code> (`T/S/B16-512`, `L/G14-448`):</b> Spatially-tuned ViTs (`5.68M` up to `1.85B`) outputting crisp `32×32 = 1024`-token dense maps for depth, tracking, and 3-D lifting.</li>
+          </ul>
+        </li>
         <li><b>Built-in ViT (<code>vit</code> / <code>halo_vit</code>):</b> Our scratch `VisTransformer` (`10.0M`, `512` wide, `196` tokens at `224 px`), useful for controlled ablations with zero external pretraining priors.</li>
       </ol>
 
@@ -89,7 +96,27 @@
           <tr><td><code>clip</code></td><td><code>openai/clip-vit-base-patch16</code></td><td>768</td><td>197 (CLS+196)</td><td>85.8M</td><td>Frozen (proj trains)</td></tr>
           <tr><td><code>dinov2_base</code></td><td><code>facebook/dinov2-base</code></td><td>768</td><td>257 (CLS+256)</td><td>86M</td><td>Frozen (proj trains)</td></tr>
           <tr><td><code>siglip</code> / <code>siglip2</code></td><td><code>google/siglip(2)-base-patch16-224</code></td><td>768</td><td>196 (14×14)</td><td>92.9M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_core_tiny</code> / <code>pe_core_small</code></td><td><code>timm</code> PE-Core (Apache-2.0, 384px)</td><td>192 / 384</td><td>576 (24×24)</td><td>5.60M / 21.81M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_core_base</code> / <code>pe_core_large</code></td><td><code>timm</code> PE-Core (Apache-2.0, 224/336px)</td><td>768 / 1024</td><td>196 / 576</td><td>85.80M / 303.51M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_core_gigantic</code></td><td><code>timm</code> PE-Core-G (Apache-2.0, 448px)</td><td>1536</td><td>1024 (32×32)</td><td>1,851.73M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_lang_large</code> / <code>pe_lang_gigantic</code></td><td><code>timm</code> PE-Lang (Apache-2.0, 448px)</td><td>1024 / 1536</td><td>1024 (32×32)</td><td>291.42M / 1,740.92M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_spatial_tiny</code> / <code>pe_spatial_small</code></td><td><code>timm</code> PE-Spatial (Apache-2.0, 512px)</td><td>192 / 384</td><td>1024 (32×32)</td><td>5.68M / 21.98M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_spatial_base</code> / <code>pe_spatial_large</code></td><td><code>timm</code> PE-Spatial (Apache-2.0, 512/448px)</td><td>768 / 1024</td><td>1024 (32×32)</td><td>86.43M / 303.96M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>pe_spatial_gigantic</code></td><td><code>timm</code> PE-Spatial-G (Apache-2.0, 448px)</td><td>1536</td><td>1024 (32×32)</td><td>1,851.89M</td><td>Frozen (proj trains)</td></tr>
           <tr><td><code>internvit_300m</code></td><td><code>OpenGVLab/InternViT-300M-448px-V2_5</code></td><td>1024</td><td>Auto-448px</td><td>~300M</td><td>Frozen (proj trains)</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Outside Default Registry (Non-Apache / Gated / Non-Commercial Licenses)</h3>
+      <p>Per HALE-WAM's MIT/Apache-2.0 dependency policy, the following encoders are excluded from default registrations (note where CNN layers actually appear: only <b>EUPE-ConvNeXt</b> and <b>DINOv3-ConvNeXt</b> use CNNs; all RADIO and Perception Encoder variants are ViTs):</p>
+      <table class="data">
+        <thead>
+          <tr><th>Family</th><th>Architecture</th><th>Verified Variants</th><th>License &amp; Caveats</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>NVIDIA C-RADIOv3 / v4</b></td><td>ViT (distilled from DFN5B CLIP, SigLIP2-SO400M, DINOv2-g, SAM-H)</td><td><code>C-RADIOv3-B</code> (90–98M), <code>-L</code> (320M), <code>-H</code> (653M), <code>-g</code> (1.1–1.2B); <code>C-RADIOv4-SO400M</code>, <code>-H</code>, <code>-1D-H</code></td><td>NVIDIA Open Model License (<code>trust_remote_code=True</code>, tuple output)</td></tr>
+          <tr><td><b>Meta EUPE</b></td><td>ViT &amp; <b>ConvNeXt (CNN)</b></td><td><code>ViT-T/S/B16</code> (ViT-B 86M); <code>ConvNeXt-T/S/B</code> (29M, 50M, 89M)</td><td>FAIR Non-Commercial Research License (raw <code>.pt</code> files without <code>config.json</code>)</td></tr>
+          <tr><td><b>Meta DINOv3</b></td><td>ViT &amp; <b>ConvNeXt (CNN)</b></td><td><code>dinov3-convnext-{tiny,small,base,large}</code>; <code>dinov3-vit{s,s+,b,l,h+,7b}16</code></td><td>DINOv3 License (<code>gated: manual</code> on HF Hub)</td></tr>
         </tbody>
       </table>
 

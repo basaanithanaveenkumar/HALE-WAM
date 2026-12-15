@@ -11,24 +11,36 @@ All registered encoders live in [`src/Halo_VLA/models/vision_encoders/vision_enc
 - **2-D sequence tokens:** `[B, N_2d, C]` for direct projection (`mlp`, `qformer`, `gated_cross_attention`) and optional `share_image_features`.
 - **2-D spatial grid:** `[B, C, H_f, W_f]` consumed by `SpatialLifter` for 2-D → BEV/Tri-Plane lifting.
 
-### Registered Encoders (13 registry keys across 3 families)
+### Registered Encoders (25 Apache-2.0 / MIT registry keys across 4 families)
 
-| Registry Key | Family / Wrapper | Default Backbone (`model_id` overridable) | Width `C` | Tokens at `224 px` | Default Trainable? | Key Sub-Variants & Internals |
+| Registry Key | Family / Wrapper | Default Backbone (`model_id` overridable) | Width `C` | Spatial Grid / Tokens | Params (measured) | Key Sub-Variants & Internals |
 |---|---|---|---|---|---|---|
-| `vit`, `halo_vit` | Built-in `VisTransformer` | From-scratch ViT | `emb_dim` (`512`) | `196` (`14×14`, patch `16`) | **Yes** (`vision_freeze=False`) | Configurable `vit_num_layers`, `vit_num_heads`, `vit_mlp_dim`, `patch_size`. |
-| `fastvit_t8` | `timm` (`TimmVisionEncoder`) | `fastvit_t8` | `384` | `49` (`7×7` map) | **Yes** (`3.17M` EdgeVLA scale) | RepMixer `3×3` depthwise conv stages 1–4; `features_only=True` spatial map `[B, 384, 7, 7]`. |
-| `fastvit_sa12` | `timm` (`TimmVisionEncoder`) | `fastvit_sa12` | `512` | `49` (`7×7` map) | **Yes** (`10.41M`) | Stage 1–3 RepMixer conv + **Stage-4 multi-head self-attention (MHSA)**; also swap `model_id` for `fastvit_s12`, `fastvit_sa24`, `fastvit_ma36`. |
-| `convnext_tiny` | `timm` (`TimmVisionEncoder`) | `convnext_tiny` | `768` | `49` (`7×7` map) | **Yes** (`27.82M`) | `7×7` depthwise conv + LayerNorm inverted bottleneck; swap `model_id` for `convnext_nano` / `convnext_small`. |
-| `eva02_tiny` | `timm` (`TimmVisionEncoder`) | `eva02_tiny_patch14_224` | `192` | `256` (`16×16`) | **Yes** (`5.50M`) | Masked-image-modeling ViT with 2-D RoPE + SwiGLU; swap `model_id` for `eva02_small_patch14_224`. |
-| `timm` | `timm` (`TimmVisionEncoder`) | Any `--vision_model_id` | Measured | Measured | Configurable | Generic wildcard: any `timm` CNN/ViT supporting `features_only=True`. |
-| `siglip` | Hugging Face (`HFVisionEncoder`) | `google/siglip-base-patch16-224` | `768` | `196` (`14×14`, no CLS) | Frozen (`92.9M`; projector trains) | Sigmoid contrastive loss + MAP attention pooling; swap `model_id` for `siglip-large-patch16-384` (auto bilinearly resized). |
-| `siglip2` | Hugging Face (`HFVisionEncoder`) | `google/siglip2-base-patch16-224` | `768` | `196` (`14×14`) | Frozen (`92.9M`; projector trains) | Adds captioning/dense self-distillation & `interpolate_pos_encoding=True`. |
-| `clip` | Hugging Face (`HFVisionEncoder`) | `openai/clip-vit-base-patch16` | `768` | `197` (`[CLS]` + `196` patches) | Frozen (`85.8M`; projector trains) | Drops leading `[CLS]` token automatically in `tokens_to_spatial_grid` when reshaping to `[B, C, 14, 14]`. |
-| `dinov2_small` | Hugging Face (`HFVisionEncoder`) | `facebook/dinov2-small` | `384` | `257` (`[CLS]` + `16×16`) | Frozen (`22.06M`; projector trains) | Self-supervised dense geometric features with `interpolate_pos_encoding=True`. |
-| `dinov2_base` | Hugging Face (`HFVisionEncoder`) | `facebook/dinov2-base` | `768` | `257` (`[CLS]` + `16×16`) | Frozen (from checkpoint) | Higher-capacity DINOv2 variant (`86M`). |
-| `internvit_300m` | Hugging Face (`HFVisionEncoder`) | `OpenGVLab/InternViT-300M-448px-V2_5` | `1024` | `1025` (`448 px` native) | Frozen (`~300M`) | Bilinearly resizes `224 px` VLA inputs to `448 px` automatically; drops `[CLS]` for spatial lifting. |
+| `vit`, `halo_vit` | Built-in `VisTransformer` | From-scratch ViT | `emb_dim` (`512`) | `14×14` (`196`) | `10.0M` (Trainable) | Configurable `vit_num_layers`, `vit_num_heads`, `vit_mlp_dim`, `patch_size`. |
+| `fastvit_t8` | `timm` (`TimmVisionEncoder`) | `fastvit_t8` | `384` | `7×7` (`49`) | `3.17M` (Trainable) | RepMixer `3×3` depthwise conv stages 1–4; `features_only=True`. |
+| `fastvit_sa12` | `timm` (`TimmVisionEncoder`) | `fastvit_sa12` | `512` | `7×7` (`49`) | `10.41M` (Trainable) | Stage 1–3 RepMixer + Stage-4 MHSA (`fastvit_s12`, `fastvit_ma36` via `model_id`). |
+| `convnext_tiny` | `timm` (`TimmVisionEncoder`) | `convnext_tiny` | `768` | `7×7` (`49`) | `27.82M` (Trainable) | `7×7` depthwise conv + LayerNorm inverted bottleneck (`convnext_nano` via `model_id`). |
+| `eva02_tiny` | `timm` (`TimmVisionEncoder`) | `eva02_tiny_patch14_224` | `192` | `16×16` (`256`) | `5.50M` (Trainable) | Masked-image-modeling ViT with 2-D RoPE + SwiGLU. |
+| `timm` | `timm` (`TimmVisionEncoder`) | Any `--vision_model_id` | Measured | Measured | Configurable | Generic wildcard: any Apache/MIT `timm` backbone supporting `features_only=True`. |
+| `pe_core_tiny` | `timm` / Meta `PE-Core` (Apache-2.0) | `vit_pe_core_tiny_patch16_384` | `192` | `24×24` (`576` @ 384px) | `5.60M` | Auto-resized to `384 px` native grid; CLIP-style semantic PE distilled from G. |
+| `pe_core_small` | `timm` / Meta `PE-Core` (Apache-2.0) | `vit_pe_core_small_patch16_384` | `384` | `24×24` (`576` @ 384px) | `21.81M` | Auto-resized to `384 px` native grid. |
+| `pe_core_base` | `timm` / Meta `PE-Core` (Apache-2.0) | `vit_pe_core_base_patch16_224` | `768` | `14×14` (`196` @ 224px) | `85.80M` | Native `224 px` vision-language PE tower. |
+| `pe_core_large` | `timm` / Meta `PE-Core` (Apache-2.0) | `vit_pe_core_large_patch14_336` | `1024` | `24×24` (`576` @ 336px) | `303.51M` | Auto-resized to `336 px` native grid; distilled from `PE-Core-G`. |
+| `pe_core_gigantic` | `timm` / Meta `PE-Core` (Apache-2.0) | `vit_pe_core_gigantic_patch14_448` | `1536` | `32×32` (`1024` @ 448px) | `1,851.73M` | Teacher ViT-G tower (`448 px` native, auto-resized). |
+| `pe_lang_large` | `timm` / Meta `PE-Lang` (Apache-2.0) | `vit_pe_lang_large_patch14_448` | `1024` | `32×32` (`1024` @ 448px) | `291.42M` | LLM-aligned Perception Encoder (`PLM-3B` vision tower; `-Tiling` on HF). |
+| `pe_lang_gigantic` | `timm` / Meta `PE-Lang` (Apache-2.0) | `vit_pe_lang_gigantic_patch14_448` | `1536` | `32×32` (`1024` @ 448px) | `1,740.92M` | LLM-aligned ViT-G (`PLM-8B` vision tower; `-Tiling` on HF). |
+| `pe_spatial_tiny` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_tiny_patch16_512` | `192` | `32×32` (`1024` @ 512px) | `5.68M` | High-density spatial ViT (`512 px` native, auto-resized). |
+| `pe_spatial_small` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_small_patch16_512` | `384` | `32×32` (`1024` @ 512px) | `21.98M` | Compact dense spatial features for lifting & contact geometry. |
+| `pe_spatial_base` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_base_patch16_512` | `768` | `32×32` (`1024` @ 512px) | `86.43M` | Base dense localization ViT (`512 px` native). |
+| `pe_spatial_large` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_large_patch14_448` | `1024` | `32×32` (`1024` @ 448px) | `303.96M` | Distilled dense spatial ViT-L (`448 px` native). |
+| `pe_spatial_gigantic` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_gigantic_patch14_448` | `1536` | `32×32` (`1024` @ 448px) | `1,851.89M` | Teacher dense spatial ViT-G (`448 px` native). |
+| `siglip` | Hugging Face (`HFVisionEncoder`) | `google/siglip-base-patch16-224` | `768` | `14×14` (`196`, no CLS) | `92.9M` (Frozen) | Sigmoid contrastive loss + MAP attention pooling. |
+| `siglip2` | Hugging Face (`HFVisionEncoder`) | `google/siglip2-base-patch16-224` | `768` | `14×14` (`196`) | `92.9M` (Frozen) | Captioning/dense self-distillation + `interpolate_pos_encoding=True`. |
+| `clip` | Hugging Face (`HFVisionEncoder`) | `openai/clip-vit-base-patch16` | `768` | `14×14` (`197` w/ CLS) | `85.8M` (Frozen) | Drops leading `[CLS]` automatically in `tokens_to_spatial_grid`. |
+| `dinov2_small` | Hugging Face (`HFVisionEncoder`) | `facebook/dinov2-small` | `384` | `16×16` (`257` w/ CLS) | `22.06M` (Frozen) | Apache-2.0 dense self-supervised ViT (`interpolate_pos_encoding=True`). |
+| `dinov2_base` | Hugging Face (`HFVisionEncoder`) | `facebook/dinov2-base` | `768` | `16×16` (`257` w/ CLS) | `86M` (Frozen) | Higher-capacity Apache-2.0 DINOv2 ViT. |
+| `internvit_300m` | Hugging Face (`HFVisionEncoder`) | `OpenGVLab/InternViT-300M-448px-V2_5` | `1024` | `32×32` (`1025` @ 448px) | `~300M` (Frozen) | MIT licensed (`OpenGVLab`); auto-resizes `224 px` VLA inputs to `448 px`. |
 
-> Note: When using `llm.choice: lfm3-omni-2b`, `Lfm3OmniDecoder` uses LFM3-Omni's native `vision_tower` (SigLIP2-NaFlex) instead of the modular `VISION_ENCODERS` registry unless pre-projector lifting is enabled.
+> **License policy note (`CLAUDE.md`):** Only MIT / Apache-2.0 backbones are registered in `VISION_ENCODERS`. Newer research checkpoints with custom/non-commercial/gated licenses—**NVIDIA `C-RADIOv3`/`v4`** (ViTs under NVIDIA Open Model License), **Meta `EUPE`** (`ViT-T/S/B` & `ConvNeXt-T/S/B` under FAIR Non-Commercial Research License), and **Meta `DINOv3`** (`ConvNeXt-T/S/B/L` & `ViT-S..7B` under gated DINOv3 License)—are excluded from default presets. When using `llm.choice: lfm3-omni-2b`, `Lfm3OmniDecoder` uses LFM3-Omni's native SigLIP2-NaFlex `vision_tower`.
 
 ### Normalization & Resolution Invariant
 
