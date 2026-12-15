@@ -121,7 +121,7 @@
       </table>
 
       <h2 id="limits">Honest limits &amp; practical selection guide</h2>
-      <p><b>FastViT-T8 (`3.17M`)</b> is HALE-WAM's Stage 1–3 master default because `49` tokens keeps 3-frame LLM context fast and `7×7` spatial grids feed TPVFormer cleanly without bottlenecking MPS/single-GPU budgets. Its main limit is coarse `32×` spatial stride (`7×7` cells across `224 px`), which can blur tiny object parts when 2-D patches alone are queried—pairing it with `share_image_features: true` or upgrading to `dinov2_small` / `siglip2` (`14×14` or `16×16` grids) restores fine spatial fidelity at higher token cost.</p>
+      <p><b>PE-Spatial-L14-448 (`pe_spatial_large`, `303.96M`, Apache-2.0)</b> is now HALE-WAM's default vision tower across `configs/base.yaml`, `configs/master/*.yaml`, and `configs/robots/*.yaml`, replacing `fastvit_t8` whenever high-precision manipulation and 3-D lifting matter more than minimum parameter footprint. Auto-resizing `224 px` batches to `448 px` produces a `32×32 = 1024`-token dense spatial map (`1024` channels wide) for `TPVFormer` and `raw_image_projector`. The honest tradeoff is higher sequence length (`1024` raw 2-D tokens per frame alongside `240` tri-plane tokens) and `~304M` frozen vision compute; for ultra-fast Mac MPS prototyping or edge deployment, switch cleanly back to `choice: fastvit_t8` (`3.17M`, `49` tokens) or `choice: pe_spatial_tiny` (`5.68M`).</p>
     </article>
   </div>
 </body>

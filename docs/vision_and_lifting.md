@@ -31,7 +31,7 @@ All registered encoders live in [`src/Halo_VLA/models/vision_encoders/vision_enc
 | `pe_spatial_tiny` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_tiny_patch16_512` | `192` | `32×32` (`1024` @ 512px) | `5.68M` | High-density spatial ViT (`512 px` native, auto-resized). |
 | `pe_spatial_small` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_small_patch16_512` | `384` | `32×32` (`1024` @ 512px) | `21.98M` | Compact dense spatial features for lifting & contact geometry. |
 | `pe_spatial_base` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_base_patch16_512` | `768` | `32×32` (`1024` @ 512px) | `86.43M` | Base dense localization ViT (`512 px` native). |
-| `pe_spatial_large` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_large_patch14_448` | `1024` | `32×32` (`1024` @ 448px) | `303.96M` | Distilled dense spatial ViT-L (`448 px` native). |
+| `pe_spatial_large` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_large_patch14_448` (**Master Default**) | `1024` | `32×32` (`1024` @ 448px) | `303.96M` | Distilled dense spatial ViT-L (`448 px` native, auto-resized from `224 px`). |
 | `pe_spatial_gigantic` | `timm` / Meta `PE-Spatial` (Apache-2.0) | `vit_pe_spatial_gigantic_patch14_448` | `1536` | `32×32` (`1024` @ 448px) | `1,851.89M` | Teacher dense spatial ViT-G (`448 px` native). |
 | `siglip` | Hugging Face (`HFVisionEncoder`) | `google/siglip-base-patch16-224` | `768` | `14×14` (`196`, no CLS) | `92.9M` (Frozen) | Sigmoid contrastive loss + MAP attention pooling. |
 | `siglip2` | Hugging Face (`HFVisionEncoder`) | `google/siglip2-base-patch16-224` | `768` | `14×14` (`196`) | `92.9M` (Frozen) | Captioning/dense self-distillation + `interpolate_pos_encoding=True`. |

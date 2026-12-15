@@ -12,14 +12,9 @@ device: null                      # null = cuda/mps if available, else cpu
 model:
   latent_dim: 512                 # shared VLA latent width (vision/state/action/world/LLM bridges)
   vision:
-    choice: halo_vit              # halo_vit (from scratch) | fastvit_t8 | siglip | dinov2_* | none (Omni)
+    choice: pe_spatial_large      # Meta PE-Spatial-L14-448 (Apache-2.0, auto-resized to 448px -> 32x32 grid)
     image_size: 224               # input RGB height & width
-    halo_vit:
-      patch_size: 16
-      num_layers: 6
-      num_heads: 16
-      mlp_dim: 512
-      dropout: 0.0
+    pretrained: true
   projector:
     choice: mlp                   # mlp | qformer | gated_cross_attention | none (Omni)
   lifter:
