@@ -119,9 +119,42 @@
 
     <section class="band" id="results" aria-labelledby="results-title">
       <div class="inner">
-        <p class="kicker">DROID curves · MuJoCo RL ablations · Streaming &amp; latency</p>
-        <h2 id="results-title">Measured <em>results</em></h2>
-        <p class="lead">One-episode DROID training losses (Single Decoder vs Mixture of Transformers), plus closed-loop MuJoCo evaluations, RL stability ablations, M4 MPS latency profiling, and multi-worker LIBERO Hub streaming benchmarks.</p>
+        <p class="kicker">Results Organized by Recipe Stage · Pretrain → Midtrain → Finetune → RL</p>
+        <h2 id="results-title">Stage-by-stage <em>results</em></h2>
+        <p class="lead">Every benchmark and diagnostic grouped by the four training stages of the HALE-WAM recipe, including measured throughput, parameter budgets, and honest RL failure ablations.</p>
+
+        <div class="comparison" style="margin-bottom:22px">
+          <div class="card table-card">
+            <p class="kicker">Stage 1 · Egocentric Pretraining</p>
+            <h3>Backbone, 3-D Lifting &amp; MeanFlow</h3>
+            <table>
+              <thead><tr><th scope="col">Component / Metric</th><th scope="col">Measured Value</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Default trunk (<code>FastViT-T8</code> + <code>TPVFormer</code> + <code>LFM3-1.7B</code>)</th><td>1,798.80M total / <strong>328.97M</strong> trainable (18.3%)</td></tr>
+                <tr><th scope="row">SigLIP variant (<code>siglip-base-patch16-224</code>)</th><td>1,888.76M total / 329.22M trainable (17.4%)</td></tr>
+                <tr><th scope="row">Stage 1 smoke (<code>egodex_rfm</code>, MPS, b=1)</th><td>Step 1 <code>5.13/2.16</code> → Step 2 <code>3.61/2.75</code> (lang/vis)</td></tr>
+                <tr><th scope="row">MeanFlow 5-frame DiT (DROID, M4 MPS)</th><td><strong>88 ms</strong> (1 step, 22.28 dB) · <strong>341 ms</strong> (4 steps, 22.29 dB)</td></tr>
+              </tbody>
+            </table>
+            <p class="note">Copy-last-frame DROID baseline scores <code>21.65 dB</code>. 4 MeanFlow steps preserve crisp gripper edges.</p>
+          </div>
+
+          <div class="card table-card">
+            <p class="kicker">Stage 3 · Robot &amp; LIBERO Streaming SFT</p>
+            <h3>Multi-Worker Streaming &amp; Profiling</h3>
+            <table>
+              <thead><tr><th scope="col">Suite / Benchmark</th><th scope="col">Measured Output</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>HuggingFaceVLA/libero</code> (40 tasks, 2 workers)</th><td>4 batches in <strong>19.17s</strong> · <code>actions (B,16,7)</code>, <code>states (B,1,8)</code></td></tr>
+                <tr><th scope="row"><code>lerobot/libero_*_image</code> &amp; <code>pi</code></th><td>Supports <code>spatial</code>, <code>object</code>, <code>goal</code>, <code>10</code>, <code>all</code>, <code>pi</code></td></tr>
+                <tr><th scope="row">Tokenizer cache (<code>_tokenise_cached</code>)</th><td><strong>2 calls</strong> per unique prompt (vs 320 calls / 160-step ep)</td></tr>
+                <tr><th scope="row">Inference-only latency (M4 MPS, b=1, SigLIP)</th><td><strong>1,349.68 ms</strong> (<code>2,634.6 GF</code>; LLM <code>974.1 ms</code>, TPV <code>51.4 ms</code>)</td></tr>
+              </tbody>
+            </table>
+            <p class="note">Excludes training-only <code>depth_action_consistency</code> during deployment profiling; shard splitting via <code>split_dataset_by_node</code>.</p>
+          </div>
+        </div>
+
         <div class="results-grid">
           <figure class="card chart">
             <div class="chart-head">
@@ -133,12 +166,13 @@
               </div>
             </div>
             <svg id="loss-chart" viewBox="0 0 640 300" role="img" aria-label="Training loss against training step for both decoders."></svg>
-            <figcaption>Per-epoch average loss (log scale) against optimizer step on one DROID episode.</figcaption>
+            <figcaption><strong>Stage 2 · Simulation &amp; DROID Mid-Training:</strong> Per-epoch average loss (log scale) across 8,000 steps.</figcaption>
           </figure>
           <div class="card table-card">
-            <h3>DROID step 8,000</h3>
+            <p class="kicker">Stage 2 · Mid-Training (DROID 8k)</p>
+            <h3>Single Decoder vs MoT</h3>
             <table>
-              <thead><tr><th scope="col">Training run</th><th scope="col">Single</th><th scope="col">MoT</th></tr></thead>
+              <thead><tr><th scope="col">Metric</th><th scope="col">Single</th><th scope="col">MoT</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Parameters</th><td>21.73M</td><td>22.26M</td></tr>
                 <tr><th scope="row">Language loss</th><td>0.0008</td><td>0.0008</td></tr>
@@ -146,19 +180,20 @@
                 <tr><th scope="row">Video loss</th><td>0.3544</td><td>0.3573</td></tr>
               </tbody>
             </table>
-            <p class="note">M4 MPS inference-only profile (SigLIP + TPVFormer + LFM3-1.7B, batch 1): <strong>1,349.68 ms</strong> (<code>2,634.611 GFLOPs</code>; language <code>974.12 ms</code>, spatial lifter <code>51.44 ms</code>).</p>
+            <p class="note">Stage 2 activates continuous action flow matching + <code>depth_action_consistency</code> on MuJoCo replay depth &amp; kinematics.</p>
           </div>
         </div>
 
         <div class="card table-card" style="margin-top:22px">
-          <h3>Closed-loop MuJoCo RL &amp; Streaming Results</h3>
+          <p class="kicker">Stage 4 · Closed-Loop MuJoCo RL Post-Training</p>
+          <h3>Behavior Cloning Warm-Start → Clipped PPO / VLM Reward Ablations</h3>
           <table>
             <thead>
               <tr>
-                <th scope="col">Task / Benchmark</th>
+                <th scope="col">Task / Variant</th>
                 <th scope="col">Judge / Probe</th>
-                <th scope="col">Before (BC)</th>
-                <th scope="col">After RL / Setting</th>
+                <th scope="col">Before RL (BC)</th>
+                <th scope="col">After RL</th>
               </tr>
             </thead>
             <tbody>
@@ -198,15 +233,9 @@
                 <td>0.350 (11.6 cm)</td>
                 <td><strong>0.403</strong> (<strong>11.8 cm</strong> final, 13.9 cm max, 100%)</td>
               </tr>
-              <tr>
-                <th scope="row">LIBERO Multi-Worker Streaming (<code>HuggingFaceVLA/libero</code>)</th>
-                <td>40 tasks, 2 workers</td>
-                <td><code>actions (B,16,7)</code></td>
-                <td>4 batches in <strong>19.17s</strong> (<code>num_workers=2</code>)</td>
-              </tr>
             </tbody>
           </table>
-          <p class="note">Negative and positive RL runs are reported under fixed seeds alongside live streaming verification across <code>HuggingFaceVLA/libero</code> and <code>lerobot/libero_spatial_image</code>. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">engineering recipe blog</a> and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex" style="color:var(--red);text-decoration:underline">DeepSeek-V3 style LaTeX report</a>.</p>
+          <p class="note">See <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">From egocentric video to clipped PPO</a> and the <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/technical_report/main.tex" style="color:var(--red);text-decoration:underline">DeepSeek-V3 style LaTeX report</a> for complete iteration trajectories and negative results (GRPO <code>ref_kl=0.5008</code>).</p>
         </div>
       </div>
     </section>

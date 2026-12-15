@@ -1,51 +1,39 @@
 # HALE-WAM blog
 
-Posts are grouped by topic, not by the date they were written. The reading copy of
-each post lives on the [project page](../../project-page/blog/index.html), and the
-Markdown source lives here under `docs/blog/`.
+Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub](../../project-page/blog/index.html); Markdown sources live under `docs/blog/` and `docs/`).
 
-## World-action models
+## Track 01 · Stage 1 Trunk, Backbones & Universal Tokens
 
 - [Teaching a robot policy to imagine](2026-09-28-teaching-a-policy-to-imagine.md) —
-  one backbone, four kinds of token, three heads, and the tricks that kept the imagined
-  frames from collapsing into blur.
+  one causal decoder, four token types, three output heads, and the anti-blur training tricks.
+- [LFM3-1.7B with LoRA & universal special tokens](lfm3-backbones-lora.md) —
+  `LiquidAI/LFM3-1.7B(-Base)` defaults with LoRA and unified `<act_k>` token layouts.
+- [LFM3-Omni-2B: no-lift default & pre-projector lifting](lfm3-omni.md) —
+  running `LFM3-Omni-2B` natively without lifting or toggling optional pre-projector 3-D BEV.
 
-## Generative samplers: MeanFlow & VITA-WAM
+## Track 02 · Stages 1–2 Vision Encoders, 3-D Lifting & Fast Samplers
 
+- [Small SOTA vision encoders & 2-D to 3-D lifting](../../project-page/blog/vision-backbones-and-lifting/index.html) —
+  FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, trainable projectors, and all 8 Halos-lift lifters ([docs guide](../lifting.md)).
 - [MeanFlow: imagining a future frame in 4 jumps](meanflow.md) —
   learning the average chord velocity `u(z_t, r, t)` for 1- to 4-step DiT imagination.
-- [VITA-WAM and its inspiration in HALE-WAM](vita-wam.md) —
-  flowing directly from vision-language latents to action chunks without a noise start.
+- [VITA-WAM and its inspiration in HALE-WAM](../../project-page/blog/vita-wam/index.html) —
+  flowing directly from Q-Former latents to action chunks ([walkthrough](../vita_wam_walkthrough.md)).
 
-## Geometry & alignment
+## Track 03 · Stage 2 Sharp Geometry & Depth-Action Consistency
 
+- [Sharp depth from DA3 and ML Depth Pro](../../project-page/blog/sharp-geometry/index.html) —
+  depth and surface normals from DA3 + Depth-Pro-style zoomed tile fusion ([geometry targets](../geometry_targets.md)).
+- [Making a robot's eyes and hands agree](../../project-page/blog/depth-action-consistency/index.html) —
+  wrist camera depth warping consistency residual ([consistency docs](../depth_action_consistency.md)).
 - [Aligning depth, language, and robot action](alignment-depth-language-action.md) —
-  multi-camera forward-kinematics depth-warp consistency and shared causal grounding.
-- [Teaching a robot's imagination to see in 3-D, with sharp edges](../../project-page/blog/sharp-geometry/index.html) —
-  depth and surface normals from DA3 + Depth-Pro-style zoomed tile fusion.
+  multi-camera forward-kinematics residuals and shared causal grounding.
 
-## Vision backbones & 3-D lifting
+## Track 04 · Stages 3–4 Streaming Data, Recipe & Closed-Loop RL
 
-- [Small SOTA vision encoders & 3-D spatial lifting](vision-backbones-and-lifting.md) —
-  FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, trainable projectors, all 8 Halos-lift
-  lifters, and TensorBoard feature collapse metrics.
-
-## Language backbones & Omni
-
-- [LFM3-1.7B with LoRA & universal special tokens](lfm3-backbones-lora.md) —
-  `LiquidAI/LFM3-1.7B(-Base)` defaults with LoRA and dynamic universal `<act_k>` tokens.
-- [LFM3-Omni-2B: no-lift default & pre-projector lifting](lfm3-omni.md) —
-  end-to-end Omni backbone with lifting off by default and optional pre-projector lifting.
-
-## Streaming data
-
-- [Per-robot streaming datasets on Hugging Face](streaming-robot-datasets.md) —
-  separate public Parquet streaming repos for ALOHA, Unitree G1, and DROID (`pretrain`,
-  `midtrain`, `finetune`).
-
-## RL with learned rewards
-
+- [Per-robot & LIBERO streaming datasets on Hugging Face](../../project-page/blog/streaming-robot-datasets/index.html) —
+  isolated Parquet streams for ALOHA, Unitree G1, DROID, and all LIBERO suites ([Hub dataset guide](../hf_dataset.md)).
 - [From egocentric video to clipped PPO: the HALE-WAM recipe](./three-stage-rl-recipe.md) —
-  4-stage training recipe (`FastViT-T8` + `TPVFormer` + `LFM3-1.7B`), live bug fixes, PPO collapse ablations, and 4-quadrant BC vs RL MuJoCo rollouts.
-- [PPO with a plug-and-play VLM reward](../ppo_vlm_reward.md) —
+  end-to-end 4-stage recipe, live bug fixes, PPO collapse ablations, and 4-quadrant BC vs RL MuJoCo rollouts.
+- [PPO with a plug-and-play VLM reward generator](../ppo_vlm_reward.md) —
   `VLM_MODELS` (`LiquidAI/LFM3-VL-2B`, Qwen-VL, SmolVLM2) + `REWARD_JUDGES` for PPO.
