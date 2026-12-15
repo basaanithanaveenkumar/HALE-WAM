@@ -22,10 +22,11 @@ class ModelBox:
     """
 
     def __init__(self, episode: Episode) -> None:
-        self.encoders = EncoderColumn()
-        self.decoder = DecoderBlock(episode.decoder)
-        self.heads = HeadColumn(episode.decoder)
-        self.wiring = Wiring()
+        self.info = episode.decoder
+        self.encoders = EncoderColumn(self.info)
+        self.decoder = DecoderBlock(self.info)
+        self.heads = HeadColumn(self.info)
+        self.wiring = Wiring(self.info)
 
     def draw(self, canvas: Canvas, moment: ShowcasePrediction, state: FrameState) -> None:
         """Draw the middle part."""
@@ -33,8 +34,7 @@ class ModelBox:
         canvas.gradient(At.X, At.Y, At.WIDTH, At.TITLE_HEIGHT, color.MODEL_START, color.MODEL_END, radius=28,
                         round_bottom=False)
         canvas.text(At.X + At.WIDTH / 2, At.Y + 36, "HALE-WAM", 36, color.WHITE, bold=True, anchor="mm")
-        canvas.text(At.X + At.WIDTH / 2, At.Y + 72, "world–action model: encoders, one multimodal transformer, heads",
-                    15, color.WHITE, anchor="mm")
+        canvas.text(At.X + At.WIDTH / 2, At.Y + 72, self.info.banner_subtitle, 15, color.WHITE, anchor="mm")
         self.encoders.draw(canvas, state)
         self.decoder.draw(canvas, moment, state)
         self.heads.draw(canvas, moment, state)
