@@ -183,6 +183,33 @@ def test_halo_vlm_sde_action_sampling_and_multi_hypothesis_consistency():
     assert scored["residuals"].shape == (1, 3)
     torch.testing.assert_close(scored["consistency_probs"].sum(dim=-1), torch.ones(1), atol=1e-5, rtol=1e-5)
 
+    # Default config outputs 1 depth hypothesis and uses it across all N trajectories for consistency.
+    cfg_default_depth = _mini_config(
+        world_model_targets=("depth",),
+        ego_motion_enabled=True,
+        flow_sde_enabled=True,
+        flow_num_trajectories=3,
+    )
+    assert cfg_default_depth.world_model_num_depth_hypotheses == 1
+    model_d1 = HaloVLM(cfg_default_depth)
+    _, ah1, ctx1, q1 = model_d1(img, ids, mask, st)
+    depth_only_default = model_d1.predict_n_depth_futures(img, ctx1, num_frames=2, world_video_query_hiddens=q1)
+    assert depth_only_default["depth"].shape == (1, 1, 2, 1, 32, 32)
+    consistent = model_d1.predict_actions_with_depth_consistency(
+        past_rgb=img,
+        action_hiddens=ah1,
+        depth_now=torch.ones(1, 1, 32, 32),
+        states_now=torch.zeros(1, 2),
+        consistency_scorer=scorer,
+        visual_context_emb=ctx1,
+        world_video_query_hiddens=q1,
+        num_future_frames=2,
+    )
+    assert consistent["depth_hypotheses"].shape == (1, 1, 2, 1, 32, 32)
+    assert consistent["trajectories"].shape == (1, 3, 1, 4, 6)
+    assert consistent["residuals"].shape == (1, 3)
+    assert consistent["best_actions"].shape == (1, 1, 4, 6)
+
 
 def test_resolve_amp_dtype_and_to_rgb_multichannel():
     assert resolve_amp_dtype("auto", torch.device("mps")) == (torch.bfloat16, False)
