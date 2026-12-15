@@ -26,10 +26,26 @@ DEFAULT_HF_ENCODERS = {
 
 #: Default timm backbones (small edge/mobile convolutional & hybrid vision models).
 DEFAULT_TIMM_ENCODERS = {
-    "fastvit_t8": "fastvit_t8",       # ~4M params, EdgeVLA-scale real-time inference
-    "fastvit_sa12": "fastvit_sa12",   # ~11M params, FastViT with stage-4 self-attention
-    "convnext_tiny": "convnext_tiny", # ~28M params, modern isotropic conv spatial extractor
+    "fastvit_t8": "fastvit_t8",       # ~3.17M params, EdgeVLA-scale real-time inference
+    "fastvit_sa12": "fastvit_sa12",   # ~10.41M params, FastViT with stage-4 self-attention
+    "convnext_tiny": "convnext_tiny", # ~27.82M params, modern isotropic conv spatial extractor
     "eva02_tiny": "eva02_tiny_patch14_224",
+}
+
+#: Apache-2.0 Meta Perception Encoder (PE-Core, PE-Lang, PE-Spatial) variants via ``timm``.
+DEFAULT_PE_ENCODERS = {
+    "pe_core_tiny": "vit_pe_core_tiny_patch16_384",
+    "pe_core_small": "vit_pe_core_small_patch16_384",
+    "pe_core_base": "vit_pe_core_base_patch16_224",
+    "pe_core_large": "vit_pe_core_large_patch14_336",
+    "pe_core_gigantic": "vit_pe_core_gigantic_patch14_448",
+    "pe_lang_large": "vit_pe_lang_large_patch14_448",
+    "pe_lang_gigantic": "vit_pe_lang_gigantic_patch14_448",
+    "pe_spatial_tiny": "vit_pe_spatial_tiny_patch16_512",
+    "pe_spatial_small": "vit_pe_spatial_small_patch16_512",
+    "pe_spatial_base": "vit_pe_spatial_base_patch16_512",
+    "pe_spatial_large": "vit_pe_spatial_large_patch14_448",
+    "pe_spatial_gigantic": "vit_pe_spatial_gigantic_patch14_448",
 }
 
 #: name -> builder ``(config, freeze) -> (encoder, info or None)``; ``None`` means "measure it".
@@ -62,11 +78,15 @@ def _build_hub(kind: str) -> EncoderBuilder:
     return build
 
 
-def _build_timm(kind: str) -> EncoderBuilder:
+def _build_timm(kind: str, *, resize_to_native: bool | None = None) -> EncoderBuilder:
+    defaults = {**DEFAULT_TIMM_ENCODERS, **DEFAULT_PE_ENCODERS}
+
     def build(config, freeze: bool) -> tuple[nn.Module, None]:
-        model_name = config.vision_model_id or DEFAULT_TIMM_ENCODERS.get(kind, kind)
+        model_name = config.vision_model_id or defaults.get(kind, kind)
         pretrained = getattr(config, "vision_pretrained", True)
-        return TimmVisionEncoder(model_name, config.img_size, freeze, pretrained=pretrained), None
+        return TimmVisionEncoder(
+            model_name, config.img_size, freeze, pretrained=pretrained, resize_to_native=resize_to_native
+        ), None
 
     build.__doc__ = f"A timm vision backbone ({kind}) with 2D spatial maps for lifting."
     return build
@@ -77,6 +97,9 @@ for _hf_name in DEFAULT_HF_ENCODERS:
 
 for _timm_name in DEFAULT_TIMM_ENCODERS:
     VISION_ENCODERS.register_module(name=_timm_name, module=_build_timm(_timm_name))
+
+for _pe_name in DEFAULT_PE_ENCODERS:
+    VISION_ENCODERS.register_module(name=_pe_name, module=_build_timm(_pe_name, resize_to_native=True))
 
 VISION_ENCODERS.register_module(name="timm", module=_build_timm("timm"))
 

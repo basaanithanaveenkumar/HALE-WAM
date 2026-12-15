@@ -23,6 +23,18 @@ PRETRAINED_VISION_CHOICES: frozenset[str] = frozenset({
     "fastvit_sa12",
     "convnext_tiny",
     "eva02_tiny",
+    "pe_core_tiny",
+    "pe_core_small",
+    "pe_core_base",
+    "pe_core_large",
+    "pe_core_gigantic",
+    "pe_lang_large",
+    "pe_lang_gigantic",
+    "pe_spatial_tiny",
+    "pe_spatial_small",
+    "pe_spatial_base",
+    "pe_spatial_large",
+    "pe_spatial_gigantic",
     "timm",
 })
 

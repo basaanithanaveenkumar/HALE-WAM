@@ -1,10 +1,11 @@
-"""Selectable vision encoders (built-in ViT, SigLIP/SigLIP2, CLIP, DINOv2, InternViT-300M, FastViT, timm)."""
+"""Selectable vision encoders (built-in ViT, SigLIP/SigLIP2, CLIP, DINOv2, InternViT-300M, FastViT, Perception Encoder, timm)."""
 
 from .hf_vision_encoder import HFVisionEncoder, tokens_to_spatial_grid
 from .timm_vision_encoder import TimmVisionEncoder
 from .vision_encoder_info import VisionEncoderInfo
 from .vision_encoder_registry import (
     DEFAULT_HF_ENCODERS,
+    DEFAULT_PE_ENCODERS,
     DEFAULT_TIMM_ENCODERS,
     ENCODER_TYPES,
     VISION_ENCODERS,
@@ -15,6 +16,7 @@ from .vision_encoder_registry import (
 
 __all__ = [
     "DEFAULT_HF_ENCODERS",
+    "DEFAULT_PE_ENCODERS",
     "DEFAULT_TIMM_ENCODERS",
     "ENCODER_TYPES",
     "HFVisionEncoder",
