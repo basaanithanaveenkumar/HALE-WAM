@@ -17,6 +17,8 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
 
 - [Small SOTA vision encoders & 2-D to 3-D lifting](../../project-page/blog/vision-backbones-and-lifting/index.html) —
   FastViT-T8/SA12, SigLIP, DINOv2, InternViT-300M, trainable projectors, and all 8 Halos-lift lifters ([docs guide](../lifting.md)).
+- [TPVFormer tri-planes: CVHA, ICA, and 2-D sharing](../../project-page/blog/tpvformer-triplanes/index.html) —
+  orthogonal `xy`/`xz`/`yz` planes, `CVHA -> ICA -> FFN` layer walkthrough, 3 plane projectors, and `share_image_features` ([lifting docs](../lifting.md)).
 - [MeanFlow: imagining a future frame in 4 jumps](meanflow.md) —
   learning the average chord velocity `u(z_t, r, t)` for 1- to 4-step DiT imagination.
 - [VITA-WAM and its inspiration in HALE-WAM](../../project-page/blog/vita-wam/index.html) —
