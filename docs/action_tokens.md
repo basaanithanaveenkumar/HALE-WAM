@@ -61,7 +61,7 @@ the clipped 2%; widen the quantiles if the extremes of motion matter.
 
 ```bash
 hale-wam-action-tokens --data_root outputs/data/aloha_bimanual   # once per dataset
-hale-wam-train --config configs/aloha_bimanual_tokens.yaml        # decoding: both
+hale-wam-train --config configs/robots/aloha_bimanual_tokens.yaml        # decoding: both
 hale-wam-rollout --robot aloha --decoding tokens --checkpoint ... --data_root outputs/data/aloha_bimanual --out ...
 ```
 
@@ -93,7 +93,7 @@ flowchart LR
 
 ## Short training check (ALOHA, 2026-12-11)
 
-`configs/aloha_bimanual_tokens.yaml` (`decoding: both`, the 22M pico model) trained from scratch
+`configs/robots/aloha_bimanual_tokens.yaml` (`decoding: both`, the 22M pico model) trained from scratch
 on 10 episodes for 1 epoch: 573 steps of batch 4 on an Apple M4 GPU, 82 minutes. Measured on 64
 moments from those episodes and 64 from held-out episodes 130-139:
 

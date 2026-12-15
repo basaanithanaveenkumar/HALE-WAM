@@ -5,7 +5,7 @@ Measured on 5 December 2026 on an Apple M4 (10 cores, 24 GB), on the GPU (`mps`)
 **Read this first.** Both runs overfit **one DROID episode** (131 moments, 16-step action chunks, 5 future frames). Every accuracy number below is fit on training data, not generalisation. Each model was trained once. Other programs were running on the machine, so treat timing differences under about 15% as noise.
 
 ```bash
-hale-wam-droid-compare --config configs/droid_compare.yaml   # accuracy, speed, vita, vita_speed, controls
+hale-wam-droid-compare --config configs/droid/droid_compare.yaml   # accuracy, speed, vita, vita_speed, controls
 ```
 
 ## 1. Without and with Mixture of Transformers (MoT)

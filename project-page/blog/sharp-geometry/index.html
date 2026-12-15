@@ -235,7 +235,7 @@
       <pre><code>git submodule update --init ext_pkgs/Depth-Anything-3 ext_pkgs/mujoco_menagerie
 uv pip install --no-deps -e ext_pkgs/Depth-Anything-3 && uv pip install omegaconf addict einops
 # labels are made automatically the first time; depth and normals are the default targets
-hale-wam-train --config configs/droid_one_episode.yaml --seed 0
+hale-wam-train --config configs/droid/droid_one_episode.yaml --seed 0
 # score teachers on simulator frames with exact depth
 hale-wam-teacher-benchmark --robots aloha g1 --frames 16</code></pre>
       <p>Everything here is in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/geometry_targets.md"><code>docs/geometry_targets.md</code></a>, with the commands to regenerate every figure.</p>

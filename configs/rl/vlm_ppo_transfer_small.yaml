@@ -1,43 +1,73 @@
 # New task test: ALOHA Bimanual Carry-to-Goal (grasp, lift, transfer +12 cm, lower & release)
 # using HaleTrunk + the stabilized BC -> Clipped PPO recipe, rendering all 3 GIFs.
 #   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml
-inherits: vlm_ppo_sim_height_small.yaml
 variant: vlm_ppo_transfer_small
+algorithm: ppo
 output_dir: outputs/vlm_ppo_transfer_small
-
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
 task:
-  kind: transfer
-  instruction: >-
-    Grasp both opposite ends of the orange bar on the start stand, lift it cleanly,
-    carry it horizontally across to the blue goal stand, lower it onto the stand,
-    and release both grippers.
+  instruction: Grasp both opposite ends of the orange bar on the start stand, lift
+    it cleanly, carry it horizontally across to the blue goal stand, lower it onto
+    the stand, and release both grippers.
   max_steps: 135
-  success_height: 0.10
-
+  success_height: 0.1
+  kind: transfer
+judge:
+  name: sim_height
+  model_id: lfm3_vl_2b
+  question: 'You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot
+    arm task: {instruction} Inspect the orange bar position relative to the grey support
+    post and both grippers. Rate progress with one digit 0-9: 0 = orange bar resting
+    on or fallen off the grey post, or grippers idle/far away; 3 = both grippers positioned
+    around the bar ends preparing to lift; 5 = bar clearly lifted 1-4 cm above the
+    grey post; 7 = bar held steady 5-9 cm above the grey post; 9 = both grippers holding
+    the orange bar >10 cm high in mid-air above the post. Answer ONLY with one digit
+    (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.0
+  progress_weight: 0.5
 pretrain:
   episodes: 32
+  demo_lift: 0.14
   epochs: 12
-  noise: 0.04
   checkpoint: outputs/vlm_ppo_transfer_small/bc.pt
-
+  noise: 0.04
 ppo:
   iterations: 8
   episodes_per_iteration: 4
   epochs: 3
   batch_size: 64
-  lr: 2.0e-6
-  critic_lr: 3.0e-3
+  lr: 2.0e-06
+  critic_lr: 0.003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
   target_kl: 0.008
   ent_coef: 0.0005
+  vf_coef: 0.5
   clip_vloss: true
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
   critic_warmup: 5
   checkpoint: outputs/vlm_ppo_transfer_small/ppo.pt
-
-judge:
-  name: sim_height
-  baseline_score: 0.0
-  progress_weight: 0.5
-
+grpo:
+  iterations: 30
+  prompts_per_iteration: 2
+  group_size: 4
+  epochs: 4
+  batch_size: 160
+  lr: 5.0e-05
+  clip: 0.2
+  kl_coef: 0.04
+  ent_coef: 0.005
+  target_kl: 0.03
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
+  checkpoint: outputs/vlm_ppo/vlm/grpo.pt
 initial_std: 0.02
 eval_episodes: 4
 tensorboard: true

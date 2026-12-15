@@ -300,7 +300,7 @@
 cd HALE-WAM &amp;&amp; uv sync
 
 make master ROBOT=aloha         # Stage 1 pretrain -&gt; Stage 2 midtrain -&gt; Stage 3 finetune
-uv run --no-sync hale-wam-train --config configs/libero_finetune.yaml --libero_suite spatial
+uv run --no-sync hale-wam-train --config configs/robots/libero_finetune.yaml --libero_suite spatial
 make vlm-ppo-solve              # Stabilized BC -&gt; PPO on ALOHA Bar-Lift (+ 3 default GIFs)
 uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
 uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml</code></pre>
