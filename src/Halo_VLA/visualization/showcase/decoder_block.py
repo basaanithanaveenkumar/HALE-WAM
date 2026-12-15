@@ -27,15 +27,33 @@ class DecoderBlock:
 
     def rows(self, moment: ShowcasePrediction) -> list[tuple]:
         """``(centre, title, signal, tokens, expert)`` of every row this moment has."""
+        if self.info.is_triplane:
+            image_title = "tri-plane tokens (xy, xz, yz)"
+        elif self.info.kind == "omni":
+            image_title = "omni BEV tokens (lifted)" if self.info.omni_pre_projector_lift else "omni native vision tokens"
+        elif self.info.has_lifting:
+            image_title = f"lifted 3-D tokens ({self.info.lifting_type})"
+        else:
+            image_title = "image tokens"
+
+        state_title = "state + FK pose" if self.info.depth_action_consistency else "state token"
+        word_title = "words: instruction + <act_*>" if self.info.use_action_tokens else "words: instruction, reply"
+        future_title = (
+            "future geometry queries"
+            if self.info.depth_action_consistency or len(self.info.world_model_targets) > 1
+            else "future-frame queries"
+        )
+        action_title = "<ACT> latent -> System 1" if self.info.kind == "dual_system" else "action query"
+
         rows = [
-            (At.IMAGE_ROW, "image tokens", color.VIDEO, len(moment.context), "context"),
-            (At.STATE_ROW, "state token", color.STATE, 1, "context"),
-            (At.WORD_ROW, "words: instruction, reply", color.TEXT, 6, "context"),
+            (At.IMAGE_ROW, image_title, color.VIDEO, len(moment.context), "context"),
+            (At.STATE_ROW, state_title, color.STATE, 1, "context"),
+            (At.WORD_ROW, word_title, color.TEXT, 6, "context"),
         ]
         if moment.future:
-            rows.append((At.FRAME_ROW, "future-frame queries", color.FUTURE, len(moment.future), "world"))
+            rows.append((At.FRAME_ROW, future_title, color.FUTURE, len(moment.future), "world"))
         if moment.true_actions is not None:
-            rows.append((At.ACTION_ROW, "action query", color.ACTION, 1, "action"))
+            rows.append((At.ACTION_ROW, action_title, color.ACTION, 1, "action"))
         return rows
 
     def draw(self, canvas: Canvas, moment: ShowcasePrediction, state: FrameState) -> None:

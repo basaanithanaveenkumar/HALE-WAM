@@ -14,32 +14,42 @@ from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
 from Halo_VLA.device import get_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.inference import load_model
+from Halo_VLA.visualization.showcase.architecture_episode_builder import ArchitectureEpisodeBuilder
 from Halo_VLA.visualization.showcase.architecture_film import ArchitectureFilm
 from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo
-from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.showcase.episode import Episode
+from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.showcase.prediction_collector import PredictionCollector
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read the command line."""
-    parser = argparse.ArgumentParser(description="Animate a HALE-WAM checkpoint's predictions.")
-    parser.add_argument("--checkpoint", required=True)
+    parser = argparse.ArgumentParser(description="Animate a HALE-WAM checkpoint or config architecture.")
+    parser.add_argument("--checkpoint", default=None, help="trained HaloVLM checkpoint (.pt)")
+    parser.add_argument("--config", default=None, help="architecture YAML config for walkthrough mode (configs/*.yaml)")
+    parser.add_argument("--model_option", action="append", default=[], metavar="KEY=VALUE",
+                        help="optional HaloVLMConfig overrides alongside --config")
     parser.add_argument("--output", default="outputs/showcase/architecture", help="path without suffix")
-    parser.add_argument("--dataset", choices=("eo", "droid"), default="eo")
+    parser.add_argument("--dataset", choices=("eo", "droid", "sim"), default="eo")
     parser.add_argument("--droid_data_root", default=None)
-    parser.add_argument("--history", type=int, default=3, help="DROID: observed frames, as trained")
-    parser.add_argument("--stride", type=int, default=5, help="DROID: frames between them, as trained")
-    parser.add_argument("--moments", type=int, default=6, help="DROID: moments spread over the episode; EO: questions")
+    parser.add_argument("--history", type=int, default=3, help="DROID/sim: observed frames, as trained")
+    parser.add_argument("--stride", type=int, default=5, help="DROID/sim: frames between them, as trained")
+    parser.add_argument("--moments", type=int, default=6, help="DROID/sim: moments spread over the episode; EO: questions")
     parser.add_argument("--subset", default="interleave-temporal", help="EO subset")
     parser.add_argument("--max_samples", type=int, default=1, help="dataset samples to search")
     parser.add_argument("--steps", type=int, default=None, help="MeanFlow steps (default: the checkpoint's)")
     parser.add_argument("--pace", type=float, default=1.0, help="above 1 is slower")
     parser.add_argument("--note", default=None, help="provenance line on every frame")
-    parser.add_argument("--webp", action="store_true", help="also write a full-size lossless animated WebP")
+    parser.add_argument("--webp", action="store_true", help="also write a full-size animated WebP")
+    parser.add_argument("--webp_quality", type=int, default=100, help="100 for lossless WebP, 90-95 for compact web assets")
+    parser.add_argument("--gif_width", type=int, default=1380, help="GIF output width")
+    parser.add_argument("--no_video", action="store_true", help="skip .mp4 writing")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not args.checkpoint and not args.config:
+        parser.error("pass either --checkpoint <pt> or --config <yaml>")
+    return args
 
 
 def _droid_episode(args, model, config, device, note: str) -> Episode:
@@ -98,16 +108,39 @@ def _eo_episode(args, model, config, device, note: str) -> Episode:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Load the checkpoint, predict, and write the animation."""
+    """Load a checkpoint or YAML config, build an episode, and write the architecture animation."""
     args = parse_args(argv)
     torch.manual_seed(args.seed)
-    device = torch.device(args.device) if args.device else get_device()
-    model, config = load_model(args.checkpoint, device)
-    note = args.note or f"checkpoint {Path(args.checkpoint).stem}"
-    build = _droid_episode if args.dataset == "droid" else _eo_episode
-    episode = build(args, model, config, device, note)
-    seconds = FilmWriter(webp=args.webp).save(ArchitectureFilm(episode, args.pace).frames(), Path(args.output))
-    logger.info("saved {}.gif, .mp4{} ({:.0f} s)", args.output, " and .webp" if args.webp else "", seconds)
+    if args.config and not args.checkpoint:
+        episode = ArchitectureEpisodeBuilder.from_yaml(
+            args.config,
+            model_options=args.model_option,
+            history=args.history,
+            stride=args.stride,
+            moments=args.moments,
+            seed=args.seed,
+        ).build()
+        if args.note:
+            episode = Episode(
+                [type(m)(**{**m.__dict__, "footnote": args.note}) for m in episode.moments],
+                history_seconds=episode.history_seconds,
+                future_seconds=episode.future_seconds,
+                duration=episode.duration,
+                aspect=episode.aspect,
+                decoder=episode.decoder,
+                state_low=episode.state_low,
+                state_high=episode.state_high,
+            )
+    else:
+        device = torch.device(args.device) if args.device else get_device()
+        model, config = load_model(args.checkpoint, device)
+        note = args.note or f"checkpoint {Path(args.checkpoint).stem}"
+        build = _droid_episode if args.dataset == "droid" else _eo_episode
+        episode = build(args, model, config, device, note)
+    seconds = FilmWriter(
+        gif_width=args.gif_width, video=not args.no_video, webp=args.webp, webp_quality=args.webp_quality
+    ).save(ArchitectureFilm(episode, args.pace).frames(), Path(args.output))
+    logger.info("saved {}.gif{} ({:.0f} s)", args.output, " and .webp" if args.webp else "", seconds)
 
 
 if __name__ == "__main__":
