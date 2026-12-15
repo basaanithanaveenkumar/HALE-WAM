@@ -1,0 +1,230 @@
+# Depth-action consistency on ONE camera: the left wrist camera of the replayed ALOHA data
+# (docs/depth_action_consistency.md). The world model predicts depth and normals; the action head
+# is pulled towards chunks that move the wrist camera the way the predicted depth says it moved.
+#   hale-wam-sim-replay --robot aloha --source outputs/data/aloha_bimanual --out outputs/data/aloha_bimanual_replay --episodes 0:20
+#   hale-wam-train --config configs/robots/aloha_consistency_wrist.yaml
+variant: halo_vla_pico_aloha_consistency_wrist
+device: null
+model:
+  emb_dim: 128
+  pos_encoding: rope
+  rope_theta: 10000.0
+  max_position_embeddings: 2000
+  gradient_checkpointing: false
+  decoder:
+    num_layers: 2
+    num_heads: 4
+    mlp_dim: 256
+    dropout: 0.0
+  moe:
+    enabled: false
+    hid_scale: 1.2
+    num_routed_experts: 6
+    top_k: 2
+    num_shared_experts: 2
+  vision:
+    encoder: vit
+    model_id: null
+    image_size: 224
+    freeze_encoder: null
+    pretrained: true
+    projector_type: mlp
+    projector_vision_dim: null
+    projector_llm_dim: null
+    lifting:
+      type: none
+      resolution:
+      - 12
+      - 12
+      - 4
+      x_bounds:
+      - 0.1
+      - 1.3
+      y_bounds:
+      - -0.6
+      - 0.6
+      z_bounds:
+      - -0.3
+      - 0.7
+      out_channels: null
+      lift_channels: 128
+      num_layers: 2
+      num_heads: 4
+      depth_bins: 16
+      default_fov_deg: 70.0
+      output_triplanes: true
+    vit:
+      patch_size: 16
+      num_layers: 2
+      num_heads: 4
+      mlp_dim: 256
+      dropout: 0.0
+    qformer:
+      num_queries: 32
+      hidden_dim: null
+      num_layers: 2
+      num_heads: 8
+      cross_attention_freq: 1
+      ffn_mult: 4
+      dropout: 0.0
+    gated_cross_attention:
+      num_latents: 32
+      hidden_dim: null
+      num_layers: 2
+      num_heads: 8
+      ffn_mult: 4
+      dropout: 0.0
+      gate_init: 1.0
+  mot:
+    enabled: false
+  llm:
+    backbone: null
+    model_id: null
+    checkpoint: null
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.05
+    lora_target_modules: null
+    lora_train_embeddings: true
+    gradient_checkpointing: false
+    attn_implementation: sdpa
+    trust_remote_code: null
+    omni_allow_lifting_before_projector: false
+  action:
+    action_dim: 14
+    state_dim: 14
+    chunk_size: 16
+    decoding: flow
+    token_bins: 256
+    hidden_dims:
+    - 512
+    - 256
+    dropout: 0.1
+    use_layernorm: true
+    state_hidden_dims:
+    - 256
+    - 512
+    state_dropout: 0.1
+    flow:
+      hidden_dim: 1024
+      time_embed_dim: 128
+      num_ode_steps: 24
+      prediction: data
+      sde_enabled: false
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 1
+  world_model:
+    enabled: true
+    targets:
+    - depth
+    - normal
+    loss_weight: null
+    num_predict_frames: 5
+    perceptual_weight: 0.1
+    ssim_weight: 0.4
+    temporal_weight: 0.0
+    ego_motion_enabled: false
+    ego_motion_loss_weight: 0.5
+    optical_flow_loss_weight: 1.0
+    optical_flow_smoothness_weight: 0.1
+    num_depth_hypotheses: 1
+    dit:
+      patch_size: 8
+      hidden_size: 256
+      depth: 4
+      num_heads: 4
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+    consistency:
+      enabled: true
+      weight: 1.0
+      warmup_steps: 2000
+      ramp_steps: 2000
+      detach_depth: true
+      tolerance_cm: 1.5
+      delta_cm: 1.0
+      dynamic_threshold_cm: 3.0
+      visibility_tolerance_cm: 2.0
+  dual_system:
+    preset: none
+train:
+  epochs: 2
+  batch_size: 4
+  lr: 0.0003
+  weight_decay: 0.01
+  grad_clip: 1.0
+  grad_accum_steps: 1
+  action_loss_weight: 2.0
+  precision: auto
+  resume: null
+  checkpoint:
+    dir: outputs/experiments/aloha_consistency_wrist
+    every_n_steps: 1
+    keep_last: 2
+  nproc: 0
+data:
+  dataset: hf_stream
+  subset: interleave-temporal
+  num_workers: 0
+  max_seq_len: 256
+  max_samples: null
+  language:
+    enabled: false
+  hf_stream:
+    robot: aloha
+    repo_id: null
+    stage: finetune
+    egocentric_config: egodex_test
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: outputs/data/aloha_bimanual_replay
+    camera: observation.images.wrist_image_left
+    normalize: true
+    frame_cache_dir: outputs/data/frame_cache/aloha_bimanual_replay
+    all_moments: true
+    geometry_cache_dir: outputs/data/aloha_bimanual_replay/geometry
+    geometry_teacher: sim
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 5
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/aloha_consistency_wrist/tb
+  tb_run_name: ''
+  tb_image_every: 10
+viz:
+  every_n_steps: 2000
+  every_epoch: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  max_videos: 1
+  pace: 1.0
+  diffusion_steps: null

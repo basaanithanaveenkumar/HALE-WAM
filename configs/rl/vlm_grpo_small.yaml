@@ -1,30 +1,70 @@
 # Fast VLM-rewarded GRPO preset for simulation post-training
 #   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_grpo_small.yaml
-inherits: vlm_ppo.yaml
 variant: vlm_grpo_small
 algorithm: grpo
 output_dir: outputs/vlm_grpo_small
-
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
 task:
+  instruction: Drive both left and right ALOHA grippers onto the opposite ends of
+    the orange bar, close both grippers to grasp it cleanly, and lift the orange bar
+    vertically above the central grey support post.
   max_steps: 80
-
+  success_height: 0.06
+judge:
+  name: vlm_rating
+  model_id: lfm3_vl_2b
+  question: 'You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot
+    arm task: {instruction} Inspect the orange bar position relative to the grey support
+    post and both grippers. Rate progress with one digit 0-9: 0 = orange bar resting
+    on or fallen off the grey post, or grippers idle/far away; 3 = both grippers positioned
+    around the bar ends preparing to lift; 5 = bar clearly lifted 1-4 cm above the
+    grey post; 7 = bar held steady 5-9 cm above the grey post; 9 = both grippers holding
+    the orange bar >10 cm high in mid-air above the post. Answer ONLY with one digit
+    (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.4
+  progress_weight: 2.0
 pretrain:
   episodes: 24
   demo_lift: 0.05
   epochs: 4
   checkpoint: outputs/vlm_grpo_small/bc.pt
-
+ppo:
+  iterations: 30
+  episodes_per_iteration: 8
+  epochs: 4
+  batch_size: 160
+  lr: 5.0e-05
+  critic_lr: 0.001
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  target_kl: 0.03
+  ent_coef: 0.005
+  vf_coef: 0.5
+  clip_vloss: true
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
+  critic_warmup: 3
+  checkpoint: outputs/vlm_ppo/vlm/ppo.pt
 grpo:
   iterations: 4
   prompts_per_iteration: 2
   group_size: 3
   epochs: 3
   batch_size: 64
-  lr: 3.0e-5
+  lr: 3.0e-05
   clip: 0.2
   kl_coef: 0.05
+  ent_coef: 0.005
   target_kl: 0.025
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
   checkpoint: outputs/vlm_grpo_small/grpo.pt
-
+initial_std: 0.08
 eval_episodes: 3
 tensorboard: true

@@ -11,8 +11,8 @@ samples that train an interval `r < t`; at 0 every sample trains the instantaneo
 plain flow matching). `--seed` makes both start from the same weights and data order.
 
 ```bash
-hale-wam-train --config configs/droid_one_episode_meanflow.yaml      --seed 0   # meanflow_ratio 0.25
-hale-wam-train --config configs/droid_one_episode_flow_matching.yaml --seed 0   # meanflow_ratio 0.0
+hale-wam-train --config configs/droid/droid_one_episode_meanflow.yaml      --seed 0   # meanflow_ratio 0.25
+hale-wam-train --config configs/droid/droid_one_episode_flow_matching.yaml --seed 0   # meanflow_ratio 0.0
 ```
 
 Each takes several hours on an Apple GPU (8,000 steps) and writes to its own folder under

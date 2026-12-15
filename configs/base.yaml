@@ -3,8 +3,8 @@
 #
 #   hale-wam-train --config configs/base.yaml [--flag value ...]
 #
-# Same layout as Hale-VLM (model.vision / model.llm sections, `inherits:`). Every value below is
-# the default; inheriting configs override only what they change. Command-line flags still win.
+# Same layout as Hale-VLM (`model.vision` / `model.llm` sections). Every value below is the
+# complete standalone default (no `inherits:` used anywhere in configs/). Command-line flags still win.
 # Field reference: docs/configuration.md.
 # ============================================================
 
@@ -53,6 +53,7 @@ model:
       num_heads: 4
       depth_bins: 16
       default_fov_deg: 70.0
+      output_triplanes: true
     vit:
       patch_size: 16
       num_layers: 6
@@ -106,6 +107,8 @@ model:
     action_dim: 32
     state_dim: 32
     chunk_size: 16
+    decoding: flow                # flow | tokens | both
+    token_bins: 256
     hidden_dims: [512, 256]
     dropout: 0.1
     use_layernorm: true
@@ -116,6 +119,10 @@ model:
       time_embed_dim: 128
       num_ode_steps: 24
       prediction: data            # the head outputs the clean chunk ("velocity": older checkpoints)
+      sde_enabled: false
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 1
 
   world_model:                    # DiT future-frame predictor (docs/world_model.md)
     enabled: true
@@ -128,6 +135,11 @@ model:
     perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.0
+    ego_motion_enabled: false
+    ego_motion_loss_weight: 0.5
+    optical_flow_loss_weight: 1.0
+    optical_flow_smoothness_weight: 0.1
+    num_depth_hypotheses: 1
     dit:
       patch_size: 8
       hidden_size: 512
@@ -158,6 +170,7 @@ train:
   grad_clip: 1.0
   grad_accum_steps: 32
   action_loss_weight: 2.0
+  precision: auto                 # auto | fp32 | bf16 | fp16 (auto picks bf16 on MPS & Ampere+ CUDA)
   resume: null                    # checkpoint .pt
   checkpoint:
     dir: checkpoints
@@ -173,6 +186,13 @@ data:
   max_samples: 2000               # null = the whole dataset
   language:
     enabled: false                # language dream disabled by default
+  hf_stream:
+    robot: aloha
+    repo_id: null
+    stage: pretrain
+    egocentric_config: egodex_test
+    libero_suite: all
+    include_wrist_camera: true
   droid:
     data_root: null
     camera: observation.images.exterior_image_1_left

@@ -117,7 +117,7 @@ Depth is predicted as `(log(metres) - 0.5) / 0.6` so its range matches the RGB c
 ```bash
 git submodule update --init ext_pkgs/Depth-Anything-3 ext_pkgs/mujoco_menagerie
 uv pip install --no-deps -e ext_pkgs/Depth-Anything-3 && uv pip install omegaconf addict einops
-hale-wam-train --config configs/droid_one_episode.yaml --seed 0        # depth and normals
+hale-wam-train --config configs/droid/droid_one_episode.yaml --seed 0        # depth and normals
 PYTHONPATH=outputs/data/sim_code/pylib:src hale-wam-teacher-benchmark --setups da3 da3_2x da3_tiled
 ```
 
@@ -132,7 +132,7 @@ PYTHONPATH=outputs/data/sim_code/pylib:src hale-wam-teacher-benchmark --setups d
 
 ## Short run with the new default (depth and normals, DA3 labels)
 
-`configs/droid_one_episode.yaml`, seed 0, 20 epochs (640 steps, 28 minutes, Apple M4). Logged
+`configs/droid/droid_one_episode.yaml`, seed 0, 20 epochs (640 steps, 28 minutes, Apple M4). Logged
 depth loss 0.42 to about 0.08, depth multi-scale term 1.29 to about 0.22; normal terms 0.24 to
 about 0.15, noisy. Scored on 24 moments x 5 future frames against the DA3 labels:
 
@@ -146,7 +146,7 @@ RGB run of the technical report needed about 8,000 steps. A longer run is the ne
 
 ## Result of the first run (7 channels, MoGe-2 labels, one DROID episode, seed 0)
 
-`configs/droid_one_episode_geometry.yaml` reproduces it.
+`configs/droid/droid_one_episode_geometry.yaml` reproduces it.
 
 
 `hale-wam-geometry-study` samples every checkpoint with 4 MeanFlow steps, from the same noise, on

@@ -76,7 +76,7 @@ typed on a white background**.
 ```
 
 ```bash
-hale-wam-train --config configs/language_dream_smoke.yaml        # CPU smoke test on TinyStories
+hale-wam-train --config configs/smoke/language_dream_smoke.yaml        # CPU smoke test on TinyStories
 hale-wam-dream --checkpoint checkpoints/halo_vla_epoch5.pt \
     --text "One day, a little girl named Lily found a needle in her room."
 ```
@@ -105,7 +105,7 @@ cd HALE-WAM
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e .          # use uv: it reads the HaleBlocks git source from pyproject.toml
 
-hale-wam-train --config configs/overfit.yaml     # smoke test, about 1 minute on an Apple GPU
+hale-wam-train --config configs/smoke/overfit.yaml     # smoke test, about 1 minute on an Apple GPU
 hale-wam-train --config configs/base.yaml        # base experiment on EO-Data1.5M
 ```
 
@@ -235,7 +235,7 @@ Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **
 | [VLM-reward PPO](docs/vlm_ppo.md) | plug-and-play VLM reward judges (`LFM3-VL-2B`, Qwen-VL, SmolVLM2) |
 | [Distributed training](docs/distributed.md) | DDP, WebDataset |
 | [Model checkpoints on the Hub](https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer) | Stage 1–4 checkpoints, resolved `run_config.yaml`, metrics, and rollout GIFs |
-| [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`, and all `libero` suites via `configs/libero_finetune.yaml`) |
+| [Dataset on the Hub](docs/hf_dataset.md) | separate per-robot streaming datasets (`hale-wam-aloha`, `hale-wam-g1`, `hale-wam-droid`, and all `libero` suites via `configs/robots/libero_finetune.yaml`) |
 | [Blog](https://basaanithanaveenkumar.github.io/HALE-WAM/blog/) | topic-grouped engineering posts (source: `docs/blog/`) |
 | [Technical report (HTML)](https://basaanithanaveenkumar.github.io/HALE-WAM/report/) | web technical report (source: `project-page/report/`) |
 | [Technical report (arXiv LaTeX)](technical_report/main.tex) | arXiv LaTeX preprint + [style](technical_report/deepseek_style.sty) + [arXiv upload bundle](technical_report/arxiv_submission.tar.gz) (`make -C technical_report bundle`) |

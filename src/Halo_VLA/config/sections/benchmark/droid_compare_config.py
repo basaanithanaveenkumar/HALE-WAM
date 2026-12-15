@@ -10,7 +10,7 @@ from Halo_VLA.config.sections.vita import VitaModelConfig, VitaTrainConfig
 
 
 class DroidCompareConfig(StrictModel):
-    """``configs/droid_compare.yaml``. The first run is the baseline and feeds the VITA head."""
+    """``configs/droid/droid_compare.yaml``. The first run is the baseline and feeds the VITA head."""
 
     runs: list[ComparedRun] = Field(min_length=1)
     data_root: str
