@@ -45,5 +45,7 @@ Markdown source lives here under `docs/blog/`.
 
 ## RL with learned rewards
 
+- [From egocentric video to clipped PPO: the HALE-WAM recipe](./three-stage-rl-recipe.md) —
+  4-stage training recipe (`FastViT-T8` + `TPVFormer` + `LFM3-1.7B`), live bug fixes, PPO collapse ablations, and 4-quadrant BC vs RL MuJoCo rollouts.
 - [PPO with a plug-and-play VLM reward](../ppo_vlm_reward.md) —
   `VLM_MODELS` (`LiquidAI/LFM3-VL-2B`, Qwen-VL, SmolVLM2) + `REWARD_JUDGES` for PPO.

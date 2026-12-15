@@ -114,3 +114,8 @@ def test_bimanual_actor_renders_three_default_gifs(tmp_path):
     assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= names
     for gif in written:
         assert gif.is_file() and gif.stat().st_size > 0
+    from PIL import Image
+
+    with Image.open(tmp_path / "rollout_task.gif") as task_gif:
+        # 2x2 4-quadrant TaskFilm is taller than it is wide (upper BC row + bottom RL row).
+        assert task_gif.height > task_gif.width

@@ -11,7 +11,7 @@ from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 from Halo_VLA.rl.policy.image_resizer import ImageResizer
 from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
-from Halo_VLA.simulation.tasks.lift_task import LiftTask
+from Halo_VLA.simulation.tasks.manipulation_task import ManipulationTask
 
 
 class JudgedRolloutPool:
@@ -21,7 +21,7 @@ class JudgedRolloutPool:
     per environment step and never again during the updates.
 
     Args:
-        task_builder: makes one independent :class:`LiftTask` per parallel episode.
+        task_builder: makes one independent :class:`ManipulationTask` per parallel episode.
         trunk: frozen feature extractor, already on ``device``.
         judge: gives the reward.
         every_steps: the judge looks after every this many steps; its score is the reward of
@@ -30,7 +30,7 @@ class JudgedRolloutPool:
 
     def __init__(
         self,
-        task_builder: Callable[[], LiftTask],
+        task_builder: Callable[[], ManipulationTask],
         trunk: HaleTrunk,
         judge: RewardJudge,
         every_steps: int,
@@ -41,12 +41,12 @@ class JudgedRolloutPool:
         self.task_builder, self.trunk, self.judge = task_builder, trunk, judge
         self.every_steps, self.device = every_steps, device
         self.baseline_score, self.progress_weight = baseline_score, progress_weight
-        self.tasks: list[LiftTask] = [task_builder()]
+        self.tasks: list[ManipulationTask] = [task_builder()]
         self.renderer = self.tasks[0].new_renderer()
         self.resize = ImageResizer(trunk.model_config.img_size)
 
     @torch.no_grad()
-    def _observe(self, tasks: list[LiftTask]) -> tuple[list[np.ndarray], torch.Tensor]:
+    def _observe(self, tasks: list[ManipulationTask]) -> tuple[list[np.ndarray], torch.Tensor]:
         """Camera frames and trunk features ``[n, F]`` of the running episodes."""
         frames = [task.render(self.renderer) for task in tasks]
         images = torch.from_numpy(self.resize(frames)).to(self.device)
@@ -69,12 +69,13 @@ class JudgedRolloutPool:
         # Separate RNG seed list allows GRPO to draw distinct trajectories for identical prompt seeds.
         rng_seeds = noise_seeds if noise_seeds is not None else seeds
         noise = [torch.Generator().manual_seed(s) for s in rng_seeds]
-        steps = tasks[0].config.max_steps
+        steps = tasks[0].max_steps
 
         # 1. Play every episode side by side.
         _, features = self._observe(tasks)
-        obs, actions, log_probs, lifts, looks, look_steps = [], [], [], [], [], []
+        obs, actions, log_probs, lifts, looks, look_steps, qpos_steps = [], [], [], [], [], [], []
         for step in range(steps):
+            qpos_steps.append([task.data.qpos.copy() for task in tasks])
             with torch.no_grad():
                 dist = actor.distribution(features)
                 action = dist.mean
@@ -87,7 +88,7 @@ class JudgedRolloutPool:
             log_probs.append(log_prob)
             for task, one in zip(tasks, action.numpy()):
                 task.step(one)
-            lifts.append([task.lift() for task in tasks])
+            lifts.append([task.progress() for task in tasks])
             frames, features = self._observe(tasks)
             if (step + 1) % self.every_steps == 0 or step == steps - 1:
                 looks.append(frames)
@@ -121,7 +122,8 @@ class JudgedRolloutPool:
                     scores=scores[i],
                     score_steps=np.array(look_steps),
                     frames=np.stack([look[i] for look in looks]),
-                    success_height=task.config.success_height,
+                    success_height=task.success_threshold,
+                    positions=np.stack([row[i] for row in qpos_steps]),
                 )
             )
         return episodes

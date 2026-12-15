@@ -12,42 +12,124 @@ from Halo_VLA.visualization.rollout.scene_camera import SceneCamera
 from Halo_VLA.visualization.showcase import palette as color
 from Halo_VLA.visualization.showcase.fonts import get_font
 
-SIZE, GAP, HEADER = 620, 16, 124
+SIZE, QUAD_SIZE, GAP, HEADER, ROW_LABEL_H = 620, 460, 16, 124, 34
 
 
 class TaskFilm:
-    """Large camera views, the instruction, a progress bar and the verdict at the end."""
+    """Large camera views, the instruction, a progress bar and the verdict at the end.
+
+    When ``before_recording`` is supplied, renders a 4-quadrant layout with the upper row
+    showing Behavior Cloning (before RL PPO) and the bottom row showing After RL PPO.
+    """
 
     def __init__(
-        self, recording: EpisodeRecording, camera: SceneCamera, label: RunLabel, fps: int = 15
+        self,
+        recording: EpisodeRecording,
+        camera: SceneCamera,
+        label: RunLabel,
+        fps: int = 15,
+        before_recording: EpisodeRecording | None = None,
+        before_title: str = "BEFORE RL · BEHAVIOR CLONING",
+        after_title: str = "AFTER RL · PPO",
     ) -> None:
-        self.recording, self.camera, self.label, self.fps = recording, camera, label, fps
+        self.recording = recording
+        self.camera = camera
+        self.label = label
+        self.fps = fps
+        self.before_recording = before_recording
+        self.before_title = before_title
+        self.after_title = after_title
 
     def frames(self, every: int = 2) -> Iterator[tuple[Image.Image, int]]:
         """``(picture, milliseconds)`` for every ``every``-th step, at real speed."""
-        last = len(self.recording.positions) - 1
+        n_rl = len(self.recording.positions)
+        n_bc = len(self.before_recording.positions) if self.before_recording is not None else 0
+        last = max(n_rl, n_bc) - 1
         for step in range(0, last, every):
             yield self._picture(step), int(1000 * every / self.fps)
         yield self._picture(last, finished=True), 2500
 
+    def _draw_row(
+        self,
+        picture: Image.Image,
+        draw: ImageDraw.ImageDraw,
+        rec: EpisodeRecording,
+        step: int,
+        y_top: int,
+        tile_size: int,
+        row_title: str | None,
+        badge_fill: tuple[int, int, int],
+        finished: bool,
+    ) -> int:
+        clamped = min(step, len(rec.positions) - 1)
+        views = self.camera.views(rec.positions[clamped])
+        width = len(views) * tile_size + (len(views) + 1) * GAP
+        y_img = y_top
+        if row_title is not None:
+            draw.rounded_rectangle((GAP, y_top, GAP + 360, y_top + 28), 6, badge_fill)
+            draw.text((GAP + 12, y_top + 14), row_title, color.WHITE, get_font(14, bold=True), anchor="lm")
+            y_img = y_top + ROW_LABEL_H
+
+        for i, view in enumerate(views):
+            tile = Image.fromarray(view)
+            if tile.size != (tile_size, tile_size):
+                tile = tile.resize((tile_size, tile_size), Image.Resampling.LANCZOS)
+            picture.paste(tile, (GAP + i * (tile_size + GAP), y_img))
+
+        if finished or clamped == len(rec.positions) - 1:
+            ok = rec.success
+            fill = color.GREEN.strong if ok else (220, 38, 38)
+            middle, bottom = width // 2, y_img + tile_size - 16
+            draw.rounded_rectangle((middle - 140, bottom - 50, middle + 140, bottom), 25, fill)
+            draw.text(
+                (middle, bottom - 25),
+                "TASK COMPLETED" if ok else "TASK FAILED",
+                color.WHITE,
+                get_font(19, bold=True),
+                anchor="mm",
+            )
+        return width
+
     def _picture(self, step: int, finished: bool = False) -> Image.Image:
-        views = self.camera.views(self.recording.positions[step])
-        width = len(views) * SIZE + (len(views) + 1) * GAP
-        picture = Image.new("RGB", (width, HEADER + SIZE + 46), color.PAGE)
+        n_cols = max(len(self.camera.cameras), 1)
+        is_quad = self.before_recording is not None
+        tile_size = QUAD_SIZE if is_quad else SIZE
+        width = n_cols * tile_size + (n_cols + 1) * GAP
+        row_height = (ROW_LABEL_H + tile_size) if is_quad else tile_size
+        body_height = (row_height * 2 + GAP) if is_quad else row_height
+        total_height = HEADER + body_height + 46
+
+        picture = Image.new("RGB", (width, total_height), color.PAGE)
         draw = ImageDraw.Draw(picture)
         draw.text(
             (GAP, 24),
-            "Trained policy in the simulator",
+            "Behavior Cloning vs. After RL PPO" if is_quad else "Trained policy in the simulator",
             color.SOFT,
             get_font(17, bold=True),
         )
-        draw.text((GAP, 80), f"“{self.recording.instruction}”", color.INK, get_font(23, bold=True))
+        draw.text((GAP, 80), f"“{self.recording.instruction}”", color.INK, get_font(22 if is_quad else 23, bold=True))
         self.label.draw(picture, GAP)
-        for i, view in enumerate(views):
-            picture.paste(Image.fromarray(view), (GAP + i * (SIZE + GAP), HEADER))
+
+        if is_quad and self.before_recording is not None:
+            self._draw_row(
+                picture, draw, self.before_recording, step, HEADER, tile_size,
+                self.before_title, (100, 116, 139), finished,
+            )
+            self._draw_row(
+                picture, draw, self.recording, step, HEADER + row_height + GAP, tile_size,
+                self.after_title, (37, 99, 235), finished,
+            )
+        else:
+            self._draw_row(
+                picture, draw, self.recording, step, HEADER, tile_size,
+                None, (37, 99, 235), finished,
+            )
 
         # progress bar and clock
-        bar_top, done = HEADER + SIZE + 18, step / (len(self.recording.positions) - 1)
+        n_rl = len(self.recording.positions)
+        n_bc = len(self.before_recording.positions) if self.before_recording is not None else 0
+        last = max(max(n_rl, n_bc) - 1, 1)
+        bar_top, done = HEADER + body_height + 18, min(step / last, 1.0)
         draw.rounded_rectangle((GAP, bar_top, width - 110, bar_top + 10), 5, color.RULE)
         draw.rounded_rectangle(
             (GAP, bar_top, GAP + max(10, done * (width - 110 - GAP)), bar_top + 10),
@@ -55,17 +137,4 @@ class TaskFilm:
             color.ACTION.strong,
         )
         draw.text((width - 90, bar_top - 6), f"{step / self.fps:.1f} s", color.INK, get_font(18))
-
-        if finished:
-            ok = self.recording.success
-            fill = color.GREEN.strong if ok else (220, 38, 38)
-            middle, bottom = width // 2, HEADER + SIZE - 20
-            draw.rounded_rectangle((middle - 150, bottom - 62, middle + 150, bottom), 31, fill)
-            draw.text(
-                (middle, bottom - 31),
-                "TASK COMPLETED" if ok else "TASK FAILED",
-                color.WHITE,
-                get_font(22, bold=True),
-                anchor="mm",
-            )
         return picture

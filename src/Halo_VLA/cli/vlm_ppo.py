@@ -46,11 +46,10 @@ def run(stage: str, config: VlmPpoConfig, all_plots: bool = False) -> None:
     if stage in ("visualize", "all"):
         written = [QuadrantFilm().render(out, out / "quadrant.gif")]
         written.extend(
-            EpochVisualizer().render_rollouts(
+            EpochVisualizer().render_vlm_ppo_rollouts(
                 out,
+                config,
                 model_name=f"HALE-WAM {getattr(config, 'algorithm', 'ppo').upper()}",
-                rollout_task=True,
-                rollout_model_view=True,
             )
         )
         if all_plots:
