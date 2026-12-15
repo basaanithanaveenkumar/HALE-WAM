@@ -9,9 +9,14 @@ import torch
 from loguru import logger
 from torch.amp import autocast
 
-from Halo_VLA.metrics import ActionChunkAccuracyMetric, ActionL1Metric, ActionMSEMetric, TrajectorySmoothnessMetric
-from Halo_VLA.training.training_step import HaloVLATrainingStep
 from Halo_VLA.exceptions import EvaluationError
+from Halo_VLA.metrics import (
+    ActionChunkAccuracyMetric,
+    ActionL1Metric,
+    ActionMSEMetric,
+    TrajectorySmoothnessMetric,
+)
+from Halo_VLA.training.training_step import HaloVLATrainingStep
 
 
 class VLAEvaluator:
@@ -48,6 +53,7 @@ class VLAEvaluator:
         device: torch.device,
         *,
         amp: bool = False,
+        amp_dtype: torch.dtype | None = None,
         per_dim: bool = False,
     ) -> dict[str, float]:
         """Metrics over ``loader`` (call on rank 0 with the *unwrapped* training step)."""
@@ -65,7 +71,7 @@ class VLAEvaluator:
                 if self.max_batches is not None and index >= self.max_batches:
                     break
                 batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
-                with autocast(device.type, enabled=amp):
+                with autocast(device.type, dtype=amp_dtype, enabled=amp):
                     out = step(batch)
                 for name in ("total", "lang", "act", "vis"):
                     sums[f"loss_{name}"] += float(getattr(out, name))

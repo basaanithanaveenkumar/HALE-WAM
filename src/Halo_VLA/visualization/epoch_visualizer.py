@@ -40,10 +40,11 @@ from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 class EpochVisualizer:
     """Renders the three default per-epoch GIFs: quadrant, rollout_model_view, rollout_task."""
 
-    def __init__(self, gif_width: int = 860, rollout_steps: int = 12, max_new_tokens: int = 16) -> None:
+    def __init__(self, gif_width: int = 860, rollout_steps: int = 32, max_new_tokens: int = 16) -> None:
         self.gif_width = gif_width
         self.rollout_steps = rollout_steps
         self.max_new_tokens = max_new_tokens
+        self._baseline_recording: EpisodeRecording | None = None
 
     @staticmethod
     def _aloha_hands_fn(env: BimanualEnv):
@@ -167,8 +168,9 @@ class EpochVisualizer:
         model_name: str = "HALE-WAM",
         rollout_task: bool = True,
         rollout_model_view: bool = True,
+        epoch: int | None = None,
     ) -> list[Path]:
-        """Render ``rollout_model_view.gif`` and ``rollout_task.gif`` into ``out_dir``."""
+        """Render 4-quadrant ``rollout_model_view.gif`` and 2x2 ``rollout_task.gif`` into ``out_dir``."""
         written: list[Path] = []
         if not (rollout_task or rollout_model_view):
             return written
@@ -181,6 +183,19 @@ class EpochVisualizer:
             logger.warning("skipping MuJoCo rollout visualizations ({})", exc)
             return written
 
+        if self._baseline_recording is None:
+            # First epoch baseline/reference capture enables 4-quadrant TaskFilm comparison on every epoch.
+            self._baseline_recording = EpisodeRecording(
+                task=rec.task,
+                instruction=rec.instruction,
+                success=rec.success,
+                frames=rec.frames[:1] * len(rec.frames) if len(rec.frames) > 1 else rec.frames,
+                positions=rec.positions[:1] * len(rec.positions) if len(rec.positions) > 1 else rec.positions,
+                states=rec.states,
+                replans=rec.replans,
+                expert=rec.expert,
+            )
+
         label = RunLabel("MuJoCo · ALOHA 2", model_name)
         writer = FilmWriter(gif_width=self.gif_width, video=False)
         if rollout_model_view:
@@ -192,7 +207,19 @@ class EpochVisualizer:
             cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
             try:
                 task_path = out_dir / "rollout_task"
-                writer.save(TaskFilm(rec, cam, label).frames(every=2), task_path)
+                ep_tag = f"EPOCH {epoch}" if epoch is not None else "CURRENT"
+                writer.save(
+                    TaskFilm(
+                        rec,
+                        cam,
+                        label,
+                        before_recording=self._baseline_recording,
+                        before_title="PRETRAIN INITIAL · STEP 0",
+                        after_title=f"AFTER PRETRAIN · {ep_tag}",
+                        header_title="Pretraining Baseline vs. Policy Rollout",
+                    ).frames(every=2),
+                    task_path,
+                )
                 written.append(task_path.with_suffix(".gif"))
             finally:
                 cam.close()
@@ -247,8 +274,15 @@ class EpochVisualizer:
                 model_name=getattr(getattr(model, "config", None), "llm_backbone", None) or "HALE-WAM",
                 rollout_task=rollout_task,
                 rollout_model_view=rollout_model_view,
+                epoch=epoch,
             )
         )
+        # Keep top-level copies pointing to the latest epoch's 3 default GIFs.
+        root_out = Path(output_dir)
+        for path in written:
+            dst = root_out / path.name
+            if dst != path:
+                dst.write_bytes(path.read_bytes())
         if written:
             logger.info("epoch {} visualizations -> {}", epoch, ", ".join(map(str, written)))
         return written

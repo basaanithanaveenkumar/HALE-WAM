@@ -151,11 +151,15 @@ class HaloVLMConfig:
     state_dropout: float = 0.1
     state_use_layernorm: bool = True
 
-    # Flow matching action decoder
+    # Flow matching action decoder + Stochastic SDE RL sampler
     flow_hidden_dim: int = 1024          # hidden dim in flow velocity network
     flow_time_embed_dim: int = 128       # dim of sinusoidal time embedding
     flow_prediction: str = "data"        # what the head outputs: "data" (clean chunk) or "velocity"
     flow_num_ode_steps: int = 24        # Euler integration steps at inference
+    flow_sde_enabled: bool = False       # True: inject Gaussian step noise for tractable RL log-probs
+    flow_sde_sigma: float = 0.15         # SDE diffusion noise scale
+    flow_sde_schedule: str = "cosine"    # constant | cosine | linear_decay
+    flow_num_trajectories: int = 1       # parallel candidate trajectories (N) for RL & depth ranking
 
     # DiT world model (models/visual_prediction)
     dit_in_channels: int = 3               # default RGB; overridden per head when needed
@@ -180,8 +184,8 @@ class HaloVLMConfig:
     meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
     meanflow_adaptive_eps: float = 1e-3
 
-    # What the world model predicts: depth and normals by default (teacher labels from data_gen);
-    # RGB only when listed. Any non-empty subset of ("rgb", "depth", "normal").
+    # What the world model predicts: any subset of ("rgb", "depth", "normal", "optical_flow");
+    # RGB and normals can be omitted cleanly (e.g. ("depth",) or ("depth", "optical_flow")).
     world_model_targets: tuple = ("depth", "normal")
     num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
@@ -189,6 +193,11 @@ class HaloVLMConfig:
     depth_loss_weight: float = 1.0
     normal_loss_weight: float = 1.0
     consistency_loss_weight: float = 0.1
+    optical_flow_loss_weight: float = 1.0
+    optical_flow_smoothness_weight: float = 0.1
+    ego_motion_enabled: bool = False      # 6-DoF relative camera ego-motion SE(3) prediction head
+    ego_motion_loss_weight: float = 0.5
+    world_model_num_depth_hypotheses: int = 1  # N candidate future depth rollouts paired with N trajectories
     depth_action_consistency_enabled: bool = True  # geometric depth-action alignment enabled by default
     depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid
     normal_multiscale_weight: float = 0.5  # first derivatives of the normals over the same pyramid

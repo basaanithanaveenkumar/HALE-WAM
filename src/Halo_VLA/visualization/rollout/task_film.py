@@ -31,6 +31,7 @@ class TaskFilm:
         before_recording: EpisodeRecording | None = None,
         before_title: str = "BEFORE RL · BEHAVIOR CLONING",
         after_title: str = "AFTER RL · PPO",
+        header_title: str | None = None,
     ) -> None:
         self.recording = recording
         self.camera = camera
@@ -39,6 +40,7 @@ class TaskFilm:
         self.before_recording = before_recording
         self.before_title = before_title
         self.after_title = after_title
+        self.header_title = header_title
 
     def frames(self, every: int = 2) -> Iterator[tuple[Image.Image, int]]:
         """``(picture, milliseconds)`` for every ``every``-th step, at real speed."""
@@ -101,12 +103,10 @@ class TaskFilm:
 
         picture = Image.new("RGB", (width, total_height), color.PAGE)
         draw = ImageDraw.Draw(picture)
-        draw.text(
-            (GAP, 24),
-            "Behavior Cloning vs. After RL PPO" if is_quad else "Trained policy in the simulator",
-            color.SOFT,
-            get_font(17, bold=True),
+        title = self.header_title or (
+            "Behavior Cloning vs. After RL PPO" if is_quad else "Trained policy in the simulator"
         )
+        draw.text((GAP, 24), title, color.SOFT, get_font(17, bold=True))
         draw.text((GAP, 80), f"“{self.recording.instruction}”", color.INK, get_font(22 if is_quad else 23, bold=True))
         self.label.draw(picture, GAP)
 
