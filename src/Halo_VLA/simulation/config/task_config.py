@@ -9,6 +9,8 @@ from pydantic import Field
 class TaskConfig(StrictModel):
     """Instruction, episode length, success level and the camera the judge looks through."""
 
+    kind: str = "lift"
+
     #: what the policy is told to do, and what the judge scores against
     instruction: str = (
         "Drive both left and right ALOHA grippers onto the opposite ends of the orange bar, "

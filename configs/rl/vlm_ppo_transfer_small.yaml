@@ -1,0 +1,43 @@
+# New task test: ALOHA Bimanual Carry-to-Goal (grasp, lift, transfer +12 cm, lower & release)
+# using HaleTrunk + the stabilized BC -> Clipped PPO recipe, rendering all 3 GIFs.
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml
+inherits: vlm_ppo_sim_height_small.yaml
+variant: vlm_ppo_transfer_small
+output_dir: outputs/vlm_ppo_transfer_small
+
+task:
+  kind: transfer
+  instruction: >-
+    Grasp both opposite ends of the orange bar on the start stand, lift it cleanly,
+    carry it horizontally across to the blue goal stand, lower it onto the stand,
+    and release both grippers.
+  max_steps: 135
+  success_height: 0.10
+
+pretrain:
+  episodes: 32
+  epochs: 12
+  noise: 0.04
+  checkpoint: outputs/vlm_ppo_transfer_small/bc.pt
+
+ppo:
+  iterations: 8
+  episodes_per_iteration: 4
+  epochs: 3
+  batch_size: 64
+  lr: 2.0e-6
+  critic_lr: 3.0e-3
+  target_kl: 0.008
+  ent_coef: 0.0005
+  clip_vloss: true
+  critic_warmup: 5
+  checkpoint: outputs/vlm_ppo_transfer_small/ppo.pt
+
+judge:
+  name: sim_height
+  baseline_score: 0.0
+  progress_weight: 0.5
+
+initial_std: 0.02
+eval_episodes: 4
+tensorboard: true

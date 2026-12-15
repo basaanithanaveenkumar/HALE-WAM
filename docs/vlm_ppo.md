@@ -58,6 +58,17 @@ paired, not a comparison across runs.
 Adding a judge is one class plus `REWARD_JUDGES.register_module(name=...)`. Importing
 `Halo_VLA.rl.vlm_ppo.reward` registers the built-ins.
 
+## Manipulation tasks (`MANIPULATION_TASKS`)
+
+All RL/BC pipelines and visualizers talk to the abstract [`ManipulationTask`](../src/Halo_VLA/simulation/tasks/manipulation_task.py) interface rather than a specific robot scene:
+
+| `task.kind` | Class | Description |
+|---|---|---|
+| `lift` | `LiftTask` | Approach, grasp, and lift the orange bar vertically above the start post (80 steps, `LiftExpert`). |
+| `transfer` | `TransferTask` | Grasp, lift, carry `+12 cm` across to the goal stand, lower, and release (135 steps, `ScriptedExpert`). |
+
+Adding a new task is one subclass of `ManipulationTask` decorated with `@MANIPULATION_TASKS.register_module(name="my_task")`: implement `state_dim`, `act_dim`, `max_steps`, `success_threshold`, `model`, `data`, `reset`, `step`, `state`, `render`, `new_renderer`, `progress`, `prepare_expert`, and `expert_action`, then select `task: {kind: my_task}` in YAML without touching the pipeline, trunk sizing, collector, or rollout visualizer.
+
 ## Judge models
 
 The model id is resolved through `VLM_MODELS` (`reward/vlm_models.py`), so a config can

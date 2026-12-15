@@ -34,6 +34,7 @@ class StreamingRobotDataset(IterableDataset):
         self.cfg = config
         self.repo_id = config.resolved_repo_id()
         self.img_transform = build_image_transform(config.img_size, config.img_mean, config.img_std)
+        self._token_cache: dict[tuple[str, str], tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
         self._setup_tokenizer(tokenizer)
 
     def _setup_tokenizer(self, tokenizer: Any) -> None:
@@ -132,14 +133,22 @@ class StreamingRobotDataset(IterableDataset):
         labels[attention_mask == 0] = -100
         return input_ids, attention_mask, labels
 
+    def _tokenise_cached(self, user_body: str, assistant_body: str) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Cache tokenized prompts across frames/clips with identical text."""
+        key = (user_body, assistant_body)
+        cached = self._token_cache.get(key)
+        if cached is not None:
+            return cached
+        value = self._tokenise(user_body, assistant_body)
+        if len(self._token_cache) < 2048:
+            self._token_cache[key] = value
+        return value
+
     def _episode_windows(self, episode_rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         length = len(episode_rows)
         if length == 0:
             return
-        frames = [self._decode_image(r["image_jpeg"]) for r in episode_rows]
-        states = np.stack([self._fit_vector(r["observation_state"], self.cfg.state_dim) for r in episode_rows])
-        actions_all = np.stack([self._fit_vector(r["action"], self.cfg.action_dim) for r in episode_rows])
-        n, p, stride = self.cfg.num_sample_frames, self.cfg.num_predict_frames, self.cfg.frame_stride
+        n, p, stride = self.cfg.num_sample_frames, self.cfg.num_predict_frames, max(1, self.cfg.frame_stride)
 
         if self.cfg.all_moments:
             anchors = list(range(length))
@@ -151,11 +160,22 @@ class StreamingRobotDataset(IterableDataset):
         def clamp(idx: int) -> int:
             return max(0, min(idx, length - 1))
 
+        needed: set[int] = set()
+        for t in anchors:
+            for j in range(n):
+                needed.add(clamp(t - (n - 1 - j) * stride))
+            for j in range(p):
+                needed.add(clamp(t + (j + 1) * stride))
+        frame_map = {idx: self._decode_image(episode_rows[idx]["image_jpeg"]) for idx in sorted(needed)}
+
+        states = np.stack([self._fit_vector(r["observation_state"], self.cfg.state_dim) for r in episode_rows])
+        actions_all = np.stack([self._fit_vector(r["action"], self.cfg.action_dim) for r in episode_rows])
+
         for t in anchors:
             hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
             fut_idx = [clamp(t + (j + 1) * stride) for j in range(p)]
-            images = torch.stack([frames[i] for i in hist_idx])
-            future_frames = torch.stack([frames[i] for i in fut_idx])
+            images = torch.stack([frame_map[i] for i in hist_idx])
+            future_frames = torch.stack([frame_map[i] for i in fut_idx])
 
             act_slice = actions_all[t : t + self.cfg.action_horizon]
             if len(act_slice) == 0:
@@ -178,7 +198,7 @@ class StreamingRobotDataset(IterableDataset):
 
             task = str(episode_rows[t].get("task") or "robot manipulation")
             user_body, asst_body = self._build_text(task, images.size(0), action_text)
-            input_ids, attention_mask, labels = self._tokenise(user_body, asst_body)
+            input_ids, attention_mask, labels = self._tokenise_cached(user_body, asst_body)
 
             yield {
                 "images": images,
@@ -218,16 +238,30 @@ class StreamingRobotDataset(IterableDataset):
             ) from exc
 
         logger.info(
-            "streaming {} [stage={}] (rank {}, worker {})",
+            "streaming {} [stage={}] (rank {}, worker {}/{})",
             self.repo_id,
             self.cfg.stage,
             rank,
-            worker,
+            worker + 1,
+            workers,
         )
 
+        shard_filtered = False
+        if parts > 1 and getattr(stream, "n_shards", 1) >= parts:
+            from datasets.distributed import split_dataset_by_node
+
+            stream = split_dataset_by_node(stream, rank=part, world_size=parts)
+            shard_filtered = True
+
+        worker_limit = None
+        if self.cfg.max_samples is not None:
+            worker_limit = self.cfg.max_samples // parts + (1 if part < (self.cfg.max_samples % parts) else 0)
+            if worker_limit == 0:
+                return
+
         yielded = 0
-        limit = self.cfg.max_samples
         current_ep: int | None = None
+        ep_ordinal = 0
         ep_rows: list[dict[str, Any]] = []
 
         for row in stream:
@@ -235,20 +269,21 @@ class StreamingRobotDataset(IterableDataset):
             if current_ep is None:
                 current_ep = ep_idx
             if ep_idx != current_ep:
-                for sample in self._episode_windows(ep_rows):
-                    if limit is not None and yielded >= limit:
-                        return
-                    if yielded % parts == part:
+                if shard_filtered or ep_ordinal % parts == part:
+                    for sample in self._episode_windows(ep_rows):
+                        if worker_limit is not None and yielded >= worker_limit:
+                            return
                         yield sample
-                    yielded += 1
+                        yielded += 1
                 ep_rows = []
+                ep_ordinal += 1
                 current_ep = ep_idx
-            ep_rows.append(row)
+            if shard_filtered or ep_ordinal % parts == part:
+                ep_rows.append(row)
 
-        if ep_rows:
+        if ep_rows and (shard_filtered or ep_ordinal % parts == part):
             for sample in self._episode_windows(ep_rows):
-                if limit is not None and yielded >= limit:
+                if worker_limit is not None and yielded >= worker_limit:
                     return
-                if yielded % parts == part:
-                    yield sample
+                yield sample
                 yielded += 1

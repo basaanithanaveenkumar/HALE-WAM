@@ -1,4 +1,4 @@
-"""Configuration for per-robot Hugging Face streaming datasets."""
+"""Configuration for per-robot and LIBERO Hugging Face streaming datasets."""
 
 from __future__ import annotations
 
@@ -8,17 +8,37 @@ ROBOT_DEFAULT_REPOS: dict[str, str] = {
     "aloha": "naveenkumarbasaanitha/hale-wam-aloha",
     "g1": "naveenkumarbasaanitha/hale-wam-g1",
     "droid": "naveenkumarbasaanitha/hale-wam-droid",
+    "libero": "HuggingFaceVLA/libero",
+    "libero_all": "HuggingFaceVLA/libero",
+    "libero_spatial": "lerobot/libero_spatial_image",
+    "libero_object": "lerobot/libero_object_image",
+    "libero_goal": "lerobot/libero_goal_image",
+    "libero_10": "lerobot/libero_10_image",
+    "libero_100": "HuggingFaceVLA/libero",
+    "libero_pi": "physical-intelligence/libero",
+}
+
+LIBERO_SUITE_REPOS: dict[str, str] = {
+    "all": "HuggingFaceVLA/libero",
+    "spatial": "lerobot/libero_spatial_image",
+    "object": "lerobot/libero_object_image",
+    "goal": "lerobot/libero_goal_image",
+    "10": "lerobot/libero_10_image",
+    "100": "HuggingFaceVLA/libero",
+    "pi": "physical-intelligence/libero",
 }
 
 
 @dataclass
 class HFStreamingConfig:
-    """Settings for :class:`StreamingRobotDataset`."""
+    """Settings for :class:`StreamingRobotDataset`, :class:`StreamingEgocentricDataset`, and :class:`StreamingLiberoDataset`."""
 
     repo_id: str | None = None
     robot: str = "aloha"
     stage: str = "pretrain"  # pretrain | midtrain | finetune
     streaming: bool = True
+    libero_suite: str = "all"  # all | spatial | object | goal | 10 | 100 | pi
+    include_wrist_camera: bool = True
 
     img_size: int = 224
     max_seq_len: int = 256
@@ -32,6 +52,8 @@ class HFStreamingConfig:
     max_samples: int | None = 2000
     shuffle_buffer: int = 256
     seed: int = 42
+    prefetch_factor: int = 2
+    persistent_workers: bool = True
 
     action_tokens: bool = False
     action_token_bins: int = 256
@@ -46,7 +68,10 @@ class HFStreamingConfig:
     turn_end: str = "<|im_end|>\n"
 
     def resolved_repo_id(self) -> str:
-        """Return explicit ``repo_id`` or the per-robot public HF dataset repo."""
+        """Return explicit ``repo_id`` or the per-robot / LIBERO suite public HF dataset repo."""
         if self.repo_id:
             return self.repo_id
+        if self.robot == "libero" or self.robot.startswith("libero_"):
+            suite_key = self.libero_suite if self.robot == "libero" else self.robot.removeprefix("libero_")
+            return LIBERO_SUITE_REPOS.get(suite_key, ROBOT_DEFAULT_REPOS.get(self.robot, LIBERO_SUITE_REPOS["all"]))
         return ROBOT_DEFAULT_REPOS.get(self.robot, ROBOT_DEFAULT_REPOS["aloha"])
