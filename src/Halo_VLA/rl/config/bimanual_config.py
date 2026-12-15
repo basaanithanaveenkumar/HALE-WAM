@@ -19,6 +19,7 @@ class BimanualConfig(StrictModel):
     """Scene, environment and the settings of every stage."""
 
     variant: str = "bimanual_rl"
+    bc_warm_start: bool = False  # Direct RL by default; pass --ckpt or set bc_warm_start=true to warm-start
     scene: SceneConfig = Field(default_factory=SceneConfig)
     env: EnvConfig = Field(default_factory=EnvConfig)
     datagen: DatagenConfig = Field(default_factory=DatagenConfig)

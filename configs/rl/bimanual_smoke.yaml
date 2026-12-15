@@ -1,6 +1,7 @@
 # Tiny run that only checks every stage works; the policy it makes is not meaningful.
 #   hale-wam-bimanual demos --config configs/rl/bimanual_smoke.yaml
 variant: bimanual_rl_smoke
+bc_warm_start: false
 scene:
   model_path: ext_pkgs/mujoco_menagerie/aloha/scene.xml
 env:

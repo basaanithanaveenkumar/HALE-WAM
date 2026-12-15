@@ -187,3 +187,25 @@ def test_custom_registered_task_runs_full_pipeline_with_custom_dims(tmp_path, to
         assert before.episodes == after.episodes == 2
     finally:
         MANIPULATION_TASKS.module_dict.pop(custom_name, None)
+
+
+def test_direct_rl_runs_without_bc_warm_start(tmp_path, tokenizer, fake_vlm, monkeypatch):
+    """By default bc_warm_start=False: cli.vlm_ppo.run('all', ...) skips BC and runs RL directly."""
+    from Halo_VLA.cli.vlm_ppo import run as vlm_ppo_run
+
+    cfg = tiny_config(tmp_path, judge="sim_height")
+    assert cfg.bc_warm_start is False
+    called_pretrain = False
+
+    def _forbid_pretrain(_self):
+        nonlocal called_pretrain
+        called_pretrain = True
+        raise AssertionError("BC pretrain() must not be called when bc_warm_start=False")
+
+    monkeypatch.setattr(VlmPpoPipeline, "pretrain", _forbid_pretrain)
+    vlm_ppo_run("all", cfg)
+    assert called_pretrain is False
+    assert not Path(cfg.pretrain.checkpoint).exists()
+    assert Path(cfg.ppo.checkpoint).is_file()
+    assert (tmp_path / "quadrant.gif").is_file()
+    assert (tmp_path / "rollout_task.gif").is_file()

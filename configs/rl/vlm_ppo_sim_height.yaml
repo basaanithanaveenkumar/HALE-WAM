@@ -1,6 +1,7 @@
 # Control run: the same PPO, rewarded by the true bar height instead of a VLM.
 variant: vlm_ppo_sim_height
 algorithm: ppo
+bc_warm_start: false
 output_dir: outputs/vlm_ppo/sim_height
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

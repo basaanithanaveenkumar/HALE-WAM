@@ -199,7 +199,7 @@
 
         <div class="card table-card" style="margin-top:22px">
           <p class="kicker">Stage 4 · Closed-Loop MuJoCo RL Post-Training</p>
-          <h3>Behavior Cloning Warm-Start → Clipped PPO / VLM Reward Ablations</h3>
+          <h3>Direct RL Fine-Tuning · Clipped PPO / VLM Reward Ablations</h3>
           <table>
             <thead>
               <tr>
@@ -262,7 +262,7 @@
           <li><b>01</b><h3>Egocentric Pretrain</h3><p>Streams human hand manipulation (<code>egodex_rfm</code>) to train language CE and 4-step MeanFlow DiT without action labels.</p></li>
           <li><b>02</b><h3>Sim Midtrain</h3><p>Grounds flow-matching action chunks with MuJoCo depth and kinematics via <code>depth_action_consistency</code>.</p></li>
           <li><b>03</b><h3>Robot &amp; LIBERO SFT</h3><p>Adapts LoRA weights and <code>TPVFormer</code> projectors to <code>aloha</code>, <code>g1</code>, or all 6 <code>libero</code> suites with multi-worker streaming.</p></li>
-          <li><b>04</b><h3>Stabilized PPO</h3><p>BC warm-start + clipped PPO (<code>baseline_score=0.0</code>, tight <code>initial_std</code>, <code>target_kl</code>, 5-iter critic warm-up).</p></li>
+          <li><b>04</b><h3>Stabilized PPO</h3><p>Direct closed-loop clipped PPO without a BC warm-start in RL (<code>bc_warm_start: false</code>, <code>baseline_score=0.0</code>, tight <code>initial_std</code>, <code>target_kl</code>, 5-iter critic warm-up).</p></li>
         </ol>
         <div class="comparison">
           <figure class="card demo">
@@ -301,7 +301,7 @@ cd HALE-WAM &amp;&amp; uv sync
 
 make master ROBOT=aloha         # Stage 1 pretrain -&gt; Stage 2 midtrain -&gt; Stage 3 finetune
 uv run --no-sync hale-wam-train --config configs/robots/libero_finetune.yaml --libero_suite spatial
-make vlm-ppo-solve              # Stabilized BC -&gt; PPO on ALOHA Bar-Lift (+ 3 default GIFs)
+make vlm-ppo-solve              # Direct stabilized VLM-PPO on ALOHA Bar-Lift (+ 3 default GIFs, no BC warm-start)
 uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
 uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml</code></pre>
       </div>

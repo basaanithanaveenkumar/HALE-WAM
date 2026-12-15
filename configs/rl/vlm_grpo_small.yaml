@@ -2,6 +2,7 @@
 #   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_grpo_small.yaml
 variant: vlm_grpo_small
 algorithm: grpo
+bc_warm_start: false
 output_dir: outputs/vlm_grpo_small
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml
