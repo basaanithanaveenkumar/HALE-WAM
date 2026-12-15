@@ -99,11 +99,13 @@ def test_bimanual_actor_renders_three_default_gifs(tmp_path):
     from Halo_VLA.simulation.config.scene_config import SceneConfig
 
     actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
+    bc_actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
     written = EpochVisualizer(gif_width=480).render_bimanual_actor(
         tmp_path,
         actor,
         SceneConfig(),
         EnvConfig(),
+        bc_actor=bc_actor,
         max_steps=8,
         every=2,
         model_name="Test PPO",
