@@ -2,5 +2,5 @@
 inherits: vlm_ppo.yaml
 variant: vlm_ppo_sim_height
 output_dir: outputs/vlm_ppo/sim_height
-judge: {name: sim_height}
+judge: {name: sim_height, baseline_score: 0.0, progress_weight: 2.0}
 ppo: {checkpoint: outputs/vlm_ppo/sim_height/ppo.pt}
