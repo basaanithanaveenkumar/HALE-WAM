@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from Halo_VLA.visualization.showcase import palette as color
 from Halo_VLA.visualization.showcase.canvas import Canvas, curve
+from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo
 from Halo_VLA.visualization.showcase.frame_state import ACT, IMAGINE, OBSERVE, WRITE, FrameState
 from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
 from Halo_VLA.visualization.showcase.token_layout import TokenLayout as At
@@ -12,11 +13,15 @@ from Halo_VLA.visualization.showcase.token_layout import TokenLayout as At
 class Wiring:
     """Draws every connection; a wire in use is solid and carries a moving dot."""
 
+    def __init__(self, info: DecoderInfo | None = None) -> None:
+        self.info = info or DecoderInfo()
+
     def draw(self, canvas: Canvas, moment: ShowcasePrediction, state: FrameState) -> None:
         """Draw the wires of this moment."""
         encoder_right = At.ENCODER_X + At.ENCODER_WIDTH
         decoder_right = At.DECODER_X + At.DECODER_WIDTH - 12
         head_right = At.HEAD_X + At.HEAD_WIDTH
+        head_mid = At.HEAD_X + At.HEAD_WIDTH / 2
         observing, imagining, acting = state.phase == OBSERVE, state.phase == IMAGINE, state.phase == ACT
         # 1. Inputs -> encoders -> token rows of the decoder.
         wires = [
@@ -45,6 +50,20 @@ class Wiring:
             wires.append(((head_right, At.ACTION_ROW), (At.RIGHT_EDGE, At.CHART_Y), color.ACTION, acting))
         for start, end, signal, active in wires:
             self._wire(canvas, curve(start, end), signal, active, state.flow)
+        # 2b. Depth-action FK consistency bridge OR Dual-System <ACT> bridge.
+        if self.info.depth_action_consistency and moment.future and moment.true_actions is not None:
+            edge = At.HEAD_X - 14
+            path_from_world = (
+                self._straight((At.HEAD_X, At.WORLD_Y + At.WORLD_HEIGHT - 16), (edge, At.WORLD_Y + At.WORLD_HEIGHT - 16))
+                + self._straight((edge, At.WORLD_Y + At.WORLD_HEIGHT - 16), (edge, 718))
+                + self._straight((edge, 718), (At.HEAD_X, 718))
+            )
+            self._wire(canvas, path_from_world, color.GREEN, imagining or acting, state.flow)
+            path_to_action = self._straight((head_mid, 770), (head_mid, At.ACTION_Y))
+            self._wire(canvas, path_to_action, color.GREEN, acting, state.flow)
+        elif self.info.kind == "dual_system" and moment.true_actions is not None:
+            self._wire(canvas, self._straight((decoder_right, At.ACTION_ROW), (At.HEAD_X, 714)), color.ACTION, acting, state.flow)
+            self._wire(canvas, self._straight((head_mid, 762), (head_mid, At.ACTION_Y)), color.ACTION, acting, state.flow)
         # 3. The frame before: the newest observed picture, then each predicted one, goes to the DiT.
         if moment.future:
             middle = At.HEAD_X + At.HEAD_WIDTH / 2
