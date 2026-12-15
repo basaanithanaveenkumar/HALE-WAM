@@ -25,11 +25,12 @@ class FilmWriter:
     """
 
     def __init__(self, gif_width: int = 1380, fps: int = 20, video: bool = True,
-                 webp: bool = False) -> None:
+                 webp: bool = False, webp_quality: int = 100) -> None:
         self.gif_width = gif_width
         self.fps = fps
         self.video = video
         self.webp = webp
+        self.webp_quality = webp_quality
 
     def save(self, frames: Iterable[tuple[Image.Image, int]], path: Path) -> float:
         """Write ``path`` with the suffixes ``.gif``, ``.mp4`` and ``.webp``; returns the length in seconds."""
@@ -71,8 +72,18 @@ class FilmWriter:
         return None
 
     def _save_webp(self, frames: list[Image.Image], durations: list[int], path: Path) -> None:
-        """Every pixel as drawn: true colour, no dithering, no scaling."""
-        frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, lossless=True)
+        """Save animated WebP at full 1840 px resolution (lossless at quality=100, else high-quality lossy)."""
+        lossless = self.webp_quality >= 100
+        frames[0].save(
+            path,
+            save_all=True,
+            append_images=frames[1:],
+            duration=durations,
+            loop=0,
+            lossless=lossless,
+            quality=min(100, self.webp_quality),
+            method=4,
+        )
 
     def _save_gif(self, frames: list[Image.Image], durations: list[int], path: Path) -> None:
         """One shared palette from sample frames and the diagram's own colours, so nothing flickers."""

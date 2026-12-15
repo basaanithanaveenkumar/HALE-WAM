@@ -39,6 +39,20 @@ Real model output at training step 8,000 of 8,000, overfitting a single DROID ep
 it was trained on. Only predictions are shown, and the future frames still have blocky patches.
 It is an illustration, not a benchmark.
 
+### Architecture Animations (With Omni, Without Omni, Depth Consistency, MoT, Dual-System)
+
+Every supported HALE-WAM architecture variant can also be rendered via `hale-wam-showcase --config <yaml> --webp` (shown below over MuJoCo ALOHA `TransferTask` rollouts; interactive tabs live on the [project page](https://basaanithanaveenkumar.github.io/HALE-WAM/#model)):
+
+| Architecture | Config | Walkthrough Animation |
+|---|---|---|
+| **Without Omni · TPVFormer 3-D Tri-Planes** (`FastViT-T8` + `xy/xz/yz` projectors + `LFM3-1.7B` LoRA + `<act_*>`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Without Omni TPVFormer](assets/hale_wam_without_omni_tpv.webp)](assets/hale_wam_without_omni_tpv.webp) |
+| **Without Omni · Plain 2-D MLP** (`FastViT-T8` + single projector + `LFM3-1.7B` LoRA) | [`configs/examples/lfm3_fastvit_t8.yaml`](configs/examples/lfm3_fastvit_t8.yaml) | [![Without Omni 2-D MLP](assets/hale_wam_without_omni_2d.webp)](assets/hale_wam_without_omni_2d.webp) |
+| **With Omni · Native (`LFM3-Omni-2B`, No Lifting)** (`vision_tower -> native multi_modal_projector`) | [`configs/examples/omni.yaml`](configs/examples/omni.yaml) | [![With Omni Native](assets/hale_wam_omni.webp)](assets/hale_wam_omni.webp) |
+| **With Omni + Pre-Projector 3-D Lifting** (`Omni vision_tower -> BEVFormer -> native projector`) | [`configs/examples/omni_lift.yaml`](configs/examples/omni_lift.yaml) | [![With Omni Lift](assets/hale_wam_omni_lift.webp)](assets/hale_wam_omni_lift.webp) |
+| **With Depth-Action Consistency** (`MeanFlow RGB+Depth+Norm DiT` + `SE(3) FK Depth-Warp Loop`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Depth Action Consistency](assets/hale_wam_depth_consistency.webp)](assets/hale_wam_depth_consistency.webp) |
+| **Mixture of Transformers (MoT)** (`3 experts: context · world · action`) | [`configs/examples/mot.yaml`](configs/examples/mot.yaml) | [![Mixture of Transformers](assets/hale_wam_mot.webp)](assets/hale_wam_mot.webp) |
+| **Dual-System VLA** (`System 2 VLM -> <ACT> latent -> System 1 Flow Policy`) | [`configs/dual_system/basic.yaml`](configs/dual_system/basic.yaml) | [![Dual-System VLA](assets/hale_wam_dual_system.webp)](assets/hale_wam_dual_system.webp) |
+
 ## Why it is interesting
 
 | | |
