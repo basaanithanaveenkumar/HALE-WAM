@@ -76,6 +76,8 @@ def _mean_lifting_metrics(frame_metrics: list[dict[str, torch.Tensor]]) -> dict[
 
 
 class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
+    """Unified Vision-Language-Action + MeanFlow World-Action Model backbone."""
+
     def __init__(self, config: HaloVLMConfig | None = None, **kwargs):
         super().__init__()
         if config is None:

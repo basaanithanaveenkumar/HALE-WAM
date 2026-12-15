@@ -10,7 +10,7 @@ HALE-WAM extends the Hale-VLA design with a **flow-matching action decoder** and
 (`src/Halo_VLA/models/halo_vla/halo_vlm.py`), configured by `HaloVLMConfig`
 (`config/model_config.py`).
 
-**Working rules:** follow `/CLAUDE.md` on every task.
+**Working rules:** follow `/CLAUDE.md` and `/GEMINI.md` on every task (Spec-Driven Development 5-question check, Simplicity First, Surgical Changes, Goal-Driven Execution, standalone YAML configs without `inherits:`, one class per file, and Blog post per topic on `project-page/blog/`).
 
 ## Environment
 

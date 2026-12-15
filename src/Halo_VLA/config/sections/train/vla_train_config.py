@@ -12,6 +12,8 @@ from .checkpoint_config import CheckpointConfig
 
 
 class VLATrainConfig(VLASection):
+    """Optimizer, schedule, precision, and checkpointing options under ``train``."""
+
     ARGS = {"epochs": "epochs", "batch_size": "batch_size", "lr": "lr", "weight_decay": "weight_decay",
             "grad_clip": "grad_clip", "grad_accum_steps": "grad_accum_steps",
             "action_loss_weight": "action_loss_weight", "resume": "resume", "nproc": "nproc",

@@ -6,6 +6,8 @@ from Halo_VLA.config.sections.base import VLASection
 
 
 class VLAVizConfig(VLASection):
+    """Per-step and per-epoch visualization toggles under ``viz``."""
+
     ARGS = {
         "every_n_steps": "vis_every",
         "max_videos": "vis_max_videos",

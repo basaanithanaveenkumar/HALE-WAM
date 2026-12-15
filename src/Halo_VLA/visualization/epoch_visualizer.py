@@ -132,15 +132,27 @@ class EpochVisualizer:
                     states=st,
                     image_mask=im_mask,
                 )
-                if getattr(model, "meanflow_visual_predictor", None) is not None and ctx is not None:
+                vp = getattr(model, "meanflow_visual_predictor", None)
+                if vp is not None and ctx is not None:
                     sampled = sample_frames_with_steps(
-                        model.meanflow_visual_predictor,
+                        vp,
                         ctx,
                         last_observed_frame(images, im_mask),
                         num_frames=model.config.num_visual_predict_frames,
                         queries=queries,
+                        show_depth=vp.targets.has_depth,
                     )
                     imagined = [to_rgb(f) for f in sampled[-1][0]]
+                elif vp is not None and vp.targets.has_depth and hasattr(model, "predict_n_depth_futures"):
+                    depth_out = model.predict_n_depth_futures(
+                        images,
+                        visual_context_emb=ctx,
+                        num_frames=model.config.num_visual_predict_frames,
+                        world_video_query_hiddens=queries,
+                        image_mask=im_mask,
+                    )
+                    if "depth" in depth_out:
+                        imagined = [to_rgb(f) for f in depth_out["depth"][0, 0]]
                 if act_h is not None and hasattr(model, "sample_actions"):
                     pred = model.sample_actions(act_h)
                     if pred is not None and pred.size(-1) >= 14:
@@ -171,6 +183,8 @@ class EpochVisualizer:
         model_name: str,
         *,
         amp_dtype: torch.dtype | None = None,
+        stage_label: str = "PRETRAIN",
+        step_with_model: bool | None = None,
     ) -> tuple[EpisodeRecording, BimanualEnv]:
         del batch  # Batch goes to BatchQuadrantFilm; ModelViewFilm & TaskFilm roll out coherent MuJoCo frames.
         instruction = "Carry the orange bar from the black stand to the blue stand."
@@ -180,12 +194,13 @@ class EpochVisualizer:
         renderer = mujoco.Renderer(env.model, 224, 224)
         ctrl_lo = env.model.actuator_ctrlrange[:, 0]
         ctrl_hi = env.model.actuator_ctrlrange[:, 1]
+        use_model_ctrl = step_with_model if step_with_model is not None else (stage_label.upper() != "PRETRAIN")
 
         frames, positions, states, expert_cmds = [], [], [], []
         active_chunk: np.ndarray | None = None
         active_chunk_start = 0
         replan_records: list[tuple[int, list[np.ndarray], list[np.ndarray] | None, str | None, np.ndarray | None]] = []
-        mid_step = max(1, self.rollout_steps // 2)
+        replan_steps = {0, max(1, self.rollout_steps // 3), max(2, (2 * self.rollout_steps) // 3)}
         try:
             for t in range(self.rollout_steps):
                 renderer.update_scene(env.data, camera="overhead_cam")
@@ -203,16 +218,16 @@ class EpochVisualizer:
                 exp_target = expert.control_at(t * env.config.policy_dt).astype(np.float32)
                 expert_cmds.append(exp_target)
 
-                if t in (0, mid_step):
+                if t in replan_steps:
                     imagined, reply, pred_chunk = self._query_model_on_scene(
                         model, tokenizer, frames[-3:], st_now, instruction, device, amp_dtype=amp_dtype
                     )
-                    if pred_chunk is not None:
+                    if use_model_ctrl and pred_chunk is not None:
                         active_chunk = np.clip(pred_chunk, ctrl_lo, ctrl_hi)
                         active_chunk_start = t
                     replan_records.append((t, frames[-3:], imagined, reply, pred_chunk))
 
-                if active_chunk is not None and (t - active_chunk_start) < len(active_chunk):
+                if use_model_ctrl and active_chunk is not None and (t - active_chunk_start) < len(active_chunk):
                     cmd = active_chunk[t - active_chunk_start]
                 else:
                     cmd = exp_target
@@ -265,7 +280,14 @@ class EpochVisualizer:
             return
         try:
             rec, _ = self._build_recording(
-                model, tokenizer, batch, torch.device(device), model_name, amp_dtype=amp_dtype
+                model,
+                tokenizer,
+                batch,
+                torch.device(device),
+                model_name,
+                amp_dtype=amp_dtype,
+                stage_label="INIT",
+                step_with_model=True,
             )
             self._baseline_recording = rec
         except Exception as exc:
@@ -295,7 +317,13 @@ class EpochVisualizer:
         dev = torch.device(device)
         try:
             rec, env = self._build_recording(
-                model, tokenizer, batch, dev, model_name, amp_dtype=amp_dtype
+                model,
+                tokenizer,
+                batch,
+                dev,
+                model_name,
+                amp_dtype=amp_dtype,
+                stage_label=stage_label,
             )
         except Exception as exc:
             logger.warning("skipping MuJoCo rollout visualizations ({})", exc)

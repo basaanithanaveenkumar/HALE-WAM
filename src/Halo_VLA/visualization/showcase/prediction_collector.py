@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch
 
+from Halo_VLA.data_gen.geometry_encoding import depth_to_display
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
@@ -87,20 +88,32 @@ class PredictionCollector:
 
     def _sample_frames(self, batch, index, images, ids, mask, states, image_mask, steps):
         """``(sampling path per frame, recorded frames)``; both empty without a world model."""
-        recorded = batch.get("future_frames")
-        if self.model.meanflow_visual_predictor is None or recorded is None:
+        recorded_rgb = batch.get("future_frames")
+        recorded_geom = batch.get("future_geometry")
+        vp = self.model.meanflow_visual_predictor
+        if vp is None or (recorded_rgb is None and recorded_geom is None):
             return [], []
+        num_frames = (recorded_rgb if recorded_rgb is not None else recorded_geom).shape[1]
         _, _, context_embedding, queries = self.model(
             images=images, input_ids=ids, attention_mask=mask, states=states, image_mask=image_mask
         )
+        if context_embedding is None:
+            context_embedding = self.model.encode_visual_context_from_past_vit(images, image_mask=image_mask)
         snapshots = sample_frames_with_steps(
-            self.model.meanflow_visual_predictor,
+            vp,
             context_embedding,
             last_observed_frame(images, image_mask),
-            num_frames=recorded.shape[1],
+            num_frames=num_frames,
             num_steps=steps,
             queries=queries,
+            show_depth=vp.targets.has_depth,
         )
         frames = snapshots[0].shape[1]
         sampling = [[to_rgb(snapshot[0, f]) for snapshot in snapshots] for f in range(frames)]
-        return sampling, [to_rgb(recorded[index, f]) for f in range(frames)]
+        if vp.targets.has_depth and not vp.targets.has_rgb and recorded_geom is not None:
+            mean, std = vp.config.img_mean, vp.config.img_std
+            gt_vis = [to_rgb(depth_to_display(recorded_geom[index : index + 1, f, :1], mean, std)[0]) for f in range(frames)]
+            return sampling, gt_vis
+        if recorded_rgb is not None:
+            return sampling, [to_rgb(recorded_rgb[index, f]) for f in range(frames)]
+        return sampling, []

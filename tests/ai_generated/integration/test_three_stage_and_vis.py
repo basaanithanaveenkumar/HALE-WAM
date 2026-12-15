@@ -157,5 +157,84 @@ def test_pretrain_epoch_visualizer_renders_quadrant_and_2x2_rollouts_without_act
     assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= names
     with Image.open(tmp_path / "rollout_model_view.gif") as mv_gif:
         assert mv_gif.width > mv_gif.height  # 4-panel Policy rollout (1280x960 scaled)
+        assert getattr(mv_gif, "n_frames", 1) > 1
     with Image.open(tmp_path / "rollout_task.gif") as task_gif:
         assert task_gif.height > task_gif.width  # 2x2 Before-vs-After Pretrain comparison
+        assert getattr(task_gif, "n_frames", 1) > 1
+    with Image.open(tmp_path / "quadrant.gif") as q_gif:
+        assert getattr(q_gif, "n_frames", 1) > 1
+
+
+@pytest.mark.skipif(not (ALOHA_XML.is_file() or ALT_XML.is_file()), reason="ALOHA XML missing")
+def test_pretrain_depth_world_model_animates_all_three_gifs(tmp_path):
+    """Depth world model pretraining animates quadrant, model view, and 2x2 task rollouts."""
+    from PIL import Image
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained("HuggingFaceTB/cosmo2-tokenizer")
+    cfg = HaloVLMConfig(
+        emb_dim=64,
+        img_size=32,
+        patch_size=16,
+        vit_num_layers=1,
+        vit_num_heads=4,
+        vit_mlp_dim=64,
+        dec_num_layers=1,
+        dec_num_heads=4,
+        dec_mlp_dim=64,
+        use_moe=False,
+        enable_visual_dit=True,
+        world_model_targets=("depth",),
+        dit_hidden_size=64,
+        dit_depth=1,
+        dit_num_heads=4,
+        dit_patch_size=8,
+        dit_num_sample_steps=2,
+        num_visual_predict_frames=2,
+        action_dim=14,
+        state_dim=14,
+        action_chunk_size=16,
+        action_hidden_dims=(64, 32),
+        state_hidden_dims=(32, 64),
+        flow_hidden_dim=128,
+        flow_time_embed_dim=32,
+        depth_action_consistency_enabled=False,
+        gradient_checkpointing=False,
+    )
+    tokenizer.add_special_tokens(
+        {"additional_special_tokens": ["<image>", "<state>", "<halo_action>", "<halo_world_video>"]}
+    )
+    cfg.image_token_id = tokenizer.convert_tokens_to_ids("<image>")
+    cfg.state_token_id = tokenizer.convert_tokens_to_ids("<state>")
+    cfg.action_token_id = tokenizer.convert_tokens_to_ids("<halo_action>")
+    cfg.world_video_token_id = tokenizer.convert_tokens_to_ids("<halo_world_video>")
+    cfg.vocab_size = max(cfg.vocab_size, len(tokenizer))
+    model = HaloVLM(cfg).eval()
+    prompt = "<|im_start|>user\n<image> <image> <image> <state> Sort beads.<|im_end|>\n<|im_start|>assistant\n<halo_world_video><|im_end|>"
+    enc = tokenizer(prompt, return_tensors="pt")
+    batch = {
+        "images": torch.randn(1, 3, 3, 32, 32),
+        "image_mask": torch.ones(1, 3, dtype=torch.long),
+        "input_ids": enc["input_ids"],
+        "attention_mask": enc["attention_mask"],
+        "states": torch.zeros(1, 1, cfg.state_dim),
+        "actions": torch.zeros(1, cfg.action_chunk_size, cfg.action_dim),
+        "action_mask": torch.zeros(1, cfg.action_chunk_size, dtype=torch.long),
+        "future_geometry": torch.zeros(1, 2, 4, 32, 32),
+    }
+    viz = EpochVisualizer(gif_width=480, rollout_steps=6, max_new_tokens=4)
+    viz.capture_baseline(model=model, tokenizer=tokenizer, device="cpu", model_name="PretrainDepth")
+    written = viz.render_epoch(
+        tmp_path,
+        epoch=1,
+        global_step=4,
+        model=model,
+        tokenizer=tokenizer,
+        batch=batch,
+        device="cpu",
+        stage_label="PRETRAIN",
+    )
+    assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= {p.name for p in written}
+    for name in ("quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"):
+        with Image.open(tmp_path / name) as gif:
+            assert getattr(gif, "n_frames", 1) > 1, f"{name} is not animated"
