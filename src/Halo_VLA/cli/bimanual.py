@@ -69,16 +69,25 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
         with RolloutPool(config.scene, config.env, args.workers) as pool:
             logger.info("{}: {}", args.ckpt, Evaluator(pool, config.eval).evaluate(actor))
         if getattr(args, "vis", True):
+            bc_ckpt = Path(config.bc.checkpoint)
+            bc_actor = (
+                PolicyCheckpoint.load(bc_ckpt)[0]
+                if bc_ckpt.is_file() and Path(args.ckpt).resolve() != bc_ckpt.resolve()
+                else None
+            )
             EpochVisualizer().render_bimanual_actor(
                 Path(args.ckpt).parent,
                 actor,
                 config.scene,
                 config.env,
+                bc_actor=bc_actor,
                 seed=config.eval.first_seed,
                 model_name=f"HALE-WAM ({Path(args.ckpt).stem})",
             )
     else:
-        actor, critic = PolicyCheckpoint.load(args.ckpt or config.bc.checkpoint)
+        bc_path = args.ckpt or config.bc.checkpoint
+        actor, critic = PolicyCheckpoint.load(bc_path)
+        bc_actor, _ = PolicyCheckpoint.load(bc_path)
         log_module_parameters(actor, model_name="Actor (Bimanual RL)", logger_fn=logger)
         log_module_parameters(critic, model_name="Critic (Bimanual RL)", logger_fn=logger)
         workers = args.workers or config.ppo.workers
@@ -94,6 +103,7 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
                 actor,
                 config.scene,
                 config.env,
+                bc_actor=bc_actor,
                 seed=config.eval.first_seed,
                 model_name="HALE-WAM PPO",
             )
