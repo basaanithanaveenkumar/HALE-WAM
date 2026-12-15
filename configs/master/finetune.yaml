@@ -45,6 +45,7 @@ model:
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
+    lora_target: all
     lora_train_embeddings: true
     gradient_checkpointing: false
     attn_implementation: sdpa
@@ -114,6 +115,7 @@ train:
 data:
   dataset: hf_stream
   subset: interleave-temporal
+  template: auto
   num_workers: 4
   max_seq_len: 400
   max_samples: 2000

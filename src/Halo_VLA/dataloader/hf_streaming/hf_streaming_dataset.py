@@ -16,6 +16,7 @@ from torch.utils.data import IterableDataset, get_worker_info
 from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
 from Halo_VLA.dataloader.eo_dataset import build_image_transform
 from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.prompts import get_prompt_template
 
 from .hf_streaming_config import HFStreamingConfig
 
@@ -35,6 +36,7 @@ class StreamingRobotDataset(IterableDataset):
         self.repo_id = config.resolved_repo_id()
         self.img_transform = build_image_transform(config.img_size, config.img_mean, config.img_std)
         self._token_cache: dict[tuple[str, str], tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
+        self.prompt_template = get_prompt_template(config.prompt_template, llm_backbone=config.llm_backbone)
         self._setup_tokenizer(tokenizer)
 
     def _setup_tokenizer(self, tokenizer: Any) -> None:
@@ -106,32 +108,13 @@ class StreamingRobotDataset(IterableDataset):
         from Halo_VLA.config import HaloVLMConfig
 
         sys_prompt = HaloVLMConfig.system_prompt if hasattr(HaloVLMConfig, "system_prompt") else "You are a helpful robot assistant."
-        system_msg = f"{self.cfg.system_prefix}{sys_prompt}{self.cfg.turn_end}"
-        human_msg = f"{self.cfg.human_prefix}{user_body}{self.cfg.turn_end}"
-        asst_msg = f"{self.cfg.assistant_prefix}{assistant_body}{self.cfg.turn_end}"
-        full_text = system_msg + human_msg + asst_msg
-
-        enc = self.tokenizer(
-            full_text,
-            max_length=self.cfg.max_seq_len,
-            truncation=True,
-            padding=False,
-            return_tensors="pt",
+        return self.prompt_template.encode_supervised(
+            self.tokenizer,
+            user_body=user_body,
+            assistant_body=assistant_body,
+            system_prompt=sys_prompt,
+            max_seq_len=self.cfg.max_seq_len,
         )
-        input_ids = enc["input_ids"].squeeze(0)
-        attention_mask = enc["attention_mask"].squeeze(0)
-        labels = input_ids.clone()
-        prompt_text = system_msg + human_msg
-        prompt_ids = self.tokenizer(
-            prompt_text,
-            max_length=self.cfg.max_seq_len,
-            truncation=True,
-            add_special_tokens=False,
-        )["input_ids"]
-        n_mask = min(len(prompt_ids), labels.size(0))
-        labels[:n_mask] = -100
-        labels[attention_mask == 0] = -100
-        return input_ids, attention_mask, labels
 
     def _tokenise_cached(self, user_body: str, assistant_body: str) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Cache tokenized prompts across frames/clips with identical text."""

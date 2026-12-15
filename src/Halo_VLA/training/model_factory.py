@@ -63,10 +63,12 @@ class ModelFactory:
         config.llm_finetune = args.llm_finetune
         config.llm_lora_r, config.llm_lora_alpha = args.llm_lora_r, args.llm_lora_alpha
         config.llm_lora_dropout = args.llm_lora_dropout
+        config.llm_lora_target = getattr(args, "llm_lora_target", None)
         config.llm_lora_train_embeddings = not args.llm_freeze_embeddings
         config.llm_dtype = args.llm_dtype
         config.llm_gradient_checkpointing = args.llm_gradient_checkpointing
         config.llm_attn_implementation = args.llm_attn_implementation
+        config.prompt_template = getattr(args, "prompt_template", "auto")
         # 4. Dual system.
         config.dual_system = args.dual_system
         config.dual_system_options = parse_overrides(args.dual_system_option) or None

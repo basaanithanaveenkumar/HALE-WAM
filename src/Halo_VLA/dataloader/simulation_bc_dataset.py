@@ -142,6 +142,8 @@ def build_simulation_bc_dataloader(
     action_tokens: bool = True,
     action_token_bins: int = 256,
     action_token_steps: int | None = None,
+    prompt_template: str = "auto",
+    llm_backbone: str | None = None,
 ) -> DataLoader:
     """Build a MuJoCo ALOHA Behavior Cloning ``DataLoader`` for mid-training."""
     cfg = HFStreamingConfig(
@@ -157,6 +159,8 @@ def build_simulation_bc_dataloader(
         action_tokens=action_tokens,
         action_token_bins=action_token_bins,
         action_token_steps=action_token_steps,
+        prompt_template=prompt_template,
+        llm_backbone=llm_backbone,
     )
     return DataLoader(
         SimulationBCDataset(cfg, tokenizer=tokenizer),

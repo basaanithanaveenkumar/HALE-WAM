@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-import torch
-
 from Halo_VLA.config.tokens import get_all_custom_tokens
+from Halo_VLA.prompts import get_prompt_template
 
 
 class MomaPromptMixin:
@@ -73,67 +72,12 @@ class MomaPromptMixin:
     def _tokenise_turns(self, user_body: str, assistant_body: str):
         from Halo_VLA.config import HaloVLMConfig
 
-        # 1. Wrap the system, user and assistant turns in the chat template.
         model_cfg = HaloVLMConfig()
-        system_msg = (
-            f"{self.cfg.system_prefix}{model_cfg.system_prompt}{self.cfg.turn_end}"
+        tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
+        return tpl.encode_supervised(
+            self.tokenizer,
+            user_body=user_body,
+            assistant_body=assistant_body,
+            system_prompt=model_cfg.system_prompt,
+            max_seq_len=self.cfg.max_seq_len,
         )
-        human_msg = f"{self.cfg.human_prefix}{user_body}{self.cfg.turn_end}"
-        asst_msg = f"{self.cfg.assistant_prefix}{assistant_body}{self.cfg.turn_end}"
-        full_text = system_msg + human_msg + asst_msg
-
-        # 2. Tokenise.
-        encoding = self.tokenizer(
-            full_text,
-            max_length=self.cfg.max_seq_len,
-            truncation=True,
-            padding=False,
-            return_tensors="pt",
-        )
-        input_ids = encoding["input_ids"].squeeze(0)
-        attention_mask = encoding["attention_mask"].squeeze(0)
-        labels = input_ids.clone()
-
-        # Mask system + user spans (same heuristic as EODataset)
-        text_parts = [system_msg, human_msg, asst_msg]
-        role_is_assistant = [False, False, True]
-        labels = self._mask_non_assistant(full_text, text_parts, role_is_assistant, labels)
-        labels[attention_mask == 0] = -100
-        return input_ids, attention_mask, labels
-
-    def _mask_non_assistant(
-        self,
-        full_text: str,
-        text_parts: List[str],
-        role_is_assistant: List[bool],
-        labels: torch.Tensor,
-    ) -> torch.Tensor:
-        # For every non-assistant part, find its token range by tokenising the text before it
-        # and after it, then set those labels to -100 so the loss skips them.
-        cursor = 0
-        for part, is_assistant in zip(text_parts, role_is_assistant):
-            start_char = full_text.find(part, cursor)
-            if start_char == -1:
-                continue
-            end_char = start_char + len(part)
-            if not is_assistant:
-                prefix = full_text[:end_char]
-                prefix_ids = self.tokenizer(
-                    prefix,
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                start_prefix = full_text[:start_char]
-                start_ids = self.tokenizer(
-                    start_prefix,
-                    max_length=self.cfg.max_seq_len,
-                    truncation=True,
-                    add_special_tokens=False,
-                )["input_ids"]
-                tok_start = len(start_ids)
-                tok_end = len(prefix_ids)
-                if tok_end <= labels.numel():
-                    labels[tok_start:tok_end] = -100
-            cursor = end_char
-        return labels

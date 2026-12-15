@@ -38,7 +38,9 @@ class AiroaMomaConfig:
     )
     state_npy_subdir: str = "states"  # optional episode_XXXXXX.npy
 
-    # Conversation template (ChatML-style, matches EO dataloader)
+    # Conversation template (LLaMA-Factory style or legacy ChatML prefix defaults)
+    prompt_template: str = "auto"
+    llm_backbone: Optional[str] = None
     system_prefix: str = "<|im_start|>system\n"
     human_prefix: str = "<|im_start|>user\n"
     assistant_prefix: str = "<|im_start|>assistant\n"

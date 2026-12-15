@@ -9,6 +9,7 @@ import torch
 from Halo_VLA.inference.generation import generate
 from Halo_VLA.inference.model_loader import load_model
 from Halo_VLA.inference.preprocessing import get_tokenizer, preprocess_image
+from Halo_VLA.prompts import get_prompt_template
 
 
 # Interactive mode
@@ -31,9 +32,10 @@ def interactive(args):
     # 2. Zero robot state.
     states = torch.zeros(1, 1, config.state_dim, device=device)
 
-    # 3. System prompt.
-    sys_text = (
-        f"<|im_start|>system\n{config.system_prompt}<|im_end|>\n"
+    # 3. Conversation template.
+    prompt_tpl = get_prompt_template(
+        getattr(config, "prompt_template", "auto"),
+        llm_backbone=getattr(config, "llm_backbone", None),
     )
 
     # Interactive REPL: the banner and the replies are the command's output, so they go to stdout.
@@ -56,12 +58,11 @@ def interactive(args):
         if not user_input:
             continue
 
-        # a. Build the prompt and leave the assistant turn open.
+        # a. Build the prompt using the selected LLaMA-Factory template and leave assistant open.
         image_tags = " ".join(["<image>"] * N_img)
-        prompt = (
-            f"{sys_text}"
-            f"<|im_start|>user\n{image_tags} <state> {user_input}<|im_end|>\n"
-            f"<|im_start|>assistant\n"
+        prompt = prompt_tpl.build_generation_prompt(
+            system_prompt=config.system_prompt,
+            user_body=f"{image_tags} <state> {user_input}",
         )
 
         encoding = tokenizer(

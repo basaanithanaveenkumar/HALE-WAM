@@ -98,6 +98,7 @@ class HaloVLMConfig:
     llm_lora_r: int = 16
     llm_lora_alpha: int = 32
     llm_lora_dropout: float = 0.05
+    llm_lora_target: str | list[str] | None = None
     llm_lora_target_modules: list[str] | None = None
     # The VLA's special tokens (<image>, <halo_action>, <state>, <halo_world_video>) are new to
     # a pretrained vocabulary; their embeddings must be learned, so train embeddings by default.
@@ -106,6 +107,7 @@ class HaloVLMConfig:
     llm_gradient_checkpointing: bool = False
     llm_attn_implementation: str | None = "sdpa"   # Gemma 2/3/4: "eager" (logit soft-capping)
     llm_trust_remote_code: bool | None = None    # None = auto for LFM3 / custom models
+    prompt_template: str = "auto"                # LLaMA-Factory chat template ("auto", "lfm3", "llama3", ...)
 
     # Dual-system VLA (src/Halo_VLA/dual_system, docs/dual_system.md): "none" keeps the
     # single-system Halo-VLA. A preset - basic, lcb, dp_vla, hirt, robodual, dexvla, openhelix -
@@ -323,13 +325,16 @@ class HaloVLMConfig:
             if self.llm_trust_remote_code is not None
             else (self.llm_backbone in TRUST_REMOTE_CODE_BACKBONES)
         )
+        raw_targets = self.llm_lora_target_modules
+        if raw_targets is None and isinstance(self.llm_lora_target, list):
+            raw_targets = self.llm_lora_target
         return LLMBackboneConfig(
             name=self.llm_backbone,
             model_id=self.llm_model_id,
             checkpoint=self.llm_checkpoint,
             finetune=self.llm_finetune,
             lora=LoRASettings(r=self.llm_lora_r, alpha=self.llm_lora_alpha, dropout=self.llm_lora_dropout,
-                              target_modules=self.llm_lora_target_modules,
+                              target_modules=raw_targets,
                               train_embeddings=self.llm_lora_train_embeddings),
             dtype=self.llm_dtype,
             attn_implementation=self.llm_attn_implementation,

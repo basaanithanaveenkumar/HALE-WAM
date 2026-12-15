@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (16)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (18)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -150,6 +150,22 @@
               <small>Perception · 12 min</small>
               <b>Small SOTA vision encoders &amp; 2-D to 3-D lifting</b>
               FastViT-T8, SigLIP, DINOv2, InternViT-300M, all 8 Halos-lift modules, and rank/entropy telemetry.
+            </div>
+          </a>
+          <a class="post" href="./vision-encoder-variants/">
+            <img src="./vision-encoder-variants/figures/vision_variants_overview.webp" alt="HALE-WAM Vision Encoder Taxonomy across timm edge hybrids, HF foundation ViTs, and built-in ViT" loading="lazy">
+            <div class="body">
+              <small>Perception Part I · 12 min</small>
+              <b>Vision encoder variants &amp; sub-variants in HALE-WAM</b>
+              High-level taxonomy + core internals across FastViT RepMixer vs Stage-4 MHSA, ConvNeXt, EVA-02 RoPE, CLIP/DINOv2 CLS-drop, SigLIP2, and InternViT-300M.
+            </div>
+          </a>
+          <a class="post" href="./lifting-techniques/">
+            <img src="./lifting-techniques/figures/lifting_taxonomy_overview.webp" alt="Halos-lift Spatial Lifting Taxonomy across all 8 2D-to-3D architectures" loading="lazy">
+            <div class="body">
+              <small>Perception Part II · 14 min</small>
+              <b>All 8 spatial lifting techniques in Halos-lift &amp; HALE-WAM</b>
+              High-level families + core math for MLP-View, Simple-BEV, Depth-Warp, Lift-Splat, TIIM Polar Rays, BEVFormer, TPVFormer, and Alpamayo MipNeRF-360.
             </div>
           </a>
           <a class="post" href="./tpvformer-triplanes/">

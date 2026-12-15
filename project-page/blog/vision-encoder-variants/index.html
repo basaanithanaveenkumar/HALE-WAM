@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vision Encoder Variants &amp; Sub-Variants · HALE-WAM</title>
+  <meta name="description" content="Paper-by-paper breakdown of all HALE-WAM vision encoder families and sub-variants: FastViT-T8/SA12, ConvNeXt, EVA-02, DINOv2, CLIP, SigLIP/SigLIP2, InternViT-300M, and built-in ViT.">
+  <meta property="og:image" content="https://basaanithanaveenkumar.github.io/HALE-WAM/blog/vision-encoder-variants/figures/vision_variants_overview.webp">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Perception Part I · Architecture &amp; Sub-Variants</p>
+    <h1>Vision Encoder Variants &amp; Sub-Variants in <em>HALE-WAM</em></h1>
+    <p class="dek">From a 3.17M parameter mobile convolutional FastViT-T8 emitting 49 tokens to a 300M high-resolution InternViT-300M-448px tower, HALE-WAM wraps 13 registered vision encoder keys across three architectural families under a single <code>(tokens, spatial_map)</code> contract—plus an always-trainable projector bridge.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Paper walkthrough &amp; architecture</span><span>12 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why: one perceptual bridge across three vision families</a></li>
+        <li><a href="#what">What: 13 keys, spatial maps &amp; calibrated inputs</a></li>
+        <li><a href="#overview">High-level taxonomy &amp; contract</a></li>
+        <li><a href="#core-internals">Core internals of every variant &amp; sub-variant</a></li>
+        <li><a href="#comparison">Measured parameters, token budgets &amp; freeze rules</a></li>
+        <li><a href="#limits">Honest limits &amp; choosing an encoder</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why: vision encoders disagree on resolution, normalization, and output shape</h2>
+      <p>Pick any two Vision-Language-Action (<b>VLA</b>) papers and they almost certainly use incompatible visual front-ends. EdgeVLA shrinks vision below 5M parameters using hybrid convolutions and just 49–64 visual tokens; SmolVLA uses frozen SigLIP patches (`196` tokens, no class token) with a learned projector; geometric policies prefer DINOv2 (`[CLS] + 256` tokens at patch `14`); high-detail manipulation switches to `448 px` InternViT-300M.</p>
+      <p>Without a clean wrapper, switching encoders breaks sequence position arithmetic (because `[CLS]` shifts grids), distorts colors (CLIP, DINOv2, ImageNet, and SigLIP all use different pixel normalization), or breaks 2-D → 3-D lifting when flat tokens cannot be reshaped into a 2-D spatial grid.</p>
+
+      <h2 id="what">What: a unified `(tokens_2d, spatial_map)` registry with trainable projectors</h2>
+      <p><a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/models/vision_encoders/vision_encoder_registry.py"><code>VISION_ENCODERS</code></a> unifies **13 registered encoder keys** across built-in scratch transformers, `timm` edge hybrids, and Hugging Face foundation ViTs. Every encoder returns both flattened tokens <code>[B, N, C]</code> and a 2-D feature map <code>[B, C, H_f, W_f]</code> via <code>encode_features_and_spatial()</code>, automatically re-normalizes ImageNet-scaled batches to each checkpoint's native statistics, and feeds an <b>always-trainable</b> projector (<code>MLP</code>, <code>Q-Former</code>, or <code>Gated Cross-Attention</code>).</p>
+
+      <h2 id="overview">High-level architecture &amp; encoder taxonomy</h2>
+      <figure class="fig wide">
+        <img src="figures/vision_variants_overview.webp" alt="4-column HALE-WAM Vision Encoder Taxonomy: Input RGB & Auto-Resizing, Three Encoder Families, Unified Spatial Map Contract, and Lifting & Trainable Projector Bridge" loading="lazy">
+        <figcaption><b>High-Level Flow:</b> Every camera image batch passes through precomputed scale/shift calibration buffers and optional native resolution resizing, enters one of three modular encoder families (`timm` trainable edge hybrids, Hugging Face frozen foundation ViTs, or built-in `VisTransformer`), and satisfies the shared `(2D tokens, spatial grid)` contract before optional 3-D lifting and trainable projection.</figcaption>
+      </figure>
+
+      <h2 id="core-internals">Core internals of every family &amp; sub-variant</h2>
+      <p>While the outer contract is uniform, the four architectural sub-families work differently inside:</p>
+
+      <figure class="fig wide">
+        <img src="figures/vision_variants_internals.webp" alt="Inside HALE-WAM Vision Sub-Variants: FastViT RepMixer and Stage-4 MHSA, ConvNeXt vs EVA-02 RoPE ViT, CLIP/DINOv2 CLS-drop vs SigLIP MAP pooling, and InternViT-300M-448px calibration formula" loading="lazy">
+        <figcaption><b>Core Mechanics:</b> <i>Panel A</i> contrasts `fastvit_t8` (pure convolutional Stage 4) with `fastvit_sa12` (multi-head self-attention Stage 4). <i>Panel B</i> shows ConvNeXt 7×7 depthwise convs (`49` tokens) vs. EVA-02 RoPE+SwiGLU (`256` tokens). <i>Panel C</i> highlights `[CLS]` stripping in `CLIP`/`DINOv2` vs. `[CLS]`-free `SigLIP`/`SigLIP2`. <i>Panel D</i> shows `InternViT-300M` `224→448 px` resizing and the exact `scale`/`shift` re-normalization equation.</figcaption>
+      </figure>
+
+      <ol>
+        <li><b>FastViT Family (<code>fastvit_t8</code>, <code>fastvit_sa12</code> + <code>timm</code> sub-variants):</b> Built by Apple (Vasu et al., ICCV 2023) for sub-millisecond mobile throughput. Stages 1–3 replace token mixing with structural-reparameterized **RepMixer** (`3×3` depthwise conv + skip). Notice the key sub-variant split in Stage 4: <code>fastvit_t8</code> (<b>3.17M</b>, width `384`) stays purely convolutional, whereas <code>fastvit_sa12</code> (<b>10.41M</b>, width `512`) enables multi-head self-attention in Stage 4 for global relational reasoning—both emitting a compact `7×7 = 49` token map via <code>features_only=True</code>! Additional `timm` sub-variants (`fastvit_s12`, `fastvit_sa24`, `fastvit_ma36`) work drop-in via `vision.model_id`.</li>
+        <li><b>ConvNeXt-Tiny &amp; EVA-02-Tiny:</b> <code>convnext_tiny</code> (<b>27.82M</b>, width `768`, `49` tokens) modernizes ResNets with `7×7` depthwise convolutions, LayerNorm, and inverted bottlenecks; <code>eva02_tiny</code> (<b>5.50M</b>, width `192`, `256` tokens from `16×16` patches) packs Masked Image Modeling pretraining, SwiGLU FFNs, and **2-D Rotary Position Embeddings (RoPE)** for fine spatial precision at tiny weight counts. Generic `choice: timm` unlocks any other `timm` model via `model_id`.</li>
+        <li><b>CLIP vs. DINOv2 (<code>clip</code>, <code>dinov2_small</code>, <code>dinov2_base</code>):</b> Both prepend a global `[CLS]` token (`1 + 196 = 197` tokens for CLIP ViT-B/16; `1 + 256 = 257` tokens for DINOv2 ViT-14). Because `SpatialLifter` needs pure square spatial grids, <code>tokens_to_spatial_grid</code> detects `N = 1 + S²`, slices off the leading `[CLS]` token, and reshapes `S × S` patches cleanly into `[B, C, S, S]`. DINOv2 also passes <code>interpolate_pos_encoding=True</code> so non-default resolutions stay crisp.</li>
+        <li><b>SigLIP &amp; SigLIP2 (<code>siglip</code>, <code>siglip2</code>):</b> Replace InfoNCE softmax with pairwise sigmoid loss, omit `[CLS]` entirely (`196` pure spatial patches at `224 px`), and add Multihead Attention Pooling (**MAP**). `SigLIP2` further adds dense captioning &amp; self-distillation objectives (`interpolate_pos_encoding=True`), and `LFM3-Omni-2B` bundles its own native **SigLIP2-NaFlex** tower inside <code>Lfm3OmniDecoder</code>.</li>
+        <li><b>InternViT-300M (<code>internvit_300m</code>):</b> Loads `OpenGVLab/InternViT-300M-448px-V2_5`. Because its native resolution is `448×448`, `HFVisionEncoder` detects `native != img_size`, bilinearly upsamples `224 px` batches on the fly (`_resize_to_native`), drops `[CLS]`, and exposes high-res spatial features without changing dataset loaders.</li>
+        <li><b>Built-in ViT (<code>vit</code> / <code>halo_vit</code>):</b> Our scratch `VisTransformer` (`10.0M`, `512` wide, `196` tokens at `224 px`), useful for controlled ablations with zero external pretraining priors.</li>
+      </ol>
+
+      <h2 id="comparison">Measured parameters, token budgets, and freezing behavior</h2>
+      <table class="data">
+        <thead>
+          <tr><th>Key</th><th>Source / Default Model</th><th>Width</th><th>224 px Tokens</th><th>Params</th><th>Default Freeze</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>fastvit_t8</code></td><td><code>timm</code> (RepMixer Stage 1–4)</td><td>384</td><td>49 (7×7)</td><td>3.17M</td><td>Trainable</td></tr>
+          <tr><td><code>eva02_tiny</code></td><td><code>timm</code> (<code>eva02_tiny_patch14_224</code>)</td><td>192</td><td>256 (16×16)</td><td>5.50M</td><td>Trainable</td></tr>
+          <tr><td><code>vit</code> / <code>halo_vit</code></td><td>Built-in <code>VisTransformer</code></td><td>512</td><td>196 (14×14)</td><td>10.0M</td><td>Trainable</td></tr>
+          <tr><td><code>fastvit_sa12</code></td><td><code>timm</code> (RepMixer + Stage-4 MHSA)</td><td>512</td><td>49 (7×7)</td><td>10.41M</td><td>Trainable</td></tr>
+          <tr><td><code>dinov2_small</code></td><td><code>facebook/dinov2-small</code></td><td>384</td><td>257 (CLS+256)</td><td>22.06M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>convnext_tiny</code></td><td><code>timm</code> (<code>convnext_tiny</code>)</td><td>768</td><td>49 (7×7)</td><td>27.82M</td><td>Trainable</td></tr>
+          <tr><td><code>clip</code></td><td><code>openai/clip-vit-base-patch16</code></td><td>768</td><td>197 (CLS+196)</td><td>85.8M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>dinov2_base</code></td><td><code>facebook/dinov2-base</code></td><td>768</td><td>257 (CLS+256)</td><td>86M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>siglip</code> / <code>siglip2</code></td><td><code>google/siglip(2)-base-patch16-224</code></td><td>768</td><td>196 (14×14)</td><td>92.9M</td><td>Frozen (proj trains)</td></tr>
+          <tr><td><code>internvit_300m</code></td><td><code>OpenGVLab/InternViT-300M-448px-V2_5</code></td><td>1024</td><td>Auto-448px</td><td>~300M</td><td>Frozen (proj trains)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="limits">Honest limits &amp; practical selection guide</h2>
+      <p><b>FastViT-T8 (`3.17M`)</b> is HALE-WAM's Stage 1–3 master default because `49` tokens keeps 3-frame LLM context fast and `7×7` spatial grids feed TPVFormer cleanly without bottlenecking MPS/single-GPU budgets. Its main limit is coarse `32×` spatial stride (`7×7` cells across `224 px`), which can blur tiny object parts when 2-D patches alone are queried—pairing it with `share_image_features: true` or upgrading to `dinov2_small` / `siglip2` (`14×14` or `16×16` grids) restores fine spatial fidelity at higher token cost.</p>
+    </article>
+  </div>
+</body>
+</html>

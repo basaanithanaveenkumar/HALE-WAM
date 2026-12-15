@@ -26,6 +26,7 @@ _LORA_FIELDS: frozenset[str] = frozenset({
     "lora_r",
     "lora_alpha",
     "lora_dropout",
+    "lora_target",
     "lora_target_modules",
     "lora_train_embeddings",
 })
@@ -41,10 +42,12 @@ class LLMConfig(VLASection):
         "lora_r": "llm_lora_r",
         "lora_alpha": "llm_lora_alpha",
         "lora_dropout": "llm_lora_dropout",
+        "lora_target": "llm_lora_target",
         "gradient_checkpointing": "llm_gradient_checkpointing",
         "attn_implementation": "llm_attn_implementation",
     }
     OVERRIDES = {
+        "lora_target": "llm_lora_target",
         "lora_target_modules": "llm_lora_target_modules",
         "trust_remote_code": "llm_trust_remote_code",
         "omni_allow_lifting_before_projector": "omni_allow_lifting_before_projector",
@@ -64,10 +67,12 @@ class LLMConfig(VLASection):
     #: adaptation mode: use_lora > freeze_llm > full
     use_lora: bool = True
     freeze_llm: bool = True
-    #: LoRA rank, scaling alpha, dropout, target modules, and embedding training (only when use_lora=true)
+    #: LoRA rank, scaling alpha, dropout, LLaMA-Factory lora_target ("all" / "q_proj,v_proj" / presets),
+    #: explicit target_modules list, and embedding training (only when use_lora=true)
     lora_r: int = Field(16, ge=1)
     lora_alpha: int = Field(32, ge=1)
     lora_dropout: float = Field(0.05, ge=0.0, lt=1.0)
+    lora_target: str | list[str] | None = None
     lora_target_modules: list[str] | None = None
     lora_train_embeddings: bool = True
     #: recompute pretrained LLM activations during backward pass
@@ -105,6 +110,10 @@ class LLMConfig(VLASection):
         if self.choice in ("lfm3-omni-2b", "omni"):
             allowed.add("omni_allow_lifting_before_projector")
         self._require_allowed_fields("model.llm", self.choice, allowed)
+        if self.lora_target is not None and self.lora_target_modules is not None:
+            raise HaloVLAConfigError(
+                "specify either model.llm.lora_target or model.llm.lora_target_modules, not both"
+            )
         return self
 
     @property
