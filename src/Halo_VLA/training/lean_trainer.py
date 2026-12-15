@@ -151,17 +151,9 @@ def train_lean(args: argparse.Namespace) -> None:
             args.resume, device, config, network, optimizer, scheduler, scaler
         )
     elif getattr(args, "init_from", None):
-        from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+        from Halo_VLA.utils.warm_start_loader import WarmStartLoader
 
-        payload = CheckpointLoader.load(args.init_from, map_location="cpu")
-        state = payload.get("model", payload)
-        missing, unexpected = network.load_state_dict(state, strict=False)
-        logger.info(
-            "Warm-started model weights from {} (missing={}, unexpected={})",
-            args.init_from,
-            len(missing),
-            len(unexpected),
-        )
+        WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
 
     # Forward pass and all losses live in one module, so DDP sees every parameter that is used.
     if dual is not None:

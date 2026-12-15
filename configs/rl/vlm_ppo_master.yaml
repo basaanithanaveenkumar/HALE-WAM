@@ -4,6 +4,7 @@
 variant: vlm_ppo_master
 algorithm: ppo
 bc_warm_start: false
+init_from: outputs/experiments/master_finetune/halo_vla_epoch5.pt
 output_dir: outputs/vlm_ppo/master
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

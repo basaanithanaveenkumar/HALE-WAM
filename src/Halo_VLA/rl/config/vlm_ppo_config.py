@@ -27,6 +27,7 @@ class VlmPpoConfig(StrictModel):
     output_dir: str = "outputs/vlm_ppo"
     algorithm: Literal["ppo", "grpo"] = "ppo"
     bc_warm_start: bool = False  # RL fine-tuning runs directly without a Behavior Cloning warm-start stage
+    init_from: str | None = None  # optional Stage 1-3 HaloVLM checkpoint .pt to warm-start trunk.vlm before RL
     scene: SceneConfig = Field(default_factory=SceneConfig)
     env: EnvConfig = Field(default_factory=EnvConfig)
     task: TaskConfig = Field(default_factory=TaskConfig)
