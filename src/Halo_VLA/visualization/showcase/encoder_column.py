@@ -4,26 +4,35 @@ from __future__ import annotations
 
 from Halo_VLA.visualization.showcase import palette as color
 from Halo_VLA.visualization.showcase.canvas import Canvas
+from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo
 from Halo_VLA.visualization.showcase.frame_state import OBSERVE, FrameState
 from Halo_VLA.visualization.showcase.token_layout import TokenLayout as At
 
 
 class EncoderColumn:
-    """Vision encoder, state encoder and token embedding."""
+    """Vision/lifting pipeline, state/kinematics encoder, and token embedding."""
 
-    #: name, second line, signal, top, height
-    CARDS = (
-        ("ViT encoder", "+ projector", color.VIDEO, At.IMAGE_ROW - 50, 100),
-        ("State", "encoder", color.STATE, At.STATE_ROW - 37, 74),
-        ("Token", "embedding", color.TEXT, At.WORD_ROW - 37, At.ACTION_ROW - At.WORD_ROW + 74),
-    )
+    def __init__(self, info: DecoderInfo | None = None) -> None:
+        self.info = info or DecoderInfo()
+
+    def _cards(self) -> tuple[tuple[tuple[str, ...], color.Signal, float, float], ...]:
+        state_lines = ("State + FK", "kinematics") if self.info.depth_action_consistency else ("State", "encoder")
+        token_lines = ("Tokens", "+ <act_*>") if self.info.use_action_tokens else ("Token", "embedding")
+        return (
+            (self.info.vision_card_lines, color.VIDEO, At.IMAGE_ROW - 54, 108),
+            (state_lines, color.STATE, At.STATE_ROW - 37, 74),
+            (token_lines, color.TEXT, At.WORD_ROW - 37, At.ACTION_ROW - At.WORD_ROW + 74),
+        )
 
     def draw(self, canvas: Canvas, state: FrameState) -> None:
-        """Draw the three encoders."""
-        for first, second, signal, top, height in self.CARDS:
+        """Draw the three input encoder cards."""
+        for lines, signal, top, height in self._cards():
             if state.phase == OBSERVE:
                 canvas.glow(At.ENCODER_X, top, At.ENCODER_WIDTH, height, signal, radius=14)
             canvas.card(At.ENCODER_X, top, At.ENCODER_WIDTH, height, radius=14, fill=signal.tint, outline=signal.strong)
             middle, centre = At.ENCODER_X + At.ENCODER_WIDTH / 2, top + height / 2
-            canvas.text(middle, centre - 12, first, 17, signal.strong, bold=True, anchor="mm")
-            canvas.text(middle, centre + 12, second, 17, signal.strong, bold=True, anchor="mm")
+            spacing = 22 if len(lines) >= 3 else 24
+            start_y = centre - spacing * (len(lines) - 1) / 2
+            for row, text in enumerate(lines):
+                size = 14 if (len(lines) >= 3 and row == 2) else 16 if len(lines) >= 3 else 17
+                canvas.text(middle, start_y + row * spacing, text, size, signal.strong, bold=(row < 2), anchor="mm")

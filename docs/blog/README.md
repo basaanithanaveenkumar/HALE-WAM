@@ -10,6 +10,8 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
   `LiquidAI/LFM3-1.7B(-Base)` defaults with LoRA and unified `<act_k>` token layouts.
 - [LFM3-Omni-2B: no-lift default & pre-projector lifting](lfm3-omni.md) —
   running `LFM3-Omni-2B` natively without lifting or toggling optional pre-projector 3-D BEV.
+- [Visualizing every HALE-WAM architecture](../../project-page/blog/architecture-variants/index.html) —
+  animated 5-phase diagrams for Without Omni (2-D vs TPVFormer), LFM3-Omni (Native vs Pre-Projector Lift), Depth-Action Consistency, MoT, and Dual-System VLA.
 
 ## Track 02 · Stages 1–2 Vision Encoders, 3-D Lifting & Fast Samplers
 
