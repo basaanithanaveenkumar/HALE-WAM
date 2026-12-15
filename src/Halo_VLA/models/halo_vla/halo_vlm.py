@@ -605,4 +605,83 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
 
         return logits, action_hiddens, visual_context_emb, world_video_query_hiddens
 
+    @torch.no_grad()
+    def predict_actions_with_depth_consistency(
+        self,
+        past_rgb: torch.Tensor,
+        action_hiddens: torch.Tensor | None,
+        depth_now: torch.Tensor | None = None,
+        states_now: torch.Tensor | None = None,
+        consistency_scorer: nn.Module | None = None,
+        visual_context_emb: torch.Tensor | None = None,
+        world_video_query_hiddens: torch.Tensor | None = None,
+        num_trajectories: int | None = None,
+        num_depth_hypotheses: int | None = None,
+        num_future_frames: int = 4,
+        image_mask: torch.Tensor | None = None,
+    ) -> dict[str, torch.Tensor | None]:
+        """Sample candidate action trajectories and score them with predicted future depth.
+
+        By default ``num_depth_hypotheses`` resolves from ``config.world_model_num_depth_hypotheses``
+        (``1`` by default) and is broadcast across all sampled candidate trajectories inside
+        ``consistency_scorer.score_trajectories(...)`` for depth-action consistency.
+        """
+        if action_hiddens is None:
+            return {}
+        n_traj = int(
+            num_trajectories
+            if num_trajectories is not None
+            else getattr(self.config, "flow_num_trajectories", 1)
+        )
+        if getattr(self.config, "flow_sde_enabled", False) or n_traj > 1:
+            sde_out = self.sample_actions_sde(action_hiddens, num_trajectories=n_traj)
+            trajectories = sde_out["trajectories"]
+            log_probs = sde_out["log_probs"]
+        else:
+            trajectories = self.sample_actions(action_hiddens).unsqueeze(1)
+            log_probs = None
+
+        depth_out = self.predict_n_depth_futures(
+            past_rgb,
+            visual_context_emb=visual_context_emb,
+            num_frames=num_future_frames,
+            n_hypotheses=num_depth_hypotheses,
+            world_video_query_hiddens=world_video_query_hiddens,
+            image_mask=image_mask,
+        )
+        depth_hyp = depth_out.get("depth")
+        ego_motion = depth_out.get("ego_motion")
+
+        best_index = torch.zeros(trajectories.size(0), dtype=torch.long, device=trajectories.device)
+        residuals = None
+        consistency_probs = None
+        if (
+            consistency_scorer is not None
+            and depth_hyp is not None
+            and depth_now is not None
+            and states_now is not None
+        ):
+            scored = consistency_scorer.score_trajectories(
+                depth_now=depth_now,
+                depth_hypotheses=depth_hyp,
+                action_trajectories=trajectories[:, :, 0, :, : states_now.size(-1)],
+                states_now=states_now,
+                ego_motion=ego_motion,
+            )
+            residuals = scored["residuals"]
+            consistency_probs = scored["consistency_probs"]
+            best_index = scored["best_index"]
+
+        batch_idx = torch.arange(trajectories.size(0), device=trajectories.device)
+        return {
+            "best_actions": trajectories[batch_idx, best_index],
+            "trajectories": trajectories,
+            "log_probs": log_probs,
+            "depth_hypotheses": depth_hyp,
+            "ego_motion": ego_motion,
+            "residuals": residuals,
+            "consistency_probs": consistency_probs,
+            "best_index": best_index,
+        }
+
 
