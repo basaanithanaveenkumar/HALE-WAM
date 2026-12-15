@@ -101,6 +101,7 @@ train:
   action_loss_weight: 2.0
   precision: auto
   resume: null
+  init_from: outputs/experiments/master_pretrain/halo_vla_epoch3.pt
   checkpoint:
     dir: outputs/experiments/master_midtrain
     every_n_steps: 100

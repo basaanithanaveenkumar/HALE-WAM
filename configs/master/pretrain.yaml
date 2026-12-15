@@ -90,7 +90,7 @@ model:
   dual_system:
     choice: none
 train:
-  epochs: 3
+  epochs: 2
   batch_size: 4
   lr: 0.0001
   weight_decay: 0.01
@@ -109,7 +109,7 @@ data:
   subset: interleave-temporal
   num_workers: 4
   max_seq_len: 256
-  max_samples: 500
+  max_samples: 50
   language:
     enabled: false
   hf_stream:

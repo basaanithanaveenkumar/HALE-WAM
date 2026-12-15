@@ -90,13 +90,19 @@ class VlmPpoPipeline:
         return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
 
     def load_policy(self) -> tuple[HaleTrunk, Actor]:
-        """Load a pre-existing checkpoint if present, or initialize fresh policy directly for RL."""
+        """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""
         trunk, actor = self.new_policy()
+        if self.config.init_from:
+            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+
+            WarmStartLoader.warm_start_optional(
+                trunk.vlm, self.config.init_from, config=trunk.model_config
+            )
         ckpt = Path(self.config.pretrain.checkpoint)
         if ckpt.is_file():
             TrunkCheckpoint.load(ckpt, trunk, actor)
             logger.info("loaded RL starting policy from {}", ckpt)
-        else:
+        elif not self.config.init_from or not Path(self.config.init_from).is_file():
             logger.info("initializing RL policy directly without Behavior Cloning warm-start")
         trunk.to(self.device).eval().requires_grad_(False)
         return trunk, actor.to(self.device).eval()

@@ -95,6 +95,7 @@ train:
   action_loss_weight: 2.0
   precision: auto
   resume: null
+  init_from: outputs/experiments/aloha_pretrain/halo_vla_epoch2.pt
   checkpoint:
     dir: outputs/experiments/aloha_midtrain
     every_n_steps: 100
