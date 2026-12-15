@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+import numpy as np
 import torch
+import torch.nn.functional as F
 from loguru import logger
-from PIL import Image
 
 from Halo_VLA.exceptions import DatasetNotFoundError
 
@@ -38,14 +39,23 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
         from huggingface_hub import hf_hub_download
 
         local = hf_hub_download(self.repo_id, rel_path, repo_type="dataset")
-        frames: list[torch.Tensor] = []
+        raw_arrays: list[np.ndarray] = []
         with av.open(local) as container:
             for idx, frame in enumerate(container.decode(video=0)):
                 if idx >= max_frames:
                     break
-                arr = frame.to_ndarray(format="rgb24")
-                frames.append(self.img_transform(Image.fromarray(arr)))
-        return frames
+                raw_arrays.append(frame.to_ndarray(format="rgb24"))
+        if not raw_arrays:
+            return []
+        stacked = torch.from_numpy(np.stack(raw_arrays)).permute(0, 3, 1, 2).float() / 255.0
+        if stacked.shape[-2:] != (self.cfg.img_size, self.cfg.img_size):
+            stacked = F.interpolate(
+                stacked, size=(self.cfg.img_size, self.cfg.img_size), mode="bilinear", align_corners=False
+            )
+        mean = torch.tensor(self.cfg.img_mean, dtype=stacked.dtype).view(1, 3, 1, 1)
+        std = torch.tensor(self.cfg.img_std, dtype=stacked.dtype).view(1, 3, 1, 1)
+        stacked = (stacked - mean) / std
+        return list(stacked.unbind(0))
 
     def _clip_windows(self, frames: list[torch.Tensor], task: str) -> Iterator[dict[str, Any]]:
         length = len(frames)
@@ -74,7 +84,7 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
                 "Observe the human hand manipulation and predict the upcoming visual transition."
             )
             asst_body = f"Hand motion: {task}\n{wv_tokens}"
-            input_ids, attention_mask, labels = self._tokenise(user_body, asst_body)
+            input_ids, attention_mask, labels = self._tokenise_cached(user_body, asst_body)
             yield {
                 "images": images,
                 "future_frames": future_frames,
@@ -110,15 +120,32 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
                 f"cannot stream egocentric dataset {self.repo_id!r} ({self.egocentric_config}): {exc}"
             ) from exc
 
-        logger.info("streaming egocentric human video {} [config={}]", self.repo_id, self.egocentric_config)
+        logger.info(
+            "streaming egocentric human video {} [config={}] (rank {}, worker {}/{})",
+            self.repo_id,
+            self.egocentric_config,
+            rank,
+            worker + 1,
+            workers,
+        )
+        worker_limit = None
+        if self.cfg.max_samples is not None:
+            worker_limit = self.cfg.max_samples // parts + (1 if part < (self.cfg.max_samples % parts) else 0)
+            if worker_limit == 0:
+                return
+
         yielded = 0
-        limit = self.cfg.max_samples
+        clip_ordinal = 0
 
         for row in stream:
             if row.get("is_robot") is True:
                 continue
             rel_path = row.get("frames")
             if not rel_path:
+                continue
+            is_mine = clip_ordinal % parts == part
+            clip_ordinal += 1
+            if not is_mine:
                 continue
             try:
                 frames = self._decode_video_frames(str(rel_path))
@@ -127,8 +154,7 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
                 continue
             task = str(row.get("task") or "human hand manipulation")
             for sample in self._clip_windows(frames, task):
-                if limit is not None and yielded >= limit:
+                if worker_limit is not None and yielded >= worker_limit:
                     return
-                if yielded % parts == part:
-                    yield sample
+                yield sample
                 yielded += 1
