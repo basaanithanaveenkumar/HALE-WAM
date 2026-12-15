@@ -88,7 +88,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by topic">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All topics (10)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All topics (11)</button>
       <button type="button" class="chip" data-topic="wam" aria-pressed="false">World-action models</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">MeanFlow &amp; VITA</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">Geometry &amp; alignment</button>
@@ -98,13 +98,13 @@
       <button type="button" class="chip" data-topic="rl" aria-pressed="false">RL with VLM rewards</button>
     </div>
 
-    <a class="spotlight" href="./vision-backbones-and-lifting/">
-      <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Small SOTA vision encoder parameters vs tokens and TensorBoard lifting diagnostics" loading="lazy">
+    <a class="spotlight" href="./three-stage-rl-recipe/">
+      <img src="./three-stage-rl-recipe/figures/bimanual_rollout_task.gif" alt="4-quadrant rollout animation of ALOHA Carry-Bar comparing Behavior Cloning vs After RL PPO" loading="lazy">
       <div>
-        <span class="tag">Featured Architecture</span>
-        <h2>Plug-and-play vision backbones &amp; 3-D spatial lifting</h2>
-        <p>From 4M-parameter FastViT-T8 to SigLIP, DINOv2, and InternViT-300M — how all 8 Halos-lift techniques lift 2-D patches into 3-D BEV space, with live TensorBoard collapse checks.</p>
-        <div class="learn">What you'll learn: EdgeVLA vs SmolVLA tradeoffs · 8 lifters · rank &amp; entropy metrics →</div>
+        <span class="tag">Featured Recipe</span>
+        <h2>From egocentric video to clipped PPO: the HALE-WAM recipe</h2>
+        <p>Why four loss regimes share one FastViT-T8 + TPVFormer + LFM3-1.7B trunk, three silent bugs caught in live runs, why VLM-PPO defaults collapsed BC, and 4-quadrant MuJoCo rollouts.</p>
+        <div class="learn">What you'll learn: 4-stage pipeline · prompt &amp; DiT fixes · PPO stability ablations →</div>
       </div>
     </a>
 
@@ -257,6 +257,15 @@
           <p>Replacing hand-shaped simulator rewards with a plug-and-play Vision-Language Model judge.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./three-stage-rl-recipe/">
+            <img src="./three-stage-rl-recipe/figures/ppo_stability_ablation.webp" alt="PPO stability ablation showing collapse recovery and SimHeight vs zero-shot VLM fidelity" loading="lazy">
+            <div class="body">
+              <small>Full Recipe · 16 min</small>
+              <b>From egocentric video to clipped PPO: the HALE-WAM recipe</b>
+              Why pretrain, midtrain, finetune, and RL split gradients; live bug fixes; PPO collapse ablations; and 4-quadrant BC vs RL rollouts.
+              <div class="learn">Learn: FastViT-T8 + TPVFormer · PPO stability · 4-quadrant GIFs</div>
+            </div>
+          </a>
           <a class="post" href="./ppo-vlm-reward/">
             <img src="./ppo-vlm-reward/figures/vlm_fidelity.webp" alt="VLM reward probability vs bar height" loading="lazy">
             <div class="body">
