@@ -15,6 +15,7 @@ from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
 from Halo_VLA.dataloader.hf_streaming import (
     build_egocentric_streaming_dataloader,
     build_hf_streaming_dataloader,
+    build_libero_streaming_dataloader,
 )
 from Halo_VLA.dataloader.language_dataset import build_language_dataloader
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
@@ -108,7 +109,7 @@ def _build_moma_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) 
 
 @TRAIN_DATALOADERS.register_module(name="hf_stream")
 def _build_hf_stream_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
-    """Per-robot streaming dataset on Hugging Face Hub (ALOHA, G1, or DROID)."""
+    """Per-robot & LIBERO streaming dataset on Hugging Face Hub."""
     if getattr(args, "val_fraction", 0.0) > 0:
         raise HaloVLAConfigError("hf_stream is a streaming IterableDataset and does not support val_fraction > 0")
     return build_hf_streaming_dataloader(
@@ -116,7 +117,7 @@ def _build_hf_stream_loader(args: argparse.Namespace, img_size: int, tokenizer: 
         repo_id=args.hf_repo_id,
         stage=args.hf_stage,
         batch_size=args.batch_size,
-        num_workers=0,
+        num_workers=getattr(args, "num_workers", 4),
         tokenizer=tokenizer,
         img_size=img_size,
         max_seq_len=args.max_seq_len,
@@ -134,6 +135,31 @@ def _build_hf_stream_loader(args: argparse.Namespace, img_size: int, tokenizer: 
     )
 
 
+@TRAIN_DATALOADERS.register_module(name="libero")
+def _build_libero_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
+    """All LIBERO benchmark suites streamed directly from Hugging Face Hub."""
+    if getattr(args, "val_fraction", 0.0) > 0:
+        raise HaloVLAConfigError("libero is a streaming IterableDataset and does not support val_fraction > 0")
+    return build_libero_streaming_dataloader(
+        libero_suite=getattr(args, "libero_suite", "all"),
+        repo_id=getattr(args, "hf_repo_id", None),
+        batch_size=args.batch_size,
+        num_workers=getattr(args, "num_workers", 4),
+        tokenizer=tokenizer,
+        img_size=img_size,
+        max_seq_len=args.max_seq_len,
+        action_dim=args.action_dim,
+        state_dim=args.state_dim,
+        num_sample_frames=args.moma_num_frames,
+        num_predict_frames=args.num_predict_frames,
+        frame_stride=args.moma_frame_stride,
+        action_horizon=args.action_chunk_size,
+        all_moments=args.droid_all_moments,
+        max_samples=args.max_samples,
+        include_wrist_camera=getattr(args, "libero_wrist_camera", True),
+    )
+
+
 @TRAIN_DATALOADERS.register_module(name="egocentric")
 def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
     """Streaming human egocentric hand video dataset (default: jesbu1/egodex_rfm)."""
@@ -143,7 +169,7 @@ def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer:
         repo_id=getattr(args, "hf_repo_id", None),
         egocentric_config=getattr(args, "egocentric_config", "egodex_test"),
         batch_size=args.batch_size,
-        num_workers=0,
+        num_workers=getattr(args, "num_workers", 4),
         tokenizer=tokenizer,
         img_size=img_size,
         max_seq_len=args.max_seq_len,
