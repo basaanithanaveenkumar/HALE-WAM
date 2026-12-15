@@ -60,6 +60,7 @@ class HaloVLMConfig:
     lifting_depth_bins: int = 16
     lifting_default_fov_deg: float = 70.0
     lifting_output_triplanes: bool = True
+    lifting_share_image_features: bool = False
     omni_allow_lifting_before_projector: bool = False
 
     # Decoder transformer
@@ -242,6 +243,8 @@ class HaloVLMConfig:
             raise HaloVLAConfigError(f"pos_encoding must be rope or learned, got {self.pos_encoding!r}")
         if self.use_mot and self.llm_backbone is not None:
             raise HaloVLAConfigError("choose one decoder: use_mot or llm_backbone, not both")
+        if self.lifting_share_image_features and self.lifting_type == "none":
+            raise HaloVLAConfigError("lifting_share_image_features requires lifting_type != 'none'")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise HaloVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
         if self.action_decoding not in ("flow", "tokens", "both"):

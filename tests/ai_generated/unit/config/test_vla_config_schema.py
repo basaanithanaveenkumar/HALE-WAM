@@ -96,6 +96,15 @@ def test_lifter_none_rejects_geometry_params() -> None:
     model["lifter"] = {"choice": "none", "resolution": [12, 12, 4]}
     _assert_config_error(model, "resolution")
 
+    model_share = _valid_llm_model()
+    model_share["lifter"] = {"choice": "none", "share_image_features": True}
+    _assert_config_error(model_share, "share_image_features")
+
+    good = _valid_llm_model()
+    good["lifter"]["share_image_features"] = True
+    cfg = VLARunConfig.model_validate({"model": good})
+    assert cfg.model_overrides()["lifting_share_image_features"] is True
+
 
 def test_omni_requires_vision_none_and_forbids_lifting_unless_opted_in() -> None:
     bad_vision = _valid_llm_model()

@@ -85,11 +85,21 @@ VISION_ENCODERS.register_module(name="timm", module=_build_timm("timm"))
 ENCODER_TYPES = tuple(VISION_ENCODERS)
 
 
+def encode_features_and_spatial(
+    encoder: nn.Module, images: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return ``(tokens_2d [B, N, C], spatial_map [B, C, H_f, W_f])`` in one backbone pass."""
+    if hasattr(encoder, "forward_spatial"):
+        spatial = encoder.forward_spatial(images)
+        tokens = spatial.flatten(2).transpose(1, 2).contiguous()
+        return tokens, spatial
+    tokens = encoder(images)
+    return tokens, tokens_to_spatial_grid(tokens)
+
+
 def encode_spatial_features(encoder: nn.Module, images: torch.Tensor) -> torch.Tensor:
     """Extract ``(B, C, H_f, W_f)`` spatial maps from any registered vision encoder."""
-    if hasattr(encoder, "forward_spatial"):
-        return encoder.forward_spatial(images)
-    return tokens_to_spatial_grid(encoder(images))
+    return encode_features_and_spatial(encoder, images)[1]
 
 
 def build_vision_encoder(config) -> tuple[nn.Module, VisionEncoderInfo]:

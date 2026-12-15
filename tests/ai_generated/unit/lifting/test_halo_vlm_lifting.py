@@ -87,3 +87,39 @@ def test_halo_vlm_with_tpvformer_triplanes_and_three_projectors() -> None:
         assert grads and all(g is not None for g in grads), f"no grad for projector {name}"
     emb_grads = [p.grad for p in model.plane_type_embeddings.parameters()]
     assert emb_grads and all(g is not None for g in emb_grads)
+
+
+def test_halo_vlm_triplanes_share_original_2d_image_features() -> None:
+    """When lifting_share_image_features=True, raw 2D projected tokens join the 3 tri-planes."""
+    cfg = _tiny_cfg(
+        lifting_type="tpvformer",
+        lifting_output_triplanes=True,
+        lifting_share_image_features=True,
+    )
+    model = HaloVLM(cfg)
+    assert model.triplane_projectors is not None
+    assert model.raw_image_projector is not None
+    assert model.raw_image_type_embedding is not None
+    tri_tokens = 4 * 4 + 4 * 2 + 4 * 2  # 32
+    raw_tokens = (64 // 16) ** 2  # 16
+    assert cfg.vision_num_tokens == tri_tokens + raw_tokens
+
+    images = torch.randn(1, 2, 3, 64, 64)
+    input_ids = torch.tensor(
+        [[cfg.image_token_id, cfg.image_token_id, cfg.state_token_id, 10, cfg.action_token_id]]
+    )
+    attention_mask = torch.ones_like(input_ids)
+    states = torch.randn(1, 1, 4)
+
+    logits, action_hiddens, _, _ = model(images, input_ids, attention_mask, states)
+    assert "lifting/proj_2d_norm" in model.last_lifting_metrics
+
+    loss = logits.pow(2).mean() + action_hiddens.pow(2).mean()
+    loss.backward()
+
+    raw_grads = [p.grad for p in model.raw_image_projector.parameters() if p.requires_grad]
+    assert raw_grads and all(g is not None for g in raw_grads)
+    assert model.raw_image_type_embedding.grad is not None
+
+    past_ctx = model.encode_visual_context_from_past_vit(images)
+    assert past_ctx.shape == (1, 2 * (tri_tokens + raw_tokens), cfg.emb_dim)
