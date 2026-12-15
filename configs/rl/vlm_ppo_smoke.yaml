@@ -2,6 +2,7 @@
 #   hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_smoke.yaml
 variant: vlm_ppo_smoke
 algorithm: ppo
+bc_warm_start: false
 output_dir: outputs/vlm_ppo_smoke
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

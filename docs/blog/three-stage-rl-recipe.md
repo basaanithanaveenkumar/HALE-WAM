@@ -12,7 +12,7 @@ Human egocentric manipulation videos contain rich hand-object motion and languag
 1. **Stage 1 — Egocentric pretraining (`configs/master/pretrain.yaml`):** Streams human hand manipulation (`jesbu1/egodex_rfm`). Trains language cross-entropy and the 4-step MeanFlow DiT future-frame predictor. Because this stream carries no action vectors, seeing `no <halo_action> token in this batch: no action loss` in debug logs is expected behavior.
 2. **Stage 2 — Simulation mid-training (`configs/master/midtrain.yaml`):** Trains on MuJoCo episodes with depth maps and `meta/kinematics.npz` from `hale-wam-sim-replay`, activating continuous flow-matching action decoding and `depth_action_consistency`.
 3. **Stage 3 — Embodiment fine-tuning (`configs/master/finetune.yaml`):** Adapts LoRA layers, tri-plane projectors, and heads to a per-robot Hub stream (`--hf_robot aloha` or `g1`).
-4. **Stage 4 — Closed-loop RL post-training (`configs/rl/bimanual.yaml`, `configs/rl/vlm_ppo_sim_height_small.yaml`):** Warm-starts with Behavior Cloning (BC) and refines closed-loop rollouts inside MuJoCo via clipped PPO (or GRPO).
+4. **Stage 4 — Closed-loop RL post-training (`configs/rl/bimanual.yaml`, `configs/rl/vlm_ppo_sim_height_small.yaml`):** Runs direct closed-loop rollouts inside MuJoCo via clipped PPO (or GRPO) with **`bc_warm_start: false`** (no Behavior Cloning warm-start stage as part of the RL recipe).
 
 ---
 
@@ -51,8 +51,8 @@ images [B, T, 3, 224, 224]
 | 1. Pretrain | `configs/master/pretrain.yaml` | `jesbu1/egodex_rfm` | Language CE + MeanFlow DiT | `fastvit_t8`, `tpvformer`, `LFM3-1.7B-Base` LoRA, `bfloat16` |
 | 2. Midtrain | `configs/master/midtrain.yaml` | MuJoCo depth + `kinematics.npz` | Language + MeanFlow + Action Flow + Depth Consistency | `init_from` Stage 1; 24 action ODE steps |
 | 3. Finetune | `configs/master/finetune.yaml` | `aloha` or `g1` HF stream | All heads adapted | `init_from` Stage 2; `--hf_robot` target |
-| 4a. RL (Carry-Bar) | `configs/rl/bimanual.yaml` | `outputs/bimanual/demos.npz` (300 eps) | BC (100 ep) → PPO (60 × 32 eps) | `clip=0.2`, `target_kl=0.03`, `clip_vloss=True`, `ent_coef=0.005` |
-| 4b. RL (Bar-Lift) | `configs/rl/vlm_ppo_sim_height_small.yaml` | MuJoCo Bar-Lift + `HaleTrunk` | BC → Stabilized PPO (8 iters) | `baseline_score=0.0`, `lr=5e-6`, `target_kl=0.012`, `critic_warmup=5`, `initial_std=0.05` |
+| 4a. RL (Carry-Bar) | `configs/rl/bimanual.yaml` | Live MuJoCo closed-loop rollouts | Direct PPO (60 × 32 eps; `bc_warm_start: false`) | `clip=0.2`, `target_kl=0.03`, `clip_vloss=True`, `ent_coef=0.005` |
+| 4b. RL (Bar-Lift) | `configs/rl/vlm_ppo_sim_height_small.yaml` | MuJoCo Bar-Lift + `HaleTrunk` | Direct Stabilized PPO (8 iters; `bc_warm_start: false`) | `baseline_score=0.0`, `lr=5e-6`, `target_kl=0.012`, `critic_warmup=5`, `initial_std=0.05` |
 
 ---
 

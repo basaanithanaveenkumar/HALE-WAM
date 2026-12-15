@@ -174,7 +174,7 @@ make master
 
 ### Stage 4 — Post-training (MuJoCo RL + `LiquidAI/LFM3-VL-2B` VLM Reward)
 
-Runs trunk BC pretrain → VLM judge fidelity probe → PPO/GRPO → default GIF visualization:
+Runs VLM judge fidelity probe → direct PPO/GRPO → default GIF visualization (`bc_warm_start: false`, no BC warm-start in RL):
 
 ```bash
 make vlm-ppo-small    # Fast 80-step VLM-PPO (configs/rl/vlm_ppo_small.yaml)
@@ -205,7 +205,7 @@ Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **
 | Command | What it does |
 |---|---|
 | `hale-wam-train` | train Stages 1–3 (`make pretrain` / `midtrain` / `finetune`, DDP on CUDA by default) |
-| `hale-wam-vlm-ppo` | run MuJoCo ALOHA RL post-training with pluggable VLM reward judges (PPO or GRPO) |
+| `hale-wam-vlm-ppo` | run direct MuJoCo ALOHA RL post-training (no BC warm-start by default) with pluggable VLM reward judges (PPO or GRPO) |
 | `hale-wam-publish` | push per-robot streaming datasets or multi-stage checkpoints + configs to HF Hub |
 | `hale-wam-infer` | chat with a checkpoint, or evaluate it |
 | `hale-wam-dream` | continue a text: the next words and the pictures of them |

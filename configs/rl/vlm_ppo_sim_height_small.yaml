@@ -1,8 +1,9 @@
-# Fast ALOHA Bar-Lift task solved with Behavior Cloning + PPO (`sim_height` judge),
+# Fast ALOHA Bar-Lift task solved with direct PPO fine-tuning (no BC warm-start) (`sim_height` judge),
 # producing Before PPO (BC) vs After PPO (RL) 4-quadrant, rollout_model_view, and rollout_task GIFs.
 #   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_sim_height_small.yaml
 variant: vlm_ppo_sim_height_small
 algorithm: ppo
+bc_warm_start: false
 output_dir: outputs/vlm_ppo_sim_height_small
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

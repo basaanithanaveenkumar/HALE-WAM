@@ -4,6 +4,7 @@
 # ============================================================
 variant: vlm_ppo
 algorithm: ppo
+bc_warm_start: false
 output_dir: outputs/vlm_ppo/vlm
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

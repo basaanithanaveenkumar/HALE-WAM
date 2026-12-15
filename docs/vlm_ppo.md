@@ -22,25 +22,22 @@ question: *"How high is the orange bar, from 0 to 9?"* The cost is a new failure
 a model that answers plausibly but does not track the task. The pipeline therefore
 **measures the judge before it trains on it**.
 
-## The four stages
+## The stages (direct RL by default, no BC warm-start)
 
 ```mermaid
 flowchart LR
-    P[1. pretrain<br/>behaviour cloning] --> F[2. probe<br/>Spearman + AUC]
-    F --> T[3. train<br/>PPO on judge scores]
-    T --> V[4. visualise<br/>training curve, reward film, fidelity]
+    F[1. probe<br/>Spearman + AUC] --> T[2. train<br/>PPO/GRPO on judge scores]
+    T --> V[3. visualise<br/>quadrant + rollout GIFs]
 ```
 
-1. **pretrain** — a scripted expert lifts the bar; the trunk and actor are cloned from
-   those episodes. The expert is deliberately hesitant (`pretrain.demo_lift`), so the
-   policy starts below the good behaviour.
-2. **probe** — the judge scores frames from a taller lift (`JudgeFidelity.LIFT = 0.15 m`)
+1. **probe** — the judge scores frames from a lift (`JudgeFidelity.LIFT = 0.15 m`)
    and is compared with the simulator's true rise using Spearman's rank correlation and
    AUC (chance that a lifted frame outscores a resting one; 0.5 = coin flip).
-3. **train** — the trunk is frozen; only the actor and critic learn. The judge is queried
-   every `judge.every_steps` steps and its score is the reward of those steps.
-4. **visualise** — `results.json`, `fidelity.json`, `before.npz` / `after.npz`,
-   `reward_film.gif`, `training.png`, `fidelity.png`.
+2. **train** — the trunk is frozen; only the actor and critic learn directly via PPO/GRPO
+   (`bc_warm_start: false` by default, loading an existing checkpoint only if provided).
+   The judge is queried every `judge.every_steps` steps and its score is the reward of those steps.
+3. **visualise** — `quadrant.gif`, `rollout_model_view.gif`, `rollout_task.gif`, plus
+   optional `reward_film.gif`, `training.png`, `fidelity.png` (`--all_plots`).
 
 An A/B evaluation on the same seeds runs before and after PPO, so the reported change is
 paired, not a comparison across runs.

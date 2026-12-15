@@ -3,6 +3,7 @@
 #   make vlm-ppo-small
 variant: vlm_ppo_small
 algorithm: ppo
+bc_warm_start: false
 output_dir: outputs/vlm_ppo_small
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml

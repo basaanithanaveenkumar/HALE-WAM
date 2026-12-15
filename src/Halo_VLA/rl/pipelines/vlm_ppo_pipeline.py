@@ -90,11 +90,16 @@ class VlmPpoPipeline:
         return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
 
     def load_policy(self) -> tuple[HaleTrunk, Actor]:
-        """The pretrained, frozen trunk on the device and its cloned actor head."""
+        """Load a pre-existing checkpoint if present, or initialize fresh policy directly for RL."""
         trunk, actor = self.new_policy()
-        TrunkCheckpoint.load(self.config.pretrain.checkpoint, trunk, actor)
+        ckpt = Path(self.config.pretrain.checkpoint)
+        if ckpt.is_file():
+            TrunkCheckpoint.load(ckpt, trunk, actor)
+            logger.info("loaded RL starting policy from {}", ckpt)
+        else:
+            logger.info("initializing RL policy directly without Behavior Cloning warm-start")
         trunk.to(self.device).eval().requires_grad_(False)
-        return trunk, actor.eval()
+        return trunk, actor.to(self.device).eval()
 
     def pretrain(self) -> float:
         """Stage 1: behaviour cloning. Returns the final action error."""
