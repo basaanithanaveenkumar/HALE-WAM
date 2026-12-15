@@ -5,7 +5,10 @@ description: Set up, navigate and test HALE-WAM (World-Action VLA + TPVFormer tr
 
 # HALE-WAM Development (Antigravity & Claude Code)
 
-Follow `/CLAUDE.md` and `/GEMINI.md` strictly: one class per file, strict `nn` / `simulation` / `rl` boundaries, YAML configs with Pydantic validation, `loguru` parameter summaries (`Total` / `Trainable` / `Non-trainable`), and per-epoch visualizations (`quadrant.gif`, `rollout_model_view.gif`, `rollout_task.gif`).
+Follow `/CLAUDE.md` and `/GEMINI.md` strictly on every task:
+- **Think Before Coding & Spec-Driven Development**: answer the 5 spec questions (What, Who, Not, Done criteria, Features) before writing non-trivial code; write/run tests first against the done criteria.
+- **Simplicity First & Surgical Changes**: minimum code solving the task cleanly, touching only what is needed, with one class per file, strict `nn` / `simulation` / `rl` boundaries, standalone YAML configs under `configs/` (no `inherits:`) with Pydantic validation, `loguru` parameter summaries (`Total` / `Trainable` / `Non-trainable`), and animated per-epoch visualizations (`quadrant.gif`, `rollout_model_view.gif`, `rollout_task.gif`, including depth world model predictions).
+- **Blog post per topic**: add/update a beginner-friendly post in `project-page/blog/` (opening with **Why** and **What**, visuals with captions, and honest numbers) using the frozen project-page theme.
 
 ## Project Page Theme Rule (Frozen)
 - **Freeze the current warm light-red `project-page/` aesthetic and theme** (`project-page/style.css`, hero canvas, rounded card grid, interactive tabs). Only extend blogs, results tables/charts, references, and architecture animations without redesigning the CSS theme or layout.
