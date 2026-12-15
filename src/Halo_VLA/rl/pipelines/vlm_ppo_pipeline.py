@@ -178,13 +178,15 @@ class VlmPpoPipeline:
 
     def _save_episode(self, name: str, episode: JudgedEpisode) -> None:
         self.output.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(
-            self.output / name,
-            frames=episode.frames,
-            scores=episode.scores,
-            lifts=episode.lifts,
-            score_steps=episode.score_steps,
-        )
+        payload = {
+            "frames": episode.frames,
+            "scores": episode.scores,
+            "lifts": episode.lifts,
+            "score_steps": episode.score_steps,
+        }
+        if episode.positions.size:
+            payload["positions"] = episode.positions
+        np.savez_compressed(self.output / name, **payload)
 
     def _write_json(self, name: str, payload: dict) -> None:
         self.output.mkdir(parents=True, exist_ok=True)

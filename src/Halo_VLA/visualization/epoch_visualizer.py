@@ -368,9 +368,20 @@ class EpochVisualizer:
 
         writer = FilmWriter(gif_width=self.gif_width, video=False)
         q_path = out_path / "quadrant.gif"
+        before_rec: EpisodeRecording | None = None
         if bc_actor is not None:
             bc_roll = self._rollout_bimanual(bc_actor, scene_cfg, env_cfg, seed, max_steps, camera="teleoperator_pov")
             rl_side = self._rollout_bimanual(actor, scene_cfg, env_cfg, seed, max_steps, camera="teleoperator_pov")
+            before_rec = EpisodeRecording(
+                task="carry_bar",
+                instruction=rec.instruction,
+                success=bc_roll["success"],
+                frames=bc_roll["frames"],
+                positions=bc_roll["positions"],
+                states=bc_roll["states"],
+                replans=replans,
+                expert=expert_arr,
+            )
             for fname, roll in (("before.npz", bc_roll), ("after.npz", rl_side)):
                 steps = np.arange(0, len(roll["frames"]), max(every, 1))
                 np.savez_compressed(
@@ -431,10 +442,117 @@ class EpochVisualizer:
         cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
         try:
             task_path = out_path / "rollout_task"
-            writer.save(TaskFilm(rec, cam, label).frames(every=every), task_path)
+            writer.save(
+                TaskFilm(rec, cam, label, before_recording=before_rec).frames(every=every),
+                task_path,
+            )
             written.append(task_path.with_suffix(".gif"))
         finally:
             cam.close()
 
         logger.info("bimanual visualizations -> {}", ", ".join(map(str, written)))
+        return written
+
+    def render_vlm_ppo_rollouts(
+        self,
+        out_dir: str | Path,
+        config,
+        *,
+        model_name: str = "HALE-WAM PPO",
+        every: int = 3,
+    ) -> list[Path]:
+        """Render 4-quadrant ``rollout_task.gif`` (BC upper, RL bottom) + ``rollout_model_view.gif``."""
+        out_path = Path(out_dir)
+        before_npz, after_npz = out_path / "before.npz", out_path / "after.npz"
+        if not (before_npz.is_file() and after_npz.is_file()):
+            return self.render_rollouts(out_path, model_name=model_name)
+        with np.load(before_npz) as bdata, np.load(after_npz) as adata:
+            if "positions" not in bdata.files or "positions" not in adata.files:
+                return self.render_rollouts(out_path, model_name=model_name)
+            b_pos = list(bdata["positions"])
+            a_pos = list(adata["positions"])
+            b_lifts = bdata["lifts"]
+            a_lifts = adata["lifts"]
+
+        success_h = float(getattr(getattr(config, "task", None), "success_height", 0.06))
+        instruction = getattr(getattr(config, "task", None), "instruction", "Lift the orange bar.")
+        scene_cfg = getattr(config, "scene", SceneConfig())
+        env_cfg = getattr(config, "env", EnvConfig())
+
+        env = BimanualEnv(scene_cfg, env_cfg)
+        renderer = mujoco.Renderer(env.model, 224, 224)
+        a_frames, a_states, a_cmds = [], [], []
+        try:
+            for qpos in a_pos:
+                env.data.qpos[:] = qpos
+                mujoco.mj_forward(env.model, env.data)
+                renderer.update_scene(env.data, camera="overhead_cam")
+                a_frames.append(renderer.render().copy())
+                a_states.append(
+                    np.concatenate(
+                        [
+                            env.data.qpos[env.left.qadr],
+                            [env.data.ctrl[env.left.grip]],
+                            env.data.qpos[env.right.qadr],
+                            [env.data.ctrl[env.right.grip]],
+                        ]
+                    ).astype(np.float32)
+                )
+                a_cmds.append(
+                    np.concatenate(
+                        [env.data.qpos[env.left.qadr], [0.0], env.data.qpos[env.right.qadr], [0.0]]
+                    ).astype(np.float32)
+                )
+        finally:
+            renderer.close()
+
+        a_cmd_arr = np.stack(a_cmds, axis=0)
+        replans = [
+            Replan(
+                step=0,
+                history=a_frames[:3],
+                future=a_frames[3 : min(8, len(a_frames))] or [a_frames[-1]],
+                reply=f"{model_name}: Lift task rollout",
+                chunk=a_cmd_arr[: min(16, len(a_cmd_arr))],
+            )
+        ]
+        after_rec = EpisodeRecording(
+            task="lift_bar",
+            instruction=instruction,
+            success=bool(len(a_lifts) and a_lifts[-1] >= success_h),
+            frames=a_frames,
+            positions=a_pos,
+            states=a_states,
+            replans=replans,
+            expert=a_cmd_arr,
+        )
+        before_rec = EpisodeRecording(
+            task="lift_bar",
+            instruction=instruction,
+            success=bool(len(b_lifts) and b_lifts[-1] >= success_h),
+            frames=a_frames[: len(b_pos)],
+            positions=b_pos,
+            states=a_states[: len(b_pos)],
+            replans=replans,
+            expert=a_cmd_arr[: len(b_pos)],
+        )
+
+        writer = FilmWriter(gif_width=self.gif_width, video=False)
+        label = RunLabel("MuJoCo · ALOHA 2", model_name)
+        written: list[Path] = []
+        hand_view = HandPathView(after_rec, env.model, env.data, self._aloha_hands_fn(env))
+        mv_path = out_path / "rollout_model_view"
+        writer.save(ModelViewFilm(after_rec, hand_view, label).frames(every=every), mv_path)
+        written.append(mv_path.with_suffix(".gif"))
+
+        cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
+        try:
+            task_path = out_path / "rollout_task"
+            writer.save(
+                TaskFilm(after_rec, cam, label, before_recording=before_rec).frames(every=every),
+                task_path,
+            )
+            written.append(task_path.with_suffix(".gif"))
+        finally:
+            cam.close()
         return written
