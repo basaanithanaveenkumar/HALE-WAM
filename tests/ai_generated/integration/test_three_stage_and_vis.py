@@ -119,3 +119,43 @@ def test_bimanual_actor_renders_three_default_gifs(tmp_path):
     with Image.open(tmp_path / "rollout_task.gif") as task_gif:
         # 2x2 4-quadrant TaskFilm is taller than it is wide (upper BC row + bottom RL row).
         assert task_gif.height > task_gif.width
+
+
+@pytest.mark.skipif(not (ALOHA_XML.is_file() or ALT_XML.is_file()), reason="ALOHA XML missing")
+def test_pretrain_epoch_visualizer_renders_quadrant_and_2x2_rollouts_without_action_tokens(tmp_path):
+    """Pretraining batches have no <halo_action> tokens; every epoch still gets all 3 GIFs cleanly."""
+    from PIL import Image
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained("HuggingFaceTB/cosmo2-tokenizer")
+    model, cfg = _tiny_vla()
+    prompt = "<|im_start|>user\n<image> <image> <image> <state> Sort beads.<|im_end|>\n<|im_start|>assistant\n<halo_world_video><|im_end|>"
+    enc = tokenizer(prompt, return_tensors="pt")
+    batch = {
+        "images": torch.randn(1, 3, 3, 64, 64),
+        "image_mask": torch.ones(1, 3, dtype=torch.long),
+        "input_ids": enc["input_ids"],
+        "attention_mask": enc["attention_mask"],
+        "states": torch.zeros(1, 1, cfg.state_dim),
+        "actions": torch.zeros(1, cfg.action_chunk_size, cfg.action_dim),
+        "action_mask": torch.zeros(1, cfg.action_chunk_size, dtype=torch.long),
+        "future_frames": torch.randn(1, 2, 3, 64, 64),
+    }
+    viz = EpochVisualizer(gif_width=480, rollout_steps=6, max_new_tokens=4)
+    viz.capture_baseline(model=model, tokenizer=tokenizer, device="cpu", model_name="PretrainInit")
+    written = viz.render_epoch(
+        tmp_path,
+        epoch=1,
+        global_step=4,
+        model=model,
+        tokenizer=tokenizer,
+        batch=batch,
+        device="cpu",
+        stage_label="PRETRAIN",
+    )
+    names = {p.name for p in written}
+    assert {"quadrant.gif", "rollout_model_view.gif", "rollout_task.gif"} <= names
+    with Image.open(tmp_path / "rollout_model_view.gif") as mv_gif:
+        assert mv_gif.width > mv_gif.height  # 4-panel Policy rollout (1280x960 scaled)
+    with Image.open(tmp_path / "rollout_task.gif") as task_gif:
+        assert task_gif.height > task_gif.width  # 2x2 Before-vs-After Pretrain comparison

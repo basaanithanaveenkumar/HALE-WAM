@@ -36,10 +36,10 @@ MoT has not been compared with the single decoder on any benchmark.
 A small model, 16 EO samples, language and actions. About 1 minute on an Apple GPU.
 
 ```bash
-hale-wam-train --config configs/overfit.yaml
+hale-wam-train --config configs/smoke/overfit.yaml
 ```
 
-`configs/smoke_one_sample.yaml` overfits one EO sample for longer, at 224 px. EO has no future
+`configs/smoke/smoke_one_sample.yaml` overfits one EO sample for longer, at 224 px. EO has no future
 frames, so use the DROID run below to train the world model.
 
 ### One DROID episode, with the world model
@@ -55,8 +55,8 @@ for f in meta/info.json meta/episodes.jsonl meta/tasks.jsonl data/chunk-000/epis
   mkdir -p "$D/$(dirname "$f")" && curl -sfL -o "$D/$f" "$B/$f"
 done
 
-hale-wam-train --config configs/droid_one_episode.yaml       # single decoder
-hale-wam-train --config configs/droid_one_episode_mot.yaml   # Mixture of Transformers
+hale-wam-train --config configs/droid/droid_one_episode.yaml       # single decoder
+hale-wam-train --config configs/droid/droid_one_episode_mot.yaml   # Mixture of Transformers
 ```
 
 250 epochs (8,000 steps) take roughly 5 hours on an Apple GPU. Checkpoints and a GIF every 500
@@ -85,9 +85,9 @@ hale-wam-train --config configs/base.yaml --device cpu --max_samples 1 --epochs 
 | Experiment | Command (`hale-wam-train --config ...`) | Needs |
 |---|---|---|
 | Mixture of Transformers decoder | `configs/examples/mot.yaml` | |
-| Q-Former projector | `configs/halo_vla_qformer.yaml` | |
-| Gated cross-attention projector | `configs/halo_vla_gated_xattn.yaml` | |
-| Larger flow head, longer schedule | `configs/halo_vla_flow_matching.yaml` | batch 32: a large GPU |
+| Q-Former projector | `configs/examples/halo_vla_qformer.yaml` | |
+| Gated cross-attention projector | `configs/examples/halo_vla_gated_xattn.yaml` | |
+| Larger flow head, longer schedule | `configs/examples/halo_vla_flow_matching.yaml` | batch 32: a large GPU |
 | Dual-system VLA | `configs/dual_system/openhelix.yaml` (also `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`, `dexvla`) | |
 | Pretrained LLM decoder | `configs/examples/llm_qwen3_5_4b_base.yaml` (also `llm_gemma4_e4b`, `llm_cosmos_reason2_2b`) | `uv pip install -e '.[finetune]'`, model download |
 | WebDataset shards | `configs/examples/webdataset.yaml` | `uv pip install -e '.[webdataset]'`, a DROID clone |
@@ -134,7 +134,7 @@ at the end of the epoch in which they pass, and after the last epoch.
 
 ```bash
 # resume: --epochs is the new total
-hale-wam-train --config configs/overfit.yaml \
+hale-wam-train --config configs/smoke/overfit.yaml \
   --resume checkpoints/halo_vla_epoch20.pt --epochs 21
 
 # losses, perplexity and action MSE over the whole EO subset

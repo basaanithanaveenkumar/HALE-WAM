@@ -5,7 +5,7 @@ An alternative to the single causal decoder. It is **off by default**.
 ```bash
 hale-wam-train --config configs/examples/mot.yaml
 # or on any run:
-hale-wam-train --config configs/droid_one_episode.yaml --model_option use_mot=true
+hale-wam-train --config configs/droid/droid_one_episode.yaml --model_option use_mot=true
 ```
 
 ## Choosing the decoder

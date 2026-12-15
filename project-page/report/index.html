@@ -263,10 +263,10 @@ uv venv --python 3.12 &amp;&amp; source .venv/bin/activate
 uv pip install -e .
 
 # smoke test, about a minute on an Apple GPU
-hale-wam-train --config configs/overfit.yaml
+hale-wam-train --config configs/smoke/overfit.yaml
 
 # the run of this report: one DROID episode, about five hours on an Apple GPU
-hale-wam-train --config configs/droid_one_episode.yaml
+hale-wam-train --config configs/droid/droid_one_episode.yaml
 
 # animate a checkpoint (add --webp for the sharp version used on the project page)
 hale-wam-showcase --checkpoint outputs/experiments/droid_without_mot/halo_vla_epoch250.pt \

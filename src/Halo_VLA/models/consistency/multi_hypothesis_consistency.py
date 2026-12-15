@@ -51,25 +51,34 @@ class MultiHypothesisDepthConsistency(nn.Module):
             - ``consistency_probs``: ``[B, N]`` softmax preference ``softmax(-residuals / T)``
             - ``best_index``: ``[B]`` index of most geometrically consistent trajectory
         """
-        B, N, chunk, J = action_trajectories.shape
-        if depth_hypotheses.size(1) == 1 and N > 1:
-            depth_hypotheses = depth_hypotheses.expand(B, N, *depth_hypotheses.shape[2:])
-        F = depth_hypotheses.size(2)
-        h_steps = [f for f in range(F) if (f + 1) * self.frame_stride - 1 < chunk]
+        batch_size, n_traj, chunk, _ = action_trajectories.shape
+        if depth_hypotheses.size(1) not in (1, n_traj):
+            raise ValueError(
+                f"Expected depth_hypotheses dim=1 to be 1 or match n_traj={n_traj} trajectories, "
+                f"got {depth_hypotheses.size(1)}"
+            )
+        if depth_hypotheses.size(1) == 1 and n_traj > 1:
+            depth_hypotheses = depth_hypotheses.expand(batch_size, n_traj, *depth_hypotheses.shape[2:])
+        if ego_motion is not None and ego_motion.size(1) == 1 and n_traj > 1:
+            ego_motion = ego_motion.expand(batch_size, n_traj, *ego_motion.shape[2:])
+        num_frames = depth_hypotheses.size(2)
+        h_steps = [f for f in range(num_frames) if (f + 1) * self.frame_stride - 1 < chunk]
         if not h_steps:
-            zeros = action_trajectories.new_zeros(B, N)
+            zeros = action_trajectories.new_zeros(batch_size, n_traj)
             return {
                 "residuals": zeros,
-                "consistency_probs": torch.full_like(zeros, 1.0 / max(N, 1)),
-                "best_index": torch.zeros(B, dtype=torch.long, device=action_trajectories.device),
+                "consistency_probs": torch.full_like(zeros, 1.0 / max(n_traj, 1)),
+                "best_index": torch.zeros(batch_size, dtype=torch.long, device=action_trajectories.device),
             }
 
-        k = torch.as_tensor(self.rig.intrinsics, dtype=torch.float32, device=action_trajectories.device).expand(B, 3, 3)
+        k = torch.as_tensor(self.rig.intrinsics, dtype=torch.float32, device=action_trajectories.device).expand(
+            batch_size, 3, 3
+        )
         now_pose = self.kinematics.camera_poses(states_now.float(), self.rig)  # [B, 4, 4]
         inv_now = torch.linalg.inv(now_pose)
 
         per_traj = []
-        for n in range(N):
+        for n in range(n_traj):
             frame_errs = []
             for f in h_steps:
                 step_idx = (f + 1) * self.frame_stride - 1

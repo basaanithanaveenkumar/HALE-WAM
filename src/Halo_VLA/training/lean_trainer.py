@@ -185,6 +185,19 @@ def train_lean(args: argparse.Namespace) -> None:
     model.train()
     saved_at = global_step  # optimizer steps at the last checkpoint (or at the start)
     epoch_viz = EpochVisualizer()
+    stage_label = (
+        "PRETRAIN"
+        if args.dataset == "egocentric"
+        else ("MIDTRAIN" if args.dataset == "simulation_bc" else getattr(args, "hf_stage", "train").upper())
+    )
+    if getattr(args, "vis_every_epoch", True) and getattr(args, "vis_rollout_task", True) and session.is_main and dual is None:
+        epoch_viz.capture_baseline(
+            model=model,
+            tokenizer=tokenizer,
+            device=device,
+            model_name=getattr(config, "llm_backbone", None) or "HALE-WAM",
+            amp_dtype=amp_dtype,
+        )
     for epoch in range(start_epoch, args.epochs + 1):
         session.set_epoch(train_loader, epoch)  # new shuffle every epoch
         sums = dict.fromkeys(("lang", "act", "vis", "total"), 0.0)
@@ -254,6 +267,8 @@ def train_lean(args: argparse.Namespace) -> None:
                 quadrant=getattr(args, "vis_quadrant", True),
                 rollout_model_view=getattr(args, "vis_rollout_model_view", True),
                 rollout_task=getattr(args, "vis_rollout_task", True),
+                amp_dtype=amp_dtype,
+                stage_label=stage_label,
             )
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:  # the unwrapped step, so it does not wait for the other processes

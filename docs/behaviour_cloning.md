@@ -31,7 +31,7 @@ LeRobot v2.1, 224 px, 15 fps, two cameras per robot. Training uses `exterior_ima
 ## Run
 
 ```bash
-hale-wam-train --config configs/aloha_bimanual_bc.yaml      # or g1_humanoid_bc.yaml
+hale-wam-train --config configs/robots/aloha_bimanual_bc.yaml      # or g1_humanoid_bc.yaml
 hale-wam-rollout --robot aloha --data_root outputs/data/aloha_bimanual \
     --checkpoint outputs/experiments/aloha_bimanual_bc/halo_vla_epoch2.pt \
     --out outputs/experiments/aloha_bimanual_bc/rollout

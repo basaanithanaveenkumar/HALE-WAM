@@ -5,20 +5,31 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from Halo_VLA.config import HaloVLMConfig
 from Halo_VLA.config.overrides import apply_model_overrides
 from Halo_VLA.config.run_config import load_vla_config
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
+_ALL_YAMLS = sorted(_CONFIG_ROOT.rglob("*.yaml"))
 _VLA_YAMLS = sorted(
     p
-    for p in _CONFIG_ROOT.rglob("*.yaml")
+    for p in _ALL_YAMLS
     if "rl" not in p.parts
     and "rl_mujoco" not in p.parts
     and "vita" not in p.parts
     and p.name != "droid_compare.yaml"
 )
+
+
+@pytest.mark.parametrize("yaml_path", _ALL_YAMLS, ids=lambda p: str(p.relative_to(_CONFIG_ROOT)))
+def test_yaml_is_standalone_and_organized(yaml_path: Path) -> None:
+    raw = yaml.safe_load(yaml_path.read_text())
+    assert isinstance(raw, dict)
+    assert "inherits" not in raw, f"{yaml_path} must be self-contained without `inherits:`"
+    if yaml_path.parent == _CONFIG_ROOT:
+        assert yaml_path.name == "base.yaml", f"Dangling root config found: {yaml_path}"
 
 
 @pytest.mark.parametrize("yaml_path", _VLA_YAMLS, ids=lambda p: str(p.relative_to(_CONFIG_ROOT)))

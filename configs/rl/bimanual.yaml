@@ -1,34 +1,29 @@
 # ============================================================
-# Bimanual ALOHA: behaviour cloning, then PPO (CPU)
+# Bimanual ALOHA: direct PPO fine-tuning (no BC warm-start) (CPU)
 #   hale-wam-bimanual demos|bc|eval|rl --config configs/rl/bimanual.yaml
 # ============================================================
 variant: bimanual_rl
-
+bc_warm_start: false
 scene:
   model_path: ext_pkgs/mujoco_menagerie/aloha/scene.xml
-
 env:
-  policy_dt: 0.1          # 10 Hz
-  max_steps: 150          # 15 s
-  start_offset: 0.015     # bar start y is sampled within +- this
-
+  policy_dt: 0.1
+  max_steps: 150
+  start_offset: 0.015
 datagen:
   episodes: 300
   noise: 0.3
   path: outputs/bimanual/demos.npz
-
 bc:
   epochs: 100
-  lr: 1.0e-3
+  lr: 0.001
   checkpoint: outputs/bimanual/bc.pt
-
 ppo:
   workers: 4
   iterations: 60
   episodes_per_iteration: 32
-  lr: 5.0e-5
+  lr: 5.0e-05
   critic_warmup: 3
   checkpoint: outputs/bimanual/rl.pt
-
 eval:
   episodes: 40

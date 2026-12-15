@@ -8,6 +8,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 import torch
+import torch.nn.functional as F
 from loguru import logger
 
 from Halo_VLA.inference.rollout.hand_pose import HandPose
@@ -64,91 +65,183 @@ class EpochVisualizer:
 
         return _hands
 
-    def _build_recording(self, model, tokenizer, batch: dict | None, device: torch.device, model_name: str) -> tuple[EpisodeRecording, BimanualEnv]:
+    @staticmethod
+    def _normalise_mujoco_frames(frames: list[np.ndarray], model, device: torch.device) -> torch.Tensor:
+        """Convert MuJoCo RGB frames ``list[[H, W, 3]]`` to normalised ``[1, T, 3, S, S]`` tensor."""
+        cfg = getattr(model, "config", None)
+        img_size = int(getattr(cfg, "img_size", 224))
+        mean = torch.tensor(getattr(cfg, "img_mean", (0.485, 0.456, 0.406)), device=device).view(1, 1, 3, 1, 1)
+        std = torch.tensor(getattr(cfg, "img_std", (0.229, 0.224, 0.225)), device=device).view(1, 1, 3, 1, 1)
+        arr = torch.from_numpy(np.stack(frames, axis=0)).to(device=device, dtype=torch.float32) / 255.0
+        arr = arr.permute(0, 3, 1, 2)  # [T, 3, H, W]
+        if arr.shape[-2:] != (img_size, img_size):
+            arr = F.interpolate(arr, size=(img_size, img_size), mode="bilinear", align_corners=False)
+        return (arr.unsqueeze(0) - mean) / std
+
+    @staticmethod
+    def _encode_aloha_state(raw_state: np.ndarray, model, device: torch.device) -> torch.Tensor:
+        """Pad or slice MuJoCo 14-DoF state into ``[1, 1, state_dim]``."""
+        state_dim = int(getattr(getattr(model, "config", None), "state_dim", len(raw_state)))
+        vec = np.zeros(state_dim, dtype=np.float32)
+        n = min(state_dim, len(raw_state))
+        vec[:n] = raw_state[:n]
+        return torch.from_numpy(vec).to(device=device, dtype=torch.float32).view(1, 1, state_dim)
+
+    def _query_model_on_scene(
+        self,
+        model,
+        tokenizer,
+        scene_frames: list[np.ndarray],
+        raw_state: np.ndarray,
+        instruction: str,
+        device: torch.device,
+        *,
+        amp_dtype: torch.dtype | None = None,
+    ) -> tuple[list[np.ndarray] | None, str | None, np.ndarray | None]:
+        """Run ``model`` on MuJoCo scene frames for coherent future frames, language, and actions."""
+        if model is None or tokenizer is None or not scene_frames:
+            return None, None, None
+        was_training = model.training
+        model.eval()
+        imagined, reply, chunk = None, None, None
+        try:
+            ctx_frames = scene_frames[-3:]
+            while len(ctx_frames) < 3:
+                ctx_frames = [ctx_frames[0], *ctx_frames]
+            images = self._normalise_mujoco_frames(ctx_frames, model, device)
+            im_mask = torch.ones((1, images.size(1)), device=device, dtype=torch.long)
+            st = self._encode_aloha_state(raw_state, model, device)
+
+            img_tok = getattr(getattr(model, "config", None), "image_token", "<image>")
+            st_tok = getattr(getattr(model, "config", None), "state_token", "<state>")
+            act_tok = getattr(getattr(model, "config", None), "action_token", "<halo_action>")
+            img_tags = " ".join([img_tok] * images.size(1))
+            prompt_text = (
+                "<|im_start|>system\nYou are a robotic VLA assistant. Given images and states, "
+                "describe observations or predict the action trajectory.<|im_end|>\n"
+                f"<|im_start|>user\n{img_tags} {st_tok} Task: {instruction}\n"
+                "Predict the robot motion and describe the next action.<|im_end|>\n"
+                f"<|im_start|>assistant\n{act_tok}"
+            )
+            enc = tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False).to(device)
+            with torch.no_grad(), torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
+                _, act_h, ctx, queries = model(
+                    images=images,
+                    input_ids=enc["input_ids"],
+                    attention_mask=enc["attention_mask"],
+                    states=st,
+                    image_mask=im_mask,
+                )
+                if getattr(model, "meanflow_visual_predictor", None) is not None and ctx is not None:
+                    sampled = sample_frames_with_steps(
+                        model.meanflow_visual_predictor,
+                        ctx,
+                        last_observed_frame(images, im_mask),
+                        num_frames=model.config.num_visual_predict_frames,
+                        queries=queries,
+                    )
+                    imagined = [to_rgb(f) for f in sampled[-1][0]]
+                if act_h is not None and hasattr(model, "sample_actions"):
+                    pred = model.sample_actions(act_h)
+                    if pred is not None and pred.size(-1) >= 14:
+                        chunk = pred[0, -1, :, :14].float().cpu().numpy()
+
+            # Text generation prompt excludes <halo_action> so causal decoding emits words cleanly.
+            text_prompt = prompt_text[: -len(act_tok)]
+            enc_txt = tokenizer(text_prompt, return_tensors="pt", add_special_tokens=False).to(device)
+            with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
+                text_out, _ = generate_text(
+                    model, tokenizer, images, enc_txt["input_ids"], enc_txt["attention_mask"], st,
+                    max_new_tokens=self.max_new_tokens, device=device,
+                )
+            if text_out:
+                reply = text_out
+        except Exception as exc:
+            logger.warning("rollout scene query fallback to expert/default ({})", exc)
+        finally:
+            model.train(was_training)
+        return imagined, reply, chunk
+
+    def _build_recording(
+        self,
+        model,
+        tokenizer,
+        batch: dict | None,
+        device: torch.device,
+        model_name: str,
+        *,
+        amp_dtype: torch.dtype | None = None,
+    ) -> tuple[EpisodeRecording, BimanualEnv]:
+        del batch  # Batch goes to BatchQuadrantFilm; ModelViewFilm & TaskFilm roll out coherent MuJoCo frames.
+        instruction = "Carry the orange bar from the black stand to the blue stand."
         env = BimanualEnv(SceneConfig(), EnvConfig())
         env.reset(np.random.default_rng(0))
         expert = ScriptedExpert(env, env.start_offset)
         renderer = mujoco.Renderer(env.model, 224, 224)
+        ctrl_lo = env.model.actuator_ctrlrange[:, 0]
+        ctrl_hi = env.model.actuator_ctrlrange[:, 1]
 
         frames, positions, states, expert_cmds = [], [], [], []
+        active_chunk: np.ndarray | None = None
+        active_chunk_start = 0
+        replan_records: list[tuple[int, list[np.ndarray], list[np.ndarray] | None, str | None, np.ndarray | None]] = []
+        mid_step = max(1, self.rollout_steps // 2)
         try:
             for t in range(self.rollout_steps):
                 renderer.update_scene(env.data, camera="overhead_cam")
                 frames.append(renderer.render().copy())
                 positions.append(env.data.qpos.copy())
-                states.append(
-                    np.concatenate(
-                        [
-                            env.data.qpos[env.left.qadr],
-                            [env.data.ctrl[env.left.grip]],
-                            env.data.qpos[env.right.qadr],
-                            [env.data.ctrl[env.right.grip]],
-                        ]
-                    ).astype(np.float32)
-                )
-                target = expert.control_at(t * env.config.policy_dt)
-                expert_cmds.append(target.astype(np.float32))
-                env.data.ctrl[:] = target
+                st_now = np.concatenate(
+                    [
+                        env.data.qpos[env.left.qadr],
+                        [env.data.ctrl[env.left.grip]],
+                        env.data.qpos[env.right.qadr],
+                        [env.data.ctrl[env.right.grip]],
+                    ]
+                ).astype(np.float32)
+                states.append(st_now)
+                exp_target = expert.control_at(t * env.config.policy_dt).astype(np.float32)
+                expert_cmds.append(exp_target)
+
+                if t in (0, mid_step):
+                    imagined, reply, pred_chunk = self._query_model_on_scene(
+                        model, tokenizer, frames[-3:], st_now, instruction, device, amp_dtype=amp_dtype
+                    )
+                    if pred_chunk is not None:
+                        active_chunk = np.clip(pred_chunk, ctrl_lo, ctrl_hi)
+                        active_chunk_start = t
+                    replan_records.append((t, frames[-3:], imagined, reply, pred_chunk))
+
+                if active_chunk is not None and (t - active_chunk_start) < len(active_chunk):
+                    cmd = active_chunk[t - active_chunk_start]
+                else:
+                    cmd = exp_target
+                env.data.ctrl[:] = cmd
                 for _ in range(env.substeps):
                     mujoco.mj_step(env.model, env.data)
         finally:
             renderer.close()
 
-        imagined = frames[3 : min(8, len(frames))]
-        reply = f"{model_name} ALOHA rollout"
         expert_arr = np.stack(expert_cmds, axis=0)
-        chunk = expert_arr[: min(16, len(expert_arr))]
-
-        if model is not None and tokenizer is not None and batch is not None and "images" in batch:
-            try:
-                was_training = model.training
-                model.eval()
-                with torch.no_grad():
-                    images = batch["images"][:1].to(device)
-                    im_mask = batch["image_mask"][:1].to(device)
-                    st = batch["states"][:1].to(device)
-                    full = tokenizer.decode(batch["input_ids"][0].tolist(), skip_special_tokens=False)
-                    marker = "<|im_start|>assistant\n"
-                    cut = full.rfind(marker)
-                    prompt_str = full[: cut + len(marker)] if cut != -1 else full
-                    enc = tokenizer(prompt_str, return_tensors="pt", add_special_tokens=False).to(device)
-                    _, act_h, ctx, queries = model(
-                        images=images,
-                        input_ids=enc["input_ids"],
-                        attention_mask=enc["attention_mask"],
-                        states=st,
-                        image_mask=im_mask,
-                    )
-                    if getattr(model, "meanflow_visual_predictor", None) is not None:
-                        sampled = sample_frames_with_steps(
-                            model.meanflow_visual_predictor,
-                            ctx,
-                            last_observed_frame(images, im_mask),
-                            num_frames=model.config.num_visual_predict_frames,
-                            queries=queries,
-                        )
-                        imagined = [to_rgb(f) for f in sampled[-1][0]]
-                    if act_h is not None:
-                        pred = model.sample_actions(act_h)
-                        chunk = pred[0, -1].float().cpu().numpy()
-                    text_out, _ = generate_text(
-                        model, tokenizer, images, enc["input_ids"], enc["attention_mask"], st,
-                        max_new_tokens=self.max_new_tokens, device=device,
-                    )
-                    if text_out:
-                        reply = text_out
-                model.train(was_training)
-            except Exception as exc:
-                logger.warning("rollout imagination fallback to sim frames ({})", exc)
-
-        replans = [
-            Replan(step=0, history=frames[:3], future=imagined, reply=reply, chunk=chunk),
-            Replan(step=max(0, len(frames) // 2), history=frames[-3:], future=imagined, reply=reply, chunk=chunk),
-        ]
+        fallback_chunk = expert_arr[: min(16, len(expert_arr))]
+        replans: list[Replan] = []
+        for step_idx, hist, imagined, reply, pred_chunk in replan_records:
+            fut = imagined or frames[min(step_idx + 1, len(frames) - 1) : min(step_idx + 6, len(frames))] or [frames[-1]]
+            while len(hist) < 3:
+                hist = [hist[0], *hist]
+            replans.append(
+                Replan(
+                    step=step_idx,
+                    history=hist[:3],
+                    future=fut[:5],
+                    reply=reply or f"{model_name}: step {step_idx}/{max(len(frames) - 1, 1)}",
+                    chunk=pred_chunk if pred_chunk is not None else fallback_chunk,
+                )
+            )
         rec = EpisodeRecording(
             task="carry_bar",
-            instruction="Carry the orange bar from the black stand to the blue stand.",
-            success=False,
+            instruction=instruction,
+            success=bool(env.is_success()),
             frames=frames,
             positions=positions,
             states=states,
@@ -156,6 +249,27 @@ class EpochVisualizer:
             expert=expert_arr,
         )
         return rec, env
+
+    def capture_baseline(
+        self,
+        *,
+        model=None,
+        tokenizer=None,
+        batch: dict | None = None,
+        device: torch.device | str = "cpu",
+        model_name: str = "HALE-WAM",
+        amp_dtype: torch.dtype | None = None,
+    ) -> None:
+        """Capture the Epoch 0 (initial weights) rollout so every epoch compares against init."""
+        if self._baseline_recording is not None:
+            return
+        try:
+            rec, _ = self._build_recording(
+                model, tokenizer, batch, torch.device(device), model_name, amp_dtype=amp_dtype
+            )
+            self._baseline_recording = rec
+        except Exception as exc:
+            logger.warning("skipping Epoch 0 baseline rollout capture ({})", exc)
 
     def render_rollouts(
         self,
@@ -169,6 +283,8 @@ class EpochVisualizer:
         rollout_task: bool = True,
         rollout_model_view: bool = True,
         epoch: int | None = None,
+        amp_dtype: torch.dtype | None = None,
+        stage_label: str = "PRETRAIN",
     ) -> list[Path]:
         """Render 4-quadrant ``rollout_model_view.gif`` and 2x2 ``rollout_task.gif`` into ``out_dir``."""
         written: list[Path] = []
@@ -178,13 +294,15 @@ class EpochVisualizer:
         out_dir.mkdir(parents=True, exist_ok=True)
         dev = torch.device(device)
         try:
-            rec, env = self._build_recording(model, tokenizer, batch, dev, model_name)
+            rec, env = self._build_recording(
+                model, tokenizer, batch, dev, model_name, amp_dtype=amp_dtype
+            )
         except Exception as exc:
             logger.warning("skipping MuJoCo rollout visualizations ({})", exc)
             return written
 
         if self._baseline_recording is None:
-            # First epoch baseline/reference capture enables 4-quadrant TaskFilm comparison on every epoch.
+            # First epoch fallback baseline when capture_baseline() was not called beforehand.
             self._baseline_recording = EpisodeRecording(
                 task=rec.task,
                 instruction=rec.instruction,
@@ -207,6 +325,7 @@ class EpochVisualizer:
             cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
             try:
                 task_path = out_dir / "rollout_task"
+                stage_up = stage_label.upper()
                 ep_tag = f"EPOCH {epoch}" if epoch is not None else "CURRENT"
                 writer.save(
                     TaskFilm(
@@ -214,9 +333,9 @@ class EpochVisualizer:
                         cam,
                         label,
                         before_recording=self._baseline_recording,
-                        before_title="PRETRAIN INITIAL · STEP 0",
-                        after_title=f"AFTER PRETRAIN · {ep_tag}",
-                        header_title="Pretraining Baseline vs. Policy Rollout",
+                        before_title=f"BEFORE {stage_up} · INIT",
+                        after_title=f"AFTER {stage_up} · {ep_tag}",
+                        header_title=f"{stage_label.title()} Baseline vs. Policy Rollout",
                     ).frames(every=2),
                     task_path,
                 )
@@ -241,6 +360,8 @@ class EpochVisualizer:
         quadrant: bool = True,
         rollout_model_view: bool = True,
         rollout_task: bool = True,
+        amp_dtype: torch.dtype | None = None,
+        stage_label: str = "PRETRAIN",
     ) -> list[Path]:
         """Render ``quadrant.gif``, ``rollout_model_view.gif``, and ``rollout_task.gif`` for one epoch."""
         folder = Path(output_dir) / f"vis_epoch{epoch}"
@@ -252,9 +373,10 @@ class EpochVisualizer:
             was_training = model.training
             model.eval()
             try:
-                moment = PredictionCollector(model, tokenizer, dev).collect(
-                    batch, 0, f"epoch {epoch} · step {global_step:,}", diffusion_steps
-                )
+                with torch.autocast(dev.type, dtype=amp_dtype, enabled=amp_dtype is not None):
+                    moment = PredictionCollector(model, tokenizer, dev).collect(
+                        batch, 0, f"epoch {epoch} · step {global_step:,}", diffusion_steps
+                    )
                 qfilm = BatchQuadrantFilm(moment, pace)
                 q_path = folder / "quadrant"
                 FilmWriter(self.gif_width, video=False).save(qfilm.frames(), q_path)
@@ -275,6 +397,8 @@ class EpochVisualizer:
                 rollout_task=rollout_task,
                 rollout_model_view=rollout_model_view,
                 epoch=epoch,
+                amp_dtype=amp_dtype,
+                stage_label=stage_label,
             )
         )
         # Keep top-level copies pointing to the latest epoch's 3 default GIFs.
@@ -369,6 +493,9 @@ class EpochVisualizer:
         max_steps: int | None = None,
         model_name: str = "HALE-WAM PPO",
         every: int = 4,
+        before_title: str = "BEFORE RL · BEHAVIOR CLONING",
+        after_title: str = "AFTER RL · PPO",
+        header_title: str | None = None,
     ) -> list[Path]:
         """Roll out a bimanual Actor in MuJoCo and write all 3 default GIFs."""
         out_path = Path(out_dir)
@@ -479,7 +606,15 @@ class EpochVisualizer:
         try:
             task_path = out_path / "rollout_task"
             writer.save(
-                TaskFilm(rec, cam, label, before_recording=before_rec).frames(every=every),
+                TaskFilm(
+                    rec,
+                    cam,
+                    label,
+                    before_recording=before_rec,
+                    before_title=before_title,
+                    after_title=after_title,
+                    header_title=header_title,
+                ).frames(every=every),
                 task_path,
             )
             written.append(task_path.with_suffix(".gif"))
@@ -579,8 +714,18 @@ class EpochVisualizer:
         cam = SceneCamera(task.model, task.data, task.camera_names)
         try:
             task_path = out_path / "rollout_task"
+            algo = getattr(config, "algorithm", "ppo").upper()
+            has_bc = bool(getattr(config, "bc_warm_start", False))
             writer.save(
-                TaskFilm(after_rec, cam, label, before_recording=before_rec).frames(every=every),
+                TaskFilm(
+                    after_rec,
+                    cam,
+                    label,
+                    before_recording=before_rec,
+                    before_title="BEFORE RL · BEHAVIOR CLONING" if has_bc else "BEFORE RL · INIT",
+                    after_title=f"AFTER RL · {algo}",
+                    header_title="Behavior Cloning vs. After RL PPO" if has_bc else f"Initial Policy vs. After RL {algo}",
+                ).frames(every=every),
                 task_path,
             )
             written.append(task_path.with_suffix(".gif"))

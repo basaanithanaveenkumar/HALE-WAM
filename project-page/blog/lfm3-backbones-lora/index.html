@@ -57,7 +57,7 @@
 
       <figure class="fig wide">
         <img src="figures/lfm3_lora_and_smoke.webp" alt="LFM3 parameter breakdown (327.8M trainable vs 1559.5M frozen) and 4-step ALOHA bfloat16 streaming sanity losses" loading="lazy">
-        <figcaption><b>Left:</b> Parameter split across two smoke runs: rank-16 LoRA, trainable embeddings, projector, spatial lifter, and DiT world model make up ~17–18% of total parameters. <b>Right:</b> Four streaming steps of <code>configs/aloha_pretrain.yaml</code> on Apple MPS in <code>bfloat16</code> (Language loss falls from <code>6.08</code> to <code>3.76</code> with finite world-model losses). Note: raw <code>float16</code> on MPS suffers AdamW <code>eps=1e-8</code> underflow on step 2, making <code>bfloat16</code> necessary.</figcaption>
+        <figcaption><b>Left:</b> Parameter split across two smoke runs: rank-16 LoRA, trainable embeddings, projector, spatial lifter, and DiT world model make up ~17–18% of total parameters. <b>Right:</b> Four streaming steps of <code>configs/robots/aloha_pretrain.yaml</code> on Apple MPS in <code>bfloat16</code> (Language loss falls from <code>6.08</code> to <code>3.76</code> with finite world-model losses). Note: raw <code>float16</code> on MPS suffers AdamW <code>eps=1e-8</code> underflow on step 2, making <code>bfloat16</code> necessary.</figcaption>
       </figure>
 
       <h2 id="measured">Measured parameter budget &amp; streaming trace</h2>
@@ -75,7 +75,7 @@
       <ul>
         <li><b>Default master stages:</b> <code>make pretrain</code> starts with <code>lfm3-1.7b-base</code> (flow actions), and <code>make midtrain</code> / <code>make finetune</code> move to <code>lfm3-1.7b</code> with <code>action.decoding: both</code> so universal discrete action tokens and flow matching co-train.</li>
         <li><b>Precision rule:</b> Always keep <code>llm.dtype: bfloat16</code> on Apple MPS or Ampere+ GPUs to avoid <code>float16</code> AdamW epsilon underflow.</li>
-        <li><b>Fast offline tests:</b> Smoke tests inheriting <code>configs/overfit.yaml</code> override <code>llm.backbone: null</code> to remain fast without downloading 3.4 GB weights.</li>
+        <li><b>Fast offline tests:</b> Smoke tests inheriting <code>configs/smoke/overfit.yaml</code> override <code>llm.backbone: null</code> to remain fast without downloading 3.4 GB weights.</li>
       </ul>
 
       <h2 id="closing">Closing thoughts</h2>

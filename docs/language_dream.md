@@ -50,9 +50,9 @@ loader workers each take every n-th window.
 ## Run it
 
 ```bash
-hale-wam-train --config configs/language_dream_smoke.yaml      # CPU smoke test
-hale-wam-train --config configs/language_dream.yaml            # a real run
-hale-wam-train --config configs/language_dream_streaming.yaml  # on a stream
+hale-wam-train --config configs/smoke/language_dream_smoke.yaml      # CPU smoke test
+hale-wam-train --config configs/smoke/language_dream.yaml            # a real run
+hale-wam-train --config configs/smoke/language_dream_streaming.yaml  # on a stream
 
 # dream a continuation from a checkpoint: prints the words, saves the pictures
 hale-wam-dream --checkpoint checkpoints/halo_vla_epoch5.pt \

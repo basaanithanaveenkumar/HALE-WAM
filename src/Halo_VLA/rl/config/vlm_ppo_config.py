@@ -26,6 +26,7 @@ class VlmPpoConfig(StrictModel):
     device: str = "auto"
     output_dir: str = "outputs/vlm_ppo"
     algorithm: Literal["ppo", "grpo"] = "ppo"
+    bc_warm_start: bool = False  # RL fine-tuning runs directly without a Behavior Cloning warm-start stage
     scene: SceneConfig = Field(default_factory=SceneConfig)
     env: EnvConfig = Field(default_factory=EnvConfig)
     task: TaskConfig = Field(default_factory=TaskConfig)

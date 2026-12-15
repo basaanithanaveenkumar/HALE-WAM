@@ -2,25 +2,35 @@
 # An algorithm's file inherits this one and adds an `algorithm:` section.
 variant: mujoco_rl
 env:
-  backend: gymnasium          # gymnasium | hale_sim
-  id: Hopper-v5               # Gymnasium id, or aloha/<task> / g1/<task> with hale_sim
+  backend: gymnasium
+  id: Hopper-v5
   num_envs: 1
-  max_episode_steps: null     # null = the task's own limit (300 for hale_sim)
+  max_episode_steps: null
   make_kwargs: {}
   normalize_observation: true
-  normalize_reward: true      # step-based algorithms only
+  normalize_reward: true
   clip_observation: 10.0
   clip_reward: 10.0
-  hale_sim:                   # only read by the hale_sim backend; needs MuJoCo 4 (see docs)
+  hale_sim:
     sim_dir: outputs/data/sim_code/code
     menagerie_dir: outputs/data/mujoco_menagerie
-    action_scale: 0.05        # rad per step at action 1
+    action_scale: 0.05
     terminate_on_success: true
-    reward: {reach: 1.0, goal: 2.0, lift: 5.0, lift_cap: 0.1, success: 10.0, control: 0.01}
+    reward:
+      reach: 1.0
+      goal: 2.0
+      lift: 5.0
+      lift_cap: 0.1
+      success: 10.0
+      control: 0.01
 network:
-  policy_hidden: [64, 64]
-  value_hidden: [64, 64]
-  activation: tanh            # tanh | relu | elu | gelu
+  policy_hidden:
+  - 64
+  - 64
+  value_hidden:
+  - 64
+  - 64
+  activation: tanh
   log_std_init: 0.0
   orthogonal_init: true
   policy_output_gain: 0.01
@@ -29,7 +39,7 @@ train:
   seed: 0
   device: cpu
   torch_threads: 1
-  lr_schedule: constant       # constant | linear
+  lr_schedule: constant
   log_every: 1
   eval_every_steps: 50000
   eval_episodes: 10
