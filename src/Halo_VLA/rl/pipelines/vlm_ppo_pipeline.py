@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from loguru import logger
 
+from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
 from Halo_VLA.rl.bc.demo_collector import DemoCollector
@@ -28,7 +29,7 @@ from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
 from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
-from Halo_VLA.simulation.tasks.lift_task import LiftTask
+from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
 from Halo_VLA.utils import log_module_parameters
 
 
@@ -64,17 +65,29 @@ class VlmPpoPipeline:
             self.config.judge, self.config.task.instruction, self.device
         )
 
-    def new_task(self) -> LiftTask:
-        return LiftTask(self.config.scene, self.config.env, self.config.task)
+    def new_task(self) -> ManipulationTask:
+        kind = self.config.task.kind
+        if kind not in MANIPULATION_TASKS:
+            raise HaloVLAConfigError(
+                f"unknown task kind {kind!r}; registered tasks: {sorted(MANIPULATION_TASKS)}"
+            )
+        task_cls = MANIPULATION_TASKS.get(kind)
+        return task_cls(self.config.scene, self.config.env, self.config.task)
+
+    @cached_property
+    def _task_dims(self) -> tuple[int, int]:
+        task = self.new_task()
+        return task.state_dim, task.act_dim
 
     def new_policy(self) -> tuple[HaleTrunk, Actor]:
-        """An untrained trunk and actor head of the configured size."""
+        """An untrained trunk and actor head sized dynamically to the configured task."""
         cfg = self.config
+        state_dim, act_dim = self._task_dims
         prompt = PromptEncoder(
             cfg.trunk.tokenizer, cfg.trunk.img_size, self._tokenizer
         ).encode(cfg.task.instruction)
-        trunk = HaleTrunk(cfg.trunk, LiftTask.STATE_DIM, prompt)
-        return trunk, Actor(trunk.feature_dim, LiftTask.ACT_DIM, cfg.initial_std)
+        trunk = HaleTrunk(cfg.trunk, state_dim, prompt)
+        return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
 
     def load_policy(self) -> tuple[HaleTrunk, Actor]:
         """The pretrained, frozen trunk on the device and its cloned actor head."""

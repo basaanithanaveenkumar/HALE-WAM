@@ -6,33 +6,31 @@ import numpy as np
 
 from Halo_VLA.rl.vlm_reward.fidelity_result import FidelityResult
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
-from Halo_VLA.simulation.tasks.lift_expert import LiftExpert
-from Halo_VLA.simulation.tasks.lift_task import LiftTask
+from Halo_VLA.simulation.tasks.manipulation_task import ManipulationTask
 
 
 class JudgeFidelity:
-    """Has the scripted expert lift the bar and scores what the camera saw."""
+    """Has the scripted expert execute the task and scores what the camera saw."""
 
-    #: the expert lifts this high, well above anything the policy is cloned from (m)
+    #: expert target level passed to ``prepare_expert`` during fidelity probing
     LIFT = 0.15
-    #: a frame counts as "lifted" for the AUC above this rise (m)
+    #: a frame counts as positive for the AUC above this progress threshold
     LIFTED = 0.05
 
-    def __init__(self, task: LiftTask, judge: RewardJudge) -> None:
+    def __init__(self, task: ManipulationTask, judge: RewardJudge) -> None:
         self.task, self.judge = task, judge
 
     def measure(self, seeds: tuple[int, ...] = (20_000, 20_001), every: int = 5) -> FidelityResult:
-        env, renderer = self.task.env, self.task.new_renderer()
+        renderer = self.task.new_renderer()
         frames, lifts = [], []
         for seed in seeds:
             self.task.reset(seed)
-            expert = LiftExpert(env, env.start_offset, self.LIFT)
-            for step in range(self.task.config.max_steps):
-                target = expert.control_at((step + 1) * env.config.policy_dt)
-                self.task.step((target - env.data.ctrl) / env.action_scale)
+            self.task.prepare_expert(self.LIFT)
+            for step in range(self.task.max_steps):
+                self.task.step(self.task.expert_action(step))
                 if (step + 1) % every == 0:
                     frames.append(self.task.render(renderer))
-                    lifts.append(self.task.lift())
+                    lifts.append(self.task.progress())
         renderer.close()
         scores = self.judge.score(frames, lifts)
         lifts = np.array(lifts)
