@@ -22,6 +22,6 @@ class HFStreamConfig(VLASection):
     robot: str = "aloha"
     repo_id: str | None = None
     stage: Literal["pretrain", "midtrain", "finetune"] = "pretrain"
-    egocentric_config: str = "egodex_test"
+    egocentric_config: str = "default"
     libero_suite: str = "all"
     include_wrist_camera: bool = True

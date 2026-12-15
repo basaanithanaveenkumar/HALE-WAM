@@ -162,12 +162,12 @@ def _build_libero_loader(args: argparse.Namespace, img_size: int, tokenizer: Any
 
 @TRAIN_DATALOADERS.register_module(name="egocentric")
 def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
-    """Streaming human egocentric hand video dataset (default: jesbu1/egodex_rfm)."""
+    """Streaming human egocentric hand dataset (default: arete-robotics/egocentric-10k-actions-sample)."""
     if getattr(args, "val_fraction", 0.0) > 0:
         raise HaloVLAConfigError("egocentric is a streaming IterableDataset and does not support val_fraction > 0")
     return build_egocentric_streaming_dataloader(
         repo_id=getattr(args, "hf_repo_id", None),
-        egocentric_config=getattr(args, "egocentric_config", "egodex_test"),
+        egocentric_config=getattr(args, "egocentric_config", "default"),
         batch_size=args.batch_size,
         num_workers=getattr(args, "num_workers", 4),
         tokenizer=tokenizer,
@@ -181,6 +181,9 @@ def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer:
         action_horizon=args.action_chunk_size,
         all_moments=args.droid_all_moments,
         max_samples=args.max_samples,
+        action_tokens=args.action_decoding != "flow",
+        action_token_bins=args.action_token_bins,
+        action_token_steps=args.action_token_steps or args.action_chunk_size,
     )
 
 

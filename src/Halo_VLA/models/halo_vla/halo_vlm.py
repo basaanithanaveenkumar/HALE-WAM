@@ -206,7 +206,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             self.raw_image_type_embedding = nn.Parameter(torch.zeros(1, 1, network_config.emb_dim))
         self.state_encoder = StateEncoder(config=network_config)
 
-        # 4. Action head: predicts a whole flattened chunk (chunk_size * action_dim) per <halo_action>.
+        # 4. Action head: ACT-style Flow Matching transformer over [chunk_size, action_dim].
         action_dim_flat = network_config.action_chunk_size * network_config.action_dim
         self.flow_matching_action_decoder = FlowActionDecoder(
             action_dim_flat=action_dim_flat,
@@ -214,7 +214,14 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             hidden_dim=network_config.flow_hidden_dim,
             time_embed_dim=network_config.flow_time_embed_dim,
             prediction=network_config.flow_prediction,
+            chunk_size=network_config.action_chunk_size,
+            action_dim=network_config.action_dim,
+            num_layers=network_config.flow_num_layers,
+            num_heads=network_config.flow_num_heads,
+            mlp_ratio=network_config.flow_mlp_ratio,
+            dropout=network_config.flow_dropout,
         )
+        self._warned_no_action_token = False
         # Kept to reshape sampled actions back to [chunk_size, action_dim].
         # Store action shape info for reshape during sampling
         self.action_chunk_size = network_config.action_chunk_size
@@ -627,7 +634,11 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
 
             action_hiddens = torch.stack(action_hidden_list, dim=0)
         else:
-            logger.debug("no <halo_action> token in this batch: no action loss")
+            if not self._warned_no_action_token:
+                logger.warning(
+                    "no <halo_action> token in batch: skipping continuous flow action loss (logged once)"
+                )
+                self._warned_no_action_token = True
 
         # 11. Same again for <halo_world_video>: one query vector per frame to predict.
         world_video_mask = (input_ids == world_video_token_id)      # [B, seq_len]

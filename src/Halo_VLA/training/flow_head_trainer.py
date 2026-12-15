@@ -27,13 +27,18 @@ class FlowHeadTrainer:
 
     def _fresh_head(self) -> FlowActionDecoder:
         trained = self.model.flow_matching_action_decoder
-        time_dim = trained.net[0].in_features - trained.action_dim_flat - trained.obs_dim
         return FlowActionDecoder(
             trained.action_dim_flat,
             trained.obs_dim,
             trained.hidden_dim,
-            time_dim,
+            trained.time_embed_dim,
             trained.prediction,
+            chunk_size=trained.chunk_size,
+            action_dim=trained.action_dim,
+            num_layers=trained.num_layers,
+            num_heads=trained.num_heads,
+            mlp_ratio=trained.mlp_ratio,
+            dropout=trained.dropout,
         ).to(self.features.actions.device)
 
     def train(self) -> FlowActionDecoder:

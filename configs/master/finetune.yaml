@@ -58,8 +58,12 @@ model:
     - 512
     state_dropout: 0.1
     halo_flow:
-      hidden_dim: 1024
+      hidden_dim: 768
       time_embed_dim: 128
+      num_layers: 4
+      num_heads: 12
+      mlp_ratio: 4.0
+      dropout: 0.0
       num_ode_steps: 24
       prediction: data
       sde_enabled: false
@@ -77,9 +81,9 @@ model:
     temporal_weight: 0.05
     dit:
       patch_size: 8
-      hidden_size: 512
-      depth: 8
-      num_heads: 8
+      hidden_size: 1024
+      depth: 12
+      num_heads: 16
       mlp_ratio: 4.0
       num_sample_steps: 4
       meanflow_ratio: 0.25
@@ -119,7 +123,7 @@ data:
     robot: aloha
     repo_id: null
     stage: finetune
-    egocentric_config: egodex_test
+    egocentric_config: default
     libero_suite: all
     include_wrist_camera: true
   droid:

@@ -89,8 +89,8 @@ def test_warm_start_disjoint_world_targets_skips_mismatched_layers_cleanly(tmp_p
     assert report.transferred_partial == 0
     assert report.skipped_mismatched == 3
     torch.testing.assert_close(
-        dst_model.flow_matching_action_decoder.net[0].weight,
-        src_model.flow_matching_action_decoder.net[0].weight,
+        dst_model.flow_matching_action_decoder.action_in_proj.weight,
+        src_model.flow_matching_action_decoder.action_in_proj.weight,
     )
 
 

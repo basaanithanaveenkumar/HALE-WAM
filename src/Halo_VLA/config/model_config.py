@@ -152,9 +152,13 @@ class HaloVLMConfig:
     state_dropout: float = 0.1
     state_use_layernorm: bool = True
 
-    # Flow matching action decoder + Stochastic SDE RL sampler
-    flow_hidden_dim: int = 1024          # hidden dim in flow velocity network
+    # ACT Flow matching action decoder + Stochastic SDE RL sampler
+    flow_hidden_dim: int = 768           # ACT transformer width in flow velocity network
     flow_time_embed_dim: int = 128       # dim of sinusoidal time embedding
+    flow_num_layers: int = 4             # number of ACT flow transformer blocks
+    flow_num_heads: int = 12             # attention heads per ACT block
+    flow_mlp_ratio: float = 4.0          # FFN expansion factor in ACT blocks
+    flow_dropout: float = 0.0            # dropout inside ACT flow blocks
     flow_prediction: str = "data"        # what the head outputs: "data" (clean chunk) or "velocity"
     flow_num_ode_steps: int = 24        # Euler integration steps at inference
     flow_sde_enabled: bool = False       # True: inject Gaussian step noise for tractable RL log-probs
