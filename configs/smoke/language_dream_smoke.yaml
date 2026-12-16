@@ -94,7 +94,6 @@ data:
   max_seq_len: 512
   max_samples: 8
   language:
-    enabled: false
     split: train
     words_per_frame: 8
     context_chunks: 8

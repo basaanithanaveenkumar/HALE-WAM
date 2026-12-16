@@ -156,6 +156,21 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
         cache[data_rel_path] = grouped
         return grouped
 
+    def _geocalib_estimator(self):
+        """GeoCalib, built on first use inside the worker (CPU: dataloader workers must not touch the GPU)."""
+        if getattr(self, "_geocalib", None) is None:
+            from Halo_VLA.camera import GeoCalibEstimator
+
+            self._geocalib = GeoCalibEstimator(weights=self.cfg.geocalib_weights, device="cpu")
+        return self._geocalib
+
+    def _to_uint8_rgb(self, frames: list[torch.Tensor], indices: list[int]) -> np.ndarray:
+        """Undo the input normalisation of the chosen frames: ``[len(indices), H, W, 3]`` uint8."""
+        mean = torch.tensor(self.cfg.img_mean).view(3, 1, 1)
+        std = torch.tensor(self.cfg.img_std).view(3, 1, 1)
+        rgb = torch.stack([frames[i] * std + mean for i in indices]).clamp(0, 1)  # [N, 3, H, W]
+        return (rgb * 255).round().byte().permute(0, 2, 3, 1).numpy()
+
     def _action_episode_windows(
         self,
         frames: list[torch.Tensor],
@@ -196,6 +211,14 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             ]
         )
 
+        # Measured camera geometry for every input frame this episode uses (GeoCalib), never a guessed field of view.
+        camera_rows: dict[int, int] = {}
+        calibration = None
+        if self.cfg.camera_source != "none":
+            needed = sorted({clamp(t - (n - 1 - j) * stride) for t in anchors for j in range(n)})
+            calibration = self._geocalib_estimator().estimate(self._to_uint8_rgb(frames, needed), self.cfg.img_size)
+            camera_rows = {frame_idx: row for row, frame_idx in enumerate(needed)}
+
         for t in anchors:
             hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
             fut_idx = [clamp(t + (j + 1) * stride) for j in range(p)]
@@ -223,7 +246,14 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             )
             asst_body = f"Hand motion: {task}\n{wv_tokens}{self._action_tok}{action_text}"
             input_ids, attention_mask, labels = self._tokenise_cached(user_body, asst_body)
+            camera = {}
+            if calibration is not None:
+                camera = {
+                    "intrinsics": calibration.intrinsics.expand(len(hist_idx), 3, 3).clone(),
+                    "cam_to_ego": calibration.cam_to_ego[[camera_rows[i] for i in hist_idx]],
+                }
             yield {
+                **camera,
                 "images": images,
                 "future_frames": future_frames,
                 "input_ids": input_ids,

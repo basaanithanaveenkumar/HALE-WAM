@@ -9,6 +9,7 @@ from pydantic import Field
 class TrunkConfig(StrictModel):
     """Keyword arguments of :class:`~Halo_VLA.config.HaloVLMConfig` that this run changes."""
 
+    vla_config: str | None = None
     img_size: int = Field(112, gt=0)
     patch_size: int = Field(16, gt=0)
     emb_dim: int = Field(256, gt=0)

@@ -111,7 +111,7 @@ class Lfm3OmniDecoder(nn.Module):
                 resolution=getattr(config, "lifting_resolution", (12, 12, 4)),
                 num_layers=getattr(config, "lifting_num_layers", 2),
                 num_heads=getattr(config, "lifting_num_heads", 4),
-                depth_bins=getattr(config, "lifting_depth_bins", 16),
+                depth_bins=getattr(config, "lifting_depth_bins", None),
                 default_fov_deg=getattr(config, "lifting_default_fov_deg", 70.0),
             )
             logger.info("LFM3-Omni pre-projector lifting enabled: {}", lift_type)

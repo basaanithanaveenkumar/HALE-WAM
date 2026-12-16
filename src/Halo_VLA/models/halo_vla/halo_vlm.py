@@ -128,7 +128,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                     resolution=network_config.lifting_resolution,
                     num_layers=network_config.lifting_num_layers,
                     num_heads=network_config.lifting_num_heads,
-                    depth_bins=network_config.lifting_depth_bins,
+                    depth_bins=network_config.lifting_depth_bins or 16,
                     default_fov_deg=network_config.lifting_default_fov_deg,
                     output_triplanes=getattr(network_config, "lifting_output_triplanes", True),
                 )
@@ -634,9 +634,9 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
 
             action_hiddens = torch.stack(action_hidden_list, dim=0)
         else:
-            if not self._warned_no_action_token:
+            if self.training and not self._warned_no_action_token:
                 logger.warning(
-                    "no <halo_action> token in batch: skipping continuous flow action loss (logged once)"
+                    "no <halo_action> token in training batch: skipping continuous flow action loss (logged once)"
                 )
                 self._warned_no_action_token = True
 

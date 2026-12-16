@@ -12,11 +12,22 @@ class PromptEncoder(DroidPromptMixin):
     """One image, one state, the instruction and one action query."""
 
     def __init__(
-        self, tokenizer_name: str, img_size: int, tokenizer=None, max_seq_len: int = 512
+        self,
+        tokenizer_name: str,
+        img_size: int,
+        tokenizer=None,
+        max_seq_len: int = 512,
+        prompt_template: str = "auto",
+        llm_backbone: str | None = None,
     ) -> None:
         self.cfg = DROIDConfig(
-            data_root="", img_size=img_size, max_seq_len=max_seq_len, num_predict_frames=0,
+            data_root="",
+            img_size=img_size,
+            max_seq_len=max_seq_len,
+            num_predict_frames=0,
             tokenizer_name=tokenizer_name,
+            prompt_template=prompt_template,
+            llm_backbone=llm_backbone,
         )
         self._setup_tokenizer(tokenizer)
 

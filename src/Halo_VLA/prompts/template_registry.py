@@ -108,8 +108,10 @@ def resolve_template_name(template: str | None, llm_backbone: str | None = None)
     backbone = (llm_backbone or "").lower()
     if backbone.startswith("lfm3") or backbone == "omni":
         return "lfm3"
-    if backbone.startswith(("qwen", "cosmos", "lfm2")):
+    if backbone.startswith(("qwen", "cosmos", "lfm2", "sa2va")):
         return "qwen"
+    if backbone.startswith(("minicpm5", "ouro")):
+        return "chatml"
     if "llama" in backbone:
         return "llama3"
     if "gemma" in backbone:

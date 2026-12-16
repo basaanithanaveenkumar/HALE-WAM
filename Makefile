@@ -1,21 +1,22 @@
 UV_RUN ?= uv run --no-sync
 ROBOT ?= aloha
 LLM_DTYPE ?= bfloat16
-CONFIG ?= configs/master/base.yaml
-PRETRAIN_CKPT ?= outputs/experiments/master_pretrain/halo_vla_epoch3.pt
-MIDTRAIN_CKPT ?= outputs/experiments/master_midtrain/halo_vla_epoch3.pt
+TIER ?= master
+CONFIG ?= configs/$(TIER)/base.yaml
+PRETRAIN_CKPT ?= outputs/experiments/$(TIER)_pretrain/halo_vla_best.pt
+MIDTRAIN_CKPT ?= outputs/experiments/$(TIER)_midtrain/halo_vla_best.pt
 
-.PHONY: help install-scripts trace pretrain midtrain finetune master posttrain vlm-ppo vlm-ppo-small vlm-ppo-smoke test lint
+.PHONY: help install-scripts trace pretrain midtrain master posttrain posttrain-grpo vlm-ppo vlm-ppo-small vlm-ppo-smoke test lint
 
 help:
-	@echo "HALE-WAM targets (language dream disabled by default):"
+	@echo "HALE-WAM 3-stage recipe targets (language_dream disabled by default, keep_last=1 best ckpt):"
 	@echo "  make install-scripts          Install editable CLI script targets into .venv/bin"
-	@echo "  make trace CONFIG=<path>      Print inheritance chain and resolved values for any YAML"
-	@echo "  make pretrain                 Stage 1: pretrain (configs/master/pretrain.yaml)"
-	@echo "  make midtrain                 Stage 2: midtrain (configs/master/midtrain.yaml)"
-	@echo "  make finetune                 Stage 3: finetune (configs/master/finetune.yaml)"
-	@echo "  make master                   Run pretrain -> midtrain -> finetune sequentially"
-	@echo "  make posttrain                Stage 4: VLM PPO post-training (configs/rl/vlm_ppo_master.yaml)"
+	@echo "  make trace CONFIG=<path>      Print resolved values for any YAML"
+	@echo "  make pretrain [TIER=master]   Stage 1: pretrain (configs/$(TIER)/pretrain.yaml)"
+	@echo "  make midtrain [TIER=master]   Stage 2: midtrain w/ depth+normals+flow+ego_motion+consistency"
+	@echo "  make posttrain [TIER=master]  Stage 3: VLM-PPO post-training (configs/$(TIER)/ppo.yaml)"
+	@echo "  make posttrain-grpo [TIER=master] Stage 3: VLM-GRPO post-training (configs/$(TIER)/grpo.yaml)"
+	@echo "  make master                   Run pretrain -> midtrain -> posttrain sequentially"
 	@echo "  make vlm-ppo                  Run full VLM PPO pipeline (configs/rl/vlm_ppo.yaml)"
 	@echo "  make vlm-ppo-small            Run fast 80-step VLM PPO pipeline (configs/rl/vlm_ppo_small.yaml)"
 	@echo "  make vlm-ppo-smoke            Run quick VLM PPO smoke test (configs/rl/vlm_ppo_smoke.yaml)"
@@ -29,18 +30,18 @@ trace:
 	$(UV_RUN) python -m Halo_VLA.config.trace $(CONFIG)
 
 pretrain:
-	$(UV_RUN) hale-wam-train --config configs/master/pretrain.yaml --llm_dtype $(LLM_DTYPE)
+	$(UV_RUN) hale-wam-train --config configs/$(TIER)/pretrain.yaml --llm_dtype $(LLM_DTYPE)
 
 midtrain:
-	$(UV_RUN) hale-wam-train --config configs/master/midtrain.yaml --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(PRETRAIN_CKPT)),--init_from $(PRETRAIN_CKPT),)
+	$(UV_RUN) hale-wam-train --config configs/$(TIER)/midtrain.yaml --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(PRETRAIN_CKPT)),--init_from $(PRETRAIN_CKPT),)
 
-finetune:
-	$(UV_RUN) hale-wam-train --config configs/master/finetune.yaml --hf_robot $(ROBOT) --llm_dtype $(LLM_DTYPE) $(if $(wildcard $(MIDTRAIN_CKPT)),--init_from $(MIDTRAIN_CKPT),)
-
-master: pretrain midtrain finetune
+master: pretrain midtrain posttrain
 
 posttrain:
-	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_master.yaml
+	$(UV_RUN) hale-wam-vlm-ppo all --config configs/$(TIER)/ppo.yaml
+
+posttrain-grpo:
+	$(UV_RUN) hale-wam-vlm-ppo all --config configs/$(TIER)/grpo.yaml
 
 vlm-ppo:
 	$(UV_RUN) hale-wam-vlm-ppo all --config configs/rl/vlm_ppo.yaml

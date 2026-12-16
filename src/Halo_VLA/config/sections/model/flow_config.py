@@ -58,7 +58,7 @@ class FlowConfig(VLASection):
     prediction: Literal["data", "velocity"] = "data"
     #: convert sampling ODE into stochastic SDE for RL exploration & log-probs
     sde_enabled: bool = False
-    #: Gaussian SDE noise scale and decay schedule (only when sde_enabled=true)
+    #: Gaussian SDE noise scale and decay schedule (active when sde_enabled=true)
     sde_sigma: float = Field(0.15, ge=0.0)
     sde_schedule: Literal["constant", "cosine", "linear_decay"] = "cosine"
     #: parallel trajectory samples generated per observation
@@ -66,8 +66,5 @@ class FlowConfig(VLASection):
 
     @model_validator(mode="after")
     def _validate_sde(self) -> FlowConfig:
-        allowed = set(_BASE_FLOW_FIELDS)
-        if self.sde_enabled:
-            allowed |= {"sde_sigma", "sde_schedule"}
-        self._require_allowed_fields("model.action.halo_flow", f"sde_enabled={self.sde_enabled}", allowed)
+        # Expose sde_sigma and sde_schedule in every config so stages can toggle sde_enabled cleanly.
         return self

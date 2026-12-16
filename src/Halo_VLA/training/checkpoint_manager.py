@@ -14,37 +14,88 @@ from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
 
 
 class CheckpointManager:
-    """Checkpoints named ``halo_vla_epoch<N>.pt`` in one folder.
+    """Save epoch and best checkpoints in one folder.
+
+    When ``metric`` is supplied and ``keep_last == 1``, retains only the single best
+    checkpoint (``halo_vla_best.pt``). When ``keep_last > 1``, maintains both
+    ``halo_vla_best.pt`` and the latest ``keep_last`` ``halo_vla_epoch<N>.pt`` files.
 
     Args:
         directory: where checkpoints go (created if missing).
-        keep_last: newest checkpoints to keep; 0 keeps all.
+        keep_last: 1 keeps only best when ``metric`` is tracked; >1 keeps last N; 0 keeps all.
     """
 
     PREFIX = "halo_vla_epoch"
+    BEST_NAME = "halo_vla_best.pt"
 
-    def __init__(self, directory: str | Path, keep_last: int = 3) -> None:
+    def __init__(self, directory: str | Path, keep_last: int = 1) -> None:
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.keep_last = keep_last
+        self.best_metric: float = float("inf")
+        best_path = self.directory / self.BEST_NAME
+        if best_path.is_file():
+            try:
+                ckpt = CheckpointLoader.load(best_path, map_location="cpu")
+                if isinstance(ckpt, dict) and ckpt.get("best_metric") is not None:
+                    self.best_metric = float(ckpt["best_metric"])
+            except Exception:
+                pass
 
-    def save(self, epoch: int, global_step: int, config: Any, network: nn.Module, optimizer, scheduler, scaler) -> Path:
-        """Write the epoch's checkpoint atomically (temporary file, then rename) and prune old ones."""
-        path = self.directory / f"{self.PREFIX}{epoch}.pt"
-        temporary = self.directory / f".tmp_epoch{epoch}.pt"
-        torch.save(
-            {
-                "epoch": epoch,
-                "global_step": global_step,
-                "model_state_dict": network.state_dict(),  # unwrapped module: no DDP prefix
-                "optimizer_state_dict": optimizer.state_dict(),
-                "scheduler_state_dict": scheduler.state_dict(),
-                "scaler_state_dict": scaler.state_dict(),
-                "config": config,
-            },
-            temporary,
-        )
-        temporary.replace(path)
+    def _write_atomic(self, target: Path, payload: dict[str, Any]) -> Path:
+        temporary = self.directory / f".tmp_{target.name}"
+        torch.save(payload, temporary)
+        temporary.replace(target)
+        return target
+
+    def save(
+        self,
+        epoch: int,
+        global_step: int,
+        config: Any,
+        network: nn.Module,
+        optimizer,
+        scheduler,
+        scaler,
+        *,
+        metric: float | None = None,
+        write_epoch_ckpt: bool = True,
+    ) -> Path:
+        """Write best and/or epoch checkpoint atomically and prune stale epoch files."""
+        payload = {
+            "epoch": epoch,
+            "global_step": global_step,
+            "model_state_dict": network.state_dict(),  # unwrapped module: no DDP prefix
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "config": config,
+        }
+        if metric is not None:
+            payload["metric"] = float(metric)
+
+        best_path = self.directory / self.BEST_NAME
+        if metric is not None and float(metric) < self.best_metric:
+            self.best_metric = float(metric)
+            payload["best_metric"] = self.best_metric
+            self._write_atomic(best_path, payload)
+            logger.info(
+                "Saved new best checkpoint -> {} (loss={:.4f}, epoch={})",
+                best_path,
+                self.best_metric,
+                epoch,
+            )
+
+        if self.keep_last == 1 and metric is not None:
+            for old in self.directory.glob(f"{self.PREFIX}*.pt"):
+                old.unlink()
+                logger.info("Removed superseded epoch checkpoint {}", old)
+            return best_path
+
+        if not write_epoch_ckpt:
+            return best_path if best_path.is_file() else self.directory / f"{self.PREFIX}{epoch}.pt"
+
+        path = self._write_atomic(self.directory / f"{self.PREFIX}{epoch}.pt", payload)
         logger.info("Saved checkpoint -> {}", path)
         self._prune()
         return path

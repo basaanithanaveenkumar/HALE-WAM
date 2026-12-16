@@ -10,4 +10,4 @@ class CheckpointConfig(VLASection):
 
     dir: str = "checkpoints"
     every_n_steps: int = 100               # optimizer steps; saved when the epoch they pass in ends
-    keep_last: int = 3                     # 0 = keep all
+    keep_last: int = 1                     # 1 = keep only best checkpoint (halo_vla_best.pt); >1 keeps best + last N; 0 keeps all

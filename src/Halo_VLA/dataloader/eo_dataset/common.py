@@ -135,14 +135,32 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
         "state_mask": padded_state_mask,                  # [B, max_T_state]
     }
 
+    # Measured camera geometry per input frame, padded like the images (identity for padding).
+    if all("intrinsics" in b and "cam_to_ego" in b for b in batch):
+        padded_k = torch.eye(3).repeat(B, max_n_images, 1, 1)  # [B, max_N, 3, 3]
+        padded_pose = torch.eye(4).repeat(B, max_n_images, 1, 1)  # [B, max_N, 4, 4]
+        for i, b in enumerate(batch):
+            n = b["num_images"]
+            padded_k[i, :n] = b["intrinsics"][:n]
+            padded_pose[i, :n] = b["cam_to_ego"][:n]
+        out["intrinsics"], out["cam_to_ego"] = padded_k, padded_pose
+
     # Optional: future_frames from datasets that provide ground-truth prediction targets.
     # Only stack when ALL items in the batch have future_frames to avoid shape mismatches.
     items_with_future = [b["future_frames"] for b in batch if "future_frames" in b]
     if len(items_with_future) == B:
         out["future_frames"] = torch.stack(items_with_future, dim=0)
 
-    # Teacher labels (depth + normals) of the future frames, same rule.
-    for key in ("future_geometry", "future_valid", "joint_states", "joint_offsets", "depth_now"):
+    # Teacher & simulation labels (depth, normals, optical flow, ego-motion, consistency kinematics).
+    for key in (
+        "future_geometry",
+        "future_valid",
+        "future_optical_flow",
+        "future_ego_motion",
+        "joint_states",
+        "joint_offsets",
+        "depth_now",
+    ):
         items = [b[key] for b in batch if key in b]
         if len(items) == B:
             out[key] = torch.stack(items, dim=0)

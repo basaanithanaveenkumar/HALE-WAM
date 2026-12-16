@@ -1,7 +1,7 @@
 # Stage 1: Pretrain on Action-Labeled Egocentric Hand Video (arete-robotics/egocentric-10k-actions-sample)
 # Key stage settings (standalone config):
 #   - model.llm.choice: lfm3-1.7b-base
-#   - model.action.choice: both (ACT-style halo_flow 53.7M + rt2_tokens <act_*>)
+#   - model.action.choice: both (ACT-style halo_flow 118.7M = 0.50x MeanFlow + rt2_tokens <act_*>)
 #   - model.world_model.dit: 1024w x 12d x 16h (~232M MeanFlow DiT)
 #   - data.dataset: egocentric (streaming human hand manipulation clips + 20-D actions & EE hand states)
 #   - train.checkpoint / logging paths
@@ -14,10 +14,10 @@ model:
     choice: pe_spatial_large
     image_size: 224
     pretrained: true
-  projector:
-    choice: mlp
   lifter:
     choice: tpvformer
+    projector:
+      choice: mlp
     resolution:
     - 12
     - 12
@@ -34,8 +34,7 @@ model:
     lift_channels: 128
     num_layers: 2
     num_heads: 4
-    depth_bins: 16
-    default_fov_deg: 70.0
+    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true
     share_image_features: true
   llm:
@@ -62,13 +61,15 @@ model:
     halo_flow:
       hidden_dim: 768
       time_embed_dim: 128
-      num_layers: 4
+      num_layers: 9
       num_heads: 12
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
       prediction: data
-      sde_enabled: false
+      sde_enabled: false           # pretrain: deterministic ODE (midtrain + RL switch to SDE)
+      sde_sigma: 0.15              # SDE noise scale (used when sde_enabled: true)
+      sde_schedule: cosine         # constant | cosine | linear_decay
       num_trajectories: 1
     rt2_tokens:
       token_bins: 256
@@ -76,7 +77,7 @@ model:
     choice: meanflow_dit
     targets:
     - rgb
-    num_predict_frames: 5
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
     ego_motion_enabled: false
     perceptual_weight: 0.1
     ssim_weight: 0.4
@@ -106,21 +107,19 @@ train:
   grad_accum_steps: 8
   action_loss_weight: 2.0
   precision: auto
-  resume: null
+  resume: /Users/naveenkumarbasaanitha/Music/HALE-WAM/outputs/experiments/nano_pretrain/halo_vla_best.pt
   checkpoint:
     dir: outputs/experiments/master_pretrain
     every_n_steps: 100
-    keep_last: 2
+    keep_last: 1
   nproc: 0
 data:
   dataset: egocentric
   subset: interleave-temporal
   template: auto
   num_workers: 4
-  max_seq_len: 400
+  max_seq_len: 512
   max_samples: 50
-  language:
-    enabled: false
   hf_stream:
     robot: aloha
     repo_id: arete-robotics/egocentric-10k-actions-sample
@@ -138,7 +137,7 @@ data:
     data_root: null
     camera: head
     num_frames: 3
-    frame_stride: 5
+    frame_stride: 8
     max_action_len: 256
     num_workers: 0
   webdataset:

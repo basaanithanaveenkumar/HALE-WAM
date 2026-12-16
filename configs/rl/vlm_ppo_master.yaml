@@ -1,11 +1,14 @@
-# Stage 4 (Post-train) from Master Config — PPO with plug-and-play VLM reward (LiquidAI/LFM3-VL-2B)
+# Stage 3 (Post-train) from Master Config — PPO with plug-and-play VLM reward (LiquidAI/LFM3-VL-2B)
 #   make posttrain
-#   uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_master.yaml
+#   uv run --no-sync hale-wam-vlm-ppo all --config configs/master/ppo.yaml
 variant: vlm_ppo_master
 algorithm: ppo
 bc_warm_start: false
-init_from: outputs/experiments/master_finetune/halo_vla_epoch5.pt
+init_from: outputs/experiments/master_midtrain/halo_vla_best.pt
 output_dir: outputs/vlm_ppo/master
+trunk:
+  vla_config: configs/master/midtrain.yaml
+  img_size: 224
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml
 task:

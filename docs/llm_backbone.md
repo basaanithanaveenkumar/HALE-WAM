@@ -76,9 +76,14 @@ the loader passes `trust_remote_code=True` automatically (`llm_trust_remote_code
 
 | name | repo | parameters | notes |
 |---|---|---|---|
-| `lfm3-1.7b` | `LiquidAI/LFM3-1.7B` | 1.73B | recommended default |
-| `lfm3-1.7b-base` | `LiquidAI/LFM3-1.7B-Base` | 1.73B | base model, no instruction tuning |
-| `lfm3-omni-2b` | `LiquidAI/LFM3-Omni-2B` | 2B | replaces encoder + projector too, see [`omni_backbone.md`](omni_backbone.md) |
+| `lfm3-1.7b` | `LiquidAI/LFM3-1.7B` | 1.73B | master post-training default |
+| `lfm3-1.7b-base` | `LiquidAI/LFM3-1.7B-Base` | 1.73B | master pretraining/midtraining default |
+| `lfm3-omni-2b` | `LiquidAI/LFM3-Omni-2B` | 2B | `configs/n_omni/`, replaces encoder + projector too, see [`omni_backbone.md`](omni_backbone.md) |
+| `minicpm5-1b` | `openbmb/MiniCPM5-1B` | 1.08B | `configs/nano/` default (Apache-2.0, GQA Llama arch) |
+| `minicpm5-2b` | `openbmb/MiniCPM5-2B` | 2.52B | long-context dense GQA LLM (Apache-2.0) |
+| `ouro-1.4b` / `-thinking` | `ByteDance/Ouro-1.4B(-Thinking)` | 1.40B | `configs/base/` Looped LM (24 layers × 4 UT steps, Apache-2.0) |
+| `ouro-2.6b` / `-thinking` | `ByteDance/Ouro-2.6B(-Thinking)` | 2.60B | larger Looped LM (24 layers × 4 UT steps, Apache-2.0) |
+| `sa2va-1b` / `sa2va-4b` | `ByteDance/Sa2VA-1B` / `4B` | 1.16B / 3.94B | extracts `Qwen2ForCausalLM` text tower from `Sa2VAChatModel` (Apache-2.0) |
 
 LoRA targets are the decoder's real layer names (`q_proj`, `k_proj`, `v_proj`, `o_proj`,
 `in_proj`, `out_proj`, `w1`, `w2`, `w3`), from `models/llm_registry.py`.

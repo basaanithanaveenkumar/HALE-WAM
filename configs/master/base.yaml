@@ -1,13 +1,12 @@
 # ============================================================
-# HALE-WAM Master Config (Standalone Reference for Pretrain / Midtrain / Finetune)
+# HALE-WAM Master Config (Standalone Reference for Pretrain -> Midtrain -> Post-train RL)
 # Single-choice architecture (strict validation via HaloVLAConfigError):
 #   [1] Vision:    pe_spatial_large (Meta PE-Spatial-L14-448, Apache-2.0, 32x32 spatial grid)
-#   [2] Projector: mlp (3 trainable xy/xz/yz tri-plane projectors -> latent_dim)
-#   [3] Lifter:    tpvformer (Halos-lift 2D -> 3D tri-plane spatial lifting)
-#   [4] LLM:       lfm3-1.7b-base + LoRA + trainable universal special & action tokens
-#   [5] Action:    both (halo_flow 24 ODE steps + rt2_tokens)
-#   [6] World:     meanflow_dit future RGB predictor (no depth target here -> consistency: none)
-#   [7] Data:      Per-robot HF Streaming (naveenkumarbasaanitha/hale-wam-aloha)
+#   [2] Lifter:    tpvformer + projector: mlp (3 trainable xy/xz/yz tri-plane projectors -> latent_dim)
+#   [3] LLM:       lfm3-1.7b-base + LoRA + trainable universal special & action tokens
+#   [4] Action:    both (halo_flow 24 ODE steps + rt2_tokens)
+#   [5] World:     meanflow_dit future predictor (9 frames @ 2 fps = 4.5s horizon)
+#   [6] Data:      Per-robot HF Streaming (naveenkumarbasaanitha/hale-wam-aloha)
 # ============================================================
 variant: halo_vla_master
 device: null
@@ -17,10 +16,10 @@ model:
     choice: pe_spatial_large      # Meta PE-Spatial-L14-448 (Apache-2.0, auto-resized to 448px -> 32x32 grid)
     image_size: 224
     pretrained: true
-  projector:
-    choice: mlp                   # trainable plane projectors (no qformer/gated_xattn allowed)
   lifter:
     choice: tpvformer             # 2D -> 3D tri-plane lifting
+    projector:
+      choice: mlp                 # trainable per-plane & raw-2D projector: mlp | qformer | gated_cross_attention
     resolution: [12, 12, 4]       # voxel grid [X, Y, Z]
     x_bounds: [0.1, 1.3]          # ego depth range (m)
     y_bounds: [-0.6, 0.6]         # ego left/right range (m)
@@ -28,8 +27,7 @@ model:
     lift_channels: 128            # internal lifter channel width
     num_layers: 2
     num_heads: 4
-    depth_bins: 16
-    default_fov_deg: 70.0
+    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true        # emit xy, xz, yz tri-planes for per-plane projectors
     share_image_features: true    # also project original 2D vision tokens and append alongside the 3 tri-planes
   llm:
@@ -54,20 +52,22 @@ model:
     halo_flow:
       hidden_dim: 768
       time_embed_dim: 128
-      num_layers: 4
+      num_layers: 9
       num_heads: 12
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
       prediction: data
-      sde_enabled: false
-      num_trajectories: 1
+      sde_enabled: true            # multimodal action sampling (SDE) for midtrain + RL; consistency picks the best of N
+      sde_sigma: 0.15              # SDE noise scale
+      sde_schedule: cosine         # constant | cosine | linear_decay
+      num_trajectories: 4          # parallel candidate action chunks per observation
     rt2_tokens:
       token_bins: 256
   world_model:
     choice: meanflow_dit          # MeanFlow DiT world model
     targets: [rgb]                # RGB frames predicted; depth target enables consistency
-    num_predict_frames: 5
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
     ego_motion_enabled: false
     perceptual_weight: 0.1
     ssim_weight: 0.4
@@ -101,7 +101,7 @@ train:
   checkpoint:
     dir: outputs/experiments/master
     every_n_steps: 100
-    keep_last: 2
+    keep_last: 1                  # keep best checkpoint only (halo_vla_best.pt)
   nproc: 0
 data:
   dataset: hf_stream
@@ -110,8 +110,6 @@ data:
   num_workers: 4
   max_seq_len: 400
   max_samples: 2000
-  language:
-    enabled: false
   hf_stream:
     robot: aloha
     repo_id: null

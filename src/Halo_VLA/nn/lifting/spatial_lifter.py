@@ -50,7 +50,7 @@ class SpatialLifter(nn.Module):
         resolution: tuple[int, int, int] = (12, 12, 4),
         num_layers: int = 2,
         num_heads: int = 4,
-        depth_bins: int = 16,
+        depth_bins: int | None = None,
         default_fov_deg: float = 70.0,
         output_triplanes: bool = False,
     ) -> None:
@@ -88,6 +88,10 @@ class SpatialLifter(nn.Module):
             resolution=tuple(resolution),
         )
         kwargs: dict = {"grid": self.grid, "in_channels": inner, "out_channels": inner}
+        if lifting_type in {"tiim", "depth_warp", "lift_splat"} and depth_bins is None:
+            raise ValueError(
+                f"lifting_type {lifting_type!r} discretizes depth rays and needs model.lifter.depth_bins"
+            )
         if lifting_type in {"bevformer", "tpvformer", "alpamayo"}:
             kwargs.update({"num_layers": num_layers, "num_heads": num_heads, "num_levels": 1})
         elif lifting_type == "tiim":
@@ -149,18 +153,23 @@ class SpatialLifter(nn.Module):
         intrinsics: torch.Tensor | None,
         cam_to_ego: torch.Tensor | None,
     ) -> Cameras:
+        # Measured geometry (dataset / GeoCalib) wins; the canonical rig is the last resort.
         if intrinsics is None:
             k = self._default_intrinsics
             if k.size(0) != num_cameras:
                 k, _ = self._canonical_rig(num_cameras, self.image_size, self.default_fov_deg)
                 k = k.to(device=device, dtype=dtype)
             intrinsics = k.unsqueeze(0).expand(batch_size, num_cameras, 3, 3).to(device=device, dtype=dtype)
+        else:
+            intrinsics = intrinsics.to(device=device, dtype=dtype)
         if cam_to_ego is None:
             p = self._default_cam_to_ego
             if p.size(0) != num_cameras:
                 _, p = self._canonical_rig(num_cameras, self.image_size, self.default_fov_deg)
                 p = p.to(device=device, dtype=dtype)
             cam_to_ego = p.unsqueeze(0).expand(batch_size, num_cameras, 4, 4).to(device=device, dtype=dtype)
+        else:
+            cam_to_ego = cam_to_ego.to(device=device, dtype=dtype)
         return Cameras(intrinsics=intrinsics, cam_to_ego=cam_to_ego, image_size=self.image_size)
 
     def forward(
@@ -174,6 +183,8 @@ class SpatialLifter(nn.Module):
 
         Args:
             spatial_features: ``[B, N_cam, C_in, H_f, W_f]`` (or ``[B, C_in, H_f, W_f]``).
+            intrinsics: optional measured pinhole matrices ``[B, N_cam, 3, 3]`` in input-image pixels.
+            cam_to_ego: optional measured camera-to-ego poses ``[B, N_cam, 4, 4]``.
 
         Returns:
             :class:`LiftingOutput` with ``tokens [B, X*Y, out_channels]``,

@@ -62,19 +62,45 @@ def resolve_amp_dtype(precision: str, device: torch.device) -> tuple[torch.dtype
 
 
 def _build_consistency(args: argparse.Namespace, config, device: torch.device):
-    """The depth-action consistency term when ``--consistency_enabled`` and sim replay data exist."""
+    """The depth-action consistency term when ``--consistency_enabled`` and sim depth + kinematics exist."""
     if not args.consistency_enabled:
         return None
     from Halo_VLA.training.train_dataloaders import consistency_data_ready
 
     if not consistency_data_ready(args):
         logger.info(
-            "depth-action consistency enabled by default; waiting on sim depth + meta/kinematics.npz "
-            "(hale-wam-sim-replay), so term is idle for dataset={}",
+            "depth-action consistency waiting on depth labels + kinematics (active for simulation_bc or sim-replayed droid), idle for dataset={}",
             args.dataset,
         )
         return None
     from Halo_VLA.models.consistency import DepthActionConsistency
+
+    if args.dataset == "simulation_bc":
+        from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+
+        tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(config.img_size)
+        term = DepthActionConsistency(
+            tree,
+            rigs,
+            args.moma_frame_stride,
+            config.action_chunk_size,
+            weight=args.consistency_weight,
+            warmup_steps=args.consistency_warmup_steps,
+            ramp_steps=args.consistency_ramp_steps,
+            detach_depth=args.consistency_detach_depth,
+            tolerance=args.consistency_tolerance_cm / 100,
+            delta=args.consistency_delta_cm / 100,
+            dynamic_threshold=args.consistency_dynamic_threshold_cm / 100,
+            visibility_tolerance=args.consistency_visibility_tolerance_cm / 100,
+            action_mode="delta",
+            action_scale=action_scale,
+        )
+        logger.info(
+            "depth-action consistency enabled on simulation_bc (overhead_cam): weight {} after {} warm-up steps",
+            args.consistency_weight,
+            args.consistency_warmup_steps,
+        )
+        return term.to(device)
 
     cameras = args.droid_cameras or [args.droid_camera]
     term = DepthActionConsistency.from_dataset(
@@ -262,15 +288,28 @@ def train_lean(args: argparse.Namespace) -> None:
                 amp_dtype=amp_dtype,
                 stage_label=stage_label,
             )
+        epoch_metric = averages["total"]
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:  # the unwrapped step, so it does not wait for the other processes
-                records.validation(epoch, evaluator.run(step_module, val_loader, device, amp=amp, amp_dtype=amp_dtype))
+                val_metrics = evaluator.run(step_module, val_loader, device, amp=amp, amp_dtype=amp_dtype)
+                records.validation(epoch, val_metrics)
+                if isinstance(val_metrics, dict) and "total" in val_metrics:
+                    epoch_metric = float(val_metrics["total"])
             session.barrier()
-        # Checkpoints are written at the end of an epoch, so a resumed run starts on a whole one:
-        # as soon as another ``save_every`` optimizer steps have passed, and after the last epoch.
+        # Checkpoints track best loss across every epoch (keeping halo_vla_best.pt when keep_last=1).
         due = args.save_every > 0 and global_step // args.save_every > saved_at // args.save_every
-        if (due or epoch == args.epochs) and session.is_main:
-            checkpoints.save(epoch, global_step, config, network, optimizer, scheduler, scaler)
+        if session.is_main:
+            checkpoints.save(
+                epoch,
+                global_step,
+                config,
+                network,
+                optimizer,
+                scheduler,
+                scaler,
+                metric=epoch_metric,
+                write_epoch_ckpt=(due or epoch == args.epochs),
+            )
         if due:
             saved_at = global_step
 

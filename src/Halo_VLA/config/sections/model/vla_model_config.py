@@ -61,6 +61,17 @@ class VLAModelConfig(VLASection):
                 "model.vision.choice='none' is only valid with an end-to-end Omni backbone (lfm3-omni-2b)"
             )
 
+        if self.lifter.projector is not None:
+            if self.lifter.projector.choice == "none":
+                raise HaloVLAConfigError(
+                    "model.lifter.projector.choice cannot be 'none' when a 3D lifter is configured"
+                )
+            if "choice" in self.projector.model_fields_set and self.projector.choice != self.lifter.projector.choice:
+                raise HaloVLAConfigError(
+                    f"conflicting projector choices: model.projector.choice={self.projector.choice!r} vs "
+                    f"model.lifter.projector.choice={self.lifter.projector.choice!r}"
+                )
+
         if self.consistency.choice != "none":
             if self.world_model.choice != "meanflow_dit":
                 raise HaloVLAConfigError(

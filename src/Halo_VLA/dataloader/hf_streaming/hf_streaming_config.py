@@ -45,7 +45,7 @@ class HFStreamingConfig:
     action_dim: int = 14
     state_dim: int = 14
     num_sample_frames: int = 3
-    num_predict_frames: int = 5
+    num_predict_frames: int = 9
     frame_stride: int = 5
     action_horizon: int = 16
     all_moments: bool = True
@@ -58,6 +58,10 @@ class HFStreamingConfig:
     action_tokens: bool = False
     action_token_bins: int = 256
     action_token_steps: int | None = None
+
+    #: "auto" hands the lifter measured intrinsics / poses (simulator, or GeoCalib for real video); "none" keeps its fallback rig
+    camera_source: str = "none"
+    geocalib_weights: str = "pinhole"
 
     tokenizer_name: str = "LiquidAI/LFM3-1.7B"
     prompt_template: str = "auto"

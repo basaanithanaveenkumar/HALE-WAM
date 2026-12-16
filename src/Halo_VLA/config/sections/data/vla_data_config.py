@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 from Halo_VLA.config.sections.base import VLASection
 from Halo_VLA.exceptions import HaloVLAConfigError
 
+from .camera_data_config import CameraDataConfig
 from .droid_config import DroidConfig
 from .hf_stream_config import HFStreamConfig
 from .language_config import LanguageConfig
@@ -44,6 +45,7 @@ class VLADataConfig(VLASection):
     hf_stream: HFStreamConfig = Field(default_factory=HFStreamConfig)
     moma: MomaConfig = Field(default_factory=MomaConfig)
     language: LanguageConfig = Field(default_factory=LanguageConfig)
+    camera: CameraDataConfig = Field(default_factory=CameraDataConfig)
     webdataset: WebDatasetSection = Field(default_factory=WebDatasetSection)
 
     @model_validator(mode="after")

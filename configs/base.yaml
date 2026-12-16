@@ -38,8 +38,12 @@ model:
     state_hidden_dims: [256, 512] # state encoder MLP widths
     state_dropout: 0.1
     halo_flow:
-      hidden_dim: 1024            # flow velocity MLP width
+      hidden_dim: 480             # flow velocity ACT width (~21.1M = 0.49x of 512w DiT)
       time_embed_dim: 128         # flow timestep embedding dim
+      num_layers: 4
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.0
       num_ode_steps: 24           # inference Euler integration steps
       prediction: data            # data | velocity
       sde_enabled: false          # true turns sampling ODE into stochastic SDE for RL
@@ -47,7 +51,7 @@ model:
   world_model:
     choice: meanflow_dit          # meanflow_dit | none
     targets: [rgb]                # subset of [rgb, depth, normal, optical_flow]
-    num_predict_frames: 5
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
     ego_motion_enabled: false     # 6-DoF relative camera SE(3) prediction head
     perceptual_weight: 0.1
     ssim_weight: 0.4
@@ -81,7 +85,7 @@ train:
   checkpoint:
     dir: checkpoints
     every_n_steps: 100
-    keep_last: 3
+    keep_last: 1                  # 1 = keep only best checkpoint (halo_vla_best.pt)
   nproc: 0
 data:
   dataset: eo
@@ -89,8 +93,6 @@ data:
   num_workers: 4
   max_seq_len: 256
   max_samples: 2000
-  language:
-    enabled: false
   hf_stream:
     robot: aloha
     repo_id: null

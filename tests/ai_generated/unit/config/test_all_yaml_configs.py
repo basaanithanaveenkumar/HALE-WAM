@@ -7,19 +7,28 @@ from pathlib import Path
 import pytest
 import yaml
 
+from hale_core.config import load_registered_config
+
 from Halo_VLA.config import HaloVLMConfig
 from Halo_VLA.config.overrides import apply_model_overrides
 from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.rl.config import VlmPpoConfig
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 _ALL_YAMLS = sorted(_CONFIG_ROOT.rglob("*.yaml"))
+_VLM_PPO_YAMLS = sorted(
+    p
+    for p in _ALL_YAMLS
+    if ("rl" in p.parts and "bimanual" not in p.name)
+    or ("rl_mujoco" not in p.parts and p.name in ("ppo.yaml", "grpo.yaml"))
+)
 _VLA_YAMLS = sorted(
     p
     for p in _ALL_YAMLS
     if "rl" not in p.parts
     and "rl_mujoco" not in p.parts
     and "vita" not in p.parts
-    and p.name != "droid_compare.yaml"
+    and p.name not in ("droid_compare.yaml", "ppo.yaml", "grpo.yaml")
 )
 
 
@@ -39,3 +48,10 @@ def test_vla_yaml_loads_and_applies_overrides(yaml_path: Path) -> None:
     apply_model_overrides(cfg, run.model_overrides())
     expected_consistency = run.model.consistency.choice == "depth_action"
     assert cfg.depth_action_consistency_enabled is expected_consistency
+
+
+@pytest.mark.parametrize("yaml_path", _VLM_PPO_YAMLS, ids=lambda p: str(p.relative_to(_CONFIG_ROOT)))
+def test_vlm_ppo_yaml_loads_strictly(yaml_path: Path) -> None:
+    cfg = load_registered_config(yaml_path, schema="vlm_ppo")
+    assert isinstance(cfg, VlmPpoConfig)
+    assert cfg.bc_warm_start is False
