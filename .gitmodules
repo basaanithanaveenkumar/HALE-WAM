@@ -16,3 +16,9 @@
 [submodule "ext_pkgs/mujoco_menagerie"]
 	path = ext_pkgs/mujoco_menagerie
 	url = https://github.com/google-deepmind/mujoco_menagerie.git
+[submodule "ext_pkgs/GeoCalib"]
+	path = ext_pkgs/GeoCalib
+	url = https://github.com/cvg/GeoCalib.git
+[submodule "ext_pkgs/colmap"]
+	path = ext_pkgs/colmap
+	url = https://github.com/colmap/colmap.git

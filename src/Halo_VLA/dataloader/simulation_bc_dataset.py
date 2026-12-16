@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
+import cv2
 import mujoco
 import numpy as np
 import torch
@@ -12,40 +14,147 @@ from loguru import logger
 from PIL import Image
 from torch.utils.data import DataLoader
 
+from Halo_VLA.camera import CameraCalibration, SimulatorCalibration
+from Halo_VLA.data_gen.geometry.depth_normal_estimator import DepthNormalEstimator
+from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, encode_depth
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
+from Halo_VLA.models.kinematics import CameraRig, KinematicTree
+from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
 
+_PHASE_DESCRIPTIONS: tuple[str, ...] = (
+    "Move both ALOHA arms symmetrically into ready position beside the orange bar.",
+    "Approach both ends of the orange bar with open grippers.",
+    "Close both grippers firmly around the ends of the orange bar.",
+    "Lift the orange bar vertically above the dark start stand.",
+    "Carry the lifted orange bar horizontally toward the goal stand.",
+    "Lower the orange bar directly onto the top of the goal stand.",
+    "Open both grippers to release the orange bar onto the goal stand.",
+    "Retract both arms clear of the orange bar on the goal stand.",
+)
+
+
+@dataclass
+class _SimEpisode:
+    """Rendered frames, geometry, camera poses, kinematics, and expert controls of one episode."""
+
+    frames: list[torch.Tensor]
+    grays: list[np.ndarray]
+    depth: np.ndarray
+    normal: np.ndarray
+    valid: np.ndarray
+    cam_poses: np.ndarray
+    states: np.ndarray
+    actions: np.ndarray
+    qpos_14: np.ndarray
+    ctrl_14: np.ndarray
+    phase_texts: list[str]
+    calibration: CameraCalibration | None = None
+
 
 class SimulationBCDataset(StreamingRobotDataset):
     """Generates expert MuJoCo ALOHA manipulation demonstrations on the fly for mid-training BC.
 
-    Produces visual history/future windows, 14-DoF proprioceptive states, 14-DoF delta/target
-    expert actions, and optional discrete ``<act_*>`` action tokens.
+    Produces visual history/future windows, exact MuJoCo metric depth, edge-aware surface normals,
+    dense 2-D optical flow, 6-DoF camera ego-motion, joint kinematics for depth-action consistency,
+    14-DoF states/actions, phase-aware language captions, and optional discrete ``<act_*>`` tokens.
     """
+
+    CAMERA_NAME = "overhead_cam"
 
     def __init__(self, config: HFStreamingConfig, tokenizer: Any = None, sim_episodes: int = 8) -> None:
         super().__init__(config, tokenizer=tokenizer)
         self.sim_episodes = max(1, sim_episodes)
+        self._normals = DepthNormalEstimator()
 
-    def _rollout_expert_episode(self, seed: int) -> tuple[list[torch.Tensor], np.ndarray, np.ndarray]:
+    @staticmethod
+    def consistency_metadata(img_size: int) -> tuple[KinematicTree, list[CameraRig], torch.Tensor]:
+        """Return ``(KinematicTree, [CameraRig], action_scale)`` matching :class:`BimanualEnv`."""
+        env = BimanualEnv(SceneConfig(), EnvConfig())
+        m = env.model
+        joint_names = [m.joint(int(m.actuator_trnid[i, 0])).name for i in range(m.nu)]
+        tree = KinematicTree.from_mujoco(m, env.data, joint_names)
+        rig = CameraRig.from_mujoco(m, SimulationBCDataset.CAMERA_NAME, SimulationBCDataset.CAMERA_NAME, img_size)
+        scale = torch.from_numpy(env.action_scale.astype(np.float32))
+        return tree, [rig], scale
+
+    @staticmethod
+    def _phase_description(elapsed_s: float, waypoint_times: list[float]) -> str:
+        for idx in range(len(waypoint_times) - 1):
+            if elapsed_s <= waypoint_times[idx + 1]:
+                return _PHASE_DESCRIPTIONS[min(idx, len(_PHASE_DESCRIPTIONS) - 1)]
+        return _PHASE_DESCRIPTIONS[-1]
+
+    @staticmethod
+    def _se3_twist(pose_prev: np.ndarray, pose_curr: np.ndarray) -> np.ndarray:
+        """Relative 6-DoF SE(3) twist ``[dx, dy, dz, rx, ry, rz]`` between two camera poses."""
+        rel = np.linalg.inv(pose_prev) @ pose_curr
+        trans = rel[:3, 3]
+        rvec, _ = cv2.Rodrigues(rel[:3, :3])
+        return np.concatenate([trans, rvec.reshape(3)]).astype(np.float32)
+
+    @staticmethod
+    def _optical_flow(
+        prev_gray: np.ndarray, curr_gray: np.ndarray, cache: dict[tuple[int, int], np.ndarray], key: tuple[int, int]
+    ) -> np.ndarray:
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+        h, w = prev_gray.shape[:2]
+        if key[0] == key[1]:
+            out = np.zeros((2, h, w), dtype=np.float32)
+        else:
+            raw = cv2.calcOpticalFlowFarneback(prev_gray, curr_gray, None, 0.5, 2, 11, 2, 5, 1.1, 0)
+            out = np.stack([raw[..., 0] / max(w, 1), raw[..., 1] / max(h, 1)], axis=0).astype(np.float32)
+        cache[key] = out
+        return out
+
+    def _rollout_expert_episode(self, seed: int) -> _SimEpisode:
         env = BimanualEnv(SceneConfig(), EnvConfig())
         env.reset(np.random.default_rng(seed))
         expert = ScriptedExpert(env, env.start_offset)
         renderer = mujoco.Renderer(env.model, self.cfg.img_size, self.cfg.img_size)
+        cid = env.model.camera(self.CAMERA_NAME).id
+        rig = CameraRig.from_mujoco(env.model, self.CAMERA_NAME, self.CAMERA_NAME, self.cfg.img_size)
+        act_qadr = [int(env.model.joint(int(env.model.actuator_trnid[i, 0])).qposadr[0]) for i in range(env.model.nu)]
 
         frames: list[torch.Tensor] = []
+        grays: list[np.ndarray] = []
+        depth_list: list[np.ndarray] = []
+        cam_poses: list[np.ndarray] = []
         states_list: list[np.ndarray] = []
         actions_list: list[np.ndarray] = []
+        qpos_14_list: list[np.ndarray] = []
+        ctrl_14_list: list[np.ndarray] = []
+        phase_texts: list[str] = []
         try:
             for t in range(env.config.max_steps):
-                renderer.update_scene(env.data, camera="overhead_cam")
+                renderer.update_scene(env.data, camera=self.CAMERA_NAME)
                 rgb = renderer.render().copy()
                 frames.append(self.img_transform(Image.fromarray(rgb)))
+                grays.append(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+
+                renderer.enable_depth_rendering()
+                renderer.update_scene(env.data, camera=self.CAMERA_NAME)
+                depth_m = renderer.render().astype(np.float32).copy()
+                renderer.disable_depth_rendering()
+                depth_list.append(depth_m)
+
+                pose = np.eye(4, dtype=np.float64)
+                pose[:3, :3] = env.data.cam_xmat[cid].reshape(3, 3) @ MUJOCO_TO_OPENCV
+                pose[:3, 3] = env.data.cam_xpos[cid]
+                cam_poses.append(pose)
+
+                q14 = env.data.qpos[act_qadr].astype(np.float32).copy()
+                c14 = env.data.ctrl[:14].astype(np.float32).copy()
+                qpos_14_list.append(q14)
+                ctrl_14_list.append(c14)
+
                 state_14 = np.concatenate(
                     [
                         env.data.qpos[env.left.qadr],
@@ -56,7 +165,9 @@ class SimulationBCDataset(StreamingRobotDataset):
                 ).astype(np.float32)
                 states_list.append(self._fit_vector(state_14, self.cfg.state_dim))
 
-                target = expert.control_at((t + 1) * env.config.policy_dt)
+                elapsed = (t + 1) * env.config.policy_dt
+                phase_texts.append(self._phase_description(elapsed, expert.times))
+                target = expert.control_at(elapsed)
                 action = np.clip((target - env.data.ctrl) / env.action_scale, -1.0, 1.0).astype(np.float32)
                 actions_list.append(self._fit_vector(action, self.cfg.action_dim))
                 _, _, done, truncated = env.step(action)
@@ -65,11 +176,44 @@ class SimulationBCDataset(StreamingRobotDataset):
         finally:
             renderer.close()
 
-        return frames, np.stack(states_list), np.stack(actions_list)
+        depth_ep = np.stack(depth_list, axis=0)  # [T, H, W] metres
+        focal_px = np.full(len(depth_list), float(rig.intrinsics[0][0]), dtype=np.float64)
+        normal_ep = self._normals.estimate(depth_ep, focal_px)  # [T, H, W, 3]
+        valid_ep = np.isfinite(depth_ep) & (depth_ep > MIN_DEPTH_M) & (depth_ep < MAX_DEPTH_M)
+        valid_ep &= np.isfinite(normal_ep).all(axis=-1)
+        cam_pose_arr = np.stack(cam_poses, axis=0)
+        calibration = None
+        if self.cfg.camera_source != "none":
+            # The simulator knows its camera exactly: hand that to the lifter instead of a guessed field of view.
+            calibration = SimulatorCalibration.from_poses(np.asarray(rig.intrinsics), cam_pose_arr)
+        return _SimEpisode(
+            frames=frames,
+            grays=grays,
+            depth=depth_ep,
+            normal=normal_ep,
+            valid=valid_ep,
+            cam_poses=cam_pose_arr,
+            states=np.stack(states_list),
+            actions=np.stack(actions_list),
+            qpos_14=np.stack(qpos_14_list),
+            ctrl_14=np.stack(ctrl_14_list),
+            phase_texts=phase_texts,
+            calibration=calibration,
+        )
 
     def _quantize_actions(self, act_seq: np.ndarray) -> np.ndarray:
         scaled = np.clip((act_seq + 1.0) * 0.5, 0.0, 1.0)
         return np.clip(np.round(scaled * (self.cfg.action_token_bins - 1)), 0, self.cfg.action_token_bins - 1).astype(np.int64)
+
+    def _build_phase_text(self, task: str, phase: str, num_images: int, action_text: str = "") -> tuple[str, str]:
+        img_tags = " ".join([self._image_tok] * num_images)
+        user_body = (
+            f"{img_tags} {self._state_tok} Task: {task}\n"
+            "Predict the future geometry, camera motion, visual rollout, and next action."
+        )
+        wv_tokens = self._world_video_tok * self.cfg.num_predict_frames
+        assistant_body = f"Step plan: {phase}\n{wv_tokens}{self._action_tok}{action_text}"
+        return user_body, assistant_body
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
         logger.info("generating simulation BC mid-training demonstrations (seed base {})", self.cfg.seed)
@@ -80,9 +224,10 @@ class SimulationBCDataset(StreamingRobotDataset):
 
         ep_idx = 0
         while limit is None or yielded < limit:
-            frames, states_all, actions_all = self._rollout_expert_episode(self.cfg.seed + ep_idx)
+            ep = self._rollout_expert_episode(self.cfg.seed + ep_idx)
             ep_idx += 1
-            length = len(frames)
+            length = len(ep.frames)
+            flow_cache: dict[tuple[int, int], np.ndarray] = {}
 
             def clamp(idx: int) -> int:
                 return max(0, min(idx, length - 1))
@@ -93,14 +238,39 @@ class SimulationBCDataset(StreamingRobotDataset):
                     return
                 hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
                 fut_idx = [clamp(t + (j + 1) * stride) for j in range(p)]
-                images = torch.stack([frames[i] for i in hist_idx])
-                future_frames = torch.stack([frames[i] for i in fut_idx])
+                images = torch.stack([ep.frames[i] for i in hist_idx])
+                future_frames = torch.stack([ep.frames[i] for i in fut_idx])
+
+                fut_depth = ep.depth[fut_idx]
+                fut_valid = ep.valid[fut_idx]
+                fut_norm = ep.normal[fut_idx]
+                enc_depth = np.where(fut_valid, encode_depth(np.nan_to_num(fut_depth, nan=1.0)), 0.0)
+                geom = np.concatenate(
+                    [enc_depth[:, None, :, :], np.where(fut_valid[:, None], fut_norm.transpose(0, 3, 1, 2), 0.0)],
+                    axis=1,
+                ).astype(np.float32)
+
+                prev_seq = [t, *fut_idx[:-1]]
+                opt_flow = np.stack(
+                    [self._optical_flow(ep.grays[a], ep.grays[b], flow_cache, (a, b)) for a, b in zip(prev_seq, fut_idx)],
+                    axis=0,
+                )
+                ego_motion = np.stack(
+                    [self._se3_twist(ep.cam_poses[a], ep.cam_poses[b]) for a, b in zip(prev_seq, fut_idx)],
+                    axis=0,
+                )
+
+                moments = [t, *fut_idx]
+                q_moments = ep.qpos_14[moments]
+                ctrl_moments = ep.ctrl_14[moments]
+                offsets_fut = (ctrl_moments[1:] - q_moments[1:]) - (ctrl_moments[0:1] - q_moments[0:1])
+                depth_now = np.clip(np.nan_to_num(ep.depth[t], nan=1.0), MIN_DEPTH_M, MAX_DEPTH_M).astype(np.float32)
 
                 act_idxs = [clamp(t + k) for k in range(self.cfg.action_horizon)]
-                act_slice = actions_all[act_idxs]
+                act_slice = ep.actions[act_idxs]
                 actions = torch.from_numpy(act_slice.copy())
                 action_mask = torch.ones(actions.size(0), dtype=torch.long)
-                state_t = torch.from_numpy(states_all[t : t + 1].copy())
+                state_t = torch.from_numpy(ep.states[t : t + 1].copy())
 
                 action_text = ""
                 if self.action_vocab is not None:
@@ -108,11 +278,25 @@ class SimulationBCDataset(StreamingRobotDataset):
                     tok_bins = self._quantize_actions(act_slice[:steps])
                     action_text = self.action_vocab.text(tok_bins)
 
-                user_body, asst_body = self._build_text(task, images.size(0), action_text)
+                user_body, asst_body = self._build_phase_text(task, ep.phase_texts[t], images.size(0), action_text)
                 input_ids, attention_mask, labels = self._tokenise(user_body, asst_body)
+                camera = {}
+                if ep.calibration is not None:
+                    camera = {
+                        "intrinsics": ep.calibration.intrinsics.expand(len(hist_idx), 3, 3).clone(),
+                        "cam_to_ego": ep.calibration.cam_to_ego[hist_idx],
+                    }
                 yield {
+                    **camera,
                     "images": images,
                     "future_frames": future_frames,
+                    "future_geometry": torch.from_numpy(geom),
+                    "future_valid": torch.from_numpy(fut_valid[:, None].astype(np.float32)),
+                    "future_optical_flow": torch.from_numpy(opt_flow),
+                    "future_ego_motion": torch.from_numpy(ego_motion),
+                    "depth_now": torch.from_numpy(depth_now[None, None, :, :]),
+                    "joint_states": torch.from_numpy(q_moments),
+                    "joint_offsets": torch.from_numpy(offsets_fut.astype(np.float32)),
                     "input_ids": input_ids,
                     "attention_mask": attention_mask,
                     "labels": labels,
@@ -142,6 +326,7 @@ def build_simulation_bc_dataloader(
     action_tokens: bool = True,
     action_token_bins: int = 256,
     action_token_steps: int | None = None,
+    camera_source: str = "auto",
     prompt_template: str = "auto",
     llm_backbone: str | None = None,
 ) -> DataLoader:
@@ -159,6 +344,7 @@ def build_simulation_bc_dataloader(
         action_tokens=action_tokens,
         action_token_bins=action_token_bins,
         action_token_steps=action_token_steps,
+        camera_source=camera_source,
         prompt_template=prompt_template,
         llm_backbone=llm_backbone,
     )

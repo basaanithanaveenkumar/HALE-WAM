@@ -49,8 +49,9 @@ class DiT(nn.Module):
         # The context gates the time embedding, so it modulates rather than only shifts it.
         self.context_embed = nn.Linear(config.emb_dim, hidden_size)
         self.context_gate = nn.Linear(config.emb_dim, hidden_size)
+        dit_drop = float(getattr(config, "dit_dropout", 0.0))
         self.blocks = nn.ModuleList(
-            [DiTBlock(hidden_size, self.num_heads, config.dit_mlp_ratio) for _ in range(self.depth)]
+            [DiTBlock(hidden_size, self.num_heads, config.dit_mlp_ratio, dropout=dit_drop) for _ in range(self.depth)]
         )
         self.final_norm = nn.LayerNorm(hidden_size, elementwise_affine=False, eps=1e-6)
         self.out_channels = config.dit_out_channels

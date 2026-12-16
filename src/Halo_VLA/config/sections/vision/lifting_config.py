@@ -7,8 +7,10 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from Halo_VLA.config.sections.base import VLASection
+from Halo_VLA.config.sections.vision.projector_config import ProjectorConfig
 
 _GEOMETRY_FIELDS: frozenset[str] = frozenset({
+    "projector",
     "out_channels",
     "lift_channels",
     "resolution",
@@ -17,11 +19,14 @@ _GEOMETRY_FIELDS: frozenset[str] = frozenset({
     "z_bounds",
     "num_layers",
     "num_heads",
-    "depth_bins",
     "default_fov_deg",
     "output_triplanes",
     "share_image_features",
 })
+
+# Only frustum / depth-ray lifters discretize depth rays into bins; deformable-attention
+# lifters (tpvformer, bevformer, alpamayo) project 3-D reference anchors directly.
+_FRUSTUM_LIFTERS: frozenset[str] = frozenset({"tiim", "depth_warp", "lift_splat"})
 
 
 class LiftingConfig(VLASection):
@@ -55,6 +60,8 @@ class LiftingConfig(VLASection):
         "tiim",
         "tpvformer",
     ] = "none"
+    #: projector attached to lifted BEV / tri-plane features (and optional 2D features): mlp | qformer | gated_cross_attention
+    projector: ProjectorConfig | None = None
     #: output channels passed to projector (null = match vision channels)
     out_channels: int | None = Field(None, gt=0)
     #: internal 3D lifting channel width
@@ -68,9 +75,9 @@ class LiftingConfig(VLASection):
     #: attention layers / heads inside 3D lifter
     num_layers: int = Field(2, gt=0)
     num_heads: int = Field(4, gt=0)
-    #: discretized depth bins for frustum lifters
-    depth_bins: int = Field(16, gt=0)
-    #: camera horizontal field of view in degrees
+    #: discretized depth bins (only used by frustum/depth lifters: tiim, depth_warp, lift_splat; unused by tpvformer)
+    depth_bins: int | None = Field(None, gt=0)
+    #: fallback camera horizontal FoV in degrees when dataset / GeoCalib intrinsics are unavailable
     default_fov_deg: float = Field(70.0, gt=0)
     #: project 3D volume into 3 orthogonal tri-planes (xy, xz, yz)
     output_triplanes: bool = True
@@ -79,6 +86,13 @@ class LiftingConfig(VLASection):
 
     @model_validator(mode="after")
     def _validate_choice(self) -> LiftingConfig:
-        allowed = set() if self.choice == "none" else _GEOMETRY_FIELDS
+        if self.choice == "none":
+            allowed: set[str] = set()
+        else:
+            allowed = set(_GEOMETRY_FIELDS)
+            if self.choice in _FRUSTUM_LIFTERS:
+                allowed.add("depth_bins")
+                if self.depth_bins is None:
+                    self.depth_bins = 16
         self._require_allowed_fields("model.lifter", self.choice, allowed)
         return self

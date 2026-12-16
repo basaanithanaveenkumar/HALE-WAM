@@ -191,6 +191,8 @@ def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer:
         action_tokens=args.action_decoding != "flow",
         action_token_bins=args.action_token_bins,
         action_token_steps=args.action_token_steps or args.action_chunk_size,
+        camera_source=getattr(args, "camera_source", "auto"),
+        geocalib_weights=getattr(args, "geocalib_weights", "pinhole"),
         prompt_template=getattr(args, "prompt_template", "auto"),
         llm_backbone=getattr(args, "llm_backbone", None),
     )
@@ -216,6 +218,7 @@ def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokeniz
         action_tokens=args.action_decoding != "flow",
         action_token_bins=args.action_token_bins,
         action_token_steps=args.action_token_steps or args.action_chunk_size,
+        camera_source=getattr(args, "camera_source", "auto"),
         prompt_template=getattr(args, "prompt_template", "auto"),
         llm_backbone=getattr(args, "llm_backbone", None),
     )
@@ -250,12 +253,14 @@ def _geometry_targets(args: argparse.Namespace) -> list[str]:
 
 
 def consistency_data_ready(args: argparse.Namespace) -> bool:
-    """True when ``--consistency_enabled`` and simulator depth + kinematics exist for alignment."""
+    """True when ``--consistency_enabled`` and depth + kinematics exist for alignment."""
     if not getattr(args, "consistency_enabled", True):
         return False
-    if getattr(args, "dataset", None) != "droid" or getattr(args, "droid_geometry_teacher", None) != "sim":
-        return False
     if "depth" not in _geometry_targets(args):
+        return False
+    if getattr(args, "dataset", None) == "simulation_bc":
+        return True
+    if getattr(args, "dataset", None) != "droid" or getattr(args, "droid_geometry_teacher", None) != "sim":
         return False
     root = getattr(args, "droid_data_root", None)
     if not root:
@@ -265,15 +270,17 @@ def consistency_data_ready(args: argparse.Namespace) -> bool:
 
 
 def _check_geometry_labels(args: argparse.Namespace) -> None:
-    """Depth and normal targets need teacher labels, which only the DROID/LeRobot loader carries."""
+    """Depth and normal targets need teacher or simulator geometry labels."""
     geometry = _geometry_targets(args)
     if not geometry:
         return
+    if args.dataset == "simulation_bc":
+        return
     if args.dataset != "droid" or not args.droid_geometry_cache_dir:
         raise HaloVLAConfigError(
-            f"the world model predicts {geometry}, which needs teacher labels: use --dataset droid with "
-            "--droid_geometry_cache_dir (data.droid.geometry_cache_dir), or predict RGB only with "
-            "--world_model_targets rgb (model.world_model.targets: [rgb])"
+            f"the world model predicts {geometry}, which needs teacher labels: use --dataset simulation_bc "
+            "or --dataset droid with --droid_geometry_cache_dir (data.droid.geometry_cache_dir), or predict RGB "
+            "only with --world_model_targets rgb (model.world_model.targets: [rgb])"
         )
 
 

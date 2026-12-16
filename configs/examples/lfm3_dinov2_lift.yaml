@@ -28,8 +28,7 @@ model:
     lift_channels: 128
     num_layers: 2
     num_heads: 4
-    depth_bins: 16
-    default_fov_deg: 70.0
+    depth_bins: 16                # depth rays per pixel: ONLY frustum lifters (lift_splat, depth_warp, tiim) discretize depth; deformable-attention lifters (tpvformer, bevformer) have no depth axis and reject this key    default_fov_deg: 70.0
     output_triplanes: true
   llm:
     choice: lfm3-1.7b-base

@@ -26,8 +26,7 @@ model:
     lift_channels: 128
     num_layers: 2
     num_heads: 4
-    depth_bins: 16
-    default_fov_deg: 70.0
+    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true
   llm:
     choice: lfm3-omni-2b

@@ -95,8 +95,6 @@ data:
   num_workers: 0
   max_seq_len: 256
   max_samples: 1
-  language:
-    enabled: false
   hf_stream:
     robot: aloha
     repo_id: null

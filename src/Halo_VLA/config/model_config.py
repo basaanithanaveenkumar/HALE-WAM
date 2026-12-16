@@ -57,7 +57,7 @@ class HaloVLMConfig:
     lifting_z_bounds: tuple[float, float] = (-0.3, 0.7)
     lifting_num_layers: int = 2
     lifting_num_heads: int = 4
-    lifting_depth_bins: int = 16
+    lifting_depth_bins: int | None = 16
     lifting_default_fov_deg: float = 70.0
     lifting_output_triplanes: bool = True
     lifting_share_image_features: bool = False
@@ -181,6 +181,7 @@ class HaloVLMConfig:
     dit_depth: int = 8                  # twice the velocity-field capacity
     dit_num_heads: int = 8              # hidden/heads = 64 (same ratio as before)
     dit_mlp_ratio: float = 4.0
+    dit_dropout: float = 0.0
     dit_max_resolution: int = 224        # pixel resolution of the DiT input (same as img_size)
     dit_rgb_in_channels: int = 3         # convenience mirrors for make_dit_config
     dit_num_sample_steps: int = 4       # MeanFlow network evaluations per predicted frame

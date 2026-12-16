@@ -103,18 +103,26 @@ def test_warm_start_missing_path_strict_vs_optional(tmp_path: Path) -> None:
 
 
 def test_midtrain_finetune_and_posttrain_configs_declare_init_from() -> None:
-    mid = load_vla_config("configs/master/midtrain.yaml")
-    ft = load_vla_config("configs/master/finetune.yaml")
-    assert mid.train.init_from == "outputs/experiments/master_pretrain/halo_vla_epoch3.pt"
-    assert mid.train_arguments()["init_from"] == mid.train.init_from
-    assert ft.train.init_from == "outputs/experiments/master_midtrain/halo_vla_epoch3.pt"
-    assert ft.train_arguments()["init_from"] == ft.train.init_from
-
     from hale_core.config import load_registered_config
 
-    post = load_registered_config("configs/rl/vlm_ppo_master.yaml", schema="vlm_ppo")
-    assert isinstance(post, VlmPpoConfig)
-    assert post.init_from == "outputs/experiments/master_finetune/halo_vla_epoch5.pt"
+    for tier in ("master", "base", "nano", "n_omni"):
+        mid = load_vla_config(f"configs/{tier}/midtrain.yaml")
+        assert mid.train.init_from == f"outputs/experiments/{tier}_pretrain/halo_vla_best.pt"
+        assert mid.train_arguments()["init_from"] == mid.train.init_from
+        assert mid.train.checkpoint.keep_last == 1
+
+        for algo in ("ppo", "grpo"):
+            post = load_registered_config(f"configs/{tier}/{algo}.yaml", schema="vlm_ppo")
+            assert isinstance(post, VlmPpoConfig)
+            assert post.algorithm == algo
+            assert post.bc_warm_start is False
+            assert post.init_from == f"outputs/experiments/{tier}_midtrain/halo_vla_best.pt"
+            assert post.trunk.vla_config == f"configs/{tier}/midtrain.yaml"
+            assert post.task.kind in ("lift", "transfer")
+
+    master_post = load_registered_config("configs/rl/vlm_ppo_master.yaml", schema="vlm_ppo")
+    assert isinstance(master_post, VlmPpoConfig)
+    assert master_post.init_from == "outputs/experiments/master_midtrain/halo_vla_best.pt"
 
 
 def test_vlm_ppo_pipeline_load_policy_uses_init_from(tmp_path: Path) -> None:

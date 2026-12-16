@@ -62,13 +62,20 @@ class DepthActionConsistency(nn.Module):
         dynamic_threshold: float = 0.03,
         visibility_tolerance: float = 0.02,
         action_scaler: JointScaler | None = None,
+        action_mode: str = "absolute",
+        action_scale: torch.Tensor | None = None,
     ) -> None:
         super().__init__()
+        if action_mode not in ("absolute", "delta"):
+            raise ValueError(f"unknown action_mode {action_mode!r}; expected 'absolute' or 'delta'")
         joints = len(tree.input_names)
         mean = torch.zeros(joints) if action_scaler is None else torch.as_tensor(action_scaler.mean)
         std = torch.ones(joints) if action_scaler is None else torch.as_tensor(action_scaler.std)
+        scale = torch.ones(joints) if action_scale is None else torch.as_tensor(action_scale)
+        self.action_mode = action_mode
         self.register_buffer("action_mean", mean.float(), persistent=False)
         self.register_buffer("action_std", std.float(), persistent=False)
+        self.register_buffer("action_scale", scale.float(), persistent=False)
         self.kinematics, self.rigs = TorchKinematics(tree), rigs
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
         self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = (
@@ -166,6 +173,8 @@ class DepthActionConsistency(nn.Module):
         if self.detach_depth:
             depth_predicted = depth_predicted.detach()
         actions = actions * self.action_std + self.action_mean  # back to radians and metres
+        if self.action_mode == "delta":
+            actions = states[:, :1, :] + torch.cumsum(actions * self.action_scale, dim=1)
         losses, info = [], {}
         dtype = torch.float32
         for c, rig in enumerate(self.rigs):

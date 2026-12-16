@@ -166,3 +166,27 @@ def test_consistency_requires_active_world_model_with_depth_target() -> None:
     cfg = VLARunConfig.model_validate({"model": good})
     assert cfg.train_arguments()["consistency_enabled"] is True
     assert cfg.model_overrides()["depth_action_consistency_enabled"] is True
+
+
+def test_lifter_projector_validation_and_language_dream_removed() -> None:
+    model = _valid_llm_model()
+    model.pop("projector")
+    model["lifter"]["projector"] = {"choice": "qformer", "qformer": {"num_queries": 16}}
+    cfg = VLARunConfig.model_validate({"model": model})
+    assert cfg.train_arguments()["projector_type"] == "qformer"
+    assert cfg.model_overrides()["qformer_num_queries"] == 16
+    assert not hasattr(cfg.data, "language_dream")
+    assert "language_dream_enabled" not in cfg.train_arguments()
+
+    bad_none_lifter = _valid_llm_model()
+    bad_none_lifter["lifter"] = {"choice": "none", "projector": {"choice": "mlp"}}
+    _assert_config_error(bad_none_lifter, "projector")
+
+    bad_none_proj = _valid_llm_model()
+    bad_none_proj["lifter"]["projector"] = {"choice": "none"}
+    _assert_config_error(bad_none_proj, "none")
+
+    bad_conflict = _valid_llm_model()
+    bad_conflict["projector"] = {"choice": "mlp"}
+    bad_conflict["lifter"]["projector"] = {"choice": "qformer"}
+    _assert_config_error(bad_conflict, "conflicting projector choices")

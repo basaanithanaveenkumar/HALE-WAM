@@ -31,7 +31,17 @@ class PretrainedLanguageDecoder(nn.Module):
         action_bins = int(getattr(config, "action_token_bins", 256))
         tokens = get_universal_special_tokens(action_token_bins=action_bins)
         backbone_cfg = config.llm_backbone_config()
-        backbone = load_language_backbone(backbone_cfg)
+        backbone_name = str(backbone_cfg.name)
+        if backbone_name.startswith("sa2va-"):
+            from Halo_VLA.models.sa2va_text_tower import load_sa2va_text_backbone
+
+            backbone = load_sa2va_text_backbone(backbone_cfg)
+        elif backbone_name.startswith("ouro-"):
+            from Halo_VLA.models.ouro_backbone import load_ouro_backbone
+
+            backbone = load_ouro_backbone(backbone_cfg)
+        else:
+            backbone = load_language_backbone(backbone_cfg)
         token_ids = backbone.add_special_tokens(tokens) if tokens else []
 
         raw_target = getattr(config, "llm_lora_target", None)

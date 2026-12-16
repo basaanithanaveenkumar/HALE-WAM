@@ -96,11 +96,30 @@ Configured in YAML (`configs/master/*.yaml`) or CLI (`--llm_lora_target`), resol
 Declarative prompt registry in [`src/Halo_VLA/prompts/`](../src/Halo_VLA/prompts/template_registry.py) shared across **all** dataloaders (`eo`, `hf_stream`, `egocentric`, `libero`, `simulation_bc`, `droid`, `moma`), interactive CLI, and `EpochVisualizer`:
 
 - Choices: `auto`, `lfm3`, `chatml`, `qwen`, `default`, `llama3`, `gemma`, `mistral`, `alpaca`, `vicuna`, `plain`.
-- `auto` infers the template directly from `model.llm.choice` (`lfm3-*` → `lfm3`, `qwen*` → `qwen`, `llama*` → `llama3`, `gemma*` → `gemma`, `mistral*`/`ministral*` → `mistral`).
+- `auto` infers the template directly from `model.llm.choice` (`lfm3-*` → `lfm3`, `qwen*`/`sa2va*` → `qwen`, `minicpm5*`/`ouro*` → `chatml`, `llama*` → `llama3`, `gemma*` → `gemma`, `mistral*`/`ministral*` → `mistral`).
 
 ---
 
-## 4. Resume vs. Cross-Stage Warm Start
+## 4. Curated LLM Backbones & Tier Sizing (`master` / `base` / `nano` / `n_omni`)
+
+Additional Apache-2.0 LLM families registered in [`src/Halo_VLA/models/llm_registry.py`](../src/Halo_VLA/models/llm_registry.py):
+
+- **OpenBMB MiniCPM5 (`minicpm5-1b`, `minicpm5-2b`):** `openbmb/MiniCPM5-1B` (`1.08B`) and `openbmb/MiniCPM5-2B` (`2.52B`), dense GQA Llama-architecture backbones (`Apache-2.0`).
+- **ByteDance Ouro LoopLMs (`ouro-1.4b`, `ouro-1.4b-thinking`, `ouro-2.6b`, `ouro-2.6b-thinking`):** recurrent-depth Looped Language Models (`24` layers × `4` UT steps, `Apache-2.0`, loaded via [`load_ouro_backbone`](../src/Halo_VLA/models/ouro_backbone.py) with `transformers` v5 `pad_token_id` + RoPE/mask compatibility).
+- **ByteDance Sa2VA (`sa2va-1b`, `sa2va-4b`):** `ByteDance/Sa2VA-1B` / `Sa2VA-4B` (`Apache-2.0`); [`load_sa2va_text_backbone`](../src/Halo_VLA/models/sa2va_text_tower.py) extracts the Qwen2 text tower directly from `llm_config` + `language_model.*` safetensors.
+
+Every tier folder (`pretrain.yaml`, `midtrain.yaml`, `finetune.yaml`) maintains `flow_matching_action_decoder ≈ 0.50 × meanflow_visual_predictor`:
+
+| Tier Folder | Vision Encoder | LLM Backbone | MeanFlow DiT | Flow Action Decoder (`0.50×`) |
+|---|---|---|---|---|
+| `configs/master/` | `pe_spatial_large` (`303.96M`) | `lfm3-1.7b-base` → `lfm3-1.7b` | `1024w × 12d × 16h` (`235.1M`) | `768w × 9d × 12h` (`118.7M`, `0.504×`) |
+| `configs/base/` | `pe_spatial_base` (`86.43M`) | `ouro-1.4b` → `ouro-1.4b-thinking` | `512w × 8d × 8h` (`43.1M`) | `480w × 4d × 8h` (`21.1M`, `0.490×`) |
+| `configs/nano/` | `pe_spatial_base` (`86.43M`) | `minicpm5-1b` (`1.08B`) | `384w × 6d × 8h` (`20.5M`) | `384w × 3d × 8h` (`10.3M`, `0.502×`) |
+| `configs/n_omni/` | Native Omni (`none`) | `lfm3-omni-2b` (`2.00B`) | `512w × 8d × 8h` (`43.1M`) | `480w × 4d × 8h` (`21.1M`, `0.490×`) |
+
+---
+
+## 5. Resume vs. Cross-Stage Warm Start
 
 - **`train.resume` / `--resume path/to/halo_vla_epochN.pt`**: Exact intra-stage resume via [`CheckpointManager.resume`](../src/Halo_VLA/training/checkpoint_manager.py#L63-L102). Restores `model_state_dict`, `optimizer_state_dict`, `scheduler_state_dict`, `scaler_state_dict`, `global_step`, and starts at `epoch + 1`. Guards `pos_encoding` and `flow_prediction` consistency. Checkpoints are saved atomically at the end of epochs when `save_every` optimizer steps have elapsed and on the final epoch.
 - **`train.init_from` / `--init_from path/to/stage_ckpt.pt`**: Cross-stage warm-start via [`WarmStartLoader`](../src/Halo_VLA/utils/warm_start_loader.py) with fresh optimizer/scheduler (`epoch = 1`), transferring matching weights + slicing shared DiT modalities (e.g. `rgb` → `rgb + depth`) while cleanly skipping shape-mismatched adapters (e.g. `20`-D egocentric hands → `14`-D ALOHA).

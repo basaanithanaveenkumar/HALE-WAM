@@ -97,7 +97,6 @@ data:
   max_seq_len: 512
   max_samples: 2000
   language:
-    enabled: false
     dataset_name: roneneldan/TinyStories
     text_column: text
     split: train

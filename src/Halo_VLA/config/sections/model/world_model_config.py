@@ -54,8 +54,8 @@ class WorldModelConfig(VLASection):
     )
     #: overall weight of the world-model loss (null = 8.0)
     loss_weight: float | None = Field(None, ge=0.0)
-    #: number of future frames rolled out per context clip
-    num_predict_frames: int = Field(5, ge=1)
+    #: number of future frames rolled out per context clip (9 frames @ 2 fps = 4.5s horizon)
+    num_predict_frames: int = Field(9, ge=1)
     #: RGB-only perceptual, SSIM, temporal-consistency, and optical-flow losses
     perceptual_weight: float = Field(0.1, ge=0.0)
     ssim_weight: float = Field(0.4, ge=0.0)

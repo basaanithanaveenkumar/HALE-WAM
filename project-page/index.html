@@ -255,14 +255,13 @@
 
     <section class="band tinted" id="recipe" aria-labelledby="recipe-title">
       <div class="inner">
-        <p class="kicker">Pretrain → Midtrain → Finetune → Stabilized Clipped PPO</p>
+        <p class="kicker">Pretrain → Midtrain (Depth + Normals + Flow + Ego-Motion) → Post-Train RL (PPO / GRPO)</p>
         <h2 id="recipe-title">Training <em>recipe</em> &amp; MuJoCo rollouts</h2>
-        <p class="lead">HALE-WAM separates egocentric video pretraining (<code>FastViT-T8</code> + <code>TPVFormer</code> + <code>LiquidAI/LFM3-1.7B-Base</code> LoRA), MuJoCo geometry mid-training with <code>depth_action_consistency</code>, per-robot &amp; LIBERO Hub fine-tuning, and stabilized closed-loop PPO over the universal <code>MANIPULATION_TASKS</code> registry. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">full engineering write-up</a> and <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer" style="color:var(--red);text-decoration:underline">Hugging Face checkpoints</a>.</p>
+        <p class="lead">HALE-WAM uses a clean three-stage pipeline per model tier (<code>master</code>, <code>base</code>, <code>nano</code>, <code>n_omni</code>): egocentric hand-action pretraining with <code>4.5s @ 2fps</code> (9-frame) rollout, MuJoCo simulation mid-training with exact metric depth, normals, optical flow, 6-DoF ego-motion, and <code>depth_action_consistency</code>, and direct closed-loop RL post-training (<code>ppo.yaml</code> &amp; <code>grpo.yaml</code>) without SFT/finetuning or RL BC warm-start. See the <a href="./blog/three-stage-rl-recipe/" style="color:var(--red);text-decoration:underline">full engineering write-up</a> and <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer" style="color:var(--red);text-decoration:underline">Hugging Face checkpoints</a>.</p>
         <ol class="stages" style="margin-bottom:36px">
-          <li><b>01</b><h3>Egocentric Pretrain</h3><p>Streams human hand manipulation (<code>egodex_rfm</code>) to train language CE and 4-step MeanFlow DiT without action labels.</p></li>
-          <li><b>02</b><h3>Sim Midtrain</h3><p>Grounds flow-matching action chunks with MuJoCo depth and kinematics via <code>depth_action_consistency</code>.</p></li>
-          <li><b>03</b><h3>Robot &amp; LIBERO SFT</h3><p>Adapts LoRA weights and <code>TPVFormer</code> projectors to <code>aloha</code>, <code>g1</code>, or all 6 <code>libero</code> suites with multi-worker streaming.</p></li>
-          <li><b>04</b><h3>Stabilized PPO</h3><p>Direct closed-loop clipped PPO without a BC warm-start in RL (<code>bc_warm_start: false</code>, <code>baseline_score=0.0</code>, tight <code>initial_std</code>, <code>target_kl</code>, 5-iter critic warm-up).</p></li>
+          <li><b>01</b><h3>Egocentric Pretrain</h3><p>Streams action-labeled human hand demos (<code>egocentric-10k-actions-sample</code>) with <code>model.lifter.projector</code> over <code>TPVFormer</code>, training instruction language CE, action flow, and 9-frame (<code>4.5s @ 2fps</code>) MeanFlow DiT; keeps best ckpt (<code>halo_vla_best.pt</code>).</p></li>
+          <li><b>02</b><h3>Sim Midtrain (3D + Consistency)</h3><p>Warm-starts from Stage 1 <code>halo_vla_best.pt</code> and runs MuJoCo <code>simulation_bc</code> with exact metric depth, edge-aware normals, optical flow, 6-DoF ego-motion, phase-aware language plans, and <code>depth_action</code> consistency.</p></li>
+          <li><b>03</b><h3>Post-Train RL (PPO &amp; GRPO)</h3><p>Replaces SFT fine-tuning with direct closed-loop <code>ppo.yaml</code> and <code>grpo.yaml</code> initialized from each tier's Stage 2 <code>halo_vla_best.pt</code> (<code>bc_warm_start: false</code>, <code>lfm3_vl_2b</code> VLM judge).</p></li>
         </ol>
         <div class="comparison">
           <figure class="card demo">
@@ -299,11 +298,11 @@
         <pre><code>git clone https://github.com/basaanithanaveenkumar/HALE-WAM.git
 cd HALE-WAM &amp;&amp; uv sync
 
-make master ROBOT=aloha         # Stage 1 pretrain -&gt; Stage 2 midtrain -&gt; Stage 3 finetune
-uv run --no-sync hale-wam-train --config configs/robots/libero_finetune.yaml --libero_suite spatial
+make master TIER=nano        # Stage 1 pretrain -&gt; Stage 2 midtrain -&gt; Stage 3 VLM-PPO post-training
+make posttrain-grpo TIER=base   # Stage 3 GRPO post-training from best Stage 2 checkpoint
 make vlm-ppo-solve              # Direct stabilized VLM-PPO on ALOHA Bar-Lift (+ 3 default GIFs, no BC warm-start)
 uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
-uv run --no-sync hale-wam-vlm-ppo all --config configs/rl/vlm_ppo_transfer_small.yaml</code></pre>
+uv run --no-sync hale-wam-vlm-ppo all --config configs/master/ppo.yaml</code></pre>
       </div>
     </section>
 

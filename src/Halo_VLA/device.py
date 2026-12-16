@@ -67,12 +67,12 @@ def _mps_usable() -> bool:
 
 
 def available_backends() -> list[str]:
-    """Backends usable right now, best first: ``cuda`` *or* ``rocm``, then ``mps``, always ``cpu``."""
+    """Backends usable right now, preferred first: ``mps``, then ``cuda`` *or* ``rocm``, always ``cpu``."""
     out: list[str] = []
-    if _cuda_usable():
-        out.append("rocm" if _is_hip_build() else "cuda")
     if _mps_usable():
         out.append("mps")
+    if _cuda_usable():
+        out.append("rocm" if _is_hip_build() else "cuda")
     out.append("cpu")
     return out
 

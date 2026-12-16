@@ -54,9 +54,9 @@ class VlmPpoPipeline:
     def _resolve_device(name: str) -> str:
         if name != "auto":
             return name
-        if torch.cuda.is_available():
-            return "cuda"
-        return "mps" if torch.backends.mps.is_available() else "cpu"
+        if torch.backends.mps.is_available():
+            return "mps"
+        return "cuda" if torch.cuda.is_available() else "cpu"
 
     @cached_property
     def judge(self) -> RewardJudge:
@@ -80,9 +80,12 @@ class VlmPpoPipeline:
         return task.state_dim, task.act_dim
 
     def new_policy(self) -> tuple[HaleTrunk, Actor]:
-        """An untrained trunk and actor head sized dynamically to the configured task."""
+        """An untrained trunk (pico or full tier ``vla_config``) and actor sized to the task."""
         cfg = self.config
         state_dim, act_dim = self._task_dims
+        if cfg.trunk.vla_config:
+            trunk = HaleTrunk(cfg.trunk, state_dim, prompt=None, instruction=cfg.task.instruction)
+            return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
         prompt = PromptEncoder(
             cfg.trunk.tokenizer, cfg.trunk.img_size, self._tokenizer
         ).encode(cfg.task.instruction)
@@ -186,7 +189,8 @@ class VlmPpoPipeline:
                 writer.add_scalar(f"eval/{tag}_success_rate", summary.success_rate, 0)
             writer.close()
 
-        PolicyCheckpoint.save(cfg.ppo.checkpoint, actor, critic)
+        ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
+        PolicyCheckpoint.save(ckpt_out, actor, critic)
         self._save_episode("before.npz", before[0])
         self._save_episode("after.npz", after[0])
         self._write_json(
