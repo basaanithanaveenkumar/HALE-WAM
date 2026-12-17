@@ -44,7 +44,7 @@ def get_all_custom_tokens() -> list[str]:
     ]
 
 
-def get_universal_special_tokens(action_token_bins: int = 256) -> list[str]:
+def get_universal_special_tokens(action_token_bins: int = 64) -> list[str]:
     """Return structural VLA tokens plus discrete ``<act_k>`` tokens for any tokenizer."""
     tokens = list(get_all_custom_tokens())
     if action_token_bins > 0:
@@ -54,7 +54,7 @@ def get_universal_special_tokens(action_token_bins: int = 256) -> list[str]:
 
 def register_universal_special_tokens(
     tokenizer: Any,
-    action_token_bins: int = 256,
+    action_token_bins: int = 64,
 ) -> dict[str, int]:
     """Add all universal VLA + discrete action tokens to ``tokenizer`` if missing.
 

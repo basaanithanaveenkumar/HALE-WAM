@@ -10,6 +10,7 @@ from torch import nn
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.projectors.gated_cross_attention_projector import GatedCrossAttentionProjector
 from Halo_VLA.nn.projectors.image_projector import ImageProjector
+from Halo_VLA.nn.projectors.pixel_unshuffle_projector import PixelUnshuffleProjector
 from Halo_VLA.nn.projectors.qformer import QFormer
 
 #: ``config.proj_type`` -> builder ``(config, vision_dim, llm_dim) -> nn.Module``.
@@ -19,6 +20,11 @@ IMAGE_PROJECTORS = NamedRegistry("image projector")
 @IMAGE_PROJECTORS.register_module(name="mlp")
 def _build_mlp_projector(config: Any, vision_dim: int, llm_dim: int) -> nn.Module:
     return ImageProjector(vision_dim=vision_dim, llm_dim=llm_dim)
+
+
+@IMAGE_PROJECTORS.register_module(name="pixel_unshuffle")
+def _build_pixel_unshuffle_projector(config: Any, vision_dim: int, llm_dim: int) -> nn.Module:
+    return PixelUnshuffleProjector(vision_dim=vision_dim, llm_dim=llm_dim)
 
 
 @IMAGE_PROJECTORS.register_module(name="qformer")

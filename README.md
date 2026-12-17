@@ -32,7 +32,7 @@ dreams the next frames, all from the same stream of tokens.
 
 ## Watch it think
 
-![HALE-WAM predicting on a DROID episode](assets/hale_wam_droid.webp)
+![HALE-WAM architecture walkthrough showcase](assets/hale_wam_showcase.webp)
 
 Five steps, left to right: **observe → decode → write → imagine → act.**
 Real model output at training step 8,000 of 8,000, overfitting a single DROID episode, on a moment

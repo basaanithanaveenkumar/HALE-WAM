@@ -162,6 +162,71 @@ def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
 def test_master_pretrain_config_has_context_window_2() -> None:
     cfg = load_vla_config("configs/master/pretrain.yaml")
     assert cfg.model.world_model.context_window == 2
+    assert cfg.model.action.rt2_tokens.token_bins == 64
+    assert cfg.model.lifter.projector.choice == "pixel_unshuffle"
+
+
+def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
+    from Halo_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
+
+    cfg = HaloVLMConfig(
+        img_size=32,
+        patch_size=16,
+        emb_dim=32,
+        vit_num_layers=1,
+        vit_num_heads=2,
+        vit_mlp_dim=64,
+        dec_num_layers=1,
+        dec_num_heads=2,
+        dec_mlp_dim=64,
+        lifting_type="tpvformer",
+        lifting_resolution=(4, 4, 2),
+        lifting_channels=16,
+        lifting_num_layers=1,
+        lifting_num_heads=2,
+        lifting_output_triplanes=True,
+        lifting_share_image_features=True,
+        proj_type="qformer",
+        qformer_num_queries=8,
+        qformer_hidden_dim=32,
+        qformer_num_layers=1,
+        qformer_num_heads=2,
+        world_model_targets=("rgb",),
+        world_model_context_window=1,
+    )
+    model = HaloVLM(cfg).eval()
+    ids = torch.randint(0, 100, (1, 10))
+    ids[0, :2] = cfg.image_token_id
+    ids[0, 2] = cfg.state_token_id
+    batch = {
+        "images": torch.randn(1, 2, 3, 32, 32),
+        "input_ids": ids,
+        "attention_mask": torch.ones(1, 10, dtype=torch.long),
+        "states": torch.randn(1, 1, cfg.state_dim),
+    }
+    _, _, visual_ctx, _ = model(**batch)
+    # 3 TPV planes * 8 queries + 1 raw 2D * 8 queries = 32 tokens per frame (for last 1 frame).
+    assert visual_ctx is not None and visual_ctx.shape == (1, 32, 32)
+
+    panel = build_tpv_epoch_panel(model, batch)
+    assert panel is not None and panel.shape == (3, 32, 128)
+    assert torch.isfinite(panel).all() and panel.min() >= 0.0 and panel.max() <= 1.0
+
+
+def test_pixel_unshuffle_projector_merges_square_grids_and_preserves_depth_planes() -> None:
+    from Halo_VLA.config.sections.vision.projector_config import ProjectorConfig
+    from Halo_VLA.nn.projectors import PixelUnshuffleProjector
+
+    cfg = ProjectorConfig(choice="pixel_unshuffle")
+    assert cfg.choice == "pixel_unshuffle"
+
+    proj = PixelUnshuffleProjector(vision_dim=16, llm_dim=32)
+    xy = proj(torch.randn(2, 144, 16))   # 12x12 -> 6x6 = 36
+    xz = proj(torch.randn(2, 48, 16))    # 12x4  -> kept at 48
+    raw = proj(torch.randn(2, 196, 16))  # 14x14 -> 7x7 = 49
+    assert xy.shape == (2, 36, 32)
+    assert xz.shape == (2, 48, 32)
+    assert raw.shape == (2, 49, 32)
 
 
 def test_hale_trunk_accepts_camera_calibration() -> None:
@@ -175,4 +240,21 @@ def test_hale_trunk_accepts_camera_calibration() -> None:
     trunk.set_camera_calibration(torch.eye(3).unsqueeze(0), torch.eye(4).unsqueeze(0))
     assert bool(trunk.has_calibration.item())
     out = trunk(torch.randint(0, 255, (2, 32, 32, 3), dtype=torch.uint8), torch.randn(2, 14))
+    assert out.shape == (2, 46) and torch.isfinite(out).all()
+
+
+def test_hale_trunk_supports_3_cameras_and_calibration() -> None:
+    from Halo_VLA.rl.config.trunk_config import TrunkConfig
+    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+
+    cfg = TrunkConfig(img_size=32, patch_size=8, emb_dim=32, num_layers=1, num_heads=2)
+    prompt = (torch.randint(0, 100, (1, 16)), torch.ones(1, 16, dtype=torch.long))
+    trunk = HaleTrunk(cfg, state_dim=14, prompt=prompt)
+    trunk.model_config.num_cameras = 3
+    trunk.camera_intrinsics = torch.zeros(3, 3, 3)
+    trunk.camera_extrinsics = torch.zeros(3, 4, 4)
+    trunk.input_ids[0, :3] = trunk.model_config.image_token_id
+    trunk.input_ids[0, 5] = trunk.model_config.action_token_id
+    trunk.set_camera_calibration(torch.eye(3).expand(3, 3, 3).clone(), torch.eye(4).expand(3, 4, 4).clone())
+    out = trunk(torch.randint(0, 255, (2, 3, 32, 32, 3), dtype=torch.uint8), torch.randn(2, 14))
     assert out.shape == (2, 46) and torch.isfinite(out).all()

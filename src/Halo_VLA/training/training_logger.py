@@ -94,6 +94,16 @@ class TrainingLogger:
             for name, value in averages.items():
                 self.writer.add_scalar(f"epoch_avg/{name}", value, epoch)
 
+    def epoch_tpv(self, epoch: int, model, batch: dict | None) -> None:
+        """Log ``[Input RGB | TPV XY | TPV XZ | TPV YZ]`` once per epoch to TensorBoard."""
+        if self.writer is None or model is None or batch is None:
+            return
+        from Halo_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
+
+        panel = build_tpv_epoch_panel(model, batch)
+        if panel is not None:
+            self.writer.add_image("epoch/tpv_planes", panel, epoch, dataformats="CHW")
+
     def validation(self, epoch: int, metrics: dict[str, float]) -> None:
         logger.info("=== Epoch {} validation | {} ===", epoch,
                     "  ".join(f"{k.removeprefix('val/')}={v:.4f}" for k, v in metrics.items()))

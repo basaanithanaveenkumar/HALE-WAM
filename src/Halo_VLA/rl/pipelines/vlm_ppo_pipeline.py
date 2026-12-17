@@ -97,23 +97,38 @@ class VlmPpoPipeline:
         """Pass the MuJoCo camera intrinsics and cam_to_ego extrinsics into ``trunk``."""
         import mujoco
         import numpy as np
+        import torch
 
         from Halo_VLA.camera import SimulatorCalibration
         from Halo_VLA.models.kinematics import CameraRig
         from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
 
         task = self.new_task()
-        camera_name = task.camera_names[0]
-        camera_id = task.model.camera(camera_name).id
-        mujoco.mj_forward(task.model, task.data)
-        rig = CameraRig.from_mujoco(task.model, camera_name, camera_name, trunk.model_config.img_size)
-        pose = np.eye(4, dtype=np.float64)
-        pose[:3, :3] = task.data.cam_xmat[camera_id].reshape(3, 3) @ MUJOCO_TO_OPENCV
-        pose[:3, 3] = task.data.cam_xpos[camera_id]
-        calibration = SimulatorCalibration.from_poses(
-            np.asarray(rig.intrinsics), pose[None, ...]
+        num_cams = max(1, int(getattr(trunk.model_config, "num_cameras", 1)))
+        cam_names = (
+            ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+            if num_cams > 1
+            else [task.camera_names[0]]
         )
-        trunk.set_camera_calibration(calibration.intrinsics, calibration.cam_to_ego[0])
+        mujoco.mj_forward(task.model, task.data)
+        intrinsics_list, extrinsics_list = [], []
+        for camera_name in cam_names:
+            camera_id = task.model.camera(camera_name).id
+            rig = CameraRig.from_mujoco(
+                task.model, camera_name, camera_name, trunk.model_config.img_size
+            )
+            pose = np.eye(4, dtype=np.float64)
+            pose[:3, :3] = task.data.cam_xmat[camera_id].reshape(3, 3) @ MUJOCO_TO_OPENCV
+            pose[:3, 3] = task.data.cam_xpos[camera_id]
+            calibration = SimulatorCalibration.from_poses(
+                np.asarray(rig.intrinsics), pose[None, ...]
+            )
+            intrinsics_list.append(calibration.intrinsics)
+            extrinsics_list.append(calibration.cam_to_ego[0])
+        trunk.set_camera_calibration(
+            torch.stack(intrinsics_list, dim=0),
+            torch.stack(extrinsics_list, dim=0),
+        )
 
     def load_policy(self) -> tuple[HaleTrunk, Actor]:
         """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""

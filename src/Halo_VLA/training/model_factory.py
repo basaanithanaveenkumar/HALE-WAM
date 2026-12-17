@@ -38,6 +38,11 @@ class ModelFactory:
         """The model config: flags first, then YAML / ``--model_option`` fields without a flag."""
         args = self.args
         # 1. Fields that have their own flag.
+        num_cameras = (
+            len(args.sim_cameras)
+            if args.dataset == "simulation_bc" and getattr(args, "sim_cameras", None)
+            else (len(args.droid_cameras) if args.droid_cameras else 1)
+        )
         config = HaloVLMConfig(
             action_dim=args.action_dim,
             state_dim=args.state_dim,
@@ -45,7 +50,7 @@ class ModelFactory:
             num_visual_predict_frames=args.num_predict_frames,
             proj_type=args.projector_type,
             world_model_targets=tuple(args.world_model_targets),
-            num_cameras=len(args.droid_cameras) if args.droid_cameras else 1,
+            num_cameras=num_cameras,
         )
         if args.num_query_tokens is not None:
             config.qformer_num_queries = args.num_query_tokens

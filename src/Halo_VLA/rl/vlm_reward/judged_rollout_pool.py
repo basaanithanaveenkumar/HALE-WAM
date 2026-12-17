@@ -49,7 +49,19 @@ class JudgedRolloutPool:
     def _observe(self, tasks: list[ManipulationTask]) -> tuple[list[np.ndarray], torch.Tensor]:
         """Camera frames and trunk features ``[n, F]`` of the running episodes."""
         frames = [task.render(self.renderer) for task in tasks]
-        images = torch.from_numpy(self.resize(frames)).to(self.device)
+        num_cams = max(1, int(getattr(self.trunk.model_config, "num_cameras", 1)))
+        if num_cams > 1:
+            cam_names = ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+            per_task = []
+            for task in tasks:
+                views = []
+                for cam_name in cam_names:
+                    self.renderer.update_scene(task.data, camera=cam_name)
+                    views.append(self.renderer.render().copy())
+                per_task.append(self.resize(views))
+            images = torch.from_numpy(np.stack(per_task, axis=0)).to(self.device)
+        else:
+            images = torch.from_numpy(self.resize(frames)).to(self.device)
         states = torch.from_numpy(np.stack([task.state() for task in tasks])).to(self.device)
         return frames, self.trunk(images, states).cpu()
 
