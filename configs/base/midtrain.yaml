@@ -63,9 +63,9 @@ model:
     choice: meanflow_dit
     targets: [rgb, depth, normal, optical_flow]
     num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     geometry_loss_weight: 1.0

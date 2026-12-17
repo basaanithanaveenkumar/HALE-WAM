@@ -24,10 +24,11 @@ class PredictionCollector:
         device: where the model lives.
     """
 
-    def __init__(self, model: HaloVLM, tokenizer, device: torch.device) -> None:
+    def __init__(self, model: HaloVLM, tokenizer, device: torch.device, *, generate_text: bool = True) -> None:
         self.model = model
         self.tokenizer = tokenizer
         self.device = device
+        self.generate_text = generate_text  # False: skip the caption loop, sample actions directly
 
     @torch.no_grad()
     def collect(
@@ -60,10 +61,16 @@ class PredictionCollector:
         # 2. Sample every future frame, keeping the picture after each MeanFlow step.
         sampling, future = self._sample_frames(batch, index, images, ids, mask, states, image_mask, steps)
 
-        # 3. Generate the answer, which also samples the action chunk.
-        predicted_answer, actions = generate_text(
-            self.model, self.tokenizer, images, ids, mask, states, max_new_tokens=96, device=self.device
-        )
+        # 3. Generate the answer, which also samples the action chunk. With captions off,
+        #    sample the actions from the same <halo_action> state without the token loop.
+        if self.generate_text:
+            predicted_answer, actions = generate_text(
+                self.model, self.tokenizer, images, ids, mask, states, max_new_tokens=96, device=self.device
+            )
+            if actions is None:  # the reply had no <halo_action>; sample from the known layout
+                actions = self._sample_actions(images, ids, mask, states, image_mask)
+        else:
+            predicted_answer, actions = "", self._sample_actions(images, ids, mask, states, image_mask)
 
         # 4. Only real action steps are data; the rest of the batch row is padding.
         valid = batch["action_mask"][index].bool()
@@ -85,6 +92,32 @@ class PredictionCollector:
             predicted_actions=predicted,
             footnote=footnote,
         )
+
+    def _sample_actions(self, images, ids, mask, states, image_mask):
+        """Action chunk from the ``<halo_action>`` state, without the caption loop.
+
+        Mirrors the training sequence before the discrete ``<act_*>`` tokens: the world-video
+        placeholders followed by ``<halo_action>``. The flow action head reads the decoder state
+        at ``<halo_action>``, so no captions need to be generated first.
+        """
+        cfg = getattr(self.model, "config", None)
+        action_id = getattr(cfg, "action_token_id", None)
+        if action_id is None or not hasattr(self.model, "sample_actions"):
+            return None
+        extra = []
+        world_id = getattr(cfg, "world_video_token_id", None)
+        if world_id is not None:
+            extra.extend([int(world_id)] * int(getattr(cfg, "num_visual_predict_frames", 0)))
+        extra.append(int(action_id))
+        extra = ids.new_tensor(extra).unsqueeze(0).expand(ids.size(0), -1)
+        ids = torch.cat([ids, extra], dim=1)
+        mask = torch.cat([mask, mask.new_ones(mask.size(0), extra.size(1))], dim=1)
+        _, action_hiddens, _, _ = self.model(
+            images=images, input_ids=ids, attention_mask=mask, states=states, image_mask=image_mask
+        )
+        if action_hiddens is None:
+            return None
+        return self.model.sample_actions(action_hiddens)
 
     def _sample_frames(self, batch, index, images, ids, mask, states, image_mask, steps):
         """``(sampling path per frame, recorded frames)``; both empty without a world model."""

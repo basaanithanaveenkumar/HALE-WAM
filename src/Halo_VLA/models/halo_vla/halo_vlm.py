@@ -272,13 +272,19 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         self.last_lifting_metrics = metrics
         return projected
 
-    def _encode_lifted_single_frame(self, img: torch.Tensor) -> torch.Tensor:
+    def _encode_lifted_single_frame(
+        self,
+        img: torch.Tensor,
+        intrinsics: torch.Tensor | None = None,
+        cam_to_ego: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """Run vision encoder, spatial lifting, and optional raw 2D sharing for one ``[B, 3, H, W]`` view."""
         if self.raw_image_projector is not None:
             raw_tok, spatial = encode_features_and_spatial(self.vit_vision_encoder, img)
         else:
             raw_tok, spatial = None, encode_spatial_features(self.vit_vision_encoder, img)
-        return self._project_lifted(self.spatial_lifter(spatial), raw_tokens=raw_tok)
+        lifted = self.spatial_lifter(spatial, intrinsics=intrinsics, cam_to_ego=cam_to_ego)
+        return self._project_lifted(lifted, raw_tokens=raw_tok)
 
     def encode_visual_context_from_past_vit(
         self, past_rgb: torch.Tensor, image_mask: torch.Tensor | None = None
@@ -334,7 +340,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             return None
         return self._unused_image_slots(input_ids, num_images) * (num_prepended // num_images)
 
-    def _embed_inputs(self, images, input_ids, states):
+    def _embed_inputs(self, images, input_ids, states, calibration=None):
         """Steps 1-5 of :meth:`forward`: the decoder's input embeddings before positions.
 
         Returns ``(combined_embeds [B, N_img*P + L, W], num_prepended, N_img)`` where ``W`` is the
@@ -345,6 +351,11 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         network_config = self.config
         image_token_id = network_config.image_token_id
         state_token_id = network_config.state_token_id
+        intr = None
+        cam = None
+        if calibration is not None:
+            intr = calibration.get("intrinsics")
+            cam = calibration.get("cam_to_ego")
 
         # 1. Images: encode as many frames as the prompt has <image> tokens and project them.
         num_images = (input_ids == image_token_id).sum(dim=1)  # [B]
@@ -378,13 +389,25 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
                             for c in range(n_cam)
                         ]
                     spatial = torch.stack(cam_feats, dim=1)        # [B, N_cam, C, H_f, W_f]
-                    lift_out = self.spatial_lifter(spatial)
+                    idx = [c * frames_per_cam + t_idx for c in range(n_cam)]
+                    lift_out = self.spatial_lifter(
+                                                spatial,
+                                                intrinsics=None if intr is None else intr[:, idx],
+                                                cam_to_ego=None if cam is None else cam[:, idx],
+                                            )
+                    #lift_out = self.spatial_lifter(spatial)
                     all_img_proj.append(self._project_lifted(lift_out, raw_tokens=raw_list))
                     if self.last_lifting_metrics:
                         frame_lifting_metrics.append(dict(self.last_lifting_metrics))
             else:
                 for i in range(N_img):
-                    all_img_proj.append(self._encode_lifted_single_frame(images[:, i]))
+                    all_img_proj.append(
+                        self._encode_lifted_single_frame(
+                            images[:, i],
+                            intrinsics=None if intr is None else intr[:, i : i + 1],
+                            cam_to_ego=None if cam is None else cam[:, i : i + 1],
+                        )
+                    )
                     if self.last_lifting_metrics:
                         frame_lifting_metrics.append(dict(self.last_lifting_metrics))
         else:
@@ -429,6 +452,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             (input_ids != image_token_id)
             & (input_ids != state_token_id)
         )
+        pre_llm_img_proj = img_proj
         if self.language is not None:
             # LLM space: text from the LLM's embeddings; images / states projected into it.
             text_embeds = self.language.embed_text(input_ids).to(img_proj.dtype)  # [B, seq_len, H]
@@ -448,7 +472,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
 
         # 5. Put the image tokens in front of the text: [B, N_img * patches + seq_len, width].
         combined_embeds = torch.cat([img_proj, text_embeds], dim=1)
-        return combined_embeds, num_prepended, N_img
+        return combined_embeds, num_prepended, N_img, pre_llm_img_proj
 
     # Used by the dual-system model, which reads hidden states instead of the task heads.
     # Sequence encoding for the dual-system VLA (System 2)
@@ -506,7 +530,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         """
         # 1. Same input embeddings and padding mask as forward().
         B, device = input_ids.size(0), input_ids.device
-        combined, num_prefix, num_images = self._embed_inputs(images, input_ids, states)
+        combined, num_prefix, num_images, _ = self._embed_inputs(images, input_ids, states)
         prefix = self._image_prefix_mask(input_ids, num_prefix, num_images, attention_mask.dtype)
         mask = torch.cat([prefix, attention_mask], dim=1)
         # 2. Optionally append extra query tokens at the end (for example learnable <ACT> queries).
@@ -544,7 +568,7 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
             "layer_hidden": captured.get("h"),
         }
 
-    def forward(self, images, input_ids, attention_mask, states, image_mask=None):
+    def forward(self, images, input_ids, attention_mask, states, image_mask=None, calibration=None):
         """Run one pass over images, state and text.
 
         The prompt marks four kinds of slots: ``<image>`` and ``<state>`` are filled with
@@ -573,12 +597,16 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         world_video_token_id = network_config.world_video_token_id  # e.g. 151668
 
         # Steps 1-5: build the input sequence (images, states, text).
-        combined_embeds, num_prepended, N_img = self._embed_inputs(images, input_ids, states)
+        combined_embeds, num_prepended, N_img, pre_llm_img_proj = self._embed_inputs(
+            images, input_ids, states, calibration=calibration
+        )
 
         # 6. Positions: a learned table is added here; RoPE acts later, inside attention.
         if self.language is None:
             combined_embeds = self.positional_encoding.encode_embeddings(
-                combined_embeds, self._empty_prefix_length(input_ids, num_prepended, N_img))
+                combined_embeds,
+                self._empty_prefix_length(input_ids, num_prepended, N_img),
+            )
 
         # 7. Run the decoder, ignoring padded image slots and padded text.
         prefix = self._image_prefix_mask(input_ids, num_prepended, N_img, attention_mask.dtype)
@@ -586,23 +614,30 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
 
         if self.language is not None:
             # The LLM returns logits plus hidden states mapped back to emb_dim.
-            # logits from the LLM's head; hidden states mapped back to emb_dim for the heads below.
             logits, transformer_out = self.language(
-                combined_embeds, pad_mask_full, self.sequence_token_ids(input_ids, num_prepended))
+                combined_embeds,
+                pad_mask_full,
+                self.sequence_token_ids(input_ids, num_prepended),
+            )
         else:
-            transformer_out = self._run_own_decoder(combined_embeds, pad_mask_full, input_ids, num_prepended)
+            transformer_out = self._run_own_decoder(
+                combined_embeds, pad_mask_full, input_ids, num_prepended
+            )
 
-        # 8. World-model context: keep all spatial + temporal frame tokens from decoder outputs.
+        # 8. World-model context: pass only the last context_window frames' TPV + image features
+        #    (never the full LLM decoder hidden-state sequence).
         visual_context_emb = None
         if self.meanflow_visual_predictor is not None and N_img >= 1 and num_prepended > 0:
             patches_per_img = num_prepended // N_img
-            img_dec = transformer_out[:, :num_prepended, :]  # [B, N_img * P, D]
-            frame_tokens = img_dec.view(B, N_img, patches_per_img, -1)
+            frame_tokens = pre_llm_img_proj.view(B, N_img, patches_per_img, -1)
             slots = self._image_slot_mask(input_ids, N_img)  # [B, N_img]
             if image_mask is not None:  # the caller's mask lists images first; move it like the slots
                 unused = self._unused_image_slots(input_ids, N_img).tolist()
                 shifted = torch.stack([torch.roll(image_mask[b, :N_img], unused[b]) for b in range(len(unused))])
                 slots = slots & shifted.bool()
+            window_size = self.meanflow_visual_predictor.context_window
+            frame_tokens = frame_tokens[:, -window_size:]
+            slots = slots[:, -window_size:]
             visual_context_emb = spatiotemporal_frame_context_for_visual_dit(frame_tokens, slots)
 
         # 9. Logits for the built-in decoder.

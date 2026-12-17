@@ -1,0 +1,189 @@
+# Stage 2 (Experimental master variant, non-commercial): Midtrain via Behavior Cloning (BC) from MuJoCo ALOHA Simulation
+# EXPERIMENTAL / NON-COMMERCIAL: LiquidAI/LFM2.5-350M uses the LFM Open License; research only.
+# Key stage settings (standalone config):
+#   - model.llm.choice: lfm2.5-350m (LiquidAI/LFM2.5-350M, 350M, non-commercial)
+#   - model.action.choice: both (halo_flow + rt2_tokens <act_*>)
+#   - data.dataset: simulation_bc (live MuJoCo ALOHA scripted expert episodes)
+#   - train.lr: 8.0e-5, checkpoint / logging paths
+# Run: make midtrain TIER=master_exp_lfm25_350m
+variant: halo_vla_master_exp_lfm25_350m_midtrain
+device: null
+model:
+  latent_dim: 512
+  vision:
+    choice: pe_spatial_base
+    image_size: 224
+    pretrained: true
+  lifter:
+    choice: tpvformer
+    projector:
+      choice: mlp
+    resolution:
+    - 12
+    - 12
+    - 4
+    x_bounds:
+    - 0.1
+    - 1.3
+    y_bounds:
+    - -0.6
+    - 0.6
+    z_bounds:
+    - -0.3
+    - 0.7
+    lift_channels: 128
+    num_layers: 2
+    num_heads: 4
+    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
+    output_triplanes: true
+    share_image_features: true
+  llm:
+    choice: lfm2.5-350m
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.05
+    lora_target: all
+    lora_train_embeddings: true
+    gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 14
+    state_dim: 14
+    chunk_size: 16
+    state_hidden_dims:
+    - 256
+    - 512
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 576
+      time_embed_dim: 128
+      num_layers: 8
+      num_heads: 9
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: data
+      sde_enabled: true            # multimodal action sampling (SDE) for midtrain + RL; consistency picks the best of N
+      sde_sigma: 0.15              # SDE noise scale
+      sde_schedule: cosine         # constant | cosine | linear_decay
+      num_trajectories: 4          # parallel candidate action chunks per observation
+    rt2_tokens:
+      token_bins: 256
+  world_model:
+    choice: meanflow_dit
+    targets: [rgb, depth, normal, optical_flow]
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
+    ego_motion_enabled: true
+    ego_motion_loss_weight: 0.5
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    geometry_loss_weight: 1.0
+    depth_loss_weight: 1.0
+    normal_loss_weight: 1.0
+    consistency_loss_weight: 0.1
+    depth_multiscale_weight: 0.5
+    normal_multiscale_weight: 0.5
+    multiscale_levels: 4
+    num_depth_hypotheses: 1
+    optical_flow_loss_weight: 1.0
+    optical_flow_smoothness_weight: 0.1
+    dit:
+      patch_size: 8
+      hidden_size: 1024
+      depth: 6
+      num_heads: 16
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+  consistency:
+    choice: depth_action
+    weight: 1.0
+    warmup_steps: 200
+    ramp_steps: 400
+    detach_depth: true
+    tolerance_cm: 1.5
+    delta_cm: 1.0
+    dynamic_threshold_cm: 3.0
+    visibility_tolerance_cm: 2.0
+  dual_system:
+    choice: none
+train:
+  epochs: 3
+  batch_size: 4
+  lr: 8.0e-05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  grad_accum_steps: 8
+  action_loss_weight: 2.0
+  precision: auto
+  resume: null
+  init_from: outputs/experiments/master_exp_lfm25_350m_pretrain/halo_vla_best.pt
+  checkpoint:
+    dir: outputs/experiments/master_exp_lfm25_350m_midtrain
+    every_n_steps: 100
+    keep_last: 1
+  nproc: 0
+data:
+  dataset: simulation_bc
+  subset: interleave-temporal
+  template: auto
+  num_workers: 4
+  max_seq_len: 400
+  max_samples: 500
+  hf_stream:
+    robot: aloha
+    repo_id: null
+    stage: midtrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 5
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 10
+  tensorboard_dir: outputs/experiments/master_exp_lfm25_350m_midtrain/tb
+  tb_run_name: ''
+  tb_image_every: 50
+viz:
+  every_n_steps: 10
+  every_epoch: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  generate_text: true             # generate the model's text reply shown in visualizations
+  max_videos: 4
+  pace: 1.0
+  diffusion_steps: null

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import torch
 from hale_core.exceptions import MissingDependencyError
@@ -17,12 +19,23 @@ _INSTALL_HINT = (
 )
 
 
+def _load_geocalib():
+    """Import GeoCalib without its ``torch.jit.script`` deprecation FutureWarning noise."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", message=r".*torch\.jit\.script.*", category=FutureWarning
+        )
+        from geocalib import GeoCalib
+
+    return GeoCalib
+
+
 class GeoCalibEstimator:
     """Estimates the lens and the gravity direction of a clip, so lifters need no guessed field of view.
 
-    GeoCalib predicts the focal length and the up direction of every frame. The focal length of a
-    clip is the median over its frames (one fixed lens); the up direction stays per frame, because
-    a hand-held or head-mounted camera pitches and rolls while it moves.
+    GeoCalib predicts the focal length and the up direction of a frame. A recording session is shot
+    with one fixed lens, so one focal length is estimated per session from its frames, while the
+    up direction (gravity) is kept per frame because a hand-held camera tilts as it moves.
 
     Args:
         weights: ``"pinhole"`` or ``"distorted"`` GeoCalib weights.
@@ -34,7 +47,7 @@ class GeoCalibEstimator:
         self.device = torch.device(get_device(device))
         if model is None:
             try:
-                from geocalib import GeoCalib
+                GeoCalib = _load_geocalib()
             except ImportError as exc:
                 raise MissingDependencyError("geocalib", _INSTALL_HINT) from exc
             model = GeoCalib(weights=weights)
@@ -42,8 +55,13 @@ class GeoCalibEstimator:
         self.model = model.to(self.device)
 
     @torch.no_grad()
-    def estimate(self, frames: np.ndarray, out_size: int) -> CameraCalibration:
-        """``frames uint8 [N, H, W, 3]`` -> calibration in the pixels of an ``out_size`` square image."""
+    def estimate_session(self, frames: np.ndarray, out_size: int) -> CameraCalibration:
+        """``frames uint8 [N, H, W, 3]`` from one recording session -> one calibration.
+
+        The lens is fixed for a session (one camera), so the focal length is the median over the
+        frames. Gravity stays per frame (``cam_to_ego`` has one row per input frame) because the
+        camera tilts within a recording.
+        """
         if frames.ndim != 4 or frames.shape[-1] != 3:
             raise ValueError(f"frames must be [N, H, W, 3], got {frames.shape}")
         height, width = frames.shape[1:3]
@@ -55,7 +73,7 @@ class GeoCalibEstimator:
             # 2. Focal length in pixels of the original frame, and up in camera coordinates.
             focals.append(result["camera"].f[0].float().cpu())  # [2]
             ups.append(result["gravity"].vec3d[0].float().cpu())  # [3]
-        # 3. One lens per clip: median focal, principal point at the image centre.
+        # 3. One lens per session: median focal, principal point at the image centre.
         focal = torch.stack(focals).median(dim=0).values  # [2] (fx, fy)
         intrinsics = torch.tensor(
             [[focal[0] * out_size / width, 0.0, out_size / 2.0],

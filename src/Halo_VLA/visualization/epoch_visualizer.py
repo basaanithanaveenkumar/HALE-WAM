@@ -14,7 +14,6 @@ from loguru import logger
 from Halo_VLA.inference.rollout.hand_pose import HandPose
 from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
-from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
 from Halo_VLA.simulation.config.task_config import TaskConfig
@@ -37,14 +36,22 @@ from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 from Halo_VLA.visualization.text_generation import generate_text
 from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
 
+def _default_device() -> torch.device:
+    """Prefer MPS on Apple Silicon, fall back to CPU."""
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
 
 class EpochVisualizer:
     """Renders the three default per-epoch GIFs: quadrant, rollout_model_view, rollout_task."""
 
-    def __init__(self, gif_width: int = 860, rollout_steps: int = 32, max_new_tokens: int = 16) -> None:
+    def __init__(self, gif_width: int = 860, rollout_steps: int = 32, max_new_tokens: int = 16,
+                 generate_text: bool = True) -> None:
         self.gif_width = gif_width
         self.rollout_steps = rollout_steps
         self.max_new_tokens = max_new_tokens
+        self.generate_text = generate_text
         self._baseline_recording: EpisodeRecording | None = None
 
     @staticmethod
@@ -171,17 +178,18 @@ class EpochVisualizer:
                         chunk = pred[0, -1, :, :14].float().cpu().numpy()
 
             # Text generation prompt excludes <halo_action> so causal decoding emits words cleanly.
-            text_prompt = prompt_text[: -len(act_tok)]
-            enc_txt = tokenizer(text_prompt, return_tensors="pt", add_special_tokens=False).to(device)
-            with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
-                text_out, _ = generate_text(
-                    model, tokenizer, images, enc_txt["input_ids"], enc_txt["attention_mask"], st,
-                    max_new_tokens=self.max_new_tokens, device=device,
-                )
-            if text_out:
-                reply = text_out
+            if self.generate_text:
+                text_prompt = prompt_text[: -len(act_tok)]
+                enc_txt = tokenizer(text_prompt, return_tensors="pt", add_special_tokens=False).to(device)
+                with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
+                    text_out, _ = generate_text(
+                        model, tokenizer, images, enc_txt["input_ids"], enc_txt["attention_mask"], st,
+                        max_new_tokens=self.max_new_tokens, device=device,
+                    )
+                if text_out:
+                    reply = text_out
         except Exception as exc:
-            logger.warning("rollout scene query fallback to expert/default ({})", exc)
+            logger.exception("model scene query failed; skipping future frames for this step")
         finally:
             model.train(was_training)
         return imagined, reply, chunk
@@ -202,13 +210,13 @@ class EpochVisualizer:
         instruction = "Carry the orange bar from the black stand to the blue stand."
         env = BimanualEnv(SceneConfig(), EnvConfig())
         env.reset(np.random.default_rng(0))
-        expert = ScriptedExpert(env, env.start_offset)
         renderer = mujoco.Renderer(env.model, 224, 224)
         ctrl_lo = env.model.actuator_ctrlrange[:, 0]
         ctrl_hi = env.model.actuator_ctrlrange[:, 1]
-        use_model_ctrl = step_with_model if step_with_model is not None else (stage_label.upper() != "PRETRAIN")
+        # Visualizations always reflect the checkpoint; never fall back to a scripted expert.
+        use_model_ctrl = True if step_with_model is None else bool(step_with_model)
 
-        frames, positions, states, expert_cmds = [], [], [], []
+        frames, positions, states, ctrl_cmds = [], [], [], []
         active_chunk: np.ndarray | None = None
         active_chunk_start = 0
         replan_records: list[tuple[int, list[np.ndarray], list[np.ndarray] | None, str | None, np.ndarray | None]] = []
@@ -227,8 +235,6 @@ class EpochVisualizer:
                     ]
                 ).astype(np.float32)
                 states.append(st_now)
-                exp_target = expert.control_at(t * env.config.policy_dt).astype(np.float32)
-                expert_cmds.append(exp_target)
 
                 if t in replan_steps:
                     imagined, reply, pred_chunk = self._query_model_on_scene(
@@ -239,18 +245,21 @@ class EpochVisualizer:
                         active_chunk_start = t
                     replan_records.append((t, frames[-3:], imagined, reply, pred_chunk))
 
-                if use_model_ctrl and active_chunk is not None and (t - active_chunk_start) < len(active_chunk):
+                cmd = None
+                if active_chunk is not None and (t - active_chunk_start) < len(active_chunk):
                     cmd = active_chunk[t - active_chunk_start]
-                else:
-                    cmd = exp_target
+                if cmd is None:
+                    # Model produced no action for this step: hold the current joints
+                    # rather than inventing a scripted-expert target.
+                    cmd = np.clip(env.data.ctrl[:], ctrl_lo, ctrl_hi)
+                ctrl_cmds.append(np.asarray(cmd, dtype=np.float32))
                 env.data.ctrl[:] = cmd
                 for _ in range(env.substeps):
                     mujoco.mj_step(env.model, env.data)
         finally:
             renderer.close()
 
-        expert_arr = np.stack(expert_cmds, axis=0)
-        fallback_chunk = expert_arr[: min(16, len(expert_arr))]
+        ctrl_arr = np.stack(ctrl_cmds, axis=0)
         replans: list[Replan] = []
         for step_idx, hist, imagined, reply, pred_chunk in replan_records:
             fut = imagined or frames[min(step_idx + 1, len(frames) - 1) : min(step_idx + 6, len(frames))] or [frames[-1]]
@@ -262,7 +271,7 @@ class EpochVisualizer:
                     history=hist[:3],
                     future=fut[:5],
                     reply=reply or f"{model_name}: step {step_idx}/{max(len(frames) - 1, 1)}",
-                    chunk=pred_chunk if pred_chunk is not None else fallback_chunk,
+                    chunk=pred_chunk if pred_chunk is not None else ctrl_arr[: min(16, len(ctrl_arr))],
                 )
             )
         rec = EpisodeRecording(
@@ -273,7 +282,9 @@ class EpochVisualizer:
             positions=positions,
             states=states,
             replans=replans,
-            expert=expert_arr,
+            # Populate the "expert" field with the policy's own commands so any film that
+            # plots model-vs-expert ends up plotting the model twice, never a scripted expert.
+            expert=ctrl_arr,
         )
         return rec, env
 
@@ -283,19 +294,22 @@ class EpochVisualizer:
         model=None,
         tokenizer=None,
         batch: dict | None = None,
-        device: torch.device | str = "cpu",
+        device: torch.device | str | None = None,
         model_name: str = "HALE-WAM",
         amp_dtype: torch.dtype | None = None,
+        rollout_steps: int | None = None,
     ) -> None:
         """Capture the Epoch 0 (initial weights) rollout so every epoch compares against init."""
-        if self._baseline_recording is not None:
-            return
+        dev = torch.device(device) if device is not None else _default_device()
+        saved_steps = self.rollout_steps
+        if rollout_steps is not None:
+            self.rollout_steps = rollout_steps
         try:
             rec, _ = self._build_recording(
                 model,
                 tokenizer,
                 batch,
-                torch.device(device),
+                dev,
                 model_name,
                 amp_dtype=amp_dtype,
                 stage_label="INIT",
@@ -304,6 +318,8 @@ class EpochVisualizer:
             self._baseline_recording = rec
         except Exception as exc:
             logger.warning("skipping Epoch 0 baseline rollout capture ({})", exc)
+        finally:
+            self.rollout_steps = saved_steps
 
     def render_rollouts(
         self,
@@ -312,13 +328,14 @@ class EpochVisualizer:
         model=None,
         tokenizer=None,
         batch: dict | None = None,
-        device: torch.device | str = "cpu",
+        device: torch.device | str | None = None,
         model_name: str = "HALE-WAM",
         rollout_task: bool = True,
         rollout_model_view: bool = True,
         epoch: int | None = None,
         amp_dtype: torch.dtype | None = None,
         stage_label: str = "PRETRAIN",
+        step_with_model: bool = True,   # visualizations always reflect the checkpoint
     ) -> list[Path]:
         """Render 4-quadrant ``rollout_model_view.gif`` and 2x2 ``rollout_task.gif`` into ``out_dir``."""
         written: list[Path] = []
@@ -326,7 +343,7 @@ class EpochVisualizer:
             return written
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
-        dev = torch.device(device)
+        dev = torch.device(device) if device is not None else _default_device()
         try:
             rec, env = self._build_recording(
                 model,
@@ -336,23 +353,18 @@ class EpochVisualizer:
                 model_name,
                 amp_dtype=amp_dtype,
                 stage_label=stage_label,
+                step_with_model=step_with_model,
             )
         except Exception as exc:
             logger.warning("skipping MuJoCo rollout visualizations ({})", exc)
             return written
 
         if self._baseline_recording is None:
-            # First epoch fallback baseline when capture_baseline() was not called beforehand.
-            self._baseline_recording = EpisodeRecording(
-                task=rec.task,
-                instruction=rec.instruction,
-                success=rec.success,
-                frames=rec.frames[:1] * len(rec.frames) if len(rec.frames) > 1 else rec.frames,
-                positions=rec.positions[:1] * len(rec.positions) if len(rec.positions) > 1 else rec.positions,
-                states=rec.states,
-                replans=rec.replans,
-                expert=rec.expert,
+            logger.warning(
+                "baseline recording missing; call capture_baseline() before training "
+                "to render rollout_task.gif honestly. Skipping rollout_task."
             )
+            rollout_task = False
 
         label = RunLabel("MuJoCo · ALOHA 2", model_name)
         writer = FilmWriter(gif_width=self.gif_width, video=False)
@@ -394,7 +406,7 @@ class EpochVisualizer:
         model=None,
         tokenizer=None,
         batch: dict | None = None,
-        device: torch.device | str = "cpu",
+        device: torch.device | str | None = None,   # ← was "cpu"
         pace: float = 1.0,
         diffusion_steps: int | None = None,
         quadrant: bool = True,
@@ -402,22 +414,23 @@ class EpochVisualizer:
         rollout_task: bool = True,
         amp_dtype: torch.dtype | None = None,
         stage_label: str = "PRETRAIN",
+        dataset: str = "",
     ) -> list[Path]:
         """Render ``quadrant.gif``, ``rollout_model_view.gif``, and ``rollout_task.gif`` for one epoch."""
         folder = Path(output_dir) / f"vis_epoch{epoch}"
         folder.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
-        dev = torch.device(device)
-
+        #dev = torch.device(device)
+        dev = torch.device(device) if device is not None else _default_device()
         if quadrant and model is not None and tokenizer is not None and batch is not None and "images" in batch:
             was_training = model.training
             model.eval()
             try:
                 with torch.autocast(dev.type, dtype=amp_dtype, enabled=amp_dtype is not None):
-                    moment = PredictionCollector(model, tokenizer, dev).collect(
+                    moment = PredictionCollector(model, tokenizer, dev, generate_text=self.generate_text).collect(
                         batch, 0, f"epoch {epoch} · step {global_step:,}", diffusion_steps
                     )
-                qfilm = BatchQuadrantFilm(moment, pace)
+                qfilm = BatchQuadrantFilm(moment, pace, dataset=dataset)
                 q_path = folder / "quadrant"
                 FilmWriter(self.gif_width, video=False).save(qfilm.frames(), q_path)
                 written.append(q_path.with_suffix(".gif"))
@@ -466,7 +479,6 @@ class EpochVisualizer:
         actor_cpu = actor.to("cpu").eval()
         env = BimanualEnv(scene_cfg, env_cfg)
         obs = env.reset(np.random.default_rng(seed))
-        expert = ScriptedExpert(env, env.start_offset)
         renderer = mujoco.Renderer(env.model, 224, 224)
 
         start_bar_z = float(env.data.qpos[env.bar_qadr + 2])
@@ -475,7 +487,7 @@ class EpochVisualizer:
         goal_span = max(abs(goal_y - start_y), 1e-4)
 
         limit = max_steps or env_cfg.max_steps
-        frames, positions, states, ctrl_cmds, expert_cmds, lifts, scores = [], [], [], [], [], [], []
+        frames, positions, states, ctrl_cmds, actor_cmds, lifts, scores = [], [], [], [], [], [], []
         success = False
         try:
             for t in range(limit):
@@ -498,8 +510,8 @@ class EpochVisualizer:
                 progress = float(np.clip(1.0 - abs(bar_y - goal_y) / goal_span, 0.0, 1.0))
                 scores.append(1.0 if env.is_success() else progress)
                 ctrl_cmds.append(env.data.ctrl.astype(np.float32).copy())
-                expert_cmds.append(expert.control_at(t * env.config.policy_dt).astype(np.float32))
                 action = actor_cpu(torch.from_numpy(obs).float().unsqueeze(0))[0].numpy()
+                actor_cmds.append(action.astype(np.float32))
                 obs, _, terminated, truncated = env.step(action)
                 if env.is_success():
                     success = True
@@ -514,7 +526,7 @@ class EpochVisualizer:
             "positions": positions,
             "states": states,
             "ctrl": np.stack(ctrl_cmds, axis=0),
-            "expert": np.stack(expert_cmds, axis=0),
+            "expert": np.stack(actor_cmds, axis=0),   # no scripted expert
             "lifts": np.asarray(lifts, dtype=np.float32),
             "scores": np.asarray(scores, dtype=np.float32),
             "success": success,
@@ -593,6 +605,8 @@ class EpochVisualizer:
                     scores=roll["scores"][steps],
                     lifts=roll["lifts"],
                     score_steps=steps,
+                    positions=np.asarray(roll["positions"], dtype=np.float32),
+                    ctrl=np.asarray(roll["ctrl"], dtype=np.float32),
                 )
             (out_path / "results.json").write_text(
                 json.dumps(
@@ -684,6 +698,7 @@ class EpochVisualizer:
             a_pos = list(adata["positions"])
             b_lifts = bdata["lifts"]
             a_lifts = adata["lifts"]
+            a_ctrl = list(adata["ctrl"]) if "ctrl" in adata.files else None
 
         task_cfg = getattr(config, "task", TaskConfig())
         success_h = float(getattr(task_cfg, "success_height", 0.06))
@@ -696,13 +711,17 @@ class EpochVisualizer:
         renderer = mujoco.Renderer(task.model, 224, 224)
         a_frames, a_states, a_cmds = [], [], []
         try:
-            for qpos in a_pos:
+            for idx, qpos in enumerate(a_pos):
                 task.data.qpos[:] = qpos
                 mujoco.mj_forward(task.model, task.data)
                 renderer.update_scene(task.data, camera=task.camera_names[0])
                 a_frames.append(renderer.render().copy())
                 a_states.append(task.arm_state())
-                a_cmds.append(task.expert_command())
+                if a_ctrl is not None and idx < len(a_ctrl):
+                    a_cmds.append(a_ctrl[idx])
+                else:
+                    # Fallback: hold joints when the policy's command was not saved.
+                    a_cmds.append(np.zeros_like(task.data.ctrl))
         finally:
             renderer.close()
 

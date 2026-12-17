@@ -29,16 +29,19 @@ class Panel:
         self.draw.text((x + 12, y + 5), title, color.WHITE, font)
         self.draw.text((x + width + 38, y + 7), note, color.SOFT, get_font(14))
 
-    def image(self, pixels: np.ndarray, x: int, y: int, size: int, border=color.RULE) -> None:
-        """A square frame at ``(x, y)`` inside the card."""
-        picture = Image.fromarray(pixels).resize((size, size), Image.Resampling.LANCZOS)
+    def image(
+        self, pixels: np.ndarray, x: int, y: int, size: int, border=color.RULE, height: int | None = None
+    ) -> None:
+        """A frame at ``(x, y)`` inside the card; square unless ``height`` is given."""
+        height = size if height is None else height
+        picture = Image.fromarray(pixels).resize((size, height), Image.Resampling.LANCZOS)
         self.picture.paste(picture, (self.left + x, self.top + y))
         self.draw.rectangle(
             (
                 self.left + x - 2,
                 self.top + y - 2,
                 self.left + x + size + 1,
-                self.top + y + size + 1,
+                self.top + y + height + 1,
             ),
             outline=border,
             width=2,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import warnings
@@ -12,6 +13,37 @@ __version__ = "0.1.0"
 
 _DEFAULT_STDERR_REMOVED = False
 _DEFAULT_SINK_ID: int | None = None
+
+_TRANSFORMERS_KERNEL_FALLBACK_MESSAGES = (
+    "`causal_conv1d_fn` is falling back to its reference PyTorch implementation",
+    "`chunk_gated_delta_rule` is falling back to its reference PyTorch implementation",
+)
+
+
+class _OptionalKernelFallbackFilter(logging.Filter):
+    """Drop missing-CUDA-kernel advisories on machines that cannot run those kernels.
+
+    ``causal-conv1d`` is CUDA-only and ``flash-linear-attention`` needs Triton, so the
+    reference PyTorch path is the only working path on Apple MPS / CPU. Keep the warning
+    on CUDA machines where installing the packages would actually speed up Qwen3.5.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if not any(fragment in message for fragment in _TRANSFORMERS_KERNEL_FALLBACK_MESSAGES):
+            return True
+        try:
+            import torch
+        except Exception:
+            return True
+        return bool(torch.cuda.is_available())
+
+
+def _install_optional_kernel_fallback_filter() -> None:
+    """Attach :class:`_OptionalKernelFallbackFilter` to Transformers' hub-kernel logger once."""
+    kernel_logger = logging.getLogger("transformers.integrations.hub_kernels")
+    if not any(isinstance(f, _OptionalKernelFallbackFilter) for f in kernel_logger.filters):
+        kernel_logger.addFilter(_OptionalKernelFallbackFilter())
 
 
 def configure_runtime_logging() -> None:
@@ -41,6 +73,7 @@ def configure_runtime_logging() -> None:
     # past_key_values / cache_params deprecation FutureWarnings under Transformers v5.
     warnings.filterwarnings("ignore", message=r".*past_key_values.*", category=FutureWarning)
     warnings.filterwarnings("ignore", message=r".*cache_params.*", category=FutureWarning)
+    _install_optional_kernel_fallback_filter()
 
 
 configure_runtime_logging()

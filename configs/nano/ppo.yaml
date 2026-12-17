@@ -35,6 +35,12 @@ judge:
 trunk:
   vla_config: configs/nano/midtrain.yaml
   img_size: 224
+  action:
+    halo_flow:
+      sde_enabled: true
+      num_trajectories: 4   # or 8, whichever fits memory
+      sde_sigma: 0.15
+      sde_schedule: cosine
 ppo:
   iterations: 64
   episodes_per_iteration: 6

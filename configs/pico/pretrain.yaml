@@ -1,0 +1,154 @@
+# Stage 1 (Pico): Pretrain on Action-Labeled Egocentric Hand Video (arete-robotics/egocentric-10k-actions-sample)
+#   - Vision: pe_spatial_base (Meta PE-Spatial-B16-512, ~86M, Apache-2.0) + tpvformer
+#   - LLM: qwen3.5-0.8b (Qwen/Qwen3.5-0.8B, 0.75B, Apache-2.0) + LoRA
+#   - World Model: meanflow_dit 512w x 8d x 8h (~43.1M)
+#   - Action Decoder: halo_flow 480w x 4d x 8h (~21.1M ≈ 0.49x MeanFlow) + rt2_tokens
+variant: halo_vla_pico_pretrain
+device: null
+model:
+  latent_dim: 512
+  vision:
+    choice: pe_spatial_base
+    image_size: 224
+    pretrained: true
+  lifter:
+    choice: tpvformer
+    projector:
+      choice: mlp
+    resolution: [12, 12, 4]
+    x_bounds: [0.1, 1.3]
+    y_bounds: [-0.6, 0.6]
+    z_bounds: [-0.3, 0.7]
+    lift_channels: 128
+    num_layers: 2
+    num_heads: 4
+    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
+    output_triplanes: true
+    share_image_features: false
+  llm:
+    choice: qwen3.5-0.8b
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.1
+    lora_target: all
+    lora_train_embeddings: true
+    gradient_checkpointing: false
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 20
+    state_dim: 20
+    chunk_size: 16
+    state_hidden_dims: [256, 512]
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 480
+      time_embed_dim: 128
+      num_layers: 4
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: data
+      sde_enabled: false           # pretrain: deterministic ODE (midtrain + RL switch to SDE)
+      sde_sigma: 0.15              # SDE noise scale (used when sde_enabled: true)
+      sde_schedule: cosine         # constant | cosine | linear_decay
+      num_trajectories: 1
+    rt2_tokens:
+      token_bins: 256
+  world_model:
+    choice: meanflow_dit
+    targets: [rgb]
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
+    ego_motion_enabled: false
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      patch_size: 8
+      hidden_size: 512
+      depth: 8
+      num_heads: 8
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+  consistency:
+    choice: none
+  dual_system:
+    choice: none
+train:
+  epochs: 2
+  batch_size: 1
+  lr: 0.0001
+  weight_decay: 0.01
+  grad_clip: 1.0
+  grad_accum_steps: 4
+  action_loss_weight: 2.0
+  precision: auto
+  resume: null
+  checkpoint:
+    dir: outputs/experiments/pico_pretrain
+    every_n_steps: 100
+    keep_last: 1
+  nproc: 0
+data:
+  dataset: egocentric
+  subset: interleave-temporal
+  template: auto
+  num_workers: 4
+  max_seq_len: 512
+  max_samples: 500
+  hf_stream:
+    robot: aloha
+    repo_id: arete-robotics/egocentric-10k-actions-sample
+    stage: pretrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 8
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 10
+  tensorboard_dir: outputs/experiments/pico_pretrain/tb
+  tb_run_name: ''
+  tb_image_every: 50
+viz:
+  every_n_steps: 10
+  every_epoch: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  max_videos: 4
+  pace: 1.0
+  diffusion_steps: null

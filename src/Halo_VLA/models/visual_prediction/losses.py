@@ -3,66 +3,24 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, Optional
+from typing import Any
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-
-
-
-# Perceptual loss (VGG feature matching)
-class _VGGPerceptualLoss(nn.Module):
-    """Lightweight VGG-based perceptual loss using relu1_2 and relu2_2 features."""
-
-    def __init__(self):
-        super().__init__()
-        # Download ImageNet VGG-16 weights (older torchvision uses the "pretrained" flag).
-        try:
-            import torchvision.models as tvm
-            vgg = tvm.vgg16(weights=tvm.VGG16_Weights.IMAGENET1K_V1)
-        except TypeError:
-            import torchvision.models as tvm
-            vgg = tvm.vgg16(pretrained=True)
-        # Keep only the layers up to relu1_2 and relu2_2, frozen.
-        features = vgg.features
-        self.slice1 = nn.Sequential(*list(features.children())[:4]).eval()
-        self.slice2 = nn.Sequential(*list(features.children())[4:9]).eval()
-        for p in self.parameters():
-            p.requires_grad_(False)
-        # VGG expects ImageNet-normalised input.
-        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
-        self.register_buffer("std",  torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
-
-    def _norm(self, x: torch.Tensor) -> torch.Tensor:
-        return (x - self.mean) / self.std
-
-    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        # 1. Normalise both images. 2. Compare features after each of the two slices.
-        pred_n, tgt_n = self._norm(pred.clamp(0, 1)), self._norm(target.clamp(0, 1))
-        f1_p, f1_t = self.slice1(pred_n), self.slice1(tgt_n)
-        f2_p, f2_t = self.slice2(f1_p),   self.slice2(f1_t)
-        return F.mse_loss(f1_p, f1_t) + F.mse_loss(f2_p, f2_t)
-
-
-# Module-level singleton - built lazily so import doesn't trigger torchvision download.
-_vgg_loss: Optional[_VGGPerceptualLoss] = None
-
-
-def _get_vgg_loss(device: torch.device) -> _VGGPerceptualLoss:
-    global _vgg_loss
-    if _vgg_loss is None:
-        # Returns None when the weights cannot be loaded, so training continues without this term.
-        try:
-            _vgg_loss = _VGGPerceptualLoss()
-        except Exception:
-            return None  # type: ignore[return-value]
-    return _vgg_loss.to(device)
 
 
 # SSIM loss
 def _ssim_loss(pred: torch.Tensor, target: torch.Tensor, window_size: int = 11) -> torch.Tensor:
     """1 - SSIM, averaged over the batch. pred/target in [0, 1], shape [B, C, H, W]."""
+    # 0. Autocast would run the window convolutions in bf16/fp16. The variances below are a
+    #    difference of two near-equal numbers (E[x^2] - E[x]^2), which low precision rounds to a
+    #    negative value; the denominator can then reach ~0 and the loss turns inf/NaN.
+    with torch.autocast(pred.device.type, enabled=False):
+        return _ssim_loss_fp32(pred.float(), target.float(), window_size)
+
+
+def _ssim_loss_fp32(pred: torch.Tensor, target: torch.Tensor, window_size: int) -> torch.Tensor:
+    """The SSIM computation of :func:`_ssim_loss`, always in float32."""
     # 1. Stability constants from the SSIM paper.
     C1, C2 = 0.01 ** 2, 0.03 ** 2
     # 2. A Gaussian window, applied to each colour channel separately.
@@ -81,8 +39,8 @@ def _ssim_loss(pred: torch.Tensor, target: torch.Tensor, window_size: int = 11) 
 
     mu_p, mu_t = mu(pred), mu(target)
     mu_p2, mu_t2, mu_pt = mu_p ** 2, mu_t ** 2, mu_p * mu_t
-    sigma_p2  = mu(pred   ** 2) - mu_p2
-    sigma_t2  = mu(target ** 2) - mu_t2
+    sigma_p2  = (mu(pred   ** 2) - mu_p2).clamp(min=0.0)  # a variance is never negative
+    sigma_t2  = (mu(target ** 2) - mu_t2).clamp(min=0.0)
     sigma_pt  = mu(pred * target) - mu_pt
 
     # 4. SSIM map; the loss is 1 minus its mean.

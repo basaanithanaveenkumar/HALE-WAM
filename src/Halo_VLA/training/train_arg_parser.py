@@ -172,12 +172,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Weight for DiT frame/depth/flow loss (default: config.visual_loss_weight)",
     )
     p.add_argument(
-        "--perceptual_weight",
-        type=float,
-        default=0.1,
-        help="Weight for VGG perceptual loss inside vis loss (0 = disabled)",
-    )
-    p.add_argument(
         "--ssim_weight",
         type=float,
         default=0.4,
@@ -257,6 +251,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--vis_quadrant", default=True, action=argparse.BooleanOptionalAction)
     p.add_argument("--vis_rollout_model_view", default=True, action=argparse.BooleanOptionalAction)
     p.add_argument("--vis_rollout_task", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--vis_generate_text", default=True, action=argparse.BooleanOptionalAction,
+                   help="Let the model write its caption ('predicted answer') in the GIFs. Each token re-runs the "
+                        "full forward pass without a KV cache (seconds per token on MPS), so disable for fast training.")
     p.add_argument("--vis_diffusion_steps", type=int, default=None,
                    help="MeanFlow steps in the training GIFs (default: dit_num_sample_steps); more = smoother GIF")
     p.add_argument("--vis_max_videos", type=int, default=4,

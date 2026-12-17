@@ -198,6 +198,9 @@ class SpatialLifter(nn.Module):
         flat = spatial_features.reshape(b * n_cam, c_in, h_f, w_f)  # [B*N, C_in, H_f, W_f]
         projected = self.in_proj(flat).view(b, n_cam, -1, h_f, w_f)  # [B, N, C_inner, H_f, W_f]
 
+        # 2. Sanitize projected features - replace NaN/Inf with zeros
+        projected = torch.nan_to_num(projected, nan=0.0, posinf=0.0, neginf=0.0)
+
         # 2. Build camera geometry and lift 2D -> 3D (tri-planes or BEV).
         cameras = self._build_cameras(
             b, n_cam, projected.device, projected.dtype, intrinsics, cam_to_ego

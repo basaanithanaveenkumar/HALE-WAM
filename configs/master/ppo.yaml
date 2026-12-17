@@ -1,5 +1,5 @@
 # Stage 3 (Master): Post-Training with VLM-Rewarded PPO directly from Stage 2 Best Checkpoint
-#   - Trunk: configs/master/midtrain.yaml (PE-Spatial-L14-448 + TPVFormer + LFM3-1.7B + LoRA)
+#   - Trunk: configs/master/midtrain.yaml (PE-Spatial-L14-448 + TPVFormer + SLM4ALL-v1 + LoRA)
 #   - Warm-start: outputs/experiments/master_midtrain/halo_vla_best.pt (no BC warm-start stage)
 #   - Reward Judge: LiquidAI/LFM3-VL-2B in MuJoCo ALOHA simulation
 # Run: hale-wam-vlm-ppo all --config configs/master/ppo.yaml

@@ -45,6 +45,10 @@ model:
     state_hidden_dims: [256, 512]
     state_dropout: 0.1
     halo_flow:
+      sde_enabled: true
+      num_trajectories: 4   # or 8, whichever fits memory
+      sde_sigma: 0.15
+      sde_schedule: cosine
       hidden_dim: 384
       time_embed_dim: 128
       num_layers: 3
@@ -63,9 +67,9 @@ model:
     choice: meanflow_dit
     targets: [rgb, depth, normal, optical_flow]
     num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     geometry_loss_weight: 1.0
@@ -110,7 +114,7 @@ train:
   grad_clip: 1.0
   grad_accum_steps: 8
   action_loss_weight: 2.0
-  precision: auto
+  precision: fp16
   resume: null
   init_from: outputs/experiments/nano_pretrain/halo_vla_best.pt
   checkpoint:
@@ -124,7 +128,7 @@ data:
   template: auto
   num_workers: 4
   max_seq_len: 400
-  max_samples: 2000
+  max_samples: 700
   hf_stream:
     robot: aloha
     repo_id: null

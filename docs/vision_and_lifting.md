@@ -96,11 +96,11 @@ Configured in YAML (`configs/master/*.yaml`) or CLI (`--llm_lora_target`), resol
 Declarative prompt registry in [`src/Halo_VLA/prompts/`](../src/Halo_VLA/prompts/template_registry.py) shared across **all** dataloaders (`eo`, `hf_stream`, `egocentric`, `libero`, `simulation_bc`, `droid`, `moma`), interactive CLI, and `EpochVisualizer`:
 
 - Choices: `auto`, `lfm3`, `chatml`, `qwen`, `default`, `llama3`, `gemma`, `mistral`, `alpaca`, `vicuna`, `plain`.
-- `auto` infers the template directly from `model.llm.choice` (`lfm3-*` → `lfm3`, `qwen*`/`sa2va*` → `qwen`, `minicpm5*`/`ouro*` → `chatml`, `llama*` → `llama3`, `gemma*` → `gemma`, `mistral*`/`ministral*` → `mistral`).
+- `auto` infers the template directly from `model.llm.choice` (`lfm3-*` → `lfm3`, `qwen*`/`sa2va*` → `qwen`, `minicpm5*`/`ouro*`/`slm4all*` → `chatml`, `llama*` → `llama3`, `gemma*` → `gemma`, `mistral*`/`ministral*` → `mistral`).
 
 ---
 
-## 4. Curated LLM Backbones & Tier Sizing (`master` / `base` / `nano` / `n_omni`)
+## 4. Curated LLM Backbones & Tier Sizing (`master` / `base` / `nano` / `pico` / `n_omni`)
 
 Additional Apache-2.0 LLM families registered in [`src/Halo_VLA/models/llm_registry.py`](../src/Halo_VLA/models/llm_registry.py):
 
@@ -112,9 +112,10 @@ Every tier folder (`pretrain.yaml`, `midtrain.yaml`, `finetune.yaml`) maintains 
 
 | Tier Folder | Vision Encoder | LLM Backbone | MeanFlow DiT | Flow Action Decoder (`0.50×`) |
 |---|---|---|---|---|
-| `configs/master/` | `pe_spatial_large` (`303.96M`) | `lfm3-1.7b-base` → `lfm3-1.7b` | `1024w × 12d × 16h` (`235.1M`) | `768w × 9d × 12h` (`118.7M`, `0.504×`) |
+| `configs/master/` | `pe_spatial_large` (`303.96M`) | `slm4all-v1` (`135M`) | `1024w × 6d × 16h` (`121.8M`) | `576w × 8d × 9h` (`59.6M`, `0.489×`) |
 | `configs/base/` | `pe_spatial_base` (`86.43M`) | `ouro-1.4b` → `ouro-1.4b-thinking` | `512w × 8d × 8h` (`43.1M`) | `480w × 4d × 8h` (`21.1M`, `0.490×`) |
 | `configs/nano/` | `pe_spatial_base` (`86.43M`) | `minicpm5-1b` (`1.08B`) | `384w × 6d × 8h` (`20.5M`) | `384w × 3d × 8h` (`10.3M`, `0.502×`) |
+| `configs/pico/` | `pe_spatial_base` (`86.43M`) | `qwen3.5-0.8b` (`0.75B`) | `512w × 8d × 8h` (`43.1M`) | `480w × 4d × 8h` (`21.1M`, `0.490×`) |
 | `configs/n_omni/` | Native Omni (`none`) | `lfm3-omni-2b` (`2.00B`) | `512w × 8d × 8h` (`43.1M`) | `480w × 4d × 8h` (`21.1M`, `0.490×`) |
 
 ---

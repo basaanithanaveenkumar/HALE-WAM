@@ -42,6 +42,8 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
         super().__init__(config, tokenizer=tokenizer)
         self.repo_id = config.repo_id or DEFAULT_EGOCENTRIC_REPO
         self.egocentric_config = egocentric_config
+        self._geocalib = None
+        self._session_calibrations: dict[tuple, Any] = {}
 
     def _frames_to_tensors(self, raw_arrays: list[np.ndarray]) -> list[torch.Tensor]:
         if not raw_arrays:
@@ -157,12 +159,34 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
         return grouped
 
     def _geocalib_estimator(self):
-        """GeoCalib, built on first use inside the worker (CPU: dataloader workers must not touch the GPU)."""
-        if getattr(self, "_geocalib", None) is None:
+        """GeoCalib, built on first use inside the worker on the best available device (MPS on Mac)."""
+        if self._geocalib is None:
             from Halo_VLA.camera import GeoCalibEstimator
 
-            self._geocalib = GeoCalibEstimator(weights=self.cfg.geocalib_weights, device="cpu")
+            self._geocalib = GeoCalibEstimator(weights=self.cfg.geocalib_weights, device=None)
         return self._geocalib
+
+    def _session_calibration(
+        self, frames: list[torch.Tensor], indices: list[int], session_key: tuple | None
+    ) -> tuple[Any, dict[int, int]]:
+        """One GeoCalib pass per recording session, cached for the whole worker lifetime.
+
+        Returns the session calibration and the row of ``cam_to_ego`` for each frame in
+        ``indices``. Repeated passes over the same session reuse the cached result.
+        """
+        cached = self._session_calibrations.get(session_key) if session_key is not None else None
+        if cached is not None and all(i in cached[1] for i in indices):
+            return cached
+        calibration = self._geocalib_estimator().estimate_session(
+            self._to_uint8_rgb(frames, indices), self.cfg.img_size
+        )
+        rows = {frame_idx: row for row, frame_idx in enumerate(indices)}
+        first_in_worker = not self._session_calibrations
+        if session_key is not None:
+            self._session_calibrations[session_key] = (calibration, rows)
+        log = logger.info if first_in_worker else logger.debug
+        log("GeoCalib session calibration over {} frames (source={})", len(indices), calibration.source)
+        return calibration, rows
 
     def _to_uint8_rgb(self, frames: list[torch.Tensor], indices: list[int]) -> np.ndarray:
         """Undo the input normalisation of the chosen frames: ``[len(indices), H, W, 3]`` uint8."""
@@ -176,6 +200,7 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
         frames: list[torch.Tensor],
         ep_rows: list[dict[str, Any]],
         task: str,
+        session_key: tuple | None = None,
     ) -> Iterator[dict[str, Any]]:
         length = min(len(frames), len(ep_rows))
         if length < 2:
@@ -211,13 +236,12 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             ]
         )
 
-        # Measured camera geometry for every input frame this episode uses (GeoCalib), never a guessed field of view.
-        camera_rows: dict[int, int] = {}
+        # One measured camera geometry per recording session (GeoCalib), never a guessed field of view.
         calibration = None
+        camera_rows: dict[int, int] = {}
         if self.cfg.camera_source != "none":
             needed = sorted({clamp(t - (n - 1 - j) * stride) for t in anchors for j in range(n)})
-            calibration = self._geocalib_estimator().estimate(self._to_uint8_rgb(frames, needed), self.cfg.img_size)
-            camera_rows = {frame_idx: row for row, frame_idx in enumerate(needed)}
+            calibration, camera_rows = self._session_calibration(frames, needed, session_key)
 
         for t in anchors:
             hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
@@ -373,7 +397,8 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             else:
                 task = "human hand manipulation"
 
-            for sample in self._action_episode_windows(frames, ep_rows, task):
+            session_key = (vid_rel, from_ts, to_ts)
+            for sample in self._action_episode_windows(frames, ep_rows, task, session_key=session_key):
                 if worker_limit is not None and yielded >= worker_limit:
                     return
                 yield sample
