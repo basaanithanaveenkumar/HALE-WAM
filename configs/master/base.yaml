@@ -3,9 +3,9 @@
 # Single-choice architecture (strict validation via HaloVLAConfigError):
 #   [1] Vision:    pe_spatial_large (Meta PE-Spatial-L14-448, Apache-2.0, 32x32 spatial grid)
 #   [2] Lifter:    tpvformer + projector: mlp (3 trainable xy/xz/yz tri-plane projectors -> latent_dim)
-#   [3] LLM:       lfm3-1.7b-base + LoRA + trainable universal special & action tokens
+#   [3] LLM:       slm4all-v1 (135M) + LoRA + trainable universal special & action tokens
 #   [4] Action:    both (halo_flow 24 ODE steps + rt2_tokens)
-#   [5] World:     meanflow_dit future predictor (9 frames @ 2 fps = 4.5s horizon)
+#   [5] World:     meanflow_dit future predictor (8 frames @ 2 fps = 4s horizon)
 #   [6] Data:      Per-robot HF Streaming (naveenkumarbasaanitha/hale-wam-aloha)
 # ============================================================
 variant: halo_vla_master
@@ -31,7 +31,7 @@ model:
     output_triplanes: true        # emit xy, xz, yz tri-planes for per-plane projectors
     share_image_features: true    # also project original 2D vision tokens and append alongside the 3 tri-planes
   llm:
-    choice: lfm3-1.7b-base        # pretrained LLM (no halo_decoder/moe params allowed)
+    choice: slm4all-v1            # SLM4ALL-v1 (135M) pretrained LLM (no halo_decoder/moe params allowed)
     dtype: bfloat16
     use_lora: true
     freeze_llm: true
@@ -40,7 +40,7 @@ model:
     lora_dropout: 0.05
     lora_target: all
     lora_train_embeddings: true   # train universal VLA & <act_k> token embeddings
-    gradient_checkpointing: false
+    gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
     attn_implementation: sdpa
   action:
     choice: both                  # train halo_flow + rt2_tokens jointly
@@ -50,10 +50,10 @@ model:
     state_hidden_dims: [256, 512]
     state_dropout: 0.1
     halo_flow:
-      hidden_dim: 768
+      hidden_dim: 576
       time_embed_dim: 128
-      num_layers: 9
-      num_heads: 12
+      num_layers: 8
+      num_heads: 9
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
@@ -68,14 +68,14 @@ model:
     choice: meanflow_dit          # MeanFlow DiT world model
     targets: [rgb]                # RGB frames predicted; depth target enables consistency
     num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: false
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     dit:
       patch_size: 8
       hidden_size: 1024
-      depth: 12
+      depth: 6
       num_heads: 16
       mlp_ratio: 4.0
       num_sample_steps: 4
@@ -154,6 +154,7 @@ viz:
   quadrant: true
   rollout_model_view: true
   rollout_task: true
+  generate_text: true             # generate the model's text reply shown in visualizations
   max_videos: 4
   pace: 1.0
   diffusion_steps: null

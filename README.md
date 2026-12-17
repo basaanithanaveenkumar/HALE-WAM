@@ -45,7 +45,7 @@ Every supported HALE-WAM architecture variant can also be rendered via `hale-wam
 
 | Architecture | Config | Walkthrough Animation |
 |---|---|---|
-| **Without Omni · TPVFormer 3-D Tri-Planes** (`FastViT-T8` + `xy/xz/yz` projectors + `LFM3-1.7B` LoRA + `<act_*>`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Without Omni TPVFormer](assets/hale_wam_without_omni_tpv.webp)](assets/hale_wam_without_omni_tpv.webp) |
+| **Without Omni · TPVFormer 3-D Tri-Planes** (`FastViT-T8` + `xy/xz/yz` projectors + `SLM4ALL-v1` LoRA + `<act_*>`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Without Omni TPVFormer](assets/hale_wam_without_omni_tpv.webp)](assets/hale_wam_without_omni_tpv.webp) |
 | **Without Omni · Plain 2-D MLP** (`FastViT-T8` + single projector + `LFM3-1.7B` LoRA) | [`configs/examples/lfm3_fastvit_t8.yaml`](configs/examples/lfm3_fastvit_t8.yaml) | [![Without Omni 2-D MLP](assets/hale_wam_without_omni_2d.webp)](assets/hale_wam_without_omni_2d.webp) |
 | **With Omni · Native (`LFM3-Omni-2B`, No Lifting)** (`vision_tower -> native multi_modal_projector`) | [`configs/examples/omni.yaml`](configs/examples/omni.yaml) | [![With Omni Native](assets/hale_wam_omni.webp)](assets/hale_wam_omni.webp) |
 | **With Omni + Pre-Projector 3-D Lifting** (`Omni vision_tower -> BEVFormer -> native projector`) | [`configs/examples/omni_lift.yaml`](configs/examples/omni_lift.yaml) | [![With Omni Lift](assets/hale_wam_omni_lift.webp)](assets/hale_wam_omni_lift.webp) |
@@ -122,7 +122,7 @@ Link CLI scripts into `.venv/bin` once:
 make install-scripts
 ```
 
-> **Apple Silicon (MPS) note:** For the 1.89B TPVFormer + LFM3 model in Stages 1–3, pass `--batch_size 1 --grad_accum_steps 8` (batch size 2 hits MPS OOM during training).
+> **Apple Silicon (MPS) note:** For the TPVFormer + SLM4ALL-v1 model in Stages 1–3, pass `--batch_size 1 --grad_accum_steps 8` if memory is tight.
 
 ### Stage 1 — Pretrain (Human Egocentric Video: `jesbu1/egodex_rfm`)
 

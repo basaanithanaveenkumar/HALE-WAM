@@ -85,12 +85,35 @@ class VlmPpoPipeline:
         state_dim, act_dim = self._task_dims
         if cfg.trunk.vla_config:
             trunk = HaleTrunk(cfg.trunk, state_dim, prompt=None, instruction=cfg.task.instruction)
-            return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
-        prompt = PromptEncoder(
-            cfg.trunk.tokenizer, cfg.trunk.img_size, self._tokenizer
-        ).encode(cfg.task.instruction)
-        trunk = HaleTrunk(cfg.trunk, state_dim, prompt)
+        else:
+            prompt = PromptEncoder(
+                cfg.trunk.tokenizer, cfg.trunk.img_size, self._tokenizer
+            ).encode(cfg.task.instruction)
+            trunk = HaleTrunk(cfg.trunk, state_dim, prompt)
+        self._apply_sim_calibration(trunk)
         return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
+
+    def _apply_sim_calibration(self, trunk: HaleTrunk) -> None:
+        """Pass the MuJoCo camera intrinsics and cam_to_ego extrinsics into ``trunk``."""
+        import mujoco
+        import numpy as np
+
+        from Halo_VLA.camera import SimulatorCalibration
+        from Halo_VLA.models.kinematics import CameraRig
+        from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+
+        task = self.new_task()
+        camera_name = task.camera_names[0]
+        camera_id = task.model.camera(camera_name).id
+        mujoco.mj_forward(task.model, task.data)
+        rig = CameraRig.from_mujoco(task.model, camera_name, camera_name, trunk.model_config.img_size)
+        pose = np.eye(4, dtype=np.float64)
+        pose[:3, :3] = task.data.cam_xmat[camera_id].reshape(3, 3) @ MUJOCO_TO_OPENCV
+        pose[:3, 3] = task.data.cam_xpos[camera_id]
+        calibration = SimulatorCalibration.from_poses(
+            np.asarray(rig.intrinsics), pose[None, ...]
+        )
+        trunk.set_camera_calibration(calibration.intrinsics, calibration.cam_to_ego[0])
 
     def load_policy(self) -> tuple[HaleTrunk, Actor]:
         """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""
@@ -151,6 +174,8 @@ class VlmPpoPipeline:
         """Stage 3: evaluate, run PPO, evaluate again on the same seeds -> before, after."""
         cfg = self.config
         trunk, actor = self.load_policy()
+        # JudgedRolloutPool returns CPU features and calls action.numpy(), so keep actor/critic on CPU.
+        actor = actor.cpu()
         torch.manual_seed(cfg.grpo.seed if cfg.algorithm == "grpo" else cfg.ppo.seed)
         critic = Critic(trunk.feature_dim)
         log_module_parameters(trunk, model_name="HaleTrunk (frozen RL)", logger_fn=logger)

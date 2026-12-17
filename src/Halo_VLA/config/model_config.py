@@ -195,6 +195,7 @@ class HaloVLMConfig:
     # What the world model predicts: any subset of ("rgb", "depth", "normal", "optical_flow");
     # RGB and normals can be omitted cleanly (e.g. ("depth",) or ("depth", "optical_flow")).
     world_model_targets: tuple = ("depth", "normal")
+    world_model_context_window: int = 2
     num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss

@@ -1,0 +1,81 @@
+"""Builder for the optional depth-action consistency loss term."""
+
+from __future__ import annotations
+
+import argparse
+
+import torch
+from loguru import logger
+
+
+def build_consistency_term(args: argparse.Namespace, config, device: torch.device):
+    """Build :class:`DepthActionConsistency` when enabled and depth + kinematics are present.
+
+    Args:
+        args: parsed training arguments.
+        config: resolved model configuration.
+        device: target device for the consistency module.
+
+    Returns:
+        Configured ``DepthActionConsistency`` module on ``device``, or ``None`` if disabled
+        or the dataset lacks depth labels / kinematics.
+    """
+    if not args.consistency_enabled:
+        return None
+    from Halo_VLA.training.train_dataloaders import consistency_data_ready
+
+    if not consistency_data_ready(args):
+        logger.info(
+            "depth-action consistency waiting on depth labels + kinematics "
+            "(active for simulation_bc or sim-replayed droid), idle for dataset={}",
+            args.dataset,
+        )
+        return None
+    from Halo_VLA.models.consistency import DepthActionConsistency
+
+    shared_kwargs = {
+        "weight": args.consistency_weight,
+        "warmup_steps": args.consistency_warmup_steps,
+        "ramp_steps": args.consistency_ramp_steps,
+        "detach_depth": args.consistency_detach_depth,
+        "tolerance": args.consistency_tolerance_cm / 100,
+        "delta": args.consistency_delta_cm / 100,
+        "dynamic_threshold": args.consistency_dynamic_threshold_cm / 100,
+        "visibility_tolerance": args.consistency_visibility_tolerance_cm / 100,
+    }
+    if args.dataset == "simulation_bc":
+        from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+
+        tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(config.img_size)
+        term = DepthActionConsistency(
+            tree,
+            rigs,
+            args.moma_frame_stride,
+            config.action_chunk_size,
+            action_mode="delta",
+            action_scale=action_scale,
+            **shared_kwargs,
+        )
+        logger.info(
+            "depth-action consistency enabled on simulation_bc (overhead_cam): "
+            "weight {} after {} warm-up steps",
+            args.consistency_weight,
+            args.consistency_warmup_steps,
+        )
+        return term.to(device)
+
+    cameras = args.droid_cameras or [args.droid_camera]
+    term = DepthActionConsistency.from_dataset(
+        args.droid_data_root,
+        cameras,
+        args.moma_frame_stride,
+        config.action_chunk_size,
+        **shared_kwargs,
+    )
+    logger.info(
+        "depth-action consistency on {} camera(s): weight {} after {} warm-up steps",
+        len(cameras),
+        args.consistency_weight,
+        args.consistency_warmup_steps,
+    )
+    return term.to(device)

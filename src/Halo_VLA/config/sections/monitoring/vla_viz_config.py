@@ -17,6 +17,7 @@ class VLAVizConfig(VLASection):
         "quadrant": "vis_quadrant",
         "rollout_model_view": "vis_rollout_model_view",
         "rollout_task": "vis_rollout_task",
+        "generate_text": "vis_generate_text",
     }
 
     every_n_steps: int = 10                # 0 = disabled
@@ -24,6 +25,7 @@ class VLAVizConfig(VLASection):
     quadrant: bool = True
     rollout_model_view: bool = True
     rollout_task: bool = True
+    generate_text: bool = True             # autoregressive caption ("predicted answer") in the GIFs; off = much faster on MPS
     max_videos: int = 4
     pace: float = 1.0                      # above 1 is slower
     diffusion_steps: int | None = None     # MeanFlow steps in the GIFs; None = dit.num_sample_steps

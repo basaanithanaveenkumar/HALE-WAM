@@ -51,8 +51,8 @@ model:
     choice: meanflow_dit
     targets: [rgb]
     num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: false
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     dit:

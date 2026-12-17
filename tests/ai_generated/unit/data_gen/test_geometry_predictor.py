@@ -39,8 +39,6 @@ def loss(model, with_labels=True):
         rgb,
         torch.randn(2, 32),
         num_frames=2,
-        last_context_frame=torch.randn(2, 3, 32, 32),
-        perceptual_weight=0.0,
         **extra,
     )
 
@@ -94,12 +92,10 @@ def test_without_rgb_every_frame_is_conditioned_on_the_observed_frame():
         rgb,
         torch.randn(2, 32),
         num_frames=2,
-        last_context_frame=last,
-        perceptual_weight=0.0,
         future_geometry=geo,
         geometry_valid=valid,
     )
-    assert torch.equal(seen[0][:, 0], last) and torch.equal(seen[0][:, 1], last)
+    assert seen[0] is None
 
 
 def test_old_checkpoint_configs_keep_their_meaning():

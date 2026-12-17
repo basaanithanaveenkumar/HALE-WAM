@@ -61,6 +61,5 @@ def test_each_camera_frame_is_anchored_on_that_cameras_last_frame():
         last_context_frame=anchors,
         future_geometry=torch.cat([geometry, torch.zeros(1, 4, 3, 32, 32)], 2),
         geometry_valid=torch.ones(1, 4, 1, 32, 32),
-        perceptual_weight=0.0,
     )
     assert torch.equal(seen[0], anchors)

@@ -57,6 +57,7 @@ model:
     - depth
     - normal
     num_predict_frames: 5
+    context_window: 2
     ego_motion_enabled: false
     num_depth_hypotheses: 1
     dit:

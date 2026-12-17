@@ -54,6 +54,9 @@ class HaleTrunk(nn.Module):
         mean, std = self.model_config.img_mean, self.model_config.img_std
         self.register_buffer("image_mean", torch.tensor(mean).view(1, 3, 1, 1))
         self.register_buffer("image_std", torch.tensor(std).view(1, 3, 1, 1))
+        self.register_buffer("camera_intrinsics", torch.zeros(1, 3, 3))
+        self.register_buffer("camera_extrinsics", torch.zeros(1, 4, 4))
+        self.register_buffer("has_calibration", torch.tensor(False))
 
     @staticmethod
     def _build_model_config(config: TrunkConfig, state_dim: int) -> HaloVLMConfig:
@@ -88,16 +91,31 @@ class HaleTrunk(nn.Module):
         self.state_mean.copy_(mean)
         self.state_std.copy_(std)
 
+    def set_camera_calibration(
+        self, intrinsics: torch.Tensor, cam_to_ego: torch.Tensor
+    ) -> None:
+        """Store ``intrinsics [1, 3, 3]`` and ``cam_to_ego [1, 4, 4]`` for 3D lifting."""
+        self.camera_intrinsics.copy_(intrinsics.reshape(1, 3, 3))
+        self.camera_extrinsics.copy_(cam_to_ego.reshape(1, 4, 4))
+        self.has_calibration.fill_(True)
+
     def forward(self, images: torch.Tensor, states: torch.Tensor) -> torch.Tensor:
         """``images [B, H, W, 3]`` uint8, ``states [B, S]`` -> features ``[B, emb_dim + S]``."""
         batch = images.size(0)
         pixels = images.permute(0, 3, 1, 2).float() / 255.0  # [B, 3, H, W]
         pixels = (pixels - self.image_mean) / self.image_std  # [B, 3, H, W]
         state = (states - self.state_mean) / self.state_std  # [B, S]
+        calibration = None
+        if bool(self.has_calibration.item()):
+            calibration = {
+                "intrinsics": self.camera_intrinsics.expand(batch, -1, -1).unsqueeze(1),
+                "cam_to_ego": self.camera_extrinsics.expand(batch, -1, -1).unsqueeze(1),
+            }
         _, hidden, _, _ = self.vlm(
             images=pixels.unsqueeze(1),  # [B, 1, 3, H, W]
             input_ids=self.input_ids.expand(batch, -1),  # [B, L]
             attention_mask=self.attention_mask.expand(batch, -1),  # [B, L]
             states=state.unsqueeze(1),  # [B, 1, S]
+            calibration=calibration,
         )
         return torch.cat([hidden[:, 0].float(), state.float()], dim=-1)  # [B, emb_dim + S]

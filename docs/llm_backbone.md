@@ -76,9 +76,11 @@ the loader passes `trust_remote_code=True` automatically (`llm_trust_remote_code
 
 | name | repo | parameters | notes |
 |---|---|---|---|
-| `lfm3-1.7b` | `LiquidAI/LFM3-1.7B` | 1.73B | master post-training default |
-| `lfm3-1.7b-base` | `LiquidAI/LFM3-1.7B-Base` | 1.73B | master pretraining/midtraining default |
+| `slm4all-v1` | `slm4all/SLM4ALL-v1` | 135M | master pretraining/midtraining/post-training default (Apache-2.0, Llama/SmolLM2 arch) |
+| `lfm3-1.7b` | `LiquidAI/LFM3-1.7B` | 1.73B | optional 1.73B hybrid decoder |
+| `lfm3-1.7b-base` | `LiquidAI/LFM3-1.7B-Base` | 1.73B | optional 1.73B hybrid base decoder |
 | `lfm3-omni-2b` | `LiquidAI/LFM3-Omni-2B` | 2B | `configs/n_omni/`, replaces encoder + projector too, see [`omni_backbone.md`](omni_backbone.md) |
+| `qwen3.5-0.8b` | `Qwen/Qwen3.5-0.8B` | 0.75B | `configs/pico/` default (Apache-2.0, hybrid linear/full attention; text tower of a multimodal checkpoint) |
 | `minicpm5-1b` | `openbmb/MiniCPM5-1B` | 1.08B | `configs/nano/` default (Apache-2.0, GQA Llama arch) |
 | `minicpm5-2b` | `openbmb/MiniCPM5-2B` | 2.52B | long-context dense GQA LLM (Apache-2.0) |
 | `ouro-1.4b` / `-thinking` | `ByteDance/Ouro-1.4B(-Thinking)` | 1.40B | `configs/base/` Looped LM (24 layers × 4 UT steps, Apache-2.0) |

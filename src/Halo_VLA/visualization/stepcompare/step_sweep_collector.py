@@ -54,7 +54,7 @@ class StepSweepCollector:
         observed = last_observed_frame(images, image_mask)  # [1, 3, H, W]
         query = queries[:, :1] if queries is not None and queries.size(1) > 0 else None
         condition = predictor._create_all_frame_contexts(
-            context_embedding, 1, query, frame_offset=0, context_frames=observed
+            context_embedding, 1, query, frame_offset=0
         )  # [1, D]
         velocity = predictor.velocity_fn(condition)
 

@@ -73,7 +73,7 @@ def test_hand_movement_is_described_in_words():
     assert HandPathView._movement(None, down_and_forward) == "moves 5.0 cm down, forward"
 
 
-def test_model_view_has_one_picture_per_shown_step():
+def test_model_view_plays_history_and_future_frames_as_video():
     class NoHands:
         def draw(self, panel, replan, step):
             pass
@@ -84,7 +84,8 @@ def test_model_view_has_one_picture_per_shown_step():
 
     pictures = list(film.frames(every=2))
 
-    assert len(pictures) == 5  # steps 0, 2, 4, 6 and the final one
+    # Four shown steps plus the final one, each stepping through the five future frames.
+    assert len(pictures) == 4 * 5 + 1
     assert all(isinstance(p, Image.Image) and p.size == (1280, 960) for p, _ in pictures)
 
 
