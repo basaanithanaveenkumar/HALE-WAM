@@ -20,8 +20,8 @@ class ProjectorConfig(VLASection):
         "llm_dim": "proj_llm_dim",
     }
 
-    #: trainable vision -> VLA latent bridge: mlp | qformer | gated_cross_attention | none (Omni)
-    choice: Literal["mlp", "qformer", "gated_cross_attention", "none"] = "mlp"
+    #: trainable vision -> VLA latent bridge: mlp | pixel_unshuffle | qformer | gated_cross_attention | none (Omni)
+    choice: Literal["mlp", "pixel_unshuffle", "qformer", "gated_cross_attention", "none"] = "pixel_unshuffle"
     #: input feature dim (null = auto from vision encoder or lifter)
     vision_dim: int | None = Field(None, gt=0)
     #: output token dim (null = model.latent_dim)
@@ -36,6 +36,7 @@ class ProjectorConfig(VLASection):
         allowed_by_choice = {
             "none": set(),
             "mlp": {"vision_dim", "llm_dim"},
+            "pixel_unshuffle": {"vision_dim", "llm_dim"},
             "qformer": {"vision_dim", "llm_dim", "qformer"},
             "gated_cross_attention": {"vision_dim", "llm_dim", "gated_cross_attention"},
         }

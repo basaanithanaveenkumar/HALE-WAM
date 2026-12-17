@@ -46,7 +46,7 @@ model:
       sde_schedule: cosine         # constant | cosine | linear_decay
       num_trajectories: 1
     rt2_tokens:
-      token_bins: 256
+      token_bins: 64
   world_model:
     choice: meanflow_dit
     targets: [rgb]

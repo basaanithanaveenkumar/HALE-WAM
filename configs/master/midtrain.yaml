@@ -16,7 +16,7 @@ model:
   lifter:
     choice: tpvformer
     projector:
-      choice: mlp
+      choice: pixel_unshuffle
     resolution:
     - 12
     - 12
@@ -46,7 +46,7 @@ model:
     lora_dropout: 0.05
     lora_target: all
     lora_train_embeddings: true
-    gradient_checkpointing: false    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
+    gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
     attn_implementation: sdpa
   action:
     choice: both
@@ -71,16 +71,14 @@ model:
       sde_schedule: cosine         # constant | cosine | linear_decay
       num_trajectories: 4          # parallel candidate action chunks per observation
     rt2_tokens:
-      token_bins: 256
+      token_bins: 64
   world_model:
     choice: meanflow_dit
-    targets: [rgb, depth, normal, optical_flow]
-    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    targets: [depth, normal, optical_flow]
+    num_predict_frames: 9         # 3 future steps x 3 cameras (overhead + left/right wrist)
     context_window: 2
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
-    ssim_weight: 0.4
-    temporal_weight: 0.05
     geometry_loss_weight: 1.0
     depth_loss_weight: 1.0
     normal_loss_weight: 1.0
@@ -92,7 +90,7 @@ model:
     optical_flow_loss_weight: 1.0
     optical_flow_smoothness_weight: 0.1
     dit:
-      patch_size: 8
+      patch_size: 16
       hidden_size: 1024
       depth: 6
       num_heads: 16
@@ -116,8 +114,8 @@ model:
   dual_system:
     choice: none
 train:
-  epochs: 3
-  batch_size: 4
+  epochs: 2
+  batch_size: 1
   lr: 8.0e-05
   weight_decay: 0.01
   grad_clip: 1.0
@@ -138,6 +136,10 @@ data:
   num_workers: 4
   max_seq_len: 400
   max_samples: 500
+  sim_cameras:
+  - overhead_cam
+  - wrist_cam_left
+  - wrist_cam_right
   hf_stream:
     robot: aloha
     repo_id: null
@@ -172,12 +174,12 @@ eval:
   max_batches: null
   flow_steps: null
 logging:
-  log_every: 10
+  log_every: 100
   tensorboard_dir: outputs/experiments/master_midtrain/tb
   tb_run_name: ''
   tb_image_every: 50
 viz:
-  every_n_steps: 10
+  every_n_steps: 100
   every_epoch: true
   quadrant: true
   rollout_model_view: true

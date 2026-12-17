@@ -232,7 +232,7 @@ class HaloVLMConfig:
     # tokens written by the decoder, "both" = trained together (inference picks one).
     # With tokens the vocabulary grows by action_token_bins tokens <act_0>.. after the 4 custom ones.
     action_decoding: str = "flow"
-    action_token_bins: int = 256
+    action_token_bins: int = 64
     action_token_first_id: int | None = None
     action_token_steps: int | None = None   # future steps written as tokens; None = action_chunk_size
 
@@ -244,7 +244,7 @@ class HaloVLMConfig:
     )
 
     def __post_init__(self) -> None:
-        valid = ("mlp", "qformer", "gated_cross_attention")
+        valid = ("mlp", "pixel_unshuffle", "qformer", "gated_cross_attention")
         if self.proj_type not in valid:
             raise HaloVLAConfigError(f"proj_type must be one of {valid}, got {self.proj_type!r}")
         if self.pos_encoding not in ("rope", "learned"):
