@@ -50,7 +50,7 @@ def test_new_backbones_registered_with_expected_metadata(name: str, expected: tu
     assert resolve_template_name("auto", llm_backbone=name) == expected_tpl
 
 
-@pytest.mark.parametrize("tier", ["master", "nano", "base", "n_omni"])
+@pytest.mark.parametrize("tier", ["master", "nano", "pico", "base", "n_omni"])
 @pytest.mark.parametrize("stage", ["pretrain", "midtrain"])
 def test_tier_stage_configs_exist_and_keep_half_flow_ratio(tier: str, stage: str) -> None:
     path = _CONFIG_ROOT / tier / f"{stage}.yaml"

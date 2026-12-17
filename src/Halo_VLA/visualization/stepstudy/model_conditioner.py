@@ -45,6 +45,6 @@ class ModelConditioner:
         previous = torch.cat([last_observed_frame(images, image_mask).unsqueeze(1), future[:, :-1]], dim=1)
         # 3. One condition per frame: [F, D].
         condition = predictor._create_all_frame_contexts(
-            embedding, future.shape[1], queries, context_frames=previous
+            embedding, future.shape[1], queries
         )
         return predictor.velocity_fn(condition)

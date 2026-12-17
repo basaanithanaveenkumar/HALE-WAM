@@ -28,8 +28,7 @@ def readable_answer(text: str) -> str:
 
 
 @torch.no_grad()
-def generate_text(model, tokenizer, images, input_ids, attention_mask, states,
-                  max_new_tokens=128, device="cpu"):
+def generate_text(model, tokenizer, images, input_ids, attention_mask, states, *, max_new_tokens, device):
     """Greedy auto-regressive generation. Returns the readable reply and the sampled actions."""
     stop_ids = stop_token_ids(tokenizer)
     original_len = input_ids.size(1)

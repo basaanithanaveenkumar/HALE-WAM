@@ -1,0 +1,178 @@
+"""Unit and regression tests for refactored training, MeanFlow JVP, and sliding-window world model."""
+
+from types import SimpleNamespace
+
+import torch
+
+from Halo_VLA.config.model_config import HaloVLMConfig
+from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.models.visual_prediction.frame_target_assembler import (
+    assemble_world_targets,
+    build_sliding_context_windows,
+)
+from Halo_VLA.models.visual_prediction.losses import _ssim_loss
+from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
+from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.backbones.dit import DiT
+from Halo_VLA.training.amp_precision import resolve_amp_dtype
+
+
+def _tiny_dit() -> DiT:
+    cfg = SimpleNamespace(
+        dit_hidden_size=192,
+        dit_patch_size=8,
+        dit_num_heads=4,
+        dit_depth=2,
+        dit_in_channels=3,
+        dit_out_channels=3,
+        dit_max_resolution=32,
+        dit_mlp_ratio=4.0,
+        emb_dim=16,
+        dit_time_freq_dim=32,
+    )
+    return DiT(cfg)
+
+
+def test_meanflow_target_is_finite_with_fused_attention() -> None:
+    model = _tiny_dit()
+    ctx = torch.randn(2, 16)
+    fn = lambda z, r, t: model(z, r, ctx, interval=t - r)  # noqa: E731
+    z, v = torch.randn(2, 3, 32, 32), torch.randn(2, 3, 32, 32)
+    r, t = torch.tensor([0.1, 0.2]), torch.tensor([0.6, 0.9])
+    target = MeanFlow.target(fn, z, r, t, v)
+    assert target.shape == z.shape and torch.isfinite(target).all()
+
+
+def test_ssim_is_finite_and_zero_for_identical_images_under_bf16_autocast() -> None:
+    img = torch.rand(2, 3, 32, 32)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        loss = _ssim_loss(img.bfloat16(), img.bfloat16())
+    assert torch.isfinite(loss) and abs(loss.item()) < 1e-3
+
+
+def test_resolve_amp_dtype() -> None:
+    assert resolve_amp_dtype("fp32", torch.device("cpu")) == (None, False)
+    assert resolve_amp_dtype("bf16", torch.device("cpu")) == (torch.bfloat16, False)
+    assert resolve_amp_dtype("auto", torch.device("mps")) == (torch.bfloat16, False)
+
+
+def test_assemble_world_targets_and_sliding_windows() -> None:
+    spec = WorldModelTargets(("rgb", "depth"))
+    rgb = torch.rand(2, 3, 3, 16, 16)
+    geo = torch.rand(2, 3, 4, 16, 16)
+    valid = torch.ones(2, 3, 1, 16, 16)
+    stacked, valid_out = assemble_world_targets(
+        spec, future_rgb=rgb, num_frames=2, future_geometry=geo, geometry_valid=valid
+    )
+    assert stacked.shape == (2, 2, 4, 16, 16)
+    assert valid_out is not None and valid_out.shape == (2, 2, 1, 16, 16)
+
+    history = torch.arange(2 * 2 * 4 * 8, dtype=torch.float32).view(2, 2, 4, 8)
+    future = torch.arange(2 * 2 * 4 * 8, dtype=torch.float32).view(2, 2, 4, 8) + 1000.0
+    windows = build_sliding_context_windows(history, future, num_frames=3, context_window=2)
+    assert windows.shape == (2, 3, 8, 8)
+    # Step 0: [H0, H1]; Step 1: [H1, F0]; Step 2: [F0, F1]
+    assert torch.equal(windows[:, 0], history.reshape(2, 8, 8))
+    assert torch.equal(windows[:, 1, :4], history[:, 1])
+    assert torch.equal(windows[:, 1, 4:], future[:, 0])
+    assert torch.equal(windows[:, 2], future.reshape(2, 8, 8))
+
+    try:
+        assemble_world_targets(spec, future_rgb=rgb, num_frames=2)
+        raise AssertionError("Expected ModelInputError when geometry is missing")
+    except ModelInputError:
+        pass
+
+
+def test_rgb_frame_predictor_sliding_window_and_autoregressive_rollout() -> None:
+    torch.manual_seed(0)
+    cfg = HaloVLMConfig(
+        emb_dim=32,
+        dit_hidden_size=192,
+        dit_patch_size=8,
+        dit_num_heads=4,
+        dit_depth=2,
+        dit_max_resolution=32,
+        dit_time_freq_dim=32,
+        world_model_targets=("rgb",),
+        world_model_context_window=2,
+    )
+    predictor = RGBFramePredictor(cfg, num_predict_frames=3)
+    assert not hasattr(predictor, "context_frame_enc")
+
+    out = predictor.compute_loss(
+        torch.rand(2, 3, 3, 32, 32),
+        torch.randn(2, 2 * 4, 32),
+        num_frames=3,
+        future_context_emb=torch.randn(2, 2, 4, 32),
+    )
+    assert "loss_rgb_edge" in out and torch.isfinite(out["loss_rgb_total"])
+    out["loss_rgb_total"].backward()
+    assert predictor.dit_rgb.unpatch_embed.weight.grad is not None
+
+    encode_calls = []
+
+    def fake_encoder(img: torch.Tensor) -> torch.Tensor:
+        encode_calls.append(img.shape)
+        return torch.randn(img.size(0), 4, 32)
+
+    sampled = predictor.eval().predict_future_frames(
+        32, 32, torch.randn(1, 8, 32), num_frames=3, frame_encoder=fake_encoder
+    )
+    assert sampled.shape == (1, 3, 3, 32, 32)
+    assert len(encode_calls) == 2
+
+
+def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
+    cfg = HaloVLMConfig(
+        img_size=32,
+        patch_size=16,
+        emb_dim=32,
+        vit_num_layers=1,
+        vit_num_heads=2,
+        vit_mlp_dim=64,
+        dec_num_layers=1,
+        dec_num_heads=2,
+        dec_mlp_dim=64,
+        dit_hidden_size=192,
+        dit_patch_size=8,
+        dit_num_heads=4,
+        dit_depth=1,
+        dit_max_resolution=32,
+        world_model_targets=("rgb",),
+        world_model_context_window=2,
+    )
+    model = HaloVLM(cfg).eval()
+    ids = torch.randint(0, 100, (1, 10))
+    ids[0, :3] = cfg.image_token_id
+    ids[0, 3] = cfg.state_token_id
+    _, _, visual_ctx, _ = model(
+        images=torch.randn(1, 3, 3, 32, 32),
+        input_ids=ids,
+        attention_mask=torch.ones(1, 10, dtype=torch.long),
+        states=torch.randn(1, 1, cfg.state_dim),
+    )
+    # 3 history images with context_window=2 -> only last 2 frames' tokens (2 * 4 = 8)
+    assert visual_ctx is not None and visual_ctx.shape == (1, 8, 32)
+
+
+def test_master_pretrain_config_has_context_window_2() -> None:
+    cfg = load_vla_config("configs/master/pretrain.yaml")
+    assert cfg.model.world_model.context_window == 2
+
+
+def test_hale_trunk_accepts_camera_calibration() -> None:
+    from Halo_VLA.rl.config.trunk_config import TrunkConfig
+    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+
+    cfg = TrunkConfig(img_size=32, patch_size=8, emb_dim=32, num_layers=1, num_heads=2)
+    prompt = (torch.randint(0, 100, (1, 16)), torch.ones(1, 16, dtype=torch.long))
+    trunk = HaleTrunk(cfg, state_dim=14, prompt=prompt)
+    trunk.input_ids[0, 5] = trunk.model_config.action_token_id
+    trunk.set_camera_calibration(torch.eye(3).unsqueeze(0), torch.eye(4).unsqueeze(0))
+    assert bool(trunk.has_calibration.item())
+    out = trunk(torch.randint(0, 255, (2, 32, 32, 3), dtype=torch.uint8), torch.randn(2, 14))
+    assert out.shape == (2, 46) and torch.isfinite(out).all()

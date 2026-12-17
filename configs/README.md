@@ -5,7 +5,9 @@ Every YAML file under `configs/` is a **complete, self-contained config** (zero 
 ```text
 configs/
 ├── base.yaml            # Canonical complete defaults (language_dream OFF, 9 frames @ 2fps = 4.5s, keep_last=1 best)
-├── master/              # 3-stage flagship pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-L14-448 + LFM3-1.7B, DiT 235M / Flow 119M)
+├── master/              # 3-stage flagship pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-L14-448 + SLM4ALL-v1 135M, DiT 122M / Flow 60M)
+├── master_exp_lfm25_350m/ # Experimental non-commercial master copy using LiquidAI/LFM2.5-350M (LFM Open License)
+├── pico/                # 3-stage smallest pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + Qwen3.5-0.8B, DiT 43.1M / Flow 21.1M)
 ├── nano/                # 3-stage compact pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + MiniCPM5-1B, DiT 20.5M / Flow 10.3M)
 ├── base/                # 3-stage LoopLM pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + Ouro-1.4B, DiT 43.1M / Flow 21.1M)
 ├── n_omni/              # 3-stage Omni pipeline: pretrain -> midtrain -> ppo / grpo (LFM3-Omni-2B native multimodal, DiT 43.1M / Flow 21.1M)
@@ -25,6 +27,7 @@ configs/
 |---|---|---|
 | `configs/base.yaml` | Complete baseline defaults (`StrictModel`, `language_dream.enabled: false`, `num_predict_frames: 9`, `keep_last: 1`) | `--config configs/base.yaml` |
 | `configs/master/` | Flagship 3-stage recipe (`pretrain.yaml` -> `midtrain.yaml` -> `ppo.yaml` / `grpo.yaml`) | `make pretrain`, `make midtrain`, `make posttrain`, `make posttrain-grpo`, `make master` |
+| `configs/pico/` | Smallest edge 3-stage recipe (`pe_spatial_base` `86.4M` + `qwen3.5-0.8b`, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=pico`, `make midtrain TIER=pico`, `make posttrain TIER=pico` |
 | `configs/nano/` | Small edge 3-stage recipe (`pe_spatial_base` `86.4M` + `minicpm5-1b`, `10.3M` flow / `20.5M` DiT) | `make pretrain TIER=nano`, `make midtrain TIER=nano`, `make posttrain TIER=nano` |
 | `configs/base/` | Looped-LM 3-stage recipe (`pe_spatial_base` `86.4M` + `ouro-1.4b`, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=base`, `make midtrain TIER=base`, `make posttrain TIER=base` |
 | `configs/n_omni/` | Native Omni 3-stage recipe (`lfm3-omni-2b`, no lifting, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=n_omni`, `make midtrain TIER=n_omni`, `make posttrain TIER=n_omni` |

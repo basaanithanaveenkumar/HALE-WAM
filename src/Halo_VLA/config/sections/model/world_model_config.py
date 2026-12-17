@@ -12,7 +12,7 @@ from Halo_VLA.exceptions import HaloVLAConfigError
 from .dit_config import DiTConfig
 
 _TARGET_FIELDS: dict[str, set[str]] = {
-    "rgb": {"perceptual_weight", "ssim_weight", "temporal_weight", "rgb_flow_weight"},
+    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight"},
     "depth": {"depth_loss_weight", "depth_multiscale_weight", "num_depth_hypotheses"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
     "optical_flow": {"optical_flow_loss_weight", "optical_flow_smoothness_weight"},
@@ -25,10 +25,10 @@ class WorldModelConfig(VLASection):
     ARGS = {
         "loss_weight": "visual_loss_weight",
         "num_predict_frames": "num_predict_frames",
-        "perceptual_weight": "perceptual_weight",
         "ssim_weight": "ssim_weight",
         "temporal_weight": "temporal_weight",
         "targets": "world_model_targets",
+        "context_window": "world_model_context_window",
     }
     OVERRIDES = {
         "rgb_flow_weight": "rgb_flow_weight",
@@ -56,8 +56,9 @@ class WorldModelConfig(VLASection):
     loss_weight: float | None = Field(None, ge=0.0)
     #: number of future frames rolled out per context clip (9 frames @ 2 fps = 4.5s horizon)
     num_predict_frames: int = Field(9, ge=1)
-    #: RGB-only perceptual, SSIM, temporal-consistency, and optical-flow losses
-    perceptual_weight: float = Field(0.1, ge=0.0)
+    #: sliding window of history/generated frame embeddings passed to the world model
+    context_window: int = Field(2, ge=1)
+    #: RGB-only SSIM, temporal-consistency, and optical-flow losses
     ssim_weight: float = Field(0.4, ge=0.0)
     temporal_weight: float = Field(0.0, ge=0.0)
     rgb_flow_weight: float = Field(0.25, ge=0.0)
@@ -92,6 +93,7 @@ class WorldModelConfig(VLASection):
             "targets",
             "loss_weight",
             "num_predict_frames",
+            "context_window",
             "ego_motion_enabled",
             "dit",
         }

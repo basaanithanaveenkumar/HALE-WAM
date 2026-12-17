@@ -1,8 +1,8 @@
 # Stage 1: Pretrain on Action-Labeled Egocentric Hand Video (arete-robotics/egocentric-10k-actions-sample)
 # Key stage settings (standalone config):
-#   - model.llm.choice: lfm3-1.7b-base
-#   - model.action.choice: both (ACT-style halo_flow 118.7M = 0.50x MeanFlow + rt2_tokens <act_*>)
-#   - model.world_model.dit: 1024w x 12d x 16h (~232M MeanFlow DiT)
+#   - model.llm.choice: slm4all-v1 (SLM4ALL-v1 135M)
+#   - model.action.choice: both (ACT-style halo_flow 59.6M = 0.49x MeanFlow + rt2_tokens <act_*>)
+#   - model.world_model.dit: 1024w x 6d x 16h (~122M MeanFlow DiT)
 #   - data.dataset: egocentric (streaming human hand manipulation clips + 20-D actions & EE hand states)
 #   - train.checkpoint / logging paths
 # Run: make pretrain
@@ -11,7 +11,7 @@ device: null
 model:
   latent_dim: 512
   vision:
-    choice: pe_spatial_large
+    choice: pe_spatial_base
     image_size: 224
     pretrained: true
   lifter:
@@ -34,11 +34,11 @@ model:
     lift_channels: 128
     num_layers: 2
     num_heads: 4
-    default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
+    #default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true
     share_image_features: true
   llm:
-    choice: lfm3-1.7b-base
+    choice: slm4all-v1
     dtype: bfloat16
     use_lora: true
     freeze_llm: true
@@ -47,7 +47,7 @@ model:
     lora_dropout: 0.05
     lora_target: all
     lora_train_embeddings: true
-    gradient_checkpointing: false
+    gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
     attn_implementation: sdpa
   action:
     choice: both
@@ -59,10 +59,10 @@ model:
     - 512
     state_dropout: 0.1
     halo_flow:
-      hidden_dim: 768
+      hidden_dim: 576
       time_embed_dim: 128
-      num_layers: 9
-      num_heads: 12
+      num_layers: 8
+      num_heads: 9
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
@@ -77,15 +77,15 @@ model:
     choice: meanflow_dit
     targets:
     - rgb
-    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    num_predict_frames: 5         # 5 frames at 2 Hz = next 2.5 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: false
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     dit:
-      patch_size: 8
+      patch_size: 16
       hidden_size: 1024
-      depth: 12
+      depth: 6
       num_heads: 16
       mlp_ratio: 4.0
       num_sample_steps: 4
@@ -99,15 +99,15 @@ model:
   dual_system:
     choice: none
 train:
-  epochs: 2
-  batch_size: 4
+  epochs: 1
+  batch_size: 1
   lr: 0.0001
   weight_decay: 0.01
   grad_clip: 1.0
-  grad_accum_steps: 8
+  grad_accum_steps: 2
   action_loss_weight: 2.0
   precision: auto
-  resume: /Users/naveenkumarbasaanitha/Music/HALE-WAM/outputs/experiments/nano_pretrain/halo_vla_best.pt
+  resume: null
   checkpoint:
     dir: outputs/experiments/master_pretrain
     every_n_steps: 100
@@ -119,7 +119,7 @@ data:
   template: auto
   num_workers: 4
   max_seq_len: 512
-  max_samples: 50
+  max_samples: 500
   hf_stream:
     robot: aloha
     repo_id: arete-robotics/egocentric-10k-actions-sample
@@ -154,16 +154,17 @@ eval:
   max_batches: null
   flow_steps: null
 logging:
-  log_every: 10
+  log_every: 100
   tensorboard_dir: outputs/experiments/master_pretrain/tb
   tb_run_name: ''
   tb_image_every: 50
 viz:
-  every_n_steps: 10
+  every_n_steps: 200
   every_epoch: true
   quadrant: true
   rollout_model_view: true
   rollout_task: true
+  generate_text: true             # generate the model's text reply shown in visualizations
   max_videos: 4
   pace: 1.0
   diffusion_steps: null

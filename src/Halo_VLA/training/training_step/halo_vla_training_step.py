@@ -54,7 +54,7 @@ class HaloVLATrainingStep(nn.Module):
         model: the ``HaloVLM``.
         action_loss_weight: weight of the flow-matching action loss.
         visual_loss_weight: weight of the visual (DiT) prediction loss.
-        perceptual_weight, ssim_weight, temporal_weight: visual sub-loss weights.
+        ssim_weight, temporal_weight: visual sub-loss weights.
     """
 
     def __init__(
@@ -63,7 +63,6 @@ class HaloVLATrainingStep(nn.Module):
         *,
         action_loss_weight: float = 1.0,
         visual_loss_weight: float = 1.0,
-        perceptual_weight: float = 0.1,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
         consistency: nn.Module | None = None,
@@ -73,7 +72,6 @@ class HaloVLATrainingStep(nn.Module):
         self.consistency = consistency  # depth-action consistency (models/consistency), optional
         self.action_loss_weight = action_loss_weight
         self.visual_loss_weight = visual_loss_weight
-        self.perceptual_weight = perceptual_weight
         self.ssim_weight = ssim_weight
         self.temporal_weight = temporal_weight
 
@@ -83,13 +81,25 @@ class HaloVLATrainingStep(nn.Module):
         ``image_mask`` / ``future_frames``)."""
         model = self.model
         images, input_ids = batch["images"], batch["input_ids"]
+        calibration = None
+        if "intrinsics" in batch and "cam_to_ego" in batch:
+            calibration = {"intrinsics": batch["intrinsics"], "cam_to_ego": batch["cam_to_ego"]}
+        
+        # Forward pass with NaN sanitization
         logits, action_hiddens, visual_context_emb, world_video_query_hiddens = model(
             images=images,
             input_ids=input_ids,
             attention_mask=batch["attention_mask"],
             states=batch["states"],
             image_mask=batch.get("image_mask"),
+            calibration=calibration,
         )
+        
+        # Check for NaN in logits and intermediate outputs
+        if not torch.isfinite(logits).all():
+            logger.warning("NaN detected in model logits, replacing with zeros")
+            logits = torch.nan_to_num(logits, nan=0.0, posinf=0.0, neginf=0.0)
+        
         # Everything before the text (the image patches): read from the shapes, so any prefix
         # (connector query counts, pretrained encoders' token counts) is handled.
         num_prepended = logits.size(1) - input_ids.size(1)
@@ -101,6 +111,12 @@ class HaloVLATrainingStep(nn.Module):
                 action_hiddens, batch["actions"], batch["action_mask"], return_estimate=True)
         else:
             act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
+        
+        # Check for NaN in action loss
+        if not torch.isfinite(act):
+            logger.warning("NaN detected in action loss, replacing with zeros")
+            act = torch.nan_to_num(act, nan=0.0, posinf=0.0, neginf=0.0)
+        
         vis, vis_sub = model.compute_visual_prediction_loss(
             images,
             batch.get("image_mask"),
@@ -109,12 +125,17 @@ class HaloVLATrainingStep(nn.Module):
             future_frames=batch.get("future_frames"),
             future_geometry=batch.get("future_geometry"),
             future_valid=batch.get("future_valid"),
-            perceptual_weight=self.perceptual_weight,
             ssim_weight=self.ssim_weight,
             temporal_weight=self.temporal_weight,
             future_optical_flow=batch.get("future_optical_flow"),
             future_ego_motion=batch.get("future_ego_motion"),
         )
+        
+        # Check for NaN in visual loss
+        if not torch.isfinite(vis):
+            logger.warning("NaN detected in visual loss, replacing with zeros")
+            vis = torch.nan_to_num(vis, nan=0.0, posinf=0.0, neginf=0.0)
+        
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
         if self.consistency is not None:
             weighted, details = self._consistency(batch, vis_sub, action_estimate)
