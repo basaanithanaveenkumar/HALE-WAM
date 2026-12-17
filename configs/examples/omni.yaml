@@ -42,8 +42,8 @@ model:
     targets:
     - rgb
     num_predict_frames: 5
+    context_window: 2
     ego_motion_enabled: false
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.0
     dit:

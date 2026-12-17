@@ -47,6 +47,7 @@ dependencies = [
     "halos-lift",
     # Shared core: config schemas/loader, registries and the HaleCoreError hierarchy.
     "hale-blocks",
+    "kornia>=0.7,<0.8.3",  # GeoCalib runtime dependency
 ]
 
 [project.optional-dependencies]

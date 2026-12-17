@@ -65,6 +65,7 @@ model:
     - depth
     - optical_flow
     num_predict_frames: 5
+    context_window: 2
     ego_motion_enabled: true
     num_depth_hypotheses: 4
     optical_flow_loss_weight: 1.0

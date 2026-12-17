@@ -1,6 +1,6 @@
 # Stage 2: Midtrain via Behavior Cloning (BC) from MuJoCo ALOHA Simulation
 # Key stage settings (standalone config):
-#   - model.llm.choice: lfm3-1.7b
+#   - model.llm.choice: slm4all-v1 (SLM4ALL-v1 135M)
 #   - model.action.choice: both (halo_flow + rt2_tokens <act_*>)
 #   - data.dataset: simulation_bc (live MuJoCo ALOHA scripted expert episodes)
 #   - train.lr: 8.0e-5, checkpoint / logging paths
@@ -10,7 +10,7 @@ device: null
 model:
   latent_dim: 512
   vision:
-    choice: pe_spatial_large
+    choice: pe_spatial_base
     image_size: 224
     pretrained: true
   lifter:
@@ -37,7 +37,7 @@ model:
     output_triplanes: true
     share_image_features: true
   llm:
-    choice: lfm3-1.7b
+    choice: slm4all-v1
     dtype: bfloat16
     use_lora: true
     freeze_llm: true
@@ -46,7 +46,7 @@ model:
     lora_dropout: 0.05
     lora_target: all
     lora_train_embeddings: true
-    gradient_checkpointing: false
+    gradient_checkpointing: false    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
     attn_implementation: sdpa
   action:
     choice: both
@@ -58,10 +58,10 @@ model:
     - 512
     state_dropout: 0.1
     halo_flow:
-      hidden_dim: 768
+      hidden_dim: 576
       time_embed_dim: 128
-      num_layers: 9
-      num_heads: 12
+      num_layers: 8
+      num_heads: 9
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
@@ -76,9 +76,9 @@ model:
     choice: meanflow_dit
     targets: [rgb, depth, normal, optical_flow]
     num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 2
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
-    perceptual_weight: 0.1
     ssim_weight: 0.4
     temporal_weight: 0.05
     geometry_loss_weight: 1.0
@@ -94,7 +94,7 @@ model:
     dit:
       patch_size: 8
       hidden_size: 1024
-      depth: 12
+      depth: 6
       num_heads: 16
       mlp_ratio: 4.0
       num_sample_steps: 4
@@ -182,6 +182,7 @@ viz:
   quadrant: true
   rollout_model_view: true
   rollout_task: true
+  generate_text: true             # generate the model's text reply shown in visualizations
   max_videos: 4
   pace: 1.0
   diffusion_steps: null

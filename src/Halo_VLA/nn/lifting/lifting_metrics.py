@@ -19,6 +19,9 @@ class LiftingMetrics:
         tensor_2d: torch.Tensor, prefix: str = "lifting/", eps: float = 1e-6
     ) -> dict[str, torch.Tensor]:
         """Compute norm, std, effective rank, cosine similarity, entropy, and active fraction."""
+        # Sanitize input - replace NaN/Inf with zeros
+        tensor_2d = torch.nan_to_num(tensor_2d, nan=0.0, posinf=0.0, neginf=0.0)
+
         tokens = tensor_2d.flatten(2).transpose(1, 2)  # [B, M, C]
         _, m, _ = tokens.shape
         post_norm = tensor_2d.norm(dim=1).mean()

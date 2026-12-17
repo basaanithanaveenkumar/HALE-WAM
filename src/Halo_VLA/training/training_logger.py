@@ -18,7 +18,7 @@ class TrainingLogger:
         is_main: True on rank 0.
     """
 
-    LOSS_PARTS = ("loss_rgb_flow_mse", "loss_rgb_perceptual", "loss_rgb_ssim", "loss_rgb_temporal")
+    LOSS_PARTS = ("loss_rgb_flow_mse", "loss_rgb_edge", "loss_rgb_ssim", "loss_rgb_temporal")
 
     def __init__(self, args: argparse.Namespace, is_main: bool) -> None:
         self.log_every = args.log_every
@@ -46,13 +46,17 @@ class TrainingLogger:
         """Record one optimizer step; ``out`` is the :class:`StepOutput` of its last micro-batch."""
         if not self.is_main:
             return
-        parts = {name: float(out.vis_sub.get(name, 0.0)) for name in self.LOSS_PARTS}
+
+        def scalar(value) -> float:
+            return float(value.detach()) if isinstance(value, torch.Tensor) else float(value)
+
+        parts = {name: scalar(out.vis_sub.get(name, 0.0)) for name in self.LOSS_PARTS}
         if global_step % self.log_every == 0:
             logger.info(
                 "Epoch {} | Step {}/{} | lang={:.4f} act={:.4f} vis={:.4f} "
                 "(flow_mse={:.4f} perc={:.4f} ssim={:.4f} temp={:.4f}) total={:.4f} | lr={:.2e}",
-                epoch, step, batches, out.lang.item(), out.act.item(), out.vis.item(),
-                *parts.values(), out.total.item(), lr,
+                epoch, step, batches, scalar(out.lang), scalar(out.act), scalar(out.vis),
+                *parts.values(), scalar(out.total), lr,
             )
             if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
                 names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
@@ -60,11 +64,11 @@ class TrainingLogger:
                 logger.info(
                     "    geometry: depth={:.4f} depth_grad={:.4f} depth_ms={:.4f} normal={:.4f} "
                     "normal_ms={:.4f} consistency={:.4f}",
-                    *(float(out.vis_sub[k]) for k in names),
+                    *(scalar(out.vis_sub[k]) for k in names),
                 )
             if "loss_depth_action" in out.vis_sub:  # depth-action consistency (docs/depth_action_consistency.md)
                 logger.info("    depth-action consistency: loss={:.4f} (cm^2, Huber)  weight={:.3f}",
-                            float(out.vis_sub["loss_depth_action"]), float(out.vis_sub["depth_action_weight"]))
+                            scalar(out.vis_sub["loss_depth_action"]), scalar(out.vis_sub["depth_action_weight"]))
         if self.writer is None:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
@@ -72,7 +76,7 @@ class TrainingLogger:
                    **{(k if "/" in k else f"loss/{k}"): v for k, v in out.vis_sub.items()},
                    "optim/lr": lr, "epoch": epoch}
         for name, value in scalars.items():
-            self.writer.add_scalar(name, float(value), global_step)
+            self.writer.add_scalar(name, scalar(value), global_step)
         if self.image_every > 0 and global_step % self.image_every == 0:
             frames = images[0, :8].detach().cpu()  # [N, 3, H, W] of the first sample
             frames = (frames - frames.min()) / (frames.max() - frames.min() + 1e-8)

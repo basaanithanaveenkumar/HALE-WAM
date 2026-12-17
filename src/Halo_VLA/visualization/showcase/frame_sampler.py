@@ -45,7 +45,7 @@ def sample_frames_with_steps(
         if queries is not None and index < queries.size(1):
             query = queries[:, index : index + 1]
         condition = predictor._create_all_frame_contexts(
-            context_embedding, 1, query, frame_offset=index, context_frames=previous
+            context_embedding, 1, query, frame_offset=index
         )  # [B, D]
         # 2. MeanFlow from noise, keeping the picture after every step.
         #    The noise has every predicted channel; what is drawn depends on the targets.

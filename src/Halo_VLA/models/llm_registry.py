@@ -15,6 +15,18 @@ LFM3_TARGETS: tuple[str, ...] = (
     "w3",
 )
 
+#: LFM2.5 hybrid decoder: attention (q/k/v/o_proj), gated short-conv (in_proj/out_proj), SwiGLU (w1/w2/w3).
+LFM2_TARGETS: tuple[str, ...] = (
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "out_proj",
+    "in_proj",
+    "w1",
+    "w2",
+    "w3",
+)
+
 #: Standard Llama/Qwen/Ouro linear projections (attention + gated SwiGLU MLP).
 LLAMA_MLP_TARGETS: tuple[str, ...] = (
     "q_proj",
@@ -53,6 +65,32 @@ def register_hale_wam_llms() -> None:
     from hale_core.nn.llm.spec import LLMBackboneSpec
 
     specs = (
+        LLMBackboneSpec(
+            name="lfm2.5-350m",
+            family="lfm2.5",
+            source="hf",
+            model_id="LiquidAI/LFM2.5-350M",
+            params_b=0.35,
+            lora_targets=LFM2_TARGETS,
+            modality="text",
+            attention="conv_hybrid",
+            license="LFM Open License (non-commercial)",
+            paper="Liquid AI, LFM2.5-350M (2026)",
+            notes="Experimental non-commercial 350M conv/attention hybrid from configs/master_exp_lfm25_350m/.",
+        ),
+        LLMBackboneSpec(
+            name="slm4all-v1",
+            family="llama",
+            source="hf",
+            model_id="slm4all/SLM4ALL-v1",
+            params_b=0.135,
+            lora_targets=LLAMA_MLP_TARGETS,
+            modality="text",
+            attention="full",
+            license="Apache-2.0",
+            paper="SLM4ALL, SLM4ALL-v1 (fine-tuned from SmolLM2-135M-Instruct)",
+            notes="Default HALE-WAM master LLM backbone: 135M Llama-arch edge model.",
+        ),
         LLMBackboneSpec(
             name="lfm3-1.7b-base",
             family="lfm3",

@@ -38,8 +38,12 @@ class DiTBlock(nn.Module):
         modulation = self.adaLN_modulation(c)  # [B, 6D]
         shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = modulation.chunk(6, dim=1)  # 6 x [B, D]
         # 2. Modulated self-attention with a gated residual.
+        #    Fused SDPA (need_weights=False) avoids storing attention matrices during normal
+        #    training, but lacks forward-mode AD (jvp) on CPU/MPS; fall back to math attention
+        #    when wrapped by torch.func.jvp (which runs under no_grad anyway).
         h = self.norm1(x) * (1 + scale_msa.unsqueeze(1)) + shift_msa.unsqueeze(1)  # [B, N, D]
-        x = x + gate_msa.unsqueeze(1) * self.attn_drop(self.attn(h, h, h)[0])  # [B, N, D]
+        in_jvp = torch._C._functorch.is_functorch_wrapped_tensor(h)
+        x = x + gate_msa.unsqueeze(1) * self.attn_drop(self.attn(h, h, h, need_weights=in_jvp)[0])  # [B, N, D]
         # 3. Modulated MLP with a gated residual.
         h = self.norm2(x) * (1 + scale_mlp.unsqueeze(1)) + shift_mlp.unsqueeze(1)  # [B, N, D]
         return x + gate_mlp.unsqueeze(1) * self.mlp(h)  # [B, N, D]

@@ -81,7 +81,6 @@ class ModelTimer:
             self.model,
             action_loss_weight=args.action_loss_weight,
             visual_loss_weight=config.visual_loss_weight,
-            perceptual_weight=args.perceptual_weight,
             ssim_weight=args.ssim_weight,
             temporal_weight=args.temporal_weight,
         )

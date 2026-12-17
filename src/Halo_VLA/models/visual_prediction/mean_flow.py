@@ -27,6 +27,7 @@ from collections.abc import Callable
 from typing import Any
 
 import torch
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from Halo_VLA.exceptions import HaloVLAConfigError
 
@@ -115,7 +116,9 @@ class MeanFlow:
             return v.detach()
         # 2. du/dr along the path: move z with v, r with 1, keep t fixed. Computed in full
         #    precision, because a derivative loses too many bits under mixed precision.
-        with torch.no_grad(), torch.autocast(z_r.device.type, enabled=False):
+        #    The fused attention kernels have no forward-mode derivative, so this one call uses
+        #    the plain (math) attention; it runs without gradients, so nothing is stored.
+        with torch.no_grad(), torch.autocast(z_r.device.type, enabled=False), sdpa_kernel(SDPBackend.MATH):
             _, du_dr = torch.func.jvp(
                 lambda z, start: velocity_fn(z, start, t),
                 (z_r.float(), r.float()),

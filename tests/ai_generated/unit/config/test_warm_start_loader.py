@@ -105,7 +105,7 @@ def test_warm_start_missing_path_strict_vs_optional(tmp_path: Path) -> None:
 def test_midtrain_finetune_and_posttrain_configs_declare_init_from() -> None:
     from hale_core.config import load_registered_config
 
-    for tier in ("master", "base", "nano", "n_omni"):
+    for tier in ("master", "base", "nano", "pico", "n_omni"):
         mid = load_vla_config(f"configs/{tier}/midtrain.yaml")
         assert mid.train.init_from == f"outputs/experiments/{tier}_pretrain/halo_vla_best.pt"
         assert mid.train_arguments()["init_from"] == mid.train.init_from
