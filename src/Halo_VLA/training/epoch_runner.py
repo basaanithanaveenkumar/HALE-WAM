@@ -89,7 +89,8 @@ class EpochRunner:
             if not is_update_step:
                 continue
 
-            did_step = self._apply_optimizer_step(
+            did_step, grad_norm = self._apply_optimizer_step(
+                model=model,
                 trainable_params=trainable_params,
                 optimizer=optimizer,
                 scheduler=scheduler,
@@ -113,6 +114,7 @@ class EpochRunner:
                 step_output,
                 optimizer.param_groups[0]["lr"],
                 batch["images"],
+                grad_norm=grad_norm,
             )
             self._maybe_render_step_viz(
                 model=model,
@@ -161,6 +163,7 @@ class EpochRunner:
     def _apply_optimizer_step(
         self,
         *,
+        model: nn.Module,
         trainable_params: list[nn.Parameter],
         optimizer: Optimizer,
         scheduler: LRScheduler,
@@ -168,8 +171,9 @@ class EpochRunner:
         dual: nn.Module | None,
         step_output,
         next_global_step: int,
-    ) -> bool:
+    ) -> tuple[bool, float | None]:
         grad_clip = self._config.grad_clip
+        grad_norm_val: float | None = None
         if grad_clip > 0:
             scaler.unscale_(optimizer)
             grad_norm = nn.utils.clip_grad_norm_(trainable_params, grad_clip)
@@ -185,15 +189,18 @@ class EpochRunner:
                 )
                 optimizer.zero_grad()
                 scaler.update()
-                return False
+                return False, None
+            grad_norm_val = float(grad_norm.item())
 
         if dual is not None:
             dual.mask_frozen_gradients()
+        if next_global_step % max(1, self._records.log_every) == 0:
+            self._records.log_module_grad_norms(dual if dual is not None else model, next_global_step)
         scaler.step(optimizer)
         scaler.update()
         scheduler.step()
         optimizer.zero_grad()
-        return True
+        return True, grad_norm_val
 
     def _maybe_render_step_viz(
         self,
