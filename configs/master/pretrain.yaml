@@ -17,7 +17,7 @@ model:
   lifter:
     choice: tpvformer
     projector:
-      choice: mlp
+      choice: pixel_unshuffle
     resolution:
     - 12
     - 12
@@ -72,7 +72,7 @@ model:
       sde_schedule: cosine         # constant | cosine | linear_decay
       num_trajectories: 1
     rt2_tokens:
-      token_bins: 256
+      token_bins: 64
   world_model:
     choice: meanflow_dit
     targets:
@@ -119,7 +119,7 @@ data:
   template: auto
   num_workers: 4
   max_seq_len: 512
-  max_samples: 500
+  max_samples: 2000
   hf_stream:
     robot: aloha
     repo_id: arete-robotics/egocentric-10k-actions-sample
@@ -154,12 +154,12 @@ eval:
   max_batches: null
   flow_steps: null
 logging:
-  log_every: 100
+  log_every: 25
   tensorboard_dir: outputs/experiments/master_pretrain/tb
   tb_run_name: ''
   tb_image_every: 50
 viz:
-  every_n_steps: 200
+  every_n_steps: 400
   every_epoch: true
   quadrant: true
   rollout_model_view: true

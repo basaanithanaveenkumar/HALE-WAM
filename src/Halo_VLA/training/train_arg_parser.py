@@ -48,6 +48,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Conversation prompt template (LLaMA-Factory style: auto, lfm3, chatml, qwen, "
                         "llama3, gemma, mistral, alpaca, vicuna, plain).")
     p.add_argument(
+        "--sim_cameras",
+        nargs="+",
+        default=["overhead_cam"],
+        help="MuJoCo cameras rendered for simulation_bc (e.g. overhead_cam wrist_cam_left wrist_cam_right)",
+    )
+    p.add_argument(
         "--droid_data_root",
         default=None,
         help="Path to local lerobot/droid_100 clone. Required for --dataset droid.",
@@ -140,7 +146,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--projector_type",
         default="mlp",
-        choices=("mlp", "qformer", "gated_cross_attention"),
+        choices=("mlp", "pixel_unshuffle", "qformer", "gated_cross_attention"),
         help="Vision -> decoder projector: per-patch MLP, Q-Former, or gated cross-attention.",
     )
     p.add_argument(

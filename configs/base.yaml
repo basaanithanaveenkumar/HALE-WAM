@@ -16,7 +16,7 @@ model:
     image_size: 224               # input RGB height & width
     pretrained: true
   projector:
-    choice: mlp                   # mlp | qformer | gated_cross_attention | none (Omni)
+    choice: pixel_unshuffle                   # mlp | qformer | gated_cross_attention | none (Omni)
   lifter:
     choice: none                  # none | tpvformer | bevformer | depth_warp | lift_splat | ...
   llm:

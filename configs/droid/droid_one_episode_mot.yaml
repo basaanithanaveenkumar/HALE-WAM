@@ -14,7 +14,7 @@ model:
       mlp_dim: 256
       dropout: 0.0
   projector:
-    choice: mlp
+    choice: pixel_unshuffle
   lifter:
     choice: none
   llm:
