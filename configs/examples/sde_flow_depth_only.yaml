@@ -9,7 +9,7 @@ model:
     image_size: 224
     pretrained: true
   projector:
-    choice: mlp
+    choice: pixel_unshuffle
   lifter:
     choice: tpvformer
     resolution:

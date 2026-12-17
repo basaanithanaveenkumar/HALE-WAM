@@ -223,6 +223,8 @@ def train_lean(args: argparse.Namespace) -> None:
             tokenizer=tokenizer,
         )
         if getattr(args, "vis_every_epoch", True) and session.is_main:
+            if dual is None:
+                records.epoch_tpv(epoch, model, last_batch)
             epoch_viz.render_epoch(
                 checkpoints.directory,
                 epoch,

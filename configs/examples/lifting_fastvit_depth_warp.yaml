@@ -20,7 +20,7 @@ model:
     freeze_encoder: false
     pretrained: true
   projector:
-    choice: mlp
+    choice: pixel_unshuffle
   lifter:
     choice: depth_warp
     resolution:

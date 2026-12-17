@@ -16,6 +16,6 @@ class ActionTokensConfig(VLASection):
     }
 
     #: quantile bins per action dimension (<act_0>..<act_{bins-1}>)
-    token_bins: int = Field(256, ge=2)
+    token_bins: int = Field(64, ge=2)
     #: future steps encoded as discrete tokens (null = model.action.chunk_size)
     token_steps: int | None = Field(None, ge=1)
