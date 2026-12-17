@@ -258,3 +258,30 @@ def test_hale_trunk_supports_3_cameras_and_calibration() -> None:
     trunk.set_camera_calibration(torch.eye(3).expand(3, 3, 3).clone(), torch.eye(4).expand(3, 4, 4).clone())
     out = trunk(torch.randint(0, 255, (2, 3, 32, 32, 3), dtype=torch.uint8), torch.randn(2, 14))
     assert out.shape == (2, 46) and torch.isfinite(out).all()
+
+
+def test_training_logger_logs_grad_and_param_norms() -> None:
+    import tempfile
+    from types import SimpleNamespace
+    from Halo_VLA.training.training_logger import TrainingLogger
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        args = SimpleNamespace(log_every=1, tensorboard_dir=tmpdir, tb_run_name="test", tb_image_every=0)
+        tl = TrainingLogger(args, is_main=True)
+        model = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Linear(4, 2))
+        x = torch.randn(2, 4)
+        model(x).sum().backward()
+
+        logged: dict[str, float] = {}
+        tl.writer.add_scalar = lambda tag, val, step: logged.__setitem__(tag, float(val))  # type: ignore[assignment]
+        tl.log_module_grad_norms(model, global_step=1)
+        tl.epoch_params(epoch=1, model=model)
+        step_out = SimpleNamespace(
+            lang=torch.tensor(1.0), act=torch.tensor(1.0), vis=torch.tensor(1.0),
+            total=torch.tensor(3.0), vis_sub={},
+        )
+        tl.step(1, 1, 1, 1, step_out, 1e-4, torch.zeros(1, 1, 3, 8, 8), grad_norm=0.5)
+        tl.close()
+        assert "grads/0_norm" in logged and "grads/total_norm" in logged
+        assert "params/0_norm" in logged and "params/total_trainable_m" in logged
+        assert logged.get("optim/grad_norm") == 0.5

@@ -42,7 +42,18 @@ class TrainingLogger:
             ids.numel(), int(mask.sum()), tokenizer.decode(ids, skip_special_tokens=False),
         )
 
-    def step(self, epoch: int, step: int, batches: int, global_step: int, out, lr: float, images: torch.Tensor) -> None:
+    def step(
+        self,
+        epoch: int,
+        step: int,
+        batches: int,
+        global_step: int,
+        out,
+        lr: float,
+        images: torch.Tensor,
+        *,
+        grad_norm: float | None = None,
+    ) -> None:
         """Record one optimizer step; ``out`` is the :class:`StepOutput` of its last micro-batch."""
         if not self.is_main:
             return
@@ -75,6 +86,8 @@ class TrainingLogger:
                    "loss/total": out.total,
                    **{(k if "/" in k else f"loss/{k}"): v for k, v in out.vis_sub.items()},
                    "optim/lr": lr, "epoch": epoch}
+        if grad_norm is not None:
+            scalars["optim/grad_norm"] = grad_norm
         for name, value in scalars.items():
             self.writer.add_scalar(name, scalar(value), global_step)
         if self.image_every > 0 and global_step % self.image_every == 0:
@@ -103,6 +116,45 @@ class TrainingLogger:
         panel = build_tpv_epoch_panel(model, batch)
         if panel is not None:
             self.writer.add_image("epoch/tpv_planes", panel, epoch, dataformats="CHW")
+
+    @torch.no_grad()
+    def log_module_grad_norms(self, model: torch.nn.Module, global_step: int) -> None:
+        """Log per-module gradient L2 norms on TensorBoard (called before ``zero_grad``)."""
+        if self.writer is None or not self.is_main:
+            return
+        total_sq = 0.0
+        for name, module in model.named_children():
+            sq = 0.0
+            has_grad = False
+            for param in module.parameters():
+                if param.grad is not None:
+                    has_grad = True
+                    sq += float(param.grad.detach().float().pow(2).sum().item())
+            if has_grad:
+                self.writer.add_scalar(f"grads/{name}_norm", sq ** 0.5, global_step)
+                total_sq += sq
+        self.writer.add_scalar("grads/total_norm", total_sq ** 0.5, global_step)
+
+    @torch.no_grad()
+    def epoch_params(self, epoch: int, model: torch.nn.Module) -> None:
+        """Log per-module parameter L2 norms and trainable parameter counts once per epoch."""
+        if self.writer is None or not self.is_main or model is None:
+            return
+        total_sq = 0.0
+        total_trainable = 0
+        for name, module in model.named_children():
+            sq = 0.0
+            trainable_count = 0
+            for param in module.parameters():
+                sq += float(param.detach().float().pow(2).sum().item())
+                if param.requires_grad:
+                    trainable_count += param.numel()
+            self.writer.add_scalar(f"params/{name}_norm", sq ** 0.5, epoch)
+            self.writer.add_scalar(f"params/{name}_trainable_m", trainable_count / 1e6, epoch)
+            total_sq += sq
+            total_trainable += trainable_count
+        self.writer.add_scalar("params/total_norm", total_sq ** 0.5, epoch)
+        self.writer.add_scalar("params/total_trainable_m", total_trainable / 1e6, epoch)
 
     def validation(self, epoch: int, metrics: dict[str, float]) -> None:
         logger.info("=== Epoch {} validation | {} ===", epoch,
