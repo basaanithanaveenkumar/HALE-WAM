@@ -216,6 +216,8 @@ class DepthActionConsistency(nn.Module):
                     for key, value in details.items()
                 }
             )
+        if not losses:
+            return zero, {"consistency": 0.0, "consistency_weight": self.scale()}
         loss = torch.cat(losses).mean()
         info["consistency"] = float(loss.detach())
         info["consistency_weight"] = self.scale()
