@@ -33,6 +33,7 @@ class VLADataConfig(VLASection):
         "max_seq_len": "max_seq_len",
         "max_samples": "max_samples",
         "sim_cameras": "sim_cameras",
+        "sim_predict_cameras": "sim_predict_cameras",
     }
 
     dataset: Literal["eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc", "libero"] = "eo"
@@ -43,6 +44,7 @@ class VLADataConfig(VLASection):
     max_seq_len: int = 256
     max_samples: int | None = 2000         # null = the whole dataset
     sim_cameras: list[str] = Field(default_factory=lambda: ["overhead_cam"])
+    sim_predict_cameras: list[str] | None = None
     droid: DroidConfig = Field(default_factory=DroidConfig)
     hf_stream: HFStreamConfig = Field(default_factory=HFStreamConfig)
     moma: MomaConfig = Field(default_factory=MomaConfig)

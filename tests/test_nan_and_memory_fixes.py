@@ -285,3 +285,16 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
         assert "grads/0_norm" in logged and "grads/total_norm" in logged
         assert "params/0_norm" in logged and "params/total_trainable_m" in logged
         assert logged.get("optim/grad_norm") == 0.5
+
+
+def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
+    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+
+    cfg = load_vla_config("configs/master/midtrain.yaml")
+    assert cfg.data.sim_cameras == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
+    assert cfg.data.sim_predict_cameras == ["overhead_cam"]
+    assert cfg.model.world_model.num_predict_frames == 5
+    _, rigs, _ = SimulationBCDataset.consistency_metadata(
+        32, cameras=("overhead_cam", "wrist_cam_left", "wrist_cam_right")
+    )
+    assert [r.name for r in rigs] == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]

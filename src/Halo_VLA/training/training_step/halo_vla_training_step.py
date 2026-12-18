@@ -160,7 +160,9 @@ class HaloVLATrainingStep(nn.Module):
         zero = batch["images"].new_zeros(())
         if action_estimate is None or "depth_estimate" not in vis_sub or "joint_states" not in batch:
             return zero, {}
-        cameras = getattr(self.model.config, "num_cameras", 1)
+        cameras = getattr(self.model.config, "world_model_num_cameras", None) or getattr(
+            self.model.config, "num_cameras", 1
+        )
         frames = vis_sub["estimate_frames"]
         per_camera = frames // cameras
         index = vis_sub["estimate_rows"]  # into batch * frames

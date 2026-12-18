@@ -80,22 +80,29 @@ class SimulationBCDataset(StreamingRobotDataset):
         tokenizer: Any = None,
         sim_episodes: int = 8,
         cameras: tuple[str, ...] = ("overhead_cam",),
+        predict_cameras: tuple[str, ...] | None = None,
     ) -> None:
         super().__init__(config, tokenizer=tokenizer)
         self.sim_episodes = max(1, sim_episodes)
         self.cameras = tuple(cameras) or (self.CAMERA_NAME,)
+        pred_cams = tuple(predict_cameras) if predict_cameras else self.cameras
+        self.predict_cam_indices = tuple(
+            self.cameras.index(name) for name in pred_cams if name in self.cameras
+        ) or (0,)
         self._normals = DepthNormalEstimator()
 
     @staticmethod
-    def consistency_metadata(img_size: int) -> tuple[KinematicTree, list[CameraRig], torch.Tensor]:
-        """Return ``(KinematicTree, [CameraRig], action_scale)`` matching :class:`BimanualEnv`."""
+    def consistency_metadata(
+        img_size: int, cameras: tuple[str, ...] = ("overhead_cam",)
+    ) -> tuple[KinematicTree, list[CameraRig], torch.Tensor]:
+        """Return ``(KinematicTree, list[CameraRig], action_scale)`` matching :class:`BimanualEnv`."""
         env = BimanualEnv(SceneConfig(), EnvConfig())
         m = env.model
         joint_names = [m.joint(int(m.actuator_trnid[i, 0])).name for i in range(m.nu)]
         tree = KinematicTree.from_mujoco(m, env.data, joint_names)
-        rig = CameraRig.from_mujoco(m, SimulationBCDataset.CAMERA_NAME, SimulationBCDataset.CAMERA_NAME, img_size)
+        rigs = [CameraRig.from_mujoco(m, name, name, img_size) for name in cameras]
         scale = torch.from_numpy(env.action_scale.astype(np.float32))
-        return tree, [rig], scale
+        return tree, rigs, scale
 
     @staticmethod
     def _phase_description(elapsed_s: float, waypoint_times: list[float]) -> str:
@@ -243,17 +250,19 @@ class SimulationBCDataset(StreamingRobotDataset):
         yielded = 0
         limit = self.cfg.max_samples
         n, p, stride = self.cfg.num_sample_frames, self.cfg.num_predict_frames, max(1, self.cfg.frame_stride)
-        num_cams = len(self.cameras)
-        per_cam_fut = max(1, p // num_cams)
+        pred_indices = self.predict_cam_indices
+        num_pred_cams = len(pred_indices)
+        per_cam_fut = max(1, p // num_pred_cams)
         task = "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
 
         ep_idx = 0
         while limit is None or yielded < limit:
             ep = self._rollout_expert_episode(self.cfg.seed + ep_idx)
             ep_idx += 1
-            primary = ep.tracks[0]
+            pred_tracks = [ep.tracks[idx] for idx in pred_indices]
+            primary = pred_tracks[0]
             length = len(primary.frames)
-            flow_caches = [{} for _ in ep.tracks]
+            flow_caches = [{} for _ in pred_tracks]
 
             def clamp(idx: int) -> int:
                 return max(0, min(idx, length - 1))
@@ -265,11 +274,11 @@ class SimulationBCDataset(StreamingRobotDataset):
                 hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
                 fut_idx_cam = [clamp(t + (j + 1) * stride) for j in range(per_cam_fut)]
                 images = torch.stack([tr.frames[i] for tr in ep.tracks for i in hist_idx])
-                future_frames = torch.stack([tr.frames[i] for tr in ep.tracks for i in fut_idx_cam])
+                future_frames = torch.stack([tr.frames[i] for tr in pred_tracks for i in fut_idx_cam])
 
-                fut_depth = np.concatenate([tr.depth[fut_idx_cam] for tr in ep.tracks], axis=0)
-                fut_valid = np.concatenate([tr.valid[fut_idx_cam] for tr in ep.tracks], axis=0)
-                fut_norm = np.concatenate([tr.normal[fut_idx_cam] for tr in ep.tracks], axis=0)
+                fut_depth = np.concatenate([tr.depth[fut_idx_cam] for tr in pred_tracks], axis=0)
+                fut_valid = np.concatenate([tr.valid[fut_idx_cam] for tr in pred_tracks], axis=0)
+                fut_norm = np.concatenate([tr.normal[fut_idx_cam] for tr in pred_tracks], axis=0)
                 enc_depth = np.where(fut_valid, encode_depth(np.nan_to_num(fut_depth, nan=1.0)), 0.0)
                 geom = np.concatenate(
                     [enc_depth[:, None, :, :], np.where(fut_valid[:, None], fut_norm.transpose(0, 3, 1, 2), 0.0)],
@@ -280,7 +289,7 @@ class SimulationBCDataset(StreamingRobotDataset):
                 opt_flow = np.stack(
                     [
                         self._optical_flow(tr.grays[a], tr.grays[b], cache, (a, b))
-                        for tr, cache in zip(ep.tracks, flow_caches)
+                        for tr, cache in zip(pred_tracks, flow_caches)
                         for a, b in zip(prev_seq, fut_idx_cam)
                     ],
                     axis=0,
@@ -288,7 +297,7 @@ class SimulationBCDataset(StreamingRobotDataset):
                 ego_motion = np.stack(
                     [
                         self._se3_twist(tr.cam_poses[a], tr.cam_poses[b])
-                        for tr in ep.tracks
+                        for tr in pred_tracks
                         for a, b in zip(prev_seq, fut_idx_cam)
                     ],
                     axis=0,
@@ -368,6 +377,7 @@ def build_simulation_bc_dataloader(
     action_token_steps: int | None = None,
     camera_source: str = "auto",
     cameras: tuple[str, ...] = ("overhead_cam",),
+    predict_cameras: tuple[str, ...] | None = None,
     prompt_template: str = "auto",
     llm_backbone: str | None = None,
 ) -> DataLoader:
@@ -390,7 +400,7 @@ def build_simulation_bc_dataloader(
         llm_backbone=llm_backbone,
     )
     return DataLoader(
-        SimulationBCDataset(cfg, tokenizer=tokenizer, cameras=cameras),
+        SimulationBCDataset(cfg, tokenizer=tokenizer, cameras=cameras, predict_cameras=predict_cameras),
         batch_size=batch_size,
         shuffle=False,
         num_workers=0,

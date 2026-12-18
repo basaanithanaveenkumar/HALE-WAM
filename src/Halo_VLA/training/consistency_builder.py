@@ -46,7 +46,13 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
     if args.dataset == "simulation_bc":
         from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
 
-        tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(config.img_size)
+        consistency_cams = tuple(
+            getattr(args, "sim_predict_cameras", None)
+            or getattr(args, "sim_cameras", ("overhead_cam",))
+        )
+        tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(
+            config.img_size, cameras=consistency_cams
+        )
         term = DepthActionConsistency(
             tree,
             rigs,
@@ -57,8 +63,9 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
             **shared_kwargs,
         )
         logger.info(
-            "depth-action consistency enabled on simulation_bc (overhead_cam): "
+            "depth-action consistency enabled on simulation_bc ({}): "
             "weight {} after {} warm-up steps",
+            ", ".join(consistency_cams),
             args.consistency_weight,
             args.consistency_warmup_steps,
         )

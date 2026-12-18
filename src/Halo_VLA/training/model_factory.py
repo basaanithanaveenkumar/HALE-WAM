@@ -43,6 +43,11 @@ class ModelFactory:
             if args.dataset == "simulation_bc" and getattr(args, "sim_cameras", None)
             else (len(args.droid_cameras) if args.droid_cameras else 1)
         )
+        wm_cams = (
+            len(args.sim_predict_cameras)
+            if args.dataset == "simulation_bc" and getattr(args, "sim_predict_cameras", None)
+            else num_cameras
+        )
         config = HaloVLMConfig(
             action_dim=args.action_dim,
             state_dim=args.state_dim,
@@ -51,6 +56,7 @@ class ModelFactory:
             proj_type=args.projector_type,
             world_model_targets=tuple(args.world_model_targets),
             num_cameras=num_cameras,
+            world_model_num_cameras=wm_cams,
         )
         if args.num_query_tokens is not None:
             config.qformer_num_queries = args.num_query_tokens

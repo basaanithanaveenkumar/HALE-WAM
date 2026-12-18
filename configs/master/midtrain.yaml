@@ -75,7 +75,7 @@ model:
   world_model:
     choice: meanflow_dit
     targets: [depth, normal, optical_flow]
-    num_predict_frames: 9         # 3 future steps x 3 cameras (overhead + left/right wrist)
+    num_predict_frames: 5         # 5 future frames on overhead_cam (2.5s @ 2 Hz)
     context_window: 2
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
@@ -140,6 +140,8 @@ data:
   - overhead_cam
   - wrist_cam_left
   - wrist_cam_right
+  sim_predict_cameras:
+  - overhead_cam
   hf_stream:
     robot: aloha
     repo_id: null
