@@ -220,6 +220,11 @@ def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokeniz
         action_token_steps=args.action_token_steps or args.action_chunk_size,
         camera_source=getattr(args, "camera_source", "auto"),
         cameras=tuple(getattr(args, "sim_cameras", ("overhead_cam",))),
+        predict_cameras=(
+            tuple(args.sim_predict_cameras)
+            if getattr(args, "sim_predict_cameras", None)
+            else None
+        ),
         prompt_template=getattr(args, "prompt_template", "auto"),
         llm_backbone=getattr(args, "llm_backbone", None),
     )

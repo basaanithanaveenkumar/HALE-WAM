@@ -54,6 +54,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="MuJoCo cameras rendered for simulation_bc (e.g. overhead_cam wrist_cam_left wrist_cam_right)",
     )
     p.add_argument(
+        "--sim_predict_cameras",
+        nargs="+",
+        default=None,
+        help="Subset of sim_cameras predicted by the world model (default: all sim_cameras)",
+    )
+    p.add_argument(
         "--droid_data_root",
         default=None,
         help="Path to local lerobot/droid_100 clone. Required for --dataset droid.",
