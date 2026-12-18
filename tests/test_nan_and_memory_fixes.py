@@ -287,6 +287,19 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
         assert logged.get("optim/grad_norm") == 0.5
 
 
+def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
+    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+
+    cfg = load_vla_config("configs/master/midtrain.yaml")
+    assert cfg.data.sim_cameras == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
+    assert cfg.data.sim_predict_cameras == ["overhead_cam"]
+    assert cfg.model.world_model.num_predict_frames == 5
+    _, rigs, _ = SimulationBCDataset.consistency_metadata(
+        32, cameras=("overhead_cam", "wrist_cam_left", "wrist_cam_right")
+    )
+    assert [r.name for r in rigs] == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
+
+
 def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
     from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
     from Halo_VLA.models.consistency import DepthActionConsistency
