@@ -298,3 +298,27 @@ def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> No
         32, cameras=("overhead_cam", "wrist_cam_left", "wrist_cam_right")
     )
     assert [r.name for r in rigs] == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
+
+
+def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
+    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.models.consistency import DepthActionConsistency
+
+    tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(32)
+    term = DepthActionConsistency(
+        tree, rigs, frame_stride=1, chunk_size=16, weight=1.0, warmup_steps=0, ramp_steps=1,
+        action_mode="delta", action_scale=action_scale,
+    )
+    term.train()
+    # Camera index 1 has no rig in single-rig `rigs`; must return 0 instead of torch.cat([]) ValueError.
+    rows = torch.tensor([[0, 1, 0]], dtype=torch.long)
+    loss, info = term(
+        depth_predicted=torch.ones(1, 1, 32, 32),
+        rows=rows,
+        actions=torch.zeros(1, 16, 14),
+        flow_time=torch.ones(1),
+        states=torch.zeros(1, 10, 14),
+        depth_now=torch.ones(1, 1, 1, 32, 32),
+        depth_true=torch.ones(1, 1, 10, 1, 32, 32),
+    )
+    assert loss.item() == 0.0 and info["consistency"] == 0.0

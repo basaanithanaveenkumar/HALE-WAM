@@ -212,11 +212,13 @@ class DepthActionConsistency(nn.Module):
             losses.append(per_image * flow_time[b].to(dtype))
             info.update(
                 {
-                    f"{rig.name}/{key}": float(value.mean()) if torch.is_tensor(value) else value
+                    f"{rig.name}/{key}": float(value.detach().mean()) if torch.is_tensor(value) else value
                     for key, value in details.items()
                 }
             )
+        if not losses:
+            return zero, {"consistency": 0.0, "consistency_weight": self.scale()}
         loss = torch.cat(losses).mean()
-        info["consistency"] = float(loss)
+        info["consistency"] = float(loss.detach())
         info["consistency_weight"] = self.scale()
         return self.scale() * loss, info
