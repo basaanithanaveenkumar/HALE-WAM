@@ -195,6 +195,30 @@ def test_loading_geocalib_suppresses_torch_jit_deprecation() -> None:
         sys.modules.update(saved)
 
 
+def test_loading_geocalib_when_torch_jit_script_missing(monkeypatch) -> None:
+    """GeoCalib still imports cleanly on PyTorch builds without ``torch.jit.script``."""
+    import sys
+
+    from Halo_VLA.camera import geocalib_estimator as geocalib_module
+
+    saved = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "geocalib" or name.startswith("geocalib.")
+    }
+    for name in saved:
+        sys.modules.pop(name, None)
+    monkeypatch.delattr(torch.jit, "script", raising=False)
+    try:
+        assert geocalib_module._load_geocalib() is not None
+        assert not hasattr(torch.jit, "script")
+    finally:
+        for name in list(sys.modules):
+            if name == "geocalib" or name.startswith("geocalib."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved)
+
+
 def test_geocalib_estimator_uses_best_available_device(monkeypatch) -> None:
     """The egocentric loader lets GeoCalib resolve its device instead of pinning it to CPU."""
     ds = _egocentric_dataset()

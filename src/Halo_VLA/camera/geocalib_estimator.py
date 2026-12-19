@@ -20,14 +20,22 @@ _INSTALL_HINT = (
 
 
 def _load_geocalib():
-    """Import GeoCalib without its ``torch.jit.script`` deprecation FutureWarning noise."""
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore", message=r".*torch\.jit\.script.*", category=FutureWarning
-        )
-        from geocalib import GeoCalib
+    """Import GeoCalib, shimming ``torch.jit.script`` on PyTorch builds that removed it."""
+    added_shim = not hasattr(torch.jit, "script")
+    if added_shim:
+        # Upstream cvg/GeoCalib decorates helpers in misc.py with @torch.jit.script at import time.
+        torch.jit.script = lambda fn, *args, **kwargs: fn
+    try:
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message=r".*torch\.jit\.script.*", category=FutureWarning
+            )
+            from geocalib import GeoCalib
 
-    return GeoCalib
+        return GeoCalib
+    finally:
+        if added_shim and hasattr(torch.jit, "script"):
+            delattr(torch.jit, "script")
 
 
 class GeoCalibEstimator:
