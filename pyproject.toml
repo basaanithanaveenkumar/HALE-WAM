@@ -48,6 +48,7 @@ dependencies = [
     # Shared core: config schemas/loader, registries and the HaleCoreError hierarchy.
     "hale-blocks",
     "kornia>=0.7,<0.8.3",  # GeoCalib runtime dependency
+    "geocalib",
 ]
 
 [project.optional-dependencies]
@@ -135,3 +136,4 @@ ignore_missing_imports = true
 # The shared core (hale_core.exceptions, WebDataset adapter) lives on this branch, not on main.
 hale-blocks = { git = "https://github.com/basaanithanaveenkumar/HaleBlocks.git", branch = "refactor/production-spec" }
 halos-lift = { git = "https://github.com/basaanithanaveenkumar/Halos-lift.git" }
+geocalib = { git = "https://github.com/cvg/GeoCalib.git", rev = "1dedb29f94fc11b896c5f572005978aeebccd67f" }
