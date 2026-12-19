@@ -55,7 +55,23 @@
       </ul>
 
       <h2 id="dino-flow">Joint Spatial + DINOv2 Latent Flow Matching</h2>
-      <p>In <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/backbones/dit.py"><code>DiT</code></a> and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/models/visual_prediction/mean_flow.py"><code>MeanFlow</code></a>, spatial channels (<code>[N, C_spatial, 224, 224]</code>) and DINOv2 patch tokens (<code>[N, P, 384]</code>) share one sampled interval <code>(r, t)</code>, one forward pass through the adaLN DiT blocks, and one forward-mode <code>torch.func.jvp</code> derivative. Keeping spatial <code>patch_embed</code> at <code>6</code> channels preserves 100% compatibility with existing geometry checkpoints while supervising full <code>384</code>-d semantic dynamics.</p>
+      <figure class="fig wide">
+        <img src="figures/dino_latent_meanflow_dit.jpg" alt="Joint Spatial and DINOv2 Patch-Token MeanFlow in DiT architecture diagram" loading="lazy">
+        <figcaption><b>Joint Spatial + DINOv2 MeanFlow in DiT:</b> Future RGB frames feed both the 6-channel spatial branch (depth, normals, optical flow) and the frozen <code>vit_small_patch14_dinov2</code> teacher (<code>[N, 196, 384]</code>). Both share the same sampled interval <code>(r, t)</code>, fuse per patch inside the 6× adaLN DiT blocks, and branch out to <code>unpatch_embed</code> and <code>dino_head</code> for joint JVP training and 4-step Euler sampling.</figcaption>
+      </figure>
+
+      <p><b>The 14×14 checkerboard intuition:</b> Imagine splitting a <code>224×224</code> image into a <code>14×14</code> grid of <code>196</code> squares, where each square is <code>16×16</code> pixels:</p>
+      <ol>
+        <li><b>Entering the DiT (2 inputs per square → 1 combined token):</b> Depth (<code>1ch</code>) + Normals (<code>3ch</code>) + Optical Flow (<code>2ch</code>) have <code>16×16×6</code> pixels in each square, which <code>patch_embed</code> maps to a <code>1024</code>-d vector. Meanwhile, DINOv2 has no <code>16×16</code> sub-pixels—it already outputs one <code>384</code>-d vector per square, which <code>dino_embed</code> (<code>Linear(384 → 1024)</code>) maps to a <code>1024</code>-d vector. Adding them element-wise per square (<code>spatial_token + dino_token + pos_embed</code>) produces a single <code>[N, 196, 1024]</code> sequence.</li>
+        <li><b>Inside the DiT (all 4 modalities together):</b> That single list of <code>196</code> fused tokens passes through all <code>6</code> adaLN <code>DiTBlock</code> layers together, conditioned on <code>t</code>, interval <code>t - r</code>, and <code>&lt;halo_world_video&gt;</code>. Depth, normals, optical flow, and DINOv2 semantics interact in every self-attention layer.</li>
+        <li><b>Exiting the DiT (1 token per square → 2 heads):</b> After <code>final_norm</code>, <code>unpatch_embed</code> expands each <code>1024</code>-d token back into <code>16×16×6</code> pixels (<code>[N, 6, 224, 224]</code>), while <code>dino_head</code> (<code>Linear(1024 → 384)</code>, zero-initialized) projects the same <code>1024</code>-d token back to DINOv2 velocity (<code>[N, 196, 384]</code>).</li>
+      </ol>
+
+      <p><b>Why per-square addition is the right tradeoff:</b></p>
+      <ul>
+        <li><b>vs. pixel upsampling:</b> Preserves all <code>384</code> DINOv2 dimensions without wasting <code>196×</code> memory upsampling <code>14×14</code> features to <code>224×224</code>.</li>
+        <li><b>vs. token concatenation (<code>392</code> tokens):</b> Keeps the sequence at <code>196</code> tokens, making DiT self-attention <b>4× faster</b> (<code>(196/392)²</code>). The only tradeoff is that spatial and DINOv2 features share the <code>1024</code>-d token width inside the DiT blocks (superposition) before being separated by <code>unpatch_embed</code> and <code>dino_head</code>—a worthwhile trade for compact training on Apple Silicon and single-GPU setups.</li>
+      </ul>
 
       <h2 id="ema">ModelEMA (0.999) &amp; dual best checkpoints</h2>
       <p><a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/training/model_ema.py"><code>ModelEMA</code></a> tracks every trainable parameter with bias-corrected warmup decay <code>min(0.999, (1 + k) / (10 + k))</code>. At validation time, <code>ema.apply(network)</code> temporarily swaps EMA weights into the model, and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/training/checkpoint_manager.py"><code>CheckpointManager</code></a> atomically saves both <code>halo_vla_best.pt</code> and <code>halo_vla_best_ema.pt</code> whenever validation or epoch loss improves.</p>
