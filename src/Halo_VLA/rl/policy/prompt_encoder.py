@@ -19,12 +19,13 @@ class PromptEncoder(DroidPromptMixin):
         max_seq_len: int = 512,
         prompt_template: str = "auto",
         llm_backbone: str | None = None,
+        num_predict_frames: int = 0,
     ) -> None:
         self.cfg = DROIDConfig(
             data_root="",
             img_size=img_size,
             max_seq_len=max_seq_len,
-            num_predict_frames=0,
+            num_predict_frames=num_predict_frames,
             tokenizer_name=tokenizer_name,
             prompt_template=prompt_template,
             llm_backbone=llm_backbone,

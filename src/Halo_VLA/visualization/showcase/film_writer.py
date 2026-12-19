@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
-import cv2
 import numpy as np
 from loguru import logger
 from PIL import Image
@@ -64,6 +63,8 @@ class FilmWriter:
 
     def _open(self, path: Path, size: tuple[int, int]):
         """An H.264 writer, or MPEG-4 where H.264 is not available; ``None`` if neither opens."""
+        import cv2
+
         for codec in ("avc1", "mp4v"):
             movie = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), self.fps, size)
             if movie.isOpened():

@@ -19,6 +19,7 @@ class VLATrainConfig(VLASection):
         "batch_size": "batch_size",
         "lr": "lr",
         "weight_decay": "weight_decay",
+        "ema_decay": "ema_decay",
         "grad_clip": "grad_clip",
         "grad_accum_steps": "grad_accum_steps",
         "action_loss_weight": "action_loss_weight",
@@ -32,6 +33,7 @@ class VLATrainConfig(VLASection):
     batch_size: int = 1
     lr: float = 1e-4
     weight_decay: float = 0.01
+    ema_decay: float = 0.999               # 0.0 disables EMA; 0.999 tracks shadow weights & saves halo_vla_best_ema.pt
     grad_clip: float = 1.0
     grad_accum_steps: int = 1
     action_loss_weight: float = 1.0

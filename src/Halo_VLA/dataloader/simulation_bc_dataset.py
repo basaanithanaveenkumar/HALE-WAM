@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
-import cv2
 import mujoco
 import numpy as np
 import torch
@@ -24,6 +23,8 @@ from Halo_VLA.models.kinematics import CameraRig, KinematicTree
 from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
+from Halo_VLA.simulation.tasks.hurdle_transfer_expert import HurdleTransferExpert
+from Halo_VLA.simulation.tasks.sim_task_suite import SimTaskSpec, SimTaskSuite
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
 
@@ -81,6 +82,8 @@ class SimulationBCDataset(StreamingRobotDataset):
         sim_episodes: int = 8,
         cameras: tuple[str, ...] = ("overhead_cam",),
         predict_cameras: tuple[str, ...] | None = None,
+        task_kind: str = "transfer",
+        num_tasks: int = 50,
     ) -> None:
         super().__init__(config, tokenizer=tokenizer)
         self.sim_episodes = max(1, sim_episodes)
@@ -89,6 +92,11 @@ class SimulationBCDataset(StreamingRobotDataset):
         self.predict_cam_indices = tuple(
             self.cameras.index(name) for name in pred_cams if name in self.cameras
         ) or (0,)
+        self.task_kind = task_kind
+        self.num_tasks = num_tasks
+        self._task_suite: list[SimTaskSpec] = (
+            SimTaskSuite.subset(num_tasks) if task_kind == "multi_task" else []
+        )
         self._normals = DepthNormalEstimator()
 
     @staticmethod
@@ -114,6 +122,8 @@ class SimulationBCDataset(StreamingRobotDataset):
     @staticmethod
     def _se3_twist(pose_prev: np.ndarray, pose_curr: np.ndarray) -> np.ndarray:
         """Relative 6-DoF SE(3) twist ``[dx, dy, dz, rx, ry, rz]`` between two camera poses."""
+        import cv2
+
         rel = np.linalg.inv(pose_prev) @ pose_curr
         trans = rel[:3, 3]
         rvec, _ = cv2.Rodrigues(rel[:3, :3])
@@ -130,19 +140,36 @@ class SimulationBCDataset(StreamingRobotDataset):
         if key[0] == key[1]:
             out = np.zeros((2, h, w), dtype=np.float32)
         else:
+            import cv2
+
             raw = cv2.calcOpticalFlowFarneback(prev_gray, curr_gray, None, 0.5, 2, 11, 2, 5, 1.1, 0)
             out = np.stack([raw[..., 0] / max(w, 1), raw[..., 1] / max(h, 1)], axis=0).astype(np.float32)
         cache[key] = out
         return out
 
-    def _rollout_expert_episode(self, seed: int) -> _SimEpisode:
-        env = BimanualEnv(SceneConfig(), EnvConfig())
-        env.reset(np.random.default_rng(seed))
-        expert = ScriptedExpert(env, env.start_offset)
+    def _rollout_expert_episode(
+        self, seed: int, task_spec: SimTaskSpec | None = None
+    ) -> _SimEpisode:
+        if task_spec is not None:
+            scene = task_spec.scene
+            env = BimanualEnv(scene, EnvConfig())
+            env.reset(np.random.default_rng(seed))
+            expert = ScriptedExpert(env, env.start_offset, lift_height=task_spec.lift_height)
+        else:
+            scene = SceneConfig(hurdle_height=0.16) if self.task_kind == "hurdle_transfer" else SceneConfig()
+            env = BimanualEnv(scene, EnvConfig())
+            env.reset(np.random.default_rng(seed))
+            expert = (
+                HurdleTransferExpert(env, env.start_offset)
+                if self.task_kind == "hurdle_transfer"
+                else ScriptedExpert(env, env.start_offset)
+            )
         renderer = mujoco.Renderer(env.model, self.cfg.img_size, self.cfg.img_size)
         cids = [env.model.camera(name).id for name in self.cameras]
         rigs = [CameraRig.from_mujoco(env.model, name, name, self.cfg.img_size) for name in self.cameras]
         act_qadr = [int(env.model.joint(int(env.model.actuator_trnid[i, 0])).qposadr[0]) for i in range(env.model.nu)]
+
+        import cv2
 
         per_cam_frames: list[list[torch.Tensor]] = [[] for _ in self.cameras]
         per_cam_grays: list[list[np.ndarray]] = [[] for _ in self.cameras]
@@ -253,11 +280,21 @@ class SimulationBCDataset(StreamingRobotDataset):
         pred_indices = self.predict_cam_indices
         num_pred_cams = len(pred_indices)
         per_cam_fut = max(1, p // num_pred_cams)
-        task = "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
+        default_task = (
+            "Grasp the orange bar with both ALOHA arms, lift it cleanly over the central hurdle, and place it on the goal stand."
+            if self.task_kind == "hurdle_transfer"
+            else "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
+        )
 
         ep_idx = 0
         while limit is None or yielded < limit:
-            ep = self._rollout_expert_episode(self.cfg.seed + ep_idx)
+            task_spec = (
+                self._task_suite[ep_idx % len(self._task_suite)]
+                if self._task_suite
+                else None
+            )
+            task = task_spec.instruction if task_spec is not None else default_task
+            ep = self._rollout_expert_episode(self.cfg.seed + ep_idx, task_spec=task_spec)
             ep_idx += 1
             pred_tracks = [ep.tracks[idx] for idx in pred_indices]
             primary = pred_tracks[0]
@@ -312,7 +349,10 @@ class SimulationBCDataset(StreamingRobotDataset):
                 act_idxs = [clamp(t + k) for k in range(self.cfg.action_horizon)]
                 act_slice = ep.actions[act_idxs]
                 actions = torch.from_numpy(act_slice.copy())
-                action_mask = torch.ones(actions.size(0), dtype=torch.long)
+                action_mask = torch.tensor(
+                    [1 if t + k < length else 0 for k in range(self.cfg.action_horizon)],
+                    dtype=torch.long,
+                )
                 state_t = torch.from_numpy(ep.states[t : t + 1].copy())
 
                 action_text = ""
@@ -378,6 +418,9 @@ def build_simulation_bc_dataloader(
     camera_source: str = "auto",
     cameras: tuple[str, ...] = ("overhead_cam",),
     predict_cameras: tuple[str, ...] | None = None,
+    task_kind: str = "transfer",
+    num_tasks: int = 50,
+    seed: int = 42,
     prompt_template: str = "auto",
     llm_backbone: str | None = None,
 ) -> DataLoader:
@@ -396,11 +439,19 @@ def build_simulation_bc_dataloader(
         action_token_bins=action_token_bins,
         action_token_steps=action_token_steps,
         camera_source=camera_source,
+        seed=seed,
         prompt_template=prompt_template,
         llm_backbone=llm_backbone,
     )
     return DataLoader(
-        SimulationBCDataset(cfg, tokenizer=tokenizer, cameras=cameras, predict_cameras=predict_cameras),
+        SimulationBCDataset(
+            cfg,
+            tokenizer=tokenizer,
+            cameras=cameras,
+            predict_cameras=predict_cameras,
+            task_kind=task_kind,
+            num_tasks=num_tasks,
+        ),
         batch_size=batch_size,
         shuffle=False,
         num_workers=0,

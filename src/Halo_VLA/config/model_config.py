@@ -103,6 +103,10 @@ class HaloVLMConfig:
     # The VLA's special tokens (<image>, <halo_action>, <state>, <halo_world_video>) are new to
     # a pretrained vocabulary; their embeddings must be learned, so train embeddings by default.
     llm_lora_train_embeddings: bool = True
+    pretrained_lora: bool = False
+    pretrained_lora_r: int = 16
+    pretrained_lora_alpha: int = 32
+    pretrained_lora_dropout: float = 0.05
     llm_dtype: str = "bfloat16"
     llm_gradient_checkpointing: bool = False
     llm_attn_implementation: str | None = "sdpa"   # Gemma 2/3/4: "eager" (logit soft-capping)
@@ -205,6 +209,9 @@ class HaloVLMConfig:
     consistency_loss_weight: float = 0.1
     optical_flow_loss_weight: float = 1.0
     optical_flow_smoothness_weight: float = 0.1
+    dino_loss_weight: float = 1.0
+    dino_model_name: str = "vit_small_patch14_dinov2"
+    dino_pretrained: bool = True
     ego_motion_enabled: bool = False      # 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_loss_weight: float = 0.5
     world_model_num_depth_hypotheses: int = 1  # N candidate future depth rollouts paired with N trajectories

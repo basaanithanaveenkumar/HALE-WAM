@@ -42,6 +42,10 @@ class WebDatasetCliOptions:
         group.add_argument("--webdataset_shuffle_buffer", type=int, default=1000,
                            help="In-memory sample shuffle buffer while training")
         group.add_argument("--webdataset_overwrite", action="store_true", help="Re-convert existing shards")
+        group.add_argument("--webdataset_hf_cache", default=True, action=argparse.BooleanOptionalAction,
+                           help="Check/push WebDataset shards to Hugging Face public dataset cache")
+        group.add_argument("--webdataset_hf_repo", default="basaanithanaveenkumar/hale-wam-wds-cache",
+                           help="Public Hugging Face dataset repo for WebDataset shard caching")
 
     @staticmethod
     def build_config(args: argparse.Namespace) -> Any:
@@ -87,15 +91,31 @@ class WebDatasetCliOptions:
             return loader
         from hale_core.data.webdataset import WebDatasetAdapter
 
-        # 1. Convert the dataset to shards (or reuse matching ones) and get a stream.
+        # 1. Check Hugging Face public dataset cache before converting locally, and push new shards back.
         fingerprint = cls.fingerprint(args)
+        subpath = f"{args.dataset}-train-{fingerprint[:12]}"
+        hf_repo = getattr(args, "webdataset_hf_repo", None)
+        use_hf_cache = bool(getattr(args, "webdataset_hf_cache", False) and hf_repo)
+        cache = None
+        if use_hf_cache and not getattr(args, "webdataset_overwrite", False):
+            from Halo_VLA.hub.hf_webdataset_cache import HFWebDatasetCache
+
+            cache = HFWebDatasetCache(hf_repo)
+            cache.restore_if_present(args.webdataset_root, subpath)
+
         stream = WebDatasetAdapter(cls.build_config(args)).prepare(
             loader.dataset,
-            f"{args.dataset}-train-{fingerprint[:12]}",
+            subpath,
             training=True,
             loader_workers=loader.num_workers,
             fingerprint=fingerprint,
         )
+        if use_hf_cache:
+            if cache is None:
+                from Halo_VLA.hub.hf_webdataset_cache import HFWebDatasetCache
+
+                cache = HFWebDatasetCache(hf_repo)
+            cache.push_if_absent(args.webdataset_root, subpath)
         # 2. Wrap the stream in a loader with the same settings.
         return DataLoader(
             stream,

@@ -56,6 +56,12 @@ class DiT(nn.Module):
         self.final_norm = nn.LayerNorm(hidden_size, elementwise_affine=False, eps=1e-6)
         self.out_channels = config.dit_out_channels
         self.unpatch_embed = nn.Linear(hidden_size, patch_size * patch_size * self.out_channels)
+        self.dino_dim = int(getattr(config, "dit_dino_dim", 0))
+        self.dino_embed: nn.Linear | None = None
+        self.dino_head: nn.Linear | None = None
+        if self.dino_dim > 0:
+            self.dino_embed = nn.Linear(self.dino_dim, hidden_size)
+            self.dino_head = nn.Linear(hidden_size, self.dino_dim)
         self.initialize_weights()
 
     def initialize_weights(self) -> None:
@@ -73,6 +79,8 @@ class DiT(nn.Module):
         nn.init.constant_(self.interval_embed.mlp[-1].weight, 0)
         nn.init.constant_(self.interval_embed.mlp[-1].bias, 0)
         nn.init.constant_(self.unpatch_embed.weight, 0)
+        if self.dino_head is not None:
+            nn.init.constant_(self.dino_head.weight, 0)
 
     def _positions(self, rows: int, cols: int) -> torch.Tensor:
         """The position table for a ``rows x cols`` patch grid, ``[1, rows*cols, D]``."""
@@ -100,7 +108,8 @@ class DiT(nn.Module):
         t: torch.Tensor,
         context: torch.Tensor | None = None,
         interval: torch.Tensor | None = None,
-    ) -> torch.Tensor:
+        x_dino: torch.Tensor | None = None,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Predict a velocity.
 
         Args:
@@ -108,24 +117,33 @@ class DiT(nn.Module):
             t: timesteps ``[B]``: the start of the interval.
             context: conditioning ``[B, emb_dim]`` or ``None``.
             interval: interval lengths ``[B]``; ``None`` means 0, the instantaneous velocity.
+            x_dino: optional noisy DINOv2 patch tokens ``[B, N, dino_dim]`` at time ``t``.
 
         Returns:
-            ``[B, out_C, H, W]``.
+            ``[B, out_C, H, W]``, or ``(spatial [B, out_C, H, W], dino [B, N, dino_dim])``
+            when ``x_dino`` is provided.
         """
         batch, _, height, width = x.shape
         p = self.patch_size
-        # 1. Patchify and add positions.
+        # 1. Patchify and add positions (plus optional DINOv2 latent tokens).
         grid = self.patch_embed(x)  # [B, D, H/p, W/p]
         rows, cols = grid.shape[2], grid.shape[3]
         tokens = grid.flatten(2).transpose(1, 2)  # [B, N, D]
+        if x_dino is not None and self.dino_embed is not None:
+            tokens = tokens + self.dino_embed(x_dino.to(tokens.dtype))  # [B, N, D]
         tokens = tokens + self._positions(rows, cols)  # [B, N, D]
         # 2. Conditioning from time and context.
         condition = self._conditioning(t, interval, context)  # [B, D]
         # 3. The adaLN blocks.
         for block in self.blocks:
             tokens = block(tokens, condition)  # [B, N, D]
-        # 4. Back to pixels.
-        patches = self.unpatch_embed(self.final_norm(tokens))  # [B, N, p*p*out_C]
+        # 4. Back to pixels (and optional DINOv2 patch velocities).
+        normed = self.final_norm(tokens)  # [B, N, D]
+        patches = self.unpatch_embed(normed)  # [B, N, p*p*out_C]
         patches = patches.reshape(batch, rows, cols, p, p, self.out_channels)  # [B, rows, cols, p, p, out_C]
         patches = patches.permute(0, 5, 1, 3, 2, 4).contiguous()  # [B, out_C, rows, p, cols, p]
-        return patches.reshape(batch, self.out_channels, height, width)  # [B, out_C, H, W]
+        spatial_out = patches.reshape(batch, self.out_channels, height, width)  # [B, out_C, H, W]
+        if x_dino is not None and self.dino_head is not None:
+            dino_out = self.dino_head(normed)  # [B, N, dino_dim]
+            return spatial_out, dino_out
+        return spatial_out

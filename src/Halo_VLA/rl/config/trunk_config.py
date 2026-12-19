@@ -16,3 +16,5 @@ class TrunkConfig(StrictModel):
     num_layers: int = Field(2, gt=0)
     num_heads: int = Field(8, gt=0)
     tokenizer: str = "HuggingFaceTB/cosmo2-tokenizer"
+    use_world_model: bool = False
+    use_world_tokens: bool = True

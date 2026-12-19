@@ -40,7 +40,13 @@ class BatchQuadrantFilm:
         denoise = steps + 1 if steps > 0 else 0
         # The last denoising tick already shows frame 0 finished, so playback continues from frame 1.
         playback = list(range(1, horizon)) if steps > 0 else list(range(horizon))
-        total = max(denoise + len(playback), len(self.prediction.context), 1)
+        num_cams = max(1, int(getattr(self.prediction, "num_cameras", 1)))
+        ctx_steps = (
+            len(self.prediction.context) // num_cams
+            if num_cams > 1 and len(self.prediction.context) % num_cams == 0
+            else len(self.prediction.context)
+        )
+        total = max(denoise + len(playback), ctx_steps, 1)
         ref = self.prediction.predicted_actions
         if ref is None:
             ref = self.prediction.true_actions
@@ -54,7 +60,7 @@ class BatchQuadrantFilm:
                 offset = tick - denoise
                 future_index = playback[min(offset, len(playback) - 1)] if playback else 0
                 phase = "playback"
-            history_index = min(tick, len(self.prediction.context) - 1) if self.prediction.context else 0
+            history_index = min(tick, ctx_steps - 1) if ctx_steps else 0
             # Reveal the action chunk across the same timeline, even without future frames.
             revealed = max(1, round(action_count * (tick + 1) / total)) if action_count else 0
             duration = int((self.HOLD_MS if tick == total - 1 else self.TICK_MS) * self.pace)
@@ -103,10 +109,37 @@ class BatchQuadrantFilm:
     def _draw_past(self, panel: Panel, *, history_index: int = 0) -> None:
         panel.card("1  PAST FRAMES", color.VIDEO, "the model's input · video playback")
         ctx = self.prediction.context
-        stage = FrameStage(panel, color.VIDEO, x=18, y=62, width=580, height=270)
         if not ctx:
+            stage = FrameStage(panel, color.VIDEO, x=18, y=62, width=580, height=270)
             stage.show(None, label="input history", empty="no context frames")
             return
+        num_cams = max(1, int(getattr(self.prediction, "num_cameras", 1)))
+        if num_cams == 3 and len(ctx) % 3 == 0:
+            frames_per_cam = len(ctx) // 3
+            index = min(max(history_index, 0), frames_per_cam - 1)
+            ago = (frames_per_cam - 1 - index) * 5
+            head_stage = FrameStage(panel, color.VIDEO, x=18, y=62, width=376, height=270)
+            head_stage.show(
+                ctx[index],
+                label="head · t" if ago == 0 else f"head · t − {ago} steps",
+                sublabel=f"frame {index + 1}/{frames_per_cam}",
+                progress=(index + 1) / frames_per_cam,
+            )
+            left_stage = FrameStage(panel, color.VIDEO, x=408, y=62, width=190, height=130)
+            left_stage.show(
+                ctx[frames_per_cam + index],
+                label="left wrist",
+                progress=(index + 1) / frames_per_cam,
+            )
+            right_stage = FrameStage(panel, color.VIDEO, x=408, y=202, width=190, height=130)
+            right_stage.show(
+                ctx[2 * frames_per_cam + index],
+                label="right wrist",
+                progress=(index + 1) / frames_per_cam,
+            )
+            return
+
+        stage = FrameStage(panel, color.VIDEO, x=18, y=62, width=580, height=270)
         index = min(max(history_index, 0), len(ctx) - 1)
         ago = (len(ctx) - 1 - index) * 5
         stage.show(

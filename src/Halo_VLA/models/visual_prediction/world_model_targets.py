@@ -8,8 +8,11 @@ import torch
 
 from Halo_VLA.exceptions import HaloVLAConfigError
 
-#: channels per target, in the fixed order they are stacked
+#: channels per spatial target, in the fixed order they are stacked
 CHANNELS = {"rgb": 3, "depth": 1, "normal": 3, "optical_flow": 2}
+#: patch-level latent targets (predicted as [N, P, D] inside MeanFlow DiT)
+LATENT_TARGETS = {"dino": 384}
+ALL_TARGETS = set(CHANNELS) | set(LATENT_TARGETS)
 #: where each geometry/motion target sits in a teacher label ``[4|6, H, W]``
 #: (log-depth [0], normal xyz [1,2,3], optical flow [4,5])
 LABEL_CHANNELS = {"depth": [0], "normal": [1, 2, 3], "optical_flow": [4, 5]}
@@ -17,21 +20,24 @@ LABEL_CHANNELS = {"depth": [0], "normal": [1, 2, 3], "optical_flow": [4, 5]}
 
 class WorldModelTargets:
     """Configurable world-model targets: any non-empty subset of ``rgb``, ``depth``, ``normal``,
-    and ``optical_flow``. RGB and surface normals can be omitted freely (e.g. ``["depth"]`` or
-    ``["depth", "optical_flow"]``).
+    ``optical_flow``, and ``dino``.
 
-    Channels are stacked in fixed order: ``rgb`` (3), ``depth`` (1), ``normal`` (3),
-    ``optical_flow`` (2).
+    Spatial channels are stacked in fixed order: ``rgb`` (3), ``depth`` (1), ``normal`` (3),
+    ``optical_flow`` (2). ``dino`` is a patch-level latent target ``[N, P, 384]``.
     """
 
     def __init__(self, names: Iterable[str]) -> None:
         wanted = list(names)
-        unknown = set(wanted) - set(CHANNELS)
+        unknown = set(wanted) - ALL_TARGETS
         if not wanted or unknown or len(set(wanted)) != len(wanted):
             raise HaloVLAConfigError(
-                f"world model targets must be a non-empty subset of {list(CHANNELS)}, got {wanted}"
+                f"world model targets must be a non-empty subset of {list(CHANNELS) + list(LATENT_TARGETS)}, got {wanted}"
             )
-        self.names = tuple(name for name in CHANNELS if name in wanted)
+        ordered = [name for name in CHANNELS if name in wanted] + [
+            name for name in LATENT_TARGETS if name in wanted
+        ]
+        self.names = tuple(ordered)
+        self.spatial_names = tuple(name for name in CHANNELS if name in wanted)
 
     @property
     def has_rgb(self) -> bool:
@@ -50,18 +56,26 @@ class WorldModelTargets:
         return "optical_flow" in self.names
 
     @property
+    def has_dino(self) -> bool:
+        return "dino" in self.names
+
+    @property
+    def dino_dim(self) -> int:
+        return LATENT_TARGETS["dino"] if self.has_dino else 0
+
+    @property
     def geometry(self) -> tuple[str, ...]:
         """Targets derived from depth/normal/flow geometry teachers."""
-        return tuple(name for name in self.names if name != "rgb")
+        return tuple(name for name in self.spatial_names if name != "rgb")
 
     @property
     def spatial_surface_targets(self) -> tuple[str, ...]:
         """Depth and normal targets supervised by :class:`GeometryLoss`."""
-        return tuple(name for name in self.names if name in ("depth", "normal"))
+        return tuple(name for name in self.spatial_names if name in ("depth", "normal"))
 
     @property
     def channels(self) -> int:
-        return sum(CHANNELS[name] for name in self.names)
+        return sum(CHANNELS[name] for name in self.spatial_names)
 
     @property
     def rgb_channels(self) -> int:
@@ -76,8 +90,8 @@ class WorldModelTargets:
         return CHANNELS["optical_flow"] if self.has_optical_flow else 0
 
     def slice(self, name: str) -> slice:
-        """Channels of ``name`` in a predicted frame."""
-        start = sum(CHANNELS[n] for n in self.names[: self.names.index(name)])
+        """Channels of ``name`` in a predicted spatial frame."""
+        start = sum(CHANNELS[n] for n in self.spatial_names[: self.spatial_names.index(name)])
         return slice(start, start + CHANNELS[name])
 
     def label_channels(self) -> list[int]:
@@ -86,11 +100,11 @@ class WorldModelTargets:
 
     def flow_weights(self, rgb_weight: float) -> torch.Tensor | None:
         """Per-channel weights of the flow error, mean 1: RGB is down-weighted next to geometry.
-        ``None`` when there is only one kind of target."""
-        if len(self.names) == 1 or not self.has_rgb:
+        ``None`` when there is only one kind of spatial target."""
+        if len(self.spatial_names) <= 1 or not self.has_rgb:
             return None
         weights = torch.tensor(
-            [rgb_weight if n == "rgb" else 1.0 for n in self.names for _ in range(CHANNELS[n])]
+            [rgb_weight if n == "rgb" else 1.0 for n in self.spatial_names for _ in range(CHANNELS[n])]
         )
         return weights / weights.mean()
 

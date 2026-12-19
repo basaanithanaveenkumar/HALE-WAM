@@ -1,0 +1,92 @@
+# Model architecture fragment for pico tier
+device: null
+model:
+  latent_dim: 512
+  vision:
+    choice: pe_spatial_base
+    image_size: 224
+    pretrained: true
+  lifter:
+    choice: tpvformer
+    projector:
+      choice: pixel_unshuffle
+    resolution:
+    - 12
+    - 12
+    - 4
+    x_bounds:
+    - 0.1
+    - 1.3
+    y_bounds:
+    - -0.6
+    - 0.6
+    z_bounds:
+    - -0.3
+    - 0.7
+    lift_channels: 128
+    num_layers: 2
+    num_heads: 4
+    default_fov_deg: 70.0
+    output_triplanes: true
+    share_image_features: false
+  llm:
+    choice: qwen3.5-0.8b
+    dtype: bfloat16
+    use_lora: true
+    freeze_llm: true
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.1
+    lora_target: all
+    lora_train_embeddings: true
+    gradient_checkpointing: false
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 20
+    state_dim: 20
+    chunk_size: 16
+    state_hidden_dims:
+    - 256
+    - 512
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 480
+      time_embed_dim: 128
+      num_layers: 4
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: velocity
+      sde_enabled: false
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 1
+    rt2_tokens:
+      token_bins: 64
+  world_model:
+    choice: meanflow_dit
+    targets:
+    - rgb
+    num_predict_frames: 8
+    context_window: 2
+    ego_motion_enabled: false
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      patch_size: 8
+      hidden_size: 512
+      depth: 8
+      num_heads: 8
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+  consistency:
+    choice: none
+  dual_system:
+    choice: none

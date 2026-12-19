@@ -56,6 +56,7 @@ class EpochRunner:
         scheduler: LRScheduler,
         scaler: GradScaler,
         tokenizer,
+        ema=None,
     ) -> tuple[int, dict[str, float], dict | None]:
         """Run one epoch of forward/backward micro-steps and optimizer updates.
 
@@ -105,6 +106,8 @@ class EpochRunner:
             global_step += 1
             if dual is not None:
                 dual.set_training_step(global_step)
+            if ema is not None:
+                ema.update(dual if dual is not None else model)
 
             self._records.step(
                 epoch,

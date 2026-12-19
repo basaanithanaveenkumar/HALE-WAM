@@ -2,12 +2,35 @@
 
 from __future__ import annotations
 
+import argparse
+from pathlib import Path
+
+from hale_core.config.load import load_yaml_tree
+from loguru import logger
+
 from Halo_VLA.training.ddp_launcher import DDPLauncher
 from Halo_VLA.training.lean_trainer import train_lean
 from Halo_VLA.training.train_arg_parser import parse_args
 
 
+def _is_vlm_rl_config(config_path: str | None) -> bool:
+    if not config_path or not Path(config_path).is_file():
+        return False
+    raw = load_yaml_tree(config_path)
+    return raw.get("algorithm") in {"ppo", "grpo"} and "trunk" in raw and "judge" in raw
+
+
 def main() -> None:
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", default=None)
+    known, _ = pre.parse_known_args()
+    if _is_vlm_rl_config(known.config):
+        from Halo_VLA.cli.vlm_ppo import main as vlm_ppo_main
+
+        logger.info("Detected VLM-RL config {}; dispatching to `hale-wam-vlm-ppo all`", known.config)
+        vlm_ppo_main(["all", "--config", known.config])
+        return
+
     args = parse_args()
     DDPLauncher(args).run(train_lean)
 

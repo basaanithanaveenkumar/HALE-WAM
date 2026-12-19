@@ -117,10 +117,16 @@ class WarmStartLoader:
         unexpected_keys: list[str] = []
 
         for key, tensor in raw_state.items():
-            if key not in model_state:
+            dst_key = key
+            if dst_key not in model_state and "." in dst_key:
+                head, tail = dst_key.rsplit(".", 1)
+                candidate = f"{head}.base.{tail}"
+                if candidate in model_state:
+                    dst_key = candidate
+            if dst_key not in model_state:
                 unexpected_keys.append(key)
                 continue
-            dst_tensor = model_state[key]
+            dst_tensor = model_state[dst_key]
             # Even when total channel counts tie (e.g. 3-ch RGB vs 3-ch depth+optical_flow),
             # remap per-modality DiT boundaries whenever targets changed across stages.
             is_dit_boundary = key.endswith((
@@ -136,18 +142,18 @@ class WarmStartLoader:
             ):
                 patched = cls._transfer_dit_channels(key, tensor, dst_tensor, saved_targets, target_targets)
                 if patched is not None:
-                    filtered[key] = patched
+                    filtered[dst_key] = patched
                     partial += 1
                 else:
                     mismatched += 1
                 continue
             if tensor.shape == dst_tensor.shape:
-                filtered[key] = tensor
+                filtered[dst_key] = tensor
                 loaded += 1
                 continue
             patched = cls._transfer_dit_channels(key, tensor, dst_tensor, saved_targets, target_targets)
             if patched is not None:
-                filtered[key] = patched
+                filtered[dst_key] = patched
                 partial += 1
             else:
                 mismatched += 1

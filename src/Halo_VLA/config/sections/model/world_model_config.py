@@ -16,6 +16,7 @@ _TARGET_FIELDS: dict[str, set[str]] = {
     "depth": {"depth_loss_weight", "depth_multiscale_weight", "num_depth_hypotheses"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
     "optical_flow": {"optical_flow_loss_weight", "optical_flow_smoothness_weight"},
+    "dino": {"dino_loss_weight"},
 }
 
 
@@ -41,6 +42,7 @@ class WorldModelConfig(VLASection):
         "multiscale_levels": "multiscale_levels",
         "optical_flow_loss_weight": "optical_flow_loss_weight",
         "optical_flow_smoothness_weight": "optical_flow_smoothness_weight",
+        "dino_loss_weight": "dino_loss_weight",
         "ego_motion_enabled": "ego_motion_enabled",
         "ego_motion_loss_weight": "ego_motion_loss_weight",
         "num_depth_hypotheses": "world_model_num_depth_hypotheses",
@@ -48,8 +50,8 @@ class WorldModelConfig(VLASection):
 
     #: world model predictor: meanflow_dit (from-scratch MeanFlow DiT) | none
     choice: Literal["meanflow_dit", "none"] = "meanflow_dit"
-    #: modalities predicted per future frame: subset of [rgb, depth, normal, optical_flow]
-    targets: list[Literal["rgb", "depth", "normal", "optical_flow"]] = Field(
+    #: modalities predicted per future frame: subset of [rgb, depth, normal, optical_flow, dino]
+    targets: list[Literal["rgb", "depth", "normal", "optical_flow", "dino"]] = Field(
         default_factory=lambda: ["rgb"]
     )
     #: overall weight of the world-model loss (null = 8.0)
@@ -75,6 +77,8 @@ class WorldModelConfig(VLASection):
     #: optical-flow prediction weights (only when optical_flow in targets)
     optical_flow_loss_weight: float = Field(1.0, ge=0.0)
     optical_flow_smoothness_weight: float = Field(0.1, ge=0.0)
+    #: DINOv2 patch-token flow-matching weight (only when dino in targets)
+    dino_loss_weight: float = Field(1.0, ge=0.0)
     #: 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_enabled: bool = False
     ego_motion_loss_weight: float = Field(0.5, ge=0.0)

@@ -82,7 +82,7 @@ class FlowActionHeadMixin:
         x_t = (1.0 - t_expand) * x_0 + t_expand * x_1  # [B*n_act, flat_dim]
 
         # 7. Predict the velocity at that point.
-        v_pred = self.flow_matching_action_decoder(x_t, t, cond)       # [B*n_act, flat_dim]
+        v_pred = self.flow_matching_action_decoder.predict_velocity(x_t, t, cond)       # [B*n_act, flat_dim]
 
         # 8. The true velocity of a straight path is constant: end minus start.
         v_target = x_1 - x_0
@@ -126,7 +126,7 @@ class FlowActionHeadMixin:
             t_val = step_i * dt
             t = torch.full((B * n_act,), t_val, device=device)
 
-            v = self.flow_matching_action_decoder(x, t, cond)
+            v = self.flow_matching_action_decoder.predict_velocity(x, t, cond)
 
             x = x + v * dt
 

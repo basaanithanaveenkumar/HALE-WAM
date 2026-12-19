@@ -38,6 +38,15 @@ class SceneBuilder:
                 name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=[0, y, top / 2],
                 size=[cfg.stand_half_x, cfg.stand_half_y, top / 2], rgba=[0.4, 0.4, 0.45, 1],
             )
+        if cfg.hurdle_height > 0.0:
+            mid_y = 0.5 * (cfg.start_y + cfg.goal_y)
+            spec.worldbody.add_geom(
+                name="hurdle_barrier",
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                pos=[0.0, mid_y, cfg.hurdle_height / 2.0],
+                size=[cfg.stand_half_x * 2.5, cfg.hurdle_half_y, cfg.hurdle_height / 2.0],
+                rgba=[0.25, 0.28, 0.35, 1.0],
+            )
 
         # 2. The free bar. It is added last, so its 7 positions are at the end of qpos.
         start = [0.0, cfg.start_y, cfg.bar_z]

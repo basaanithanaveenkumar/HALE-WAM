@@ -33,6 +33,11 @@ from Halo_VLA.exceptions import HaloVLAConfigError
 
 #: ``u(z, r, t) -> average velocity``; ``z [B, ...]``, ``r, t [B]``.
 VelocityFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]
+#: Joint ``u(z_spatial, z_dino, r, t) -> (u_spatial, u_dino)``.
+PairVelocityFn = Callable[
+    [torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+    tuple[torch.Tensor, torch.Tensor],
+]
 
 
 class MeanFlow:
@@ -202,3 +207,87 @@ class MeanFlow:
     def sample(self, velocity_fn: VelocityFn, noise: torch.Tensor, steps: int = 1) -> torch.Tensor:
         """Data ``[B, ...]`` generated from ``noise [B, ...]`` in ``steps`` network evaluations."""
         return self.trajectory(velocity_fn, noise, steps)[-1][1]
+
+    @staticmethod
+    def target_pair(
+        velocity_fn: PairVelocityFn,
+        z_spatial: torch.Tensor,
+        z_dino: torch.Tensor,
+        r: torch.Tensor,
+        t: torch.Tensor,
+        v_spatial: torch.Tensor,
+        v_dino: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Joint MeanFlow target ``(v_spatial + (t-r) du_s/dr, v_dino + (t-r) du_d/dr)``."""
+        if not bool((t > r).any()):
+            return v_spatial.detach(), v_dino.detach()
+        with torch.no_grad(), torch.autocast(z_spatial.device.type, enabled=False), sdpa_kernel(SDPBackend.MATH):
+            _, (du_s, du_d) = torch.func.jvp(
+                lambda zs, zd, start: velocity_fn(zs, zd, start, t),
+                (z_spatial.float(), z_dino.float(), r.float()),
+                (v_spatial.float(), v_dino.float(), torch.ones_like(r, dtype=torch.float32)),
+            )
+        len_s = (t - r).view(-1, *[1] * (z_spatial.dim() - 1))
+        len_d = (t - r).view(-1, *[1] * (z_dino.dim() - 1))
+        return (v_spatial + len_s * du_s).detach(), (v_dino + len_d * du_d).detach()
+
+    def loss_pair(
+        self,
+        velocity_fn: PairVelocityFn,
+        x1_spatial: torch.Tensor,
+        x1_dino: torch.Tensor,
+        channel_weights: torch.Tensor | None = None,
+        dino_weight: float = 1.0,
+    ) -> dict[str, torch.Tensor]:
+        """Joint MeanFlow training loss over spatial ``x1_spatial`` and DINOv2 ``x1_dino``."""
+        batch = x1_spatial.shape[0]
+        x0_s = torch.randn_like(x1_spatial)
+        x0_d = torch.randn_like(x1_dino)
+        r, t = self.sample_times(batch, x1_spatial.device)
+        start_s = r.view(-1, *[1] * (x1_spatial.dim() - 1))
+        start_d = r.view(-1, *[1] * (x1_dino.dim() - 1))
+        z_r_s = (1.0 - start_s) * x0_s + start_s * x1_spatial
+        z_r_d = (1.0 - start_d) * x0_d + start_d * x1_dino
+        v_s = x1_spatial - x0_s
+        v_d = x1_dino - x0_d
+        pred_s, pred_d = velocity_fn(z_r_s, z_r_d, r, t)
+        tgt_s, tgt_d = self.target_pair(velocity_fn, z_r_s, z_r_d, r, t, v_s, v_d)
+        sq_s = (pred_s.float() - tgt_s.float()).pow(2)
+        if channel_weights is not None:
+            sq_s = sq_s * channel_weights.view(1, -1, *[1] * (sq_s.dim() - 2)).to(sq_s.device)
+        err_s = sq_s.flatten(1).mean(dim=1)
+        err_d = (pred_d.float() - tgt_d.float()).pow(2).flatten(1).mean(dim=1)
+        error = err_s + float(dino_weight) * err_d
+        weight = (error.detach() + self.adaptive_eps).pow(-self.adaptive_power)
+        return {
+            "loss": (weight * error).mean(),
+            "mse": err_s.mean().detach(),
+            "dino_mse": err_d.mean().detach(),
+            "prediction": pred_s,
+            "prediction_dino": pred_d,
+            "z_r": z_r_s,
+            "r": r,
+            "t": t,
+        }
+
+    @staticmethod
+    @torch.no_grad()
+    def sample_pair(
+        velocity_fn: PairVelocityFn,
+        noise_spatial: torch.Tensor,
+        noise_dino: torch.Tensor,
+        steps: int = 1,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Jointly integrate ``(noise_spatial, noise_dino)`` over ``steps`` Euler intervals."""
+        if steps < 1:
+            raise HaloVLAConfigError(f"sampling needs at least 1 step, got {steps}")
+        times = torch.linspace(0.0, 1.0, steps + 1, device=noise_spatial.device)
+        xs, xd = noise_spatial, noise_dino
+        for k in range(steps):
+            r = times[k].expand(xs.shape[0])
+            t = times[k + 1].expand(xs.shape[0])
+            dt = times[k + 1] - times[k]
+            vs, vd = velocity_fn(xs, xd, r, t)
+            xs = xs + dt * vs
+            xd = xd + dt * vd
+        return xs, xd

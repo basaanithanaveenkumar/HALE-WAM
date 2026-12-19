@@ -52,9 +52,10 @@ class VlmModel:
         tokenizer = self.processor.tokenizer
         ids = [tokenizer.encode(answer, add_special_tokens=False)[0] for answer in answers]
         prompt, rows = self._prompt(question), []
-        for start in range(0, len(frames), self.batch_size):
+        batch_size = min(self.batch_size, 2) if torch.device(self.device).type == "mps" else self.batch_size
+        for start in range(0, len(frames), batch_size):
             shape = (self.image_size, self.image_size)
-            batch = frames[start : start + self.batch_size]
+            batch = frames[start : start + batch_size]
             images = [Image.fromarray(f).resize(shape, Image.BILINEAR) for f in batch]
             inputs = self.processor(
                 text=[prompt] * len(images),
@@ -64,4 +65,6 @@ class VlmModel:
             ).to(self.device)
             logits = self.model(**inputs, logits_to_keep=1).logits[:, -1]  # [b, V]
             rows.append(torch.softmax(logits[:, ids].float(), dim=-1).cpu().numpy())
+            if torch.device(self.device).type == "mps":
+                torch.mps.empty_cache()
         return np.concatenate(rows) if rows else np.zeros((0, len(answers)), np.float32)

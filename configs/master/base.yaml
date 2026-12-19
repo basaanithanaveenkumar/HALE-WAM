@@ -57,7 +57,7 @@ model:
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
-      prediction: data
+      prediction: velocity
       sde_enabled: true            # multimodal action sampling (SDE) for midtrain + RL; consistency picks the best of N
       sde_sigma: 0.15              # SDE noise scale
       sde_schedule: cosine         # constant | cosine | linear_decay

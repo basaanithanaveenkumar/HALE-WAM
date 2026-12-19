@@ -22,6 +22,8 @@ class SceneConfig(StrictModel):
     stand_half_y: float = 0.025
     gripper_open: float = 0.037
     gripper_closed: float = 0.002
+    hurdle_height: float = 0.0
+    hurdle_half_y: float = 0.012
 
     @property
     def goal_y(self) -> float:

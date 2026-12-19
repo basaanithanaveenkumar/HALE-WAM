@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import cv2
 import mujoco
 import numpy as np
 from loguru import logger
@@ -19,6 +18,8 @@ from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
 
 def _depth_to_rgb(depth: np.ndarray) -> np.ndarray:
     """Colorise a metric MuJoCo depth buffer ``[H, W]`` into ``uint8 [H, W, 3]``."""
+    import cv2
+
     finite = np.nan_to_num(depth, nan=3.0, posinf=3.0, neginf=0.5)
     fg = finite[finite < 5.0]
     lo = float(np.percentile(fg, 2)) if fg.size else 0.5

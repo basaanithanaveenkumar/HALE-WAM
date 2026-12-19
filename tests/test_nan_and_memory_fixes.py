@@ -273,7 +273,9 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
         model(x).sum().backward()
 
         logged: dict[str, float] = {}
+        histograms: dict[str, int] = {}
         tl.writer.add_scalar = lambda tag, val, step: logged.__setitem__(tag, float(val))  # type: ignore[assignment]
+        tl.writer.add_histogram = lambda tag, vals, step: histograms.__setitem__(tag, int(vals.numel()))  # type: ignore[assignment]
         tl.log_module_grad_norms(model, global_step=1)
         tl.epoch_params(epoch=1, model=model)
         step_out = SimpleNamespace(
@@ -282,8 +284,9 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
         )
         tl.step(1, 1, 1, 1, step_out, 1e-4, torch.zeros(1, 1, 3, 8, 8), grad_norm=0.5)
         tl.close()
-        assert "grads/0_norm" in logged and "grads/total_norm" in logged
-        assert "params/0_norm" in logged and "params/total_trainable_m" in logged
+        assert "grad_norm/0/weight" in logged and "param_norm/0/weight" in logged and "param_std/0/weight" in logged
+        assert "params/0/weight" in histograms and "grads/0/weight" in histograms
+        assert "grads/0_norm" not in logged and "params/0_norm" not in logged
         assert logged.get("optim/grad_norm") == 0.5
 
 
@@ -322,3 +325,29 @@ def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
         depth_true=torch.ones(1, 1, 10, 1, 32, 32),
     )
     assert loss.item() == 0.0 and info["consistency"] == 0.0
+
+
+def test_tier_configs_inherit_model_dataset_training_while_master_stays_standalone() -> None:
+    from pathlib import Path
+    import yaml
+    from hale_core.config.load import load_yaml_tree
+    from Halo_VLA.config.trace import _inheritance_chain
+
+    for master_yaml in sorted(Path("configs/master").glob("*.yaml")):
+        raw = yaml.safe_load(master_yaml.read_text())
+        assert "inherits" not in raw and "_base_" not in raw, f"{master_yaml} must stay standalone"
+
+    for tier in ("pico", "nano", "base", "n_omni", "master_exp_lfm25_350m"):
+        for stage in ("pretrain", "midtrain"):
+            p = Path(f"configs/{tier}/{stage}.yaml")
+            raw = yaml.safe_load(p.read_text())
+            assert isinstance(raw.get("inherits"), list) and len(raw["inherits"]) == 3
+            assert len(_inheritance_chain(p)) == 4
+            cfg = load_vla_config(p)
+            assert cfg.variant == raw["variant"]
+        for rl_stage in ("ppo", "grpo"):
+            p = Path(f"configs/{tier}/{rl_stage}.yaml")
+            raw = yaml.safe_load(p.read_text())
+            assert isinstance(raw.get("inherits"), list)
+            rl_cfg = load_yaml_tree(p)
+            assert rl_cfg["algorithm"] == rl_stage

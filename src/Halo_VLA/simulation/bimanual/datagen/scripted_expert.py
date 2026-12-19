@@ -25,10 +25,11 @@ class ScriptedExpert:
     HOLD_X, AWAY_X = 0.055, 0.17
     LIFT, MAX_IK_ERROR = 0.09, 0.01
 
-    def __init__(self, env: BimanualEnv, start_offset: float) -> None:
+    def __init__(self, env: BimanualEnv, start_offset: float, lift_height: float | None = None) -> None:
         scene = env.scene
         y0, yg = scene.start_y + start_offset, scene.goal_y
-        low, high = scene.bar_z, scene.bar_z + self.LIFT
+        lift = self.LIFT if lift_height is None else lift_height
+        low, high = scene.bar_z, scene.bar_z + lift
         hold, away = self.HOLD_X, self.AWAY_X
         opened, closed = scene.gripper_open, scene.gripper_closed
         # (seconds, tool |x|, y, z, gripper): approach, grasp, lift, carry, lower, release, retreat

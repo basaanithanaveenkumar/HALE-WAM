@@ -237,6 +237,16 @@ class HaloVLM(VisualPredictionMixin, FlowActionHeadMixin, nn.Module):
         else:
             self.meanflow_visual_predictor = None
 
+        if getattr(config, "pretrained_lora", False):
+            from Halo_VLA.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
+
+            PretrainedLoRAAdapter.apply(
+                self,
+                r=getattr(config, "pretrained_lora_r", 16),
+                alpha=getattr(config, "pretrained_lora_alpha", 32),
+                dropout=getattr(config, "pretrained_lora_dropout", 0.05),
+            )
+
     def _project_lifted(
         self,
         lift_out,

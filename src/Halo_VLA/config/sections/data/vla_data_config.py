@@ -34,6 +34,8 @@ class VLADataConfig(VLASection):
         "max_samples": "max_samples",
         "sim_cameras": "sim_cameras",
         "sim_predict_cameras": "sim_predict_cameras",
+        "sim_task": "sim_task",
+        "sim_num_tasks": "sim_num_tasks",
     }
 
     dataset: Literal["eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc", "libero"] = "eo"
@@ -45,6 +47,8 @@ class VLADataConfig(VLASection):
     max_samples: int | None = 2000         # null = the whole dataset
     sim_cameras: list[str] = Field(default_factory=lambda: ["overhead_cam"])
     sim_predict_cameras: list[str] | None = None
+    sim_task: Literal["transfer", "hurdle_transfer", "multi_task"] = "transfer"
+    sim_num_tasks: int = Field(50, ge=1, le=100)
     droid: DroidConfig = Field(default_factory=DroidConfig)
     hf_stream: HFStreamConfig = Field(default_factory=HFStreamConfig)
     moma: MomaConfig = Field(default_factory=MomaConfig)

@@ -17,6 +17,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from Halo_VLA.models.visual_prediction.dino_target_encoder import DinoTargetEncoder
 from Halo_VLA.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
     build_sliding_context_windows,
@@ -27,7 +28,7 @@ from Halo_VLA.models.visual_prediction.losses import (
     _ssim_loss,
     make_dit_config,
 )
-from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow, VelocityFn
+from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow, PairVelocityFn, VelocityFn
 from Halo_VLA.models.visual_prediction.multi_scale_derivative_loss import MultiScaleDerivativeLoss
 from Halo_VLA.models.visual_prediction.optical_flow_loss import OpticalFlowLoss
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
@@ -72,7 +73,24 @@ class RGBFramePredictor(nn.Module):
         self.targets = WorldModelTargets(getattr(config, "world_model_targets", ("rgb",)))
         self.rgb_channels = self.targets.rgb_channels
         self.geometry_channels = self.targets.channels - self.rgb_channels
-        self.dit_rgb = DiT(make_dit_config(config, self.targets.channels, self.targets.channels))
+        self.dit_rgb = DiT(
+            make_dit_config(
+                config,
+                self.targets.channels,
+                self.targets.channels,
+                dino_dim=self.targets.dino_dim,
+            )
+        )
+        self.dino_loss_weight = float(getattr(config, "dino_loss_weight", 1.0))
+        self.dino_encoder: DinoTargetEncoder | None = (
+            DinoTargetEncoder(
+                model_name=getattr(config, "dino_model_name", "vit_small_patch14_dinov2"),
+                pretrained=bool(getattr(config, "dino_pretrained", True)),
+                img_size=int(getattr(config, "img_size", 224)),
+            )
+            if self.targets.has_dino
+            else None
+        )
 
         self.geometry_loss: GeometryLoss | None = self._build_geometry_loss(config)
         self.geometry_loss_weight = getattr(config, "geometry_loss_weight", 1.0)
@@ -241,6 +259,25 @@ class RGBFramePredictor(nn.Module):
 
         return velocity
 
+    def pair_velocity_fn(
+        self, cond: torch.Tensor, cond_null: torch.Tensor | None = None, guidance_scale: float = 1.0
+    ) -> PairVelocityFn:
+        """Return joint ``u(z_spatial, z_dino, r, t) -> (u_spatial, u_dino)``."""
+
+        def velocity(
+            z_s: torch.Tensor, z_d: torch.Tensor, r: torch.Tensor, t: torch.Tensor
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            cond_s, cond_d = self.dit_rgb(z_s, r, cond.to(z_s.dtype), interval=t - r, x_dino=z_d)
+            if cond_null is None or guidance_scale <= 1.0:
+                return cond_s, cond_d
+            unc_s, unc_d = self.dit_rgb(z_s, r, cond_null.to(z_s.dtype), interval=t - r, x_dino=z_d)
+            return (
+                unc_s + guidance_scale * (cond_s - unc_s),
+                unc_d + guidance_scale * (cond_d - unc_d),
+            )
+
+        return velocity
+
     def _to_pixels(self, frames: torch.Tensor) -> torch.Tensor:
         """Undo dataset normalisation: ``[N, 3, H, W]`` -> pixels in ``[0, 1]``."""
         mean = frames.new_tensor(self.config.img_mean).view(1, -1, 1, 1)
@@ -381,9 +418,25 @@ class RGBFramePredictor(nn.Module):
         )
         targets_flat = targets.reshape(batch_size * frame_count, channel_count, height, width)
 
-        flow_out = self.mean_flow.loss(
-            self.velocity_fn(frame_conditions), targets_flat, self.channel_weights
-        )
+        if self.dino_encoder is not None:
+            rgb_pixels = self._to_pixels(
+                future_rgb[:, :frame_count].reshape(batch_size * frame_count, 3, height, width)
+            )
+            rows = height // self.dit_rgb.patch_size
+            cols = width // self.dit_rgb.patch_size
+            dino_targets = self.dino_encoder(rgb_pixels, rows, cols)  # [N, P, 384]
+            flow_out = self.mean_flow.loss_pair(
+                self.pair_velocity_fn(frame_conditions),
+                targets_flat,
+                dino_targets,
+                self.channel_weights,
+                dino_weight=self.dino_loss_weight,
+            )
+            metrics["loss_dino_flow"] = flow_out["dino_mse"]
+        else:
+            flow_out = self.mean_flow.loss(
+                self.velocity_fn(frame_conditions), targets_flat, self.channel_weights
+            )
         predicted_velocity = flow_out["prediction"]
         metrics["loss_rgb_flow"] = flow_out["loss"]
         metrics["loss_rgb_flow_mse"] = flow_out["mse"]
@@ -481,9 +534,21 @@ class RGBFramePredictor(nn.Module):
             noise = torch.randn(
                 batch_size * frame_count, out_channels, height, width, device=text_emb.device
             )
-            frames = self.mean_flow.sample(
-                self.velocity_fn(cond, cond_null, guidance_scale), noise, step_count
-            )
+            if self.dino_encoder is not None:
+                p_count = (height // self.dit_rgb.patch_size) * (width // self.dit_rgb.patch_size)
+                dino_noise = torch.randn(
+                    batch_size * frame_count, p_count, self.targets.dino_dim, device=text_emb.device
+                )
+                frames, _ = self.mean_flow.sample_pair(
+                    self.pair_velocity_fn(cond, cond_null, guidance_scale),
+                    noise,
+                    dino_noise,
+                    step_count,
+                )
+            else:
+                frames = self.mean_flow.sample(
+                    self.velocity_fn(cond, cond_null, guidance_scale), noise, step_count
+                )
             return frames.view(batch_size, frame_count, out_channels, height, width)
 
         window_emb = text_emb
@@ -512,9 +577,19 @@ class RGBFramePredictor(nn.Module):
                     cfg_drop_mask=torch.ones(batch_size, dtype=torch.bool, device=text_emb.device),
                 )
             noise = torch.randn(batch_size, out_channels, height, width, device=text_emb.device)
-            pred = self.mean_flow.sample(
-                self.velocity_fn(cond, cond_null, guidance_scale), noise, step_count
-            )
+            if self.dino_encoder is not None:
+                p_count = (height // self.dit_rgb.patch_size) * (width // self.dit_rgb.patch_size)
+                dino_noise = torch.randn(batch_size, p_count, self.targets.dino_dim, device=text_emb.device)
+                pred, _ = self.mean_flow.sample_pair(
+                    self.pair_velocity_fn(cond, cond_null, guidance_scale),
+                    noise,
+                    dino_noise,
+                    step_count,
+                )
+            else:
+                pred = self.mean_flow.sample(
+                    self.velocity_fn(cond, cond_null, guidance_scale), noise, step_count
+                )
             generated.append(pred)
             if step_idx + 1 < frame_count and self.targets.has_rgb:
                 next_tokens = frame_encoder(pred[:, : self.rgb_channels])

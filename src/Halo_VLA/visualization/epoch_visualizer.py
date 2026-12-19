@@ -47,11 +47,13 @@ class EpochVisualizer:
     """Renders the three default per-epoch GIFs: quadrant, rollout_model_view, rollout_task."""
 
     def __init__(self, gif_width: int = 860, rollout_steps: int = 32, max_new_tokens: int = 16,
-                 generate_text: bool = True) -> None:
+                 generate_text: bool = True, sim_task: str = "transfer", sim_num_tasks: int = 50) -> None:
         self.gif_width = gif_width
         self.rollout_steps = rollout_steps
         self.max_new_tokens = max_new_tokens
         self.generate_text = generate_text
+        self.sim_task = sim_task
+        self.sim_num_tasks = sim_num_tasks
         self._baseline_recording: EpisodeRecording | None = None
 
     @staticmethod
@@ -206,9 +208,26 @@ class EpochVisualizer:
         stage_label: str = "PRETRAIN",
         step_with_model: bool | None = None,
     ) -> tuple[EpisodeRecording, BimanualEnv]:
-        del batch  # Batch goes to BatchQuadrantFilm; ModelViewFilm & TaskFilm roll out coherent MuJoCo frames.
-        instruction = "Carry the orange bar from the black stand to the blue stand."
-        env = BimanualEnv(SceneConfig(), EnvConfig())
+        instruction = "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
+        scene_cfg = SceneConfig()
+        decoded_prompt = ""
+        if batch is not None and "input_ids" in batch and tokenizer is not None:
+            decoded_prompt = tokenizer.decode(batch["input_ids"][0], skip_special_tokens=True)
+
+        if self.sim_task == "multi_task":
+            from Halo_VLA.simulation.tasks import SimTaskSuite
+
+            suite = SimTaskSuite.subset(max(1, min(100, int(self.sim_num_tasks))))
+            matched = next((t for t in suite if t.instruction in decoded_prompt), suite[0])
+            scene_cfg = matched.scene
+            instruction = matched.instruction
+        elif self.sim_task == "hurdle_transfer" or "hurdle" in decoded_prompt.lower() or "barrier" in decoded_prompt.lower():
+            scene_cfg = SceneConfig(hurdle_height=0.16)
+            instruction = (
+                "Grasp the orange bar with both ALOHA arms, lift it cleanly over the central hurdle, "
+                "and place it on the goal stand."
+            )
+        env = BimanualEnv(scene_cfg, EnvConfig())
         env.reset(np.random.default_rng(0))
         renderer = mujoco.Renderer(env.model, 224, 224)
         ctrl_lo = env.model.actuator_ctrlrange[:, 0]
@@ -570,9 +589,14 @@ class EpochVisualizer:
             reply = f"{model_name}: step {start}/{len(frames)} (success={success})"
             replans.append(Replan(step=start, history=history, future=future, reply=reply, chunk=chunk))
 
+        default_instr = (
+            "Grasp the orange bar with both ALOHA arms, lift it cleanly over the central hurdle, and place it on the goal stand."
+            if getattr(scene_cfg, "hurdle_height", 0.0) > 0.0
+            else "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
+        )
         rec = EpisodeRecording(
-            task="carry_bar",
-            instruction="Carry the orange bar from the black stand to the blue stand.",
+            task="hurdle_transfer" if getattr(scene_cfg, "hurdle_height", 0.0) > 0.0 else "carry_bar",
+            instruction=default_instr,
             success=success,
             frames=frames,
             positions=rl_roll["positions"],

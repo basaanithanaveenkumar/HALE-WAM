@@ -80,6 +80,7 @@ class PredictionCollector:
             predicted = actions[0, -1].float().cpu().numpy()[: len(true_actions)]
 
         observed = int(image_mask[0].sum())
+        num_cameras = max(1, int(getattr(getattr(self.model, "config", None), "num_cameras", 1)))
         return ShowcasePrediction(
             instruction=question,
             context=[to_rgb(images[0, t]) for t in range(observed)],
@@ -91,6 +92,7 @@ class PredictionCollector:
             true_actions=true_actions,
             predicted_actions=predicted,
             footnote=footnote,
+            num_cameras=num_cameras,
         )
 
     def _sample_actions(self, images, ids, mask, states, image_mask):
