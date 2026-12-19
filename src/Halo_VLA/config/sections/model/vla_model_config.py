@@ -18,10 +18,21 @@ from .world_model_config import WorldModelConfig
 class VLAModelConfig(VLASection):
     """Single-choice architecture slots for Halo-VLA (vision, projector, lifter, llm, action, world_model, consistency)."""
 
-    OVERRIDES = {"latent_dim": "emb_dim"}
+    OVERRIDES = {
+        "latent_dim": "emb_dim",
+        "pretrained_lora": "pretrained_lora",
+        "pretrained_lora_r": "pretrained_lora_r",
+        "pretrained_lora_alpha": "pretrained_lora_alpha",
+        "pretrained_lora_dropout": "pretrained_lora_dropout",
+    }
 
     #: shared internal VLA latent width connecting vision, state, action, world model, and LLM bridges
     latent_dim: int = Field(512, gt=0)
+    #: freeze pretrained non-LLM layers and fine-tune with LoRA (midtrain & RL stages)
+    pretrained_lora: bool = False
+    pretrained_lora_r: int = Field(16, gt=0)
+    pretrained_lora_alpha: int = Field(32, gt=0)
+    pretrained_lora_dropout: float = Field(0.05, ge=0.0, lt=1.0)
     #: single choice per module slot
     vision: VisionConfig = Field(default_factory=VisionConfig)
     projector: ProjectorConfig = Field(default_factory=ProjectorConfig)

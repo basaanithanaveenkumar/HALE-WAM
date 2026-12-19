@@ -46,7 +46,7 @@ model:
       hidden_dim: 1024
       time_embed_dim: 128
       num_ode_steps: 24
-      prediction: data
+      prediction: velocity
       sde_enabled: false
       num_trajectories: 1
   world_model:

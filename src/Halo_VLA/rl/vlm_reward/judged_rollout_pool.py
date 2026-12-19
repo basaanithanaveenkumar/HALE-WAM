@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 
 import numpy as np
@@ -46,24 +47,55 @@ class JudgedRolloutPool:
         self.resize = ImageResizer(trunk.model_config.img_size)
 
     @torch.no_grad()
-    def _observe(self, tasks: list[ManipulationTask]) -> tuple[list[np.ndarray], torch.Tensor]:
+    def _observe(
+        self,
+        tasks: list[ManipulationTask],
+        history: list[list[deque[np.ndarray]]] | None = None,
+    ) -> tuple[list[np.ndarray], torch.Tensor]:
         """Camera frames and trunk features ``[n, F]`` of the running episodes."""
         frames = [task.render(self.renderer) for task in tasks]
         num_cams = max(1, int(getattr(self.trunk.model_config, "num_cameras", 1)))
-        if num_cams > 1:
-            cam_names = ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+        num_hist = max(1, int(getattr(self.trunk, "num_sample_frames", 1)))
+        cam_names = (
+            ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+            if num_cams > 1
+            else [tasks[0].camera_names[0]]
+        )
+        if num_cams > 1 or num_hist > 1:
             per_task = []
-            for task in tasks:
-                views = []
-                for cam_name in cam_names:
+            for t_idx, task in enumerate(tasks):
+                cam_imgs = []
+                for c_idx, cam_name in enumerate(cam_names):
                     self.renderer.update_scene(task.data, camera=cam_name)
-                    views.append(self.renderer.render().copy())
-                per_task.append(self.resize(views))
+                    resized = self.resize([self.renderer.render().copy()])[0]
+                    if history is not None:
+                        buf = history[t_idx][c_idx]
+                        if not buf:
+                            for _ in range(num_hist):
+                                buf.append(resized)
+                        else:
+                            buf.append(resized)
+                        cam_imgs.extend(buf)
+                    else:
+                        cam_imgs.extend([resized] * num_hist)
+                per_task.append(np.stack(cam_imgs, axis=0))
             images = torch.from_numpy(np.stack(per_task, axis=0)).to(self.device)
         else:
             images = torch.from_numpy(self.resize(frames)).to(self.device)
         states = torch.from_numpy(np.stack([task.state() for task in tasks])).to(self.device)
-        return frames, self.trunk(images, states).cpu()
+        batch_size = images.size(0)
+        chunk_size = 1 if (torch.device(self.device).type == "mps" and images.size(1) > 1) else batch_size
+        if chunk_size >= batch_size:
+            feats = self.trunk(images, states).cpu()
+        else:
+            feats_list = [
+                self.trunk(images[i : i + chunk_size], states[i : i + chunk_size]).cpu()
+                for i in range(0, batch_size, chunk_size)
+            ]
+            feats = torch.cat(feats_list, dim=0)
+        if torch.device(self.device).type == "mps":
+            torch.mps.empty_cache()
+        return frames, feats
 
     def collect(
         self,
@@ -84,7 +116,13 @@ class JudgedRolloutPool:
         steps = tasks[0].max_steps
 
         # 1. Play every episode side by side.
-        _, features = self._observe(tasks)
+        num_cams = max(1, int(getattr(self.trunk.model_config, "num_cameras", 1)))
+        num_hist = max(1, int(getattr(self.trunk, "num_sample_frames", 1)))
+        history = [
+            [deque(maxlen=num_hist) for _ in range(num_cams)]
+            for _ in range(len(tasks))
+        ]
+        _, features = self._observe(tasks, history)
         obs, actions, log_probs, lifts, looks, look_steps, qpos_steps = [], [], [], [], [], [], []
         for step in range(steps):
             qpos_steps.append([task.data.qpos.copy() for task in tasks])
@@ -101,7 +139,7 @@ class JudgedRolloutPool:
             for task, one in zip(tasks, action.numpy()):
                 task.step(one)
             lifts.append([task.progress() for task in tasks])
-            frames, features = self._observe(tasks)
+            frames, features = self._observe(tasks, history)
             if (step + 1) % self.every_steps == 0 or step == steps - 1:
                 looks.append(frames)
                 look_steps.append(step)

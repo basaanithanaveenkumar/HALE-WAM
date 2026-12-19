@@ -12,13 +12,22 @@ from Halo_VLA.config.run_config import load_vla_config
 
 def _inheritance_chain(path: Path) -> list[Path]:
     chain: list[Path] = []
-    cur: Path | None = path.resolve()
-    while cur is not None and cur.exists():
-        chain.append(cur)
+    seen: set[Path] = set()
+
+    def _walk(cur: Path) -> None:
+        cur = cur.resolve()
+        if cur in seen or not cur.exists():
+            return
+        seen.add(cur)
         raw = yaml.safe_load(cur.read_text()) or {}
-        inherits = raw.get("inherits")
-        cur = (cur.parent / inherits).resolve() if inherits else None
-    return list(reversed(chain))
+        inherits = raw.get("inherits") or raw.get("_base_")
+        bases = [inherits] if isinstance(inherits, str) else list(inherits or [])
+        for base in bases:
+            _walk(cur.parent / base)
+        chain.append(cur)
+
+    _walk(path)
+    return chain
 
 
 def main(argv: list[str] | None = None) -> None:

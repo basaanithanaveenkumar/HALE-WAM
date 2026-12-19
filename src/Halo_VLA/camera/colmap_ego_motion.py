@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import cv2
 import numpy as np
 import torch
 from hale_core.exceptions import MissingDependencyError
@@ -61,6 +60,8 @@ class ColmapEgoMotion:
         result = self._pycolmap.estimate_relative_pose(camera, pts_a, camera, pts_b)
         if result is None:
             return None
+        import cv2
+
         pose = result["cam2_from_cam1"]
         rotvec, _ = cv2.Rodrigues(np.asarray(pose.rotation.matrix(), dtype=np.float64))
         translation = np.asarray(pose.translation, dtype=np.float64)
@@ -68,6 +69,8 @@ class ColmapEgoMotion:
         return np.concatenate([direction, rotvec.reshape(3)]).astype(np.float32)
 
     def _features(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        import cv2
+
         gray = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0)
         keypoints, descriptors = self.sift.extract(gray)
         if len(keypoints) > self.max_features:

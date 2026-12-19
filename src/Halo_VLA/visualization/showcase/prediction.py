@@ -36,6 +36,7 @@ class ShowcasePrediction:
     footnote: str
     predicted_answer: str = ""
     seconds: float | None = None
+    num_cameras: int = 1
 
     @property
     def num_steps(self) -> int:

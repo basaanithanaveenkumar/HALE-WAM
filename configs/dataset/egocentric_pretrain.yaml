@@ -1,0 +1,35 @@
+# Dataset fragment: Egocentric pretraining (HF streaming)
+data:
+  dataset: egocentric
+  subset: interleave-temporal
+  template: auto
+  num_workers: 4
+  max_seq_len: 512
+  max_samples: 500
+  hf_stream:
+    robot: aloha
+    repo_id: arete-robotics/egocentric-10k-actions-sample
+    stage: pretrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 8
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false

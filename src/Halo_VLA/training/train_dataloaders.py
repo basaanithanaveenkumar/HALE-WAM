@@ -201,8 +201,6 @@ def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer:
 @TRAIN_DATALOADERS.register_module(name="simulation_bc")
 def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
     """Behavior Cloning demonstrations generated directly from MuJoCo simulation."""
-    if getattr(args, "val_fraction", 0.0) > 0:
-        raise HaloVLAConfigError("simulation_bc does not support val_fraction > 0")
     return build_simulation_bc_dataloader(
         batch_size=args.batch_size,
         tokenizer=tokenizer,
@@ -225,6 +223,8 @@ def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokeniz
             if getattr(args, "sim_predict_cameras", None)
             else None
         ),
+        task_kind=getattr(args, "sim_task", "transfer"),
+        num_tasks=getattr(args, "sim_num_tasks", 50),
         prompt_template=getattr(args, "prompt_template", "auto"),
         llm_backbone=getattr(args, "llm_backbone", None),
     )

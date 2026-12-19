@@ -45,7 +45,7 @@ model:
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24           # inference Euler integration steps
-      prediction: data            # data | velocity
+      prediction: velocity            # data | velocity
       sde_enabled: false          # true turns sampling ODE into stochastic SDE for RL
       num_trajectories: 1         # parallel candidate action chunks
   world_model:

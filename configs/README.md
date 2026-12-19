@@ -1,11 +1,14 @@
 # HALE-WAM Config Map
 
-Every YAML file under `configs/` is a **complete, self-contained config** (zero `inherits:` chains anywhere in `configs/`), organized cleanly by purpose with only `configs/base.yaml` at top level:
+Every YAML file under `configs/` is validated by Pydantic (`StrictModel`). `configs/master/` and the other standalone presets remain self-contained, while the 3-stage tier folders (`pico/`, `nano/`, `base/`, `n_omni/`, `master_exp_lfm25_350m/`) inherit shared fragments from `configs/model/`, `configs/dataset/`, and `configs/training/`:
 
 ```text
 configs/
 ├── base.yaml            # Canonical complete defaults (language_dream OFF, 9 frames @ 2fps = 4.5s, keep_last=1 best)
-├── master/              # 3-stage flagship pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-L14-448 + SLM4ALL-v1 135M, DiT 122M / Flow 60M)
+├── model/               # Reusable model architecture fragments (pico, nano, base, n_omni, master_exp_lfm25_350m)
+├── dataset/             # Reusable dataset fragments (egocentric_pretrain, simulation_bc_midtrain)
+├── training/            # Reusable training fragments (pretrain, midtrain, ppo, grpo)
+├── master/              # 3-stage flagship pipeline (kept standalone): pretrain -> midtrain -> ppo / grpo (PE-Spatial-L14-448 + SLM4ALL-v1 135M, DiT 122M / Flow 60M)
 ├── master_exp_lfm25_350m/ # Experimental non-commercial master copy using LiquidAI/LFM2.5-350M (LFM Open License)
 ├── pico/                # 3-stage smallest pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + Qwen3.5-0.8B, DiT 43.1M / Flow 21.1M)
 ├── nano/                # 3-stage compact pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + MiniCPM5-1B, DiT 20.5M / Flow 10.3M)

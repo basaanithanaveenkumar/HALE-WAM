@@ -23,6 +23,7 @@ class TrainingLogger:
     def __init__(self, args: argparse.Namespace, is_main: bool) -> None:
         self.log_every = args.log_every
         self.image_every = args.tb_image_every
+        self.tpv_diagnostics = bool(getattr(args, "tb_tpv_diagnostics", False))
         self.is_main = is_main
         self.writer = None
         if args.tensorboard_dir and is_main:
@@ -108,53 +109,49 @@ class TrainingLogger:
                 self.writer.add_scalar(f"epoch_avg/{name}", value, epoch)
 
     def epoch_tpv(self, epoch: int, model, batch: dict | None) -> None:
-        """Log ``[Input RGB | TPV XY | TPV XZ | TPV YZ]`` once per epoch to TensorBoard."""
-        if self.writer is None or model is None or batch is None:
+        """Log encoder attention maps and TPV-only diagnostics once per epoch when enabled."""
+        if not self.tpv_diagnostics or self.writer is None or model is None or batch is None:
             return
-        from Halo_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
+        from Halo_VLA.visualization.tpv_tensorboard import TpvTensorBoardLogger
 
-        panel = build_tpv_epoch_panel(model, batch)
-        if panel is not None:
-            self.writer.add_image("epoch/tpv_planes", panel, epoch, dataformats="CHW")
+        TpvTensorBoardLogger().log_epoch(self.writer, epoch, model, batch)
 
     @torch.no_grad()
-    def log_module_grad_norms(self, model: torch.nn.Module, global_step: int) -> None:
-        """Log per-module gradient L2 norms on TensorBoard (called before ``zero_grad``)."""
+    def log_module_grad_norms(
+        self, model: torch.nn.Module, global_step: int, include_histograms: bool = False
+    ) -> None:
+        """Log Holo-Plane-JEPA-style per-parameter gradient norms and optional histograms."""
         if self.writer is None or not self.is_main:
             return
-        total_sq = 0.0
-        for name, module in model.named_children():
-            sq = 0.0
-            has_grad = False
-            for param in module.parameters():
-                if param.grad is not None:
-                    has_grad = True
-                    sq += float(param.grad.detach().float().pow(2).sum().item())
-            if has_grad:
-                self.writer.add_scalar(f"grads/{name}_norm", sq ** 0.5, global_step)
-                total_sq += sq
-        self.writer.add_scalar("grads/total_norm", total_sq ** 0.5, global_step)
+        for name, param in model.named_parameters():
+            if param.grad is None:
+                continue
+            clean_name = name.replace(".", "/")
+            g = param.grad.detach().float()
+            self.writer.add_scalar(f"grad_norm/{clean_name}", float(g.norm().item()), global_step)
+            if include_histograms:
+                self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), global_step)
 
     @torch.no_grad()
-    def epoch_params(self, epoch: int, model: torch.nn.Module) -> None:
-        """Log per-module parameter L2 norms and trainable parameter counts once per epoch."""
+    def epoch_params(
+        self, epoch: int, model: torch.nn.Module, include_histograms: bool = True
+    ) -> None:
+        """Log Holo-Plane-JEPA-style per-parameter norms, stds, and weight/grad histograms."""
         if self.writer is None or not self.is_main or model is None:
             return
-        total_sq = 0.0
-        total_trainable = 0
-        for name, module in model.named_children():
-            sq = 0.0
-            trainable_count = 0
-            for param in module.parameters():
-                sq += float(param.detach().float().pow(2).sum().item())
-                if param.requires_grad:
-                    trainable_count += param.numel()
-            self.writer.add_scalar(f"params/{name}_norm", sq ** 0.5, epoch)
-            self.writer.add_scalar(f"params/{name}_trainable_m", trainable_count / 1e6, epoch)
-            total_sq += sq
-            total_trainable += trainable_count
-        self.writer.add_scalar("params/total_norm", total_sq ** 0.5, epoch)
-        self.writer.add_scalar("params/total_trainable_m", total_trainable / 1e6, epoch)
+        for name, param in model.named_parameters():
+            clean_name = name.replace(".", "/")
+            data = param.detach().float()
+            self.writer.add_scalar(f"param_norm/{clean_name}", float(data.norm().item()), epoch)
+            std_val = float(data.std(unbiased=False).item()) if data.numel() > 1 else 0.0
+            self.writer.add_scalar(f"param_std/{clean_name}", std_val, epoch)
+            if include_histograms:
+                self.writer.add_histogram(f"params/{clean_name}", data.cpu(), epoch)
+            if param.grad is not None:
+                g = param.grad.detach().float()
+                self.writer.add_scalar(f"grad_norm/{clean_name}", float(g.norm().item()), epoch)
+                if include_histograms:
+                    self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), epoch)
 
     def validation(self, epoch: int, metrics: dict[str, float]) -> None:
         logger.info("=== Epoch {} validation | {} ===", epoch,

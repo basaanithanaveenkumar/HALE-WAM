@@ -10,6 +10,7 @@ variant: halo_vla_master_pretrain
 device: null
 model:
   latent_dim: 512
+  pretrained_lora: false
   vision:
     choice: pe_spatial_base
     image_size: 224
@@ -40,13 +41,8 @@ model:
   llm:
     choice: slm4all-v1
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
-    lora_r: 16
-    lora_alpha: 32
-    lora_dropout: 0.05
-    lora_target: all
-    lora_train_embeddings: true
+    use_lora: false
+    freeze_llm: false
     gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
     attn_implementation: sdpa
   action:
@@ -66,7 +62,7 @@ model:
       mlp_ratio: 4.0
       dropout: 0.0
       num_ode_steps: 24
-      prediction: data
+      prediction: velocity
       sde_enabled: false           # pretrain: deterministic ODE (midtrain + RL switch to SDE)
       sde_sigma: 0.15              # SDE noise scale (used when sde_enabled: true)
       sde_schedule: cosine         # constant | cosine | linear_decay
@@ -77,6 +73,8 @@ model:
     choice: meanflow_dit
     targets:
     - rgb
+    - dino
+    dino_loss_weight: 1.0
     num_predict_frames: 5         # 5 frames at 2 Hz = next 2.5 s (frame_stride = dataset_fps / 2)
     context_window: 2
     ego_motion_enabled: false
@@ -103,8 +101,9 @@ train:
   batch_size: 1
   lr: 0.0001
   weight_decay: 0.01
+  ema_decay: 0.999
   grad_clip: 1.0
-  grad_accum_steps: 2
+  grad_accum_steps: 8
   action_loss_weight: 2.0
   precision: auto
   resume: null
@@ -154,17 +153,19 @@ eval:
   max_batches: null
   flow_steps: null
 logging:
-  log_every: 25
+  log_every: 50
   tensorboard_dir: outputs/experiments/master_pretrain/tb
   tb_run_name: ''
-  tb_image_every: 50
+  tb_image_every: 0
+  tb_tpv_diagnostics: false
 viz:
-  every_n_steps: 400
-  every_epoch: true
+  every_n_steps: 0
+  every_epoch: false
+  after_training: true
   quadrant: true
   rollout_model_view: true
   rollout_task: true
-  generate_text: true             # generate the model's text reply shown in visualizations
+  generate_text: true             # runs once after training finishes (after_training: true)
   max_videos: 4
   pace: 1.0
   diffusion_steps: null

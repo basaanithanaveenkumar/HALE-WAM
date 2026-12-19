@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Joint DINOv2 Latent MeanFlow, EMA Checkpoints &amp; RL World Tokens · HALE-WAM</title>
+  <meta name="description" content="Predicting future DINOv2 patch tokens directly at patch resolution inside MeanFlow DiT alongside depth, normals, and optical flow, paired with EMA (0.999) dual best checkpoints and RL world-token decoupling.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">World Model &amp; Stability · MeanFlow + EMA</p>
+    <h1>Joint DINOv2 Patch-Token MeanFlow, <em>EMA (0.999)</em> &amp; RL World Tokens</h1>
+    <p class="dek">Why predicting frozen DINOv2 patch tokens directly at patch resolution <code>[B, N_patches, 384]</code> inside MeanFlow DiT beats pixel upsampling, how <code>ModelEMA</code> saves both raw and smoothed best checkpoints, and how RL keeps world-model embeddings active without loading the DiT.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Architecture &amp; training recipe</span><span>8 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why: pixel/geometry targets miss semantic object structure</a></li>
+        <li><a href="#what">What: patch-level DINOv2 MeanFlow + EMA + RL world tokens</a></li>
+        <li><a href="#dino-flow">Joint Spatial + DINOv2 Latent Flow Matching</a></li>
+        <li><a href="#ema">ModelEMA (0.999) &amp; dual best checkpoints</a></li>
+        <li><a href="#rl-tokens">Decoupling DiT from &lt;halo_world_video&gt; in RL</a></li>
+        <li><a href="#limits">Verification &amp; honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why: low-level pixels and depth alone under-specify semantic objects</h2>
+      <p>When a world-action model trains from scratch without a pretrained video generator, pixel MSE blurs small manipulated objects (grippers, bars, stands), and raw depth/normals/optical flow describe geometry without object identity. Self-supervised vision encoders such as <b>DINOv2</b> and <b>NVIDIA RADIO</b> solve this by representing scenes as dense <b>patch-level semantic tokens</b> (<code>[B, N_patches, 384]</code> for <code>vit_small_patch14_dinov2</code>).</p>
+      <p>A naive approach would upsample <code>384</code>-channel DINOv2 features back to <code>224×224</code> pixels and stack them onto the DiT input—inflating each <code>16×16</code> DiT patch by <code>98,304</code> dimensions and breaking existing <code>6</code>-channel DiT weights. Instead, just like RADIO and DINO-WM, DINOv2 targets belong <b>directly at patch resolution</b>.</p>
+
+      <h2 id="what">What: three coordinated upgrades across Pretrain, Midtrain &amp; RL</h2>
+      <ul>
+        <li><b>Patch-level DINOv2 MeanFlow:</b> <code>DinoTargetEncoder</code> extracts frozen <code>vit_small_patch14_dinov2</code> patch tokens aligned to the DiT patch grid (<code>14×14 = 196</code> tokens of <code>384</code>-d), fused into the shared DiT blocks via <code>dino_embed</code> and <code>dino_head</code> under a joint MeanFlow JVP objective (<code>targets: [depth, normal, optical_flow, dino]</code>).</li>
+        <li><b>EMA (<code>0.999</code>) &amp; dual best checkpoints:</b> <code>ModelEMA</code> updates shadow copies of trainable parameters after each optimizer step, evaluates validation under EMA weights, and writes both <code>halo_vla_best.pt</code> (raw) and <code>halo_vla_best_ema.pt</code> (EMA).</li>
+        <li><b>RL world-token decoupling:</b> <code>TrunkConfig</code> exposes <code>use_world_model: false</code> (omitting the <code>125M</code> DiT network in PPO/GRPO) alongside <code>use_world_tokens: true</code> (preserving the <code>5</code> <code>&lt;halo_world_video&gt;</code> tokens so <code>&lt;halo_action&gt;</code> attends to latent world-model embeddings).</li>
+      </ul>
+
+      <h2 id="dino-flow">Joint Spatial + DINOv2 Latent Flow Matching</h2>
+      <p>In <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/nn/backbones/dit.py"><code>DiT</code></a> and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/models/visual_prediction/mean_flow.py"><code>MeanFlow</code></a>, spatial channels (<code>[N, C_spatial, 224, 224]</code>) and DINOv2 patch tokens (<code>[N, P, 384]</code>) share one sampled interval <code>(r, t)</code>, one forward pass through the adaLN DiT blocks, and one forward-mode <code>torch.func.jvp</code> derivative. Keeping spatial <code>patch_embed</code> at <code>6</code> channels preserves 100% compatibility with existing geometry checkpoints while supervising full <code>384</code>-d semantic dynamics.</p>
+
+      <h2 id="ema">ModelEMA (0.999) &amp; dual best checkpoints</h2>
+      <p><a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/training/model_ema.py"><code>ModelEMA</code></a> tracks every trainable parameter with bias-corrected warmup decay <code>min(0.999, (1 + k) / (10 + k))</code>. At validation time, <code>ema.apply(network)</code> temporarily swaps EMA weights into the model, and <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/training/checkpoint_manager.py"><code>CheckpointManager</code></a> atomically saves both <code>halo_vla_best.pt</code> and <code>halo_vla_best_ema.pt</code> whenever validation or epoch loss improves.</p>
+
+      <h2 id="rl-tokens">Decoupling DiT from <code>&lt;halo_world_video&gt;</code> in RL</h2>
+      <p>During pretraining and midtraining, <code>&lt;halo_action&gt;</code> always sits after <code>5</code> <code>&lt;halo_world_video&gt;</code> tokens in the causal sequence. Setting <code>use_world_model: false</code> and <code>use_world_tokens: true</code> in PPO/GRPO removes the <code>125M</code> DiT network while keeping those <code>5</code> latent world tokens in the prompt, preserving train–inference attention alignment at ~1% token overhead.</p>
+
+      <h2 id="limits">Verification &amp; honest limits</h2>
+      <p>All 8 unit test suites (<code>37/37</code> tests) pass on CPU, covering joint spatial + DINOv2 MeanFlow loss/backward/Euler sampling, <code>ModelEMA</code> dual-checkpoint saving, and RL <code>use_world_model</code>/<code>use_world_tokens</code> config resolution. Full multi-epoch DINOv2 + EMA ablations on DROID and MuJoCo simulation benchmarks remain to be measured in upcoming training runs.</p>
+    </article>
+  </div>
+</body>
+</html>

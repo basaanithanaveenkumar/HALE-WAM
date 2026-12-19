@@ -14,6 +14,7 @@ class VLAVizConfig(VLASection):
         "pace": "vis_pace",
         "diffusion_steps": "vis_diffusion_steps",
         "every_epoch": "vis_every_epoch",
+        "after_training": "vis_after_training",
         "quadrant": "vis_quadrant",
         "rollout_model_view": "vis_rollout_model_view",
         "rollout_task": "vis_rollout_task",
@@ -22,6 +23,7 @@ class VLAVizConfig(VLASection):
 
     every_n_steps: int = 10                # 0 = disabled
     every_epoch: bool = True               # render quadrant + rollout GIFs at end of every epoch
+    after_training: bool = False           # render all visualizations once when training finishes
     quadrant: bool = True
     rollout_model_view: bool = True
     rollout_task: bool = True

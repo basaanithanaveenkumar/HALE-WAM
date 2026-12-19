@@ -27,6 +27,7 @@ class CheckpointManager:
 
     PREFIX = "halo_vla_epoch"
     BEST_NAME = "halo_vla_best.pt"
+    BEST_EMA_NAME = "halo_vla_best_ema.pt"
 
     def __init__(self, directory: str | Path, keep_last: int = 1) -> None:
         self.directory = Path(directory)
@@ -60,6 +61,7 @@ class CheckpointManager:
         *,
         metric: float | None = None,
         write_epoch_ckpt: bool = True,
+        ema: Any | None = None,
     ) -> Path:
         """Write best and/or epoch checkpoint atomically and prune stale epoch files."""
         payload = {
@@ -85,6 +87,18 @@ class CheckpointManager:
                 self.best_metric,
                 epoch,
             )
+            if ema is not None:
+                best_ema_path = self.directory / self.BEST_EMA_NAME
+                ema_payload = dict(payload)
+                ema_payload["model_state_dict"] = ema.ema_state_dict(network)
+                ema_payload["ema_state_dict"] = ema.state_dict()
+                self._write_atomic(best_ema_path, ema_payload)
+                logger.info(
+                    "Saved new best EMA checkpoint -> {} (loss={:.4f}, epoch={})",
+                    best_ema_path,
+                    self.best_metric,
+                    epoch,
+                )
 
         if self.keep_last == 1 and metric is not None:
             for old in self.directory.glob(f"{self.PREFIX}*.pt"):

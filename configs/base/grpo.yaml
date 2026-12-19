@@ -1,55 +1,16 @@
-# Stage 3 (Base): Post-Training with VLM-Rewarded GRPO directly from Stage 2 Best Checkpoint
-#   - Trunk: configs/base/midtrain.yaml (PE-Spatial-B16-512 + TPVFormer + Ouro-1.4B + LoRA)
-#   - Warm-start: outputs/experiments/base_midtrain/halo_vla_best.pt (no BC warm-start stage)
-#   - Reward Judge: LiquidAI/LFM3-VL-2B in MuJoCo ALOHA simulation
-# Run: hale-wam-vlm-ppo all --config configs/base/grpo.yaml
+# Stage 3 (base): VLM-Rewarded GRPO — inherits training/grpo.yaml
 variant: halo_vla_base_grpo
-algorithm: grpo
-bc_warm_start: false
+inherits:
+- ../training/grpo.yaml
 init_from: outputs/experiments/base_midtrain/halo_vla_best.pt
 output_dir: outputs/experiments/base_grpo
-scene:
-  model_path: mujoco_menagerie/aloha/scene.xml
-task:
-  kind: transfer
-  instruction: Drive both left and right ALOHA grippers onto the opposite ends of
-    the orange bar, close both grippers to grasp it cleanly, and lift the orange bar
-    vertically above the central grey support post.
-  max_steps: 80
-  success_height: 0.06
-judge:
-  name: vlm_rating
-  model_id: lfm3_vl_2b
-  question: 'You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot
-    arm task: {instruction} Inspect the orange bar position relative to the grey support
-    post and both grippers. Rate progress with one digit 0-9: 0 = orange bar resting
-    on or fallen off the grey post, or grippers idle/far away; 3 = both grippers positioned
-    around the bar ends preparing to lift; 5 = bar clearly lifted 1-4 cm above the
-    grey post; 7 = bar held steady 5-9 cm above the grey post; 9 = both grippers holding
-    the orange bar >10 cm high in mid-air above the post. Answer ONLY with one digit
-    (0-9).'
-  every_steps: 5
-  image_size: 224
-  baseline_score: 0.4
-  progress_weight: 2.0
 trunk:
   vla_config: configs/base/midtrain.yaml
-  img_size: 224
 grpo:
   iterations: 20
-  prompts_per_iteration: 2
   group_size: 4
   epochs: 4
   batch_size: 128
-  lr: 3.0e-05
-  clip: 0.2
   kl_coef: 0.04
-  ent_coef: 0.005
-  target_kl: 0.025
-  min_log_std: -4.0
-  max_log_std: -0.5
-  max_grad_norm: 1.0
   checkpoint: outputs/experiments/base_grpo/grpo.pt
-initial_std: 0.08
 eval_episodes: 12
-tensorboard: true

@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (18)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (19)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -144,6 +144,14 @@
           <p>Plug-and-play compact encoders, 8 spatial lifters, MeanFlow, and VITA latent flows.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./dino-latent-meanflow-and-ema/">
+            <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Joint DINOv2 patch-token MeanFlow and ModelEMA dual best checkpoints" loading="lazy">
+            <div class="body">
+              <small>World Model · 8 min</small>
+              <b>Joint DINOv2 patch-token MeanFlow, EMA (0.999) &amp; RL world tokens</b>
+              Predicting [B, N_patches, 384] DINOv2 tokens directly inside MeanFlow DiT, saving raw + EMA best checkpoints, and keeping &lt;halo_world_video&gt; active in RL without DiT.
+            </div>
+          </a>
           <a class="post" href="./vision-backbones-and-lifting/">
             <img src="./vision-backbones-and-lifting/figures/encoders_and_lifting.webp" alt="Encoder parameter tradeoffs and TensorBoard lifting diagnostics" loading="lazy">
             <div class="body">

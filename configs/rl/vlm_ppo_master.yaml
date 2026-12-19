@@ -9,6 +9,8 @@ output_dir: outputs/vlm_ppo/master
 trunk:
   vla_config: configs/master/midtrain.yaml
   img_size: 224
+  use_world_model: false
+  use_world_tokens: true
 scene:
   model_path: mujoco_menagerie/aloha/scene.xml
 task:

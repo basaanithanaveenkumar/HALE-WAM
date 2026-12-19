@@ -169,6 +169,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--weight_decay", type=float, default=0.01)
     p.add_argument("--grad_clip", type=float, default=1.0)
+    p.add_argument("--ema_decay", type=float, default=0.999)
     p.add_argument(
         "--grad_accum_steps",
         type=int,
@@ -254,12 +255,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=10,
         help="Log input frame strip every N steps (0 = off; increases log size)",
     )
+    p.add_argument(
+        "--tb_tpv_diagnostics",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="Log heavy per-epoch encoder attention maps & TPV-only diagnostics to TensorBoard",
+    )
+    p.add_argument(
+        "--sim_task",
+        default="transfer",
+        choices=("transfer", "hurdle_transfer", "multi_task"),
+        help="MuJoCo simulation BC task for midtraining",
+    )
+    p.add_argument(
+        "--sim_num_tasks",
+        type=int,
+        default=50,
+        help="Number of tasks (1..100) sampled from SimTaskSuite when --sim_task multi_task",
+    )
 
     # Visualisation during training
     p.add_argument("--vis_every", type=int, default=10,
                     help="Generate vis videos every N steps (0 = disabled)")
     p.add_argument("--vis_every_epoch", default=True, action=argparse.BooleanOptionalAction,
                    help="Generate quadrant.gif, rollout_model_view.gif, rollout_task.gif at every epoch end")
+    p.add_argument("--vis_after_training", default=False, action=argparse.BooleanOptionalAction,
+                   help="Generate all visualizations once after training completes (when vis_every_epoch is off)")
     p.add_argument("--vis_quadrant", default=True, action=argparse.BooleanOptionalAction)
     p.add_argument("--vis_rollout_model_view", default=True, action=argparse.BooleanOptionalAction)
     p.add_argument("--vis_rollout_task", default=True, action=argparse.BooleanOptionalAction)

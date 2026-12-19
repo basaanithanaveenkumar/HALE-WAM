@@ -10,7 +10,8 @@ class WebDatasetSection(VLASection):
 
     ARGS = {"enabled": "webdataset", "root": "webdataset_root", "samples_per_shard": "webdataset_samples_per_shard",
             "convert_workers": "webdataset_convert_workers", "shuffle_buffer": "webdataset_shuffle_buffer",
-            "overwrite": "webdataset_overwrite"}
+            "overwrite": "webdataset_overwrite", "hf_cache": "webdataset_hf_cache",
+            "hf_repo_id": "webdataset_hf_repo"}
 
     enabled: bool = False
     root: str = "data/webdataset"
@@ -18,3 +19,5 @@ class WebDatasetSection(VLASection):
     convert_workers: int = 0
     shuffle_buffer: int = 1000
     overwrite: bool = False
+    hf_cache: bool = True
+    hf_repo_id: str | None = "basaanithanaveenkumar/hale-wam-wds-cache"

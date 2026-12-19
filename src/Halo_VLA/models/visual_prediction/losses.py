@@ -53,6 +53,7 @@ def make_dit_config(
     base_config: Any,
     in_channels: int,
     out_channels: Optional[int] = None,
+    dino_dim: int = 0,
 ) -> SimpleNamespace:
     """Config namespace for a :class:`DiT`, filling in defaults for missing ``dit_*`` fields.
 
@@ -60,12 +61,14 @@ def make_dit_config(
         base_config: usually a ``HaloVLMConfig``.
         in_channels: input channels (3 for RGB).
         out_channels: output channels; ``in_channels`` when ``None``.
+        dino_dim: optional DINOv2 patch-token dimension (0 disables latent DINO branch).
     """
     if out_channels is None:
         out_channels = in_channels
     return SimpleNamespace(
         dit_in_channels=in_channels,
         dit_out_channels=out_channels,
+        dit_dino_dim=dino_dim,
         dit_patch_size=getattr(base_config, "dit_patch_size", getattr(base_config, "patch_size", 4)),
         dit_hidden_size=getattr(base_config, "dit_hidden_size", getattr(base_config, "emb_dim", 768)),
         dit_depth=getattr(base_config, "dit_depth", 12),

@@ -19,6 +19,7 @@ from Halo_VLA.training.ddp_session import DDPSession
 from Halo_VLA.training.dual_system_step import DualSystemTrainingStep
 from Halo_VLA.training.epoch_runner import EpochRunner, EpochRunnerConfig
 from Halo_VLA.training.evaluator import VLAEvaluator
+from Halo_VLA.training.model_ema import ModelEMA
 from Halo_VLA.training.model_factory import ModelFactory
 from Halo_VLA.training.train_dataloaders import build_train_dataloader
 from Halo_VLA.training.training_logger import TrainingLogger
@@ -56,14 +57,48 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
     tokenizer = train_loader.dataset.tokenizer
     val_loader = None
     if args.val_fraction > 0:
-        train_loader, val_loader = split_validation(
-            train_loader, args.val_fraction, seed=args.val_seed
-        )
-        logger.info(
-            "validation split: {} train / {} val samples",
-            len(train_loader.dataset),
-            len(val_loader.dataset),
-        )
+        if args.dataset == "simulation_bc":
+            from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
+
+            val_samples = max(1, int((args.max_samples or 100) * args.val_fraction))
+            val_loader = build_simulation_bc_dataloader(
+                batch_size=args.batch_size,
+                tokenizer=tokenizer,
+                img_size=config.img_size,
+                max_seq_len=args.max_seq_len,
+                action_dim=args.action_dim,
+                state_dim=args.state_dim,
+                num_sample_frames=args.moma_num_frames,
+                num_predict_frames=args.num_predict_frames,
+                frame_stride=args.moma_frame_stride,
+                action_horizon=args.action_chunk_size,
+                max_samples=val_samples,
+                action_tokens=args.action_decoding != "flow",
+                action_token_bins=args.action_token_bins,
+                action_token_steps=args.action_token_steps or args.action_chunk_size,
+                camera_source=getattr(args, "camera_source", "auto"),
+                cameras=tuple(getattr(args, "sim_cameras", ("overhead_cam",))),
+                predict_cameras=(
+                    tuple(args.sim_predict_cameras)
+                    if getattr(args, "sim_predict_cameras", None)
+                    else None
+                ),
+                task_kind=getattr(args, "sim_task", "transfer"),
+                num_tasks=getattr(args, "sim_num_tasks", 50),
+                seed=args.val_seed + 10000,
+                prompt_template=getattr(args, "prompt_template", "auto"),
+                llm_backbone=getattr(args, "llm_backbone", None),
+            )
+            logger.info("validation split: simulation_bc disjoint seed={} ({} val samples)", args.val_seed + 10000, val_samples)
+        else:
+            train_loader, val_loader = split_validation(
+                train_loader, args.val_fraction, seed=args.val_seed
+            )
+            logger.info(
+                "validation split: {} train / {} val samples",
+                len(train_loader.dataset),
+                len(val_loader.dataset),
+            )
     train_loader = WebDatasetCliOptions.prepare_loader(train_loader, args)
     train_loader = session.shard_loader(train_loader, shuffle=True)
     logger.info(
@@ -146,7 +181,13 @@ def train_lean(args: argparse.Namespace) -> None:
         session.world_size,
         args.batch_size * accumulate_steps * session.world_size,
     )
-    optimizer = AdamW(trainable_params, lr=args.lr, weight_decay=args.weight_decay)
+    decay_params = [p for p in trainable_params if p.ndim >= 2]
+    no_decay_params = [p for p in trainable_params if p.ndim < 2]
+    param_groups = [
+        {"params": decay_params, "weight_decay": args.weight_decay},
+        {"params": no_decay_params, "weight_decay": 0.0},
+    ]
+    optimizer = AdamW(param_groups, lr=args.lr)
     updates_per_epoch = math.ceil(len(train_loader) / accumulate_steps)
     scheduler = CosineAnnealingLR(optimizer, T_max=max(1, args.epochs * updates_per_epoch))
     scaler = GradScaler(device.type, enabled=use_scaler)
@@ -170,6 +211,9 @@ def train_lean(args: argparse.Namespace) -> None:
 
         WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
 
+    ema_decay = float(getattr(args, "ema_decay", 0.999))
+    ema = ModelEMA(network, decay=ema_decay) if ema_decay > 0.0 else None
+
     step_module = _build_step_module(args, config, device, model, dual, global_step)
     train_step = session.wrap(step_module, find_unused_parameters=True)
     records = TrainingLogger(args, session.is_main)
@@ -177,10 +221,14 @@ def train_lean(args: argparse.Namespace) -> None:
 
     model.train()
     saved_at_step = global_step
-    epoch_viz = EpochVisualizer(generate_text=getattr(args, "vis_generate_text", True))
+    epoch_viz = EpochVisualizer(
+        generate_text=getattr(args, "vis_generate_text", True),
+        sim_task=getattr(args, "sim_task", "transfer"),
+        sim_num_tasks=getattr(args, "sim_num_tasks", 50),
+    )
     stage_label = _stage_label(args)
     if (
-        getattr(args, "vis_every_epoch", True)
+        (getattr(args, "vis_every_epoch", True) or getattr(args, "vis_after_training", False))
         and getattr(args, "vis_rollout_task", True)
         and session.is_main
         and dual is None
@@ -221,6 +269,7 @@ def train_lean(args: argparse.Namespace) -> None:
             scheduler=scheduler,
             scaler=scaler,
             tokenizer=tokenizer,
+            ema=ema,
         )
         if getattr(args, "vis_every_epoch", True) and session.is_main:
             records.epoch_params(epoch, network)
@@ -246,9 +295,13 @@ def train_lean(args: argparse.Namespace) -> None:
         epoch_metric = epoch_averages["total"]
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:
-                val_metrics = evaluator.run(
-                    step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
-                )
+                from contextlib import nullcontext
+
+                eval_ctx = ema.apply(network) if ema is not None else nullcontext()
+                with eval_ctx:
+                    val_metrics = evaluator.run(
+                        step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
+                    )
                 records.validation(epoch, val_metrics)
                 if isinstance(val_metrics, dict) and "total" in val_metrics:
                     epoch_metric = float(val_metrics["total"])
@@ -268,9 +321,35 @@ def train_lean(args: argparse.Namespace) -> None:
                 scaler,
                 metric=epoch_metric,
                 write_epoch_ckpt=(is_checkpoint_due or epoch == args.epochs),
+                ema=ema,
             )
         if is_checkpoint_due:
             saved_at_step = global_step
+
+    if getattr(args, "vis_after_training", False) and not getattr(args, "vis_every_epoch", True) and session.is_main:
+        if last_batch is None:
+            last_batch = next(iter(train_loader), None)
+        if last_batch is not None:
+            records.epoch_params(args.epochs, network)
+            if dual is None:
+                records.epoch_tpv(args.epochs, model, last_batch)
+            epoch_viz.render_epoch(
+                checkpoints.directory,
+                args.epochs,
+                global_step,
+                model=model if dual is None else None,
+                tokenizer=tokenizer,
+                batch=last_batch,
+                device=device,
+                pace=args.vis_pace,
+                diffusion_steps=args.vis_diffusion_steps,
+                quadrant=getattr(args, "vis_quadrant", True),
+                rollout_model_view=getattr(args, "vis_rollout_model_view", True),
+                rollout_task=getattr(args, "vis_rollout_task", True),
+                amp_dtype=amp_dtype,
+                stage_label=stage_label,
+                dataset=dataset_label,
+            )
 
     logger.info("Training complete.")
     records.close()

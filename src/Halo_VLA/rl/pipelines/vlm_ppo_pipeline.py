@@ -16,8 +16,8 @@ from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
 from Halo_VLA.rl.bc.demo_collector import DemoCollector
 from Halo_VLA.rl.bc.trunk_pretrainer import TrunkPretrainer
 from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
-from Halo_VLA.rl.policy.actor import Actor
 from Halo_VLA.rl.policy.critic import Critic
+from Halo_VLA.rl.policy.flow_actor import FlowActor
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 from Halo_VLA.rl.policy.image_resizer import ImageResizer
 from Halo_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
@@ -79,8 +79,8 @@ class VlmPpoPipeline:
         task = self.new_task()
         return task.state_dim, task.act_dim
 
-    def new_policy(self) -> tuple[HaleTrunk, Actor]:
-        """An untrained trunk (pico or full tier ``vla_config``) and actor sized to the task."""
+    def new_policy(self) -> tuple[HaleTrunk, FlowActor]:
+        """An untrained trunk (pico or full tier ``vla_config``) and flow-matching actor sized to the task."""
         cfg = self.config
         state_dim, act_dim = self._task_dims
         if cfg.trunk.vla_config:
@@ -91,7 +91,7 @@ class VlmPpoPipeline:
             ).encode(cfg.task.instruction)
             trunk = HaleTrunk(cfg.trunk, state_dim, prompt)
         self._apply_sim_calibration(trunk)
-        return trunk, Actor(trunk.feature_dim, act_dim, cfg.initial_std)
+        return trunk, FlowActor(trunk, act_dim, cfg.initial_std)
 
     def _apply_sim_calibration(self, trunk: HaleTrunk) -> None:
         """Pass the MuJoCo camera intrinsics and cam_to_ego extrinsics into ``trunk``."""
@@ -130,7 +130,7 @@ class VlmPpoPipeline:
             torch.stack(extrinsics_list, dim=0),
         )
 
-    def load_policy(self) -> tuple[HaleTrunk, Actor]:
+    def load_policy(self) -> tuple[HaleTrunk, FlowActor]:
         """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""
         trunk, actor = self.new_policy()
         if self.config.init_from:
@@ -146,6 +146,8 @@ class VlmPpoPipeline:
         elif not self.config.init_from or not Path(self.config.init_from).is_file():
             logger.info("initializing RL policy directly without Behavior Cloning warm-start")
         trunk.to(self.device).eval().requires_grad_(False)
+        # Keep the trunk frozen, but make the entire FlowActor (midtrain weights + adapters) trainable.
+        actor.restore_trainable_adapters(pretrained_lora=False)
         return trunk, actor.to(self.device).eval()
 
     def pretrain(self) -> float:
@@ -155,7 +157,7 @@ class VlmPpoPipeline:
         resize = ImageResizer(cfg.trunk.img_size)
         demos = DemoCollector(self.new_task(), resize, cfg.pretrain).collect()
         trunk, actor = self.new_policy()
-        log_module_parameters(trunk, model_name="HaleTrunk (BC pretrain)", logger_fn=logger)
+        log_module_parameters(trunk.vlm, model_name="HaloVLM (BC pretrain)", logger_fn=logger)
         log_module_parameters(actor, model_name="Actor (BC pretrain)", logger_fn=logger)
         error = TrunkPretrainer(cfg.pretrain, self.device).train(trunk, actor, demos)
         TrunkCheckpoint.save(cfg.pretrain.checkpoint, trunk, actor)
@@ -193,7 +195,7 @@ class VlmPpoPipeline:
         actor = actor.cpu()
         torch.manual_seed(cfg.grpo.seed if cfg.algorithm == "grpo" else cfg.ppo.seed)
         critic = Critic(trunk.feature_dim)
-        log_module_parameters(trunk, model_name="HaleTrunk (frozen RL)", logger_fn=logger)
+        log_module_parameters(trunk.vlm, model_name="HaloVLM (RL)", logger_fn=logger)
         log_module_parameters(actor, model_name=f"Actor ({cfg.algorithm.upper()})", logger_fn=logger)
         if cfg.algorithm == "ppo":
             log_module_parameters(critic, model_name="Critic (PPO)", logger_fn=logger)
