@@ -12,6 +12,7 @@ from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 from Halo_VLA.nn.blocks.heads.latent_spatial_prior import LatentSpatialPrior
 from Halo_VLA.nn.blocks.heads.lm_head import LMHead
 from Halo_VLA.nn.blocks.heads.modality_pixel_head import ModalityPixelHead
+from Halo_VLA.nn.blocks.heads.multi_camera_ego_motion_head import MultiCameraEgoMotionHead
 from Halo_VLA.nn.blocks.heads.repa_projector import RepaProjector
 from Halo_VLA.nn.blocks.heads.state_encoder import StateEncoder
 from Halo_VLA.nn.blocks.lifting.spatial_lifter import SpatialLifter
@@ -37,6 +38,7 @@ for _name, _cls in (
     ("state_encoder", StateEncoder),
     ("lm_head", LMHead),
     ("ego_motion_head", EgoMotionHead),
+    ("multi_camera_ego_motion_head", MultiCameraEgoMotionHead),
     ("conv_patch_decoder", ConvPatchDecoder),
     ("dino_latent_pixel_decoder", DinoLatentPixelDecoder),
     ("repa_projector", RepaProjector),
@@ -61,6 +63,7 @@ __all__ = [
     "LatentSpatialPrior",
     "MoTBlock",
     "ModalityPixelHead",
+    "MultiCameraEgoMotionHead",
     "QFormerLayer",
     "RepaProjector",
     "SpatialContextCrossAttention",

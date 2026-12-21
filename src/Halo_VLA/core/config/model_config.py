@@ -232,6 +232,9 @@ class HaloVLMConfig:
     dino_precompute: bool = False        # true: precompute DINOv2 targets on disk & release GPU encoder before training
     ego_motion_enabled: bool = False      # 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_loss_weight: float = 0.5
+    ego_motion_condition_dit: bool = False  # inject predicted 6-DoF ego-motion into DiT frame_conditions
+    ego_motion_all_cameras: bool = False    # predict 6-DoF ego-motion for all input camera variants
+    ego_motion_num_cameras: int = 3         # number of camera variants for MultiCameraEgoMotionHead
     world_model_num_depth_hypotheses: int = 1  # N candidate future depth rollouts paired with N trajectories
     depth_action_consistency_enabled: bool = True  # geometric depth-action alignment enabled by default
     depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid

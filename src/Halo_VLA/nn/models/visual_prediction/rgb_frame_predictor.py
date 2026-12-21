@@ -31,7 +31,9 @@ from Halo_VLA.nn.blocks.heads import (
     DinoLatentPixelDecoder,
     EgoMotionHead,
     LatentSpatialPrior,
+    MultiCameraEgoMotionHead,
 )
+from Halo_VLA.nn.layers.embeddings.ego_motion_embedder import EgoMotionEmbedder
 from Halo_VLA.nn.models.backbones import DiT
 from Halo_VLA.nn.models.visual_prediction.dino_target_encoder import DinoTargetEncoder
 from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import (
@@ -151,9 +153,26 @@ class RGBFramePredictor(nn.Module):
 
         self.ego_motion_enabled = bool(getattr(config, "ego_motion_enabled", False))
         self.ego_motion_loss_weight = getattr(config, "ego_motion_loss_weight", 0.5)
+        self.ego_motion_condition_dit = bool(getattr(config, "ego_motion_condition_dit", False))
+        self.ego_motion_all_cameras = bool(getattr(config, "ego_motion_all_cameras", False))
+        self.ego_motion_num_cameras = int(getattr(config, "ego_motion_num_cameras", 3))
         self.ego_motion_head: EgoMotionHead | None = (
             EgoMotionHead(context_dim, hidden_dim=max(128, context_dim // 2))
             if self.ego_motion_enabled
+            else None
+        )
+        self.ego_motion_embedder: EgoMotionEmbedder | None = (
+            EgoMotionEmbedder(6, context_dim, hidden_dim=max(128, context_dim // 2))
+            if self.ego_motion_enabled and self.ego_motion_condition_dit
+            else None
+        )
+        self.all_camera_ego_motion_head: MultiCameraEgoMotionHead | None = (
+            MultiCameraEgoMotionHead(
+                context_dim,
+                num_cameras=self.ego_motion_num_cameras,
+                hidden_dim=max(128, context_dim // 2),
+            )
+            if self.ego_motion_enabled and self.ego_motion_all_cameras
             else None
         )
 
@@ -646,6 +665,7 @@ class RGBFramePredictor(nn.Module):
         geometry_valid: torch.Tensor | None = None,
         future_optical_flow: torch.Tensor | None = None,
         future_ego_motion: torch.Tensor | None = None,
+        future_all_camera_ego_motion: torch.Tensor | None = None,
         future_dino_targets: torch.Tensor | None = None,
         future_depth_residual: torch.Tensor | None = None,
         present_frame: torch.Tensor | None = None,
@@ -705,6 +725,12 @@ class RGBFramePredictor(nn.Module):
             per_frame_contexts=per_frame_contexts,
             cfg_drop_mask=cfg_drop_mask,
         )
+        raw_frame_conditions = frame_conditions
+        pred_ego_flat: torch.Tensor | None = None
+        if self.ego_motion_head is not None and self.ego_motion_embedder is not None:
+            pred_ego_flat = self.ego_motion_head(raw_frame_conditions)
+            ego_emb = self.ego_motion_embedder(pred_ego_flat).to(dtype=frame_conditions.dtype)
+            frame_conditions = frame_conditions + ego_emb
         context_tokens = self._build_spatial_action_tokens(
             text_emb,
             frame_count,
@@ -844,13 +870,33 @@ class RGBFramePredictor(nn.Module):
 
         ego_total = torch.tensor(0.0, device=device)
         if self.ego_motion_head is not None:
-            pred_ego = self.ego_motion_head(frame_conditions).view(batch_size, frame_count, 6)
+            if pred_ego_flat is None:
+                pred_ego_flat = self.ego_motion_head(raw_frame_conditions)
+            pred_ego = pred_ego_flat.view(batch_size, frame_count, 6)
             metrics["ego_motion_pred"] = pred_ego
             if future_ego_motion is not None:
                 ego_total = F.smooth_l1_loss(
                     pred_ego, future_ego_motion[:, :frame_count].float(), beta=0.05
                 )
                 metrics["loss_ego_motion"] = ego_total
+        if self.all_camera_ego_motion_head is not None:
+            pred_all_cam = (
+                self.all_camera_ego_motion_head(raw_frame_conditions)
+                .view(batch_size, frame_count, self.ego_motion_num_cameras, 6)
+                .permute(0, 2, 1, 3)
+            )
+            metrics["all_camera_ego_motion_pred"] = pred_all_cam
+            if future_all_camera_ego_motion is not None:
+                tgt_all = future_all_camera_ego_motion.float()
+                n_cam = min(pred_all_cam.size(1), tgt_all.size(1))
+                n_fr = min(pred_all_cam.size(2), tgt_all.size(2))
+                all_cam_loss = F.smooth_l1_loss(
+                    pred_all_cam[:, :n_cam, :n_fr],
+                    tgt_all[:, :n_cam, :n_fr],
+                    beta=0.05,
+                )
+                metrics["loss_all_camera_ego_motion"] = all_cam_loss
+                ego_total = ego_total + all_cam_loss
 
         instant_2d = instant_mask.view(batch_size, frame_count)
         r_2d = flow_out["r"].view(batch_size, frame_count)
@@ -1209,6 +1255,15 @@ class RGBFramePredictor(nn.Module):
                 .clone()
             )
             result["ego_motion"] = ego
+        if self.all_camera_ego_motion_head is not None:
+            all_cam_ego = (
+                self.all_camera_ego_motion_head(cond)
+                .view(batch_size, 1, frame_count, self.ego_motion_num_cameras, 6)
+                .permute(0, 1, 3, 2, 4)
+                .expand(batch_size, n_hypotheses, self.ego_motion_num_cameras, frame_count, 6)
+                .clone()
+            )
+            result["all_camera_ego_motion"] = all_cam_ego
         return result
 
 

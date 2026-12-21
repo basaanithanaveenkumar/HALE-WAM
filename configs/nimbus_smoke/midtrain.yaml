@@ -56,6 +56,11 @@ model:
     context_window: 3
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
+    # Optional explicit 6-DoF ego-motion AdaLN residual injection into DiT (disabled by default)
+    # ego_motion_condition_dit: false
+    # Optional 6-DoF ego-motion prediction for all input camera variants (disabled by default)
+    # ego_motion_all_cameras: false
+    # ego_motion_num_cameras: 3
     geometry_loss_weight: 3.0
     depth_loss_weight: 3.0
     depth_temporal_weight: 0.5
