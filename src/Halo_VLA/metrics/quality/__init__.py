@@ -1,0 +1,29 @@
+"""Quality metrics for HALE-WAM, registered in ``Halo_VLA.core.registry.METRICS``."""
+
+from Halo_VLA.core.registry import METRICS
+from Halo_VLA.metrics.quality.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
+from Halo_VLA.metrics.quality.action_l1_metric import ActionL1Metric
+from Halo_VLA.metrics.quality.action_mse_metric import ActionMSEMetric
+from Halo_VLA.metrics.quality.boundary_f1 import BoundaryF1
+from Halo_VLA.metrics.quality.geometry_errors import GeometryErrors
+from Halo_VLA.metrics.quality.trajectory_smoothness_metric import TrajectorySmoothnessMetric
+
+for _name, _cls in (
+    ("action_l1", ActionL1Metric),
+    ("action_mse", ActionMSEMetric),
+    ("action_chunk_accuracy", ActionChunkAccuracyMetric),
+    ("trajectory_smoothness", TrajectorySmoothnessMetric),
+    ("boundary_f1", BoundaryF1),
+    ("geometry_errors", GeometryErrors),
+):
+    if _name not in METRICS:
+        METRICS.add(_name, _cls)
+
+__all__ = [
+    "ActionChunkAccuracyMetric",
+    "ActionL1Metric",
+    "ActionMSEMetric",
+    "BoundaryF1",
+    "GeometryErrors",
+    "TrajectorySmoothnessMetric",
+]

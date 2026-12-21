@@ -22,7 +22,7 @@ class GpuUtilizationMonitor:
     Designed for smoke-test diagnostics before launching multi-hour training runs: detects where
     GPU compute drops below ``gap_threshold_pct`` (e.g., dataloader CPU stalls, H2D bottlenecks,
     synchronous evaluation/visualization, or MuJoCo/VLM-judge CPU waits) and prints a formatted
-    table matching :func:`Halo_VLA.utils.param_count.log_module_parameters`.
+    table matching :func:`Halo_VLA.metrics.diagnostics.param_count.log_module_parameters`.
     """
 
     def __init__(

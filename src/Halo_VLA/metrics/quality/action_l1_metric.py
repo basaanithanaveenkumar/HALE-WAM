@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 import torch
 from torch import Tensor
 
 from Halo_VLA.core.base_metric import RoboticsMetricBase
-from .common import _apply_mask
+from Halo_VLA.metrics.quality.action_stats import _apply_mask
 
 
 class ActionL1Metric(RoboticsMetricBase):
@@ -47,7 +45,7 @@ class ActionL1Metric(RoboticsMetricBase):
         self,
         pred: Tensor,           # [B, T, action_dim]
         target: Tensor,         # [B, T, action_dim]
-        mask: Optional[Tensor] = None,  # [B, T] - True where timestep is valid
+        mask: Tensor | None = None,  # [B, T] - True where timestep is valid
     ) -> None:
         err = (pred - target).abs().detach().cpu()  # [B, T, D]
 

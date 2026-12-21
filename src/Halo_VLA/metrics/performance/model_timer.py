@@ -12,7 +12,7 @@ from Halo_VLA.training.training_step import HaloVLATrainingStep
 
 
 class ModelTimer:
-    """Builds the operations a :class:`~Halo_VLA.benchmark.latency_meter.LatencyMeter` times.
+    """Builds the operations a :class:`~Halo_VLA.metrics.performance.latency_meter.LatencyMeter` times.
 
     Args:
         model: the model, already on ``device``.

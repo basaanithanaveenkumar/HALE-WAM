@@ -8,7 +8,12 @@ import torch
 import torch.nn as nn
 from hale_core.registry import NamedRegistry
 
-from Halo_VLA.profiling.stubs import StubActionDecoder, StubDecoderTransformer, StubHaloVLA, StubViT
+from Halo_VLA.metrics.performance.stubs import (
+    StubActionDecoder,
+    StubDecoderTransformer,
+    StubHaloVLA,
+    StubViT,
+)
 
 #: ``--component`` name -> builder; add a component by registering a function here.
 PROFILE_COMPONENTS = NamedRegistry("profile component")
@@ -79,8 +84,8 @@ def _build_vla(b: ProfileComponentBuilder):
 def _build_vla_inference(b: ProfileComponentBuilder):
     """Profile small real HaloVLM inference path without training losses or consistency."""
     from Halo_VLA.core.config import HaloVLMConfig
+    from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
     from Halo_VLA.models.halo_vla import HaloVLM
-    from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper
 
     cfg = HaloVLMConfig(
         emb_dim=b.emb_dim,

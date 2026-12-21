@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from torch import Tensor
 
 from Halo_VLA.core.base_metric import RoboticsMetricBase
@@ -39,7 +37,7 @@ class TrajectorySmoothnessMetric(RoboticsMetricBase):
     def update(
         self,
         pred: Tensor,                   # [B, T, action_dim]
-        target: Optional[Tensor] = None,  # [B, T, action_dim]
+        target: Tensor | None = None,  # [B, T, action_dim]
     ) -> None:
         if pred.shape[1] < 3:
             return  # need at least 3 timesteps for second-order diff

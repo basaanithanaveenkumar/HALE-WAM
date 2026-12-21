@@ -240,7 +240,7 @@ def test_halo_vlm_with_native_vlm_and_dit_context_bridge(monkeypatch) -> None:
     )
     model = HaloVLM(cfg)
     assert model.vlm is not None and model.spatial_lifter is None
-    from Halo_VLA.utils.param_count import log_module_parameters
+    from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
     stats = log_module_parameters(model, model_name="HaloVLM")
     assert {"vlm.vision_encoder", "vlm.projector", "vlm.llm_backbone"}.issubset(stats.keys())

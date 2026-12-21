@@ -11,8 +11,8 @@ import torch
 from hale_core.profiling import ModelProfiler
 from loguru import logger
 
-from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper
-from Halo_VLA.profiling.profile_component_builder import ProfileComponentBuilder
+from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
+from Halo_VLA.metrics.performance.profile_component_builder import ProfileComponentBuilder
 from Halo_VLA.utils import log_module_parameters
 
 

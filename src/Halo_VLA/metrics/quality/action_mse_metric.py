@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Optional
 
 import torch
 from torch import Tensor
 
 from Halo_VLA.core.base_metric import RoboticsMetricBase
-from .common import _apply_mask
+from Halo_VLA.metrics.quality.action_stats import _apply_mask
 
 
 class ActionMSEMetric(RoboticsMetricBase):
@@ -40,7 +39,7 @@ class ActionMSEMetric(RoboticsMetricBase):
         self,
         pred: Tensor,                   # [B, T, action_dim]
         target: Tensor,                 # [B, T, action_dim]
-        mask: Optional[Tensor] = None,  # [B, T]
+        mask: Tensor | None = None,  # [B, T]
     ) -> None:
         sq_err = ((pred - target) ** 2).detach().cpu()  # [B, T, D]
         flat = _apply_mask(sq_err, mask)                 # [N_valid, D]

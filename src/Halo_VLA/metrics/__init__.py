@@ -1,12 +1,24 @@
-"""Action metrics used in validation. Each follows ``reset`` / ``update`` / ``compute``."""
+"""HALE-WAM metrics: quality, diagnostics, and performance."""
 
-from .action import ActionChunkAccuracyMetric, ActionL1Metric, ActionMSEMetric, TrajectorySmoothnessMetric
 from Halo_VLA.core.base_metric import RoboticsMetricBase
+from Halo_VLA.metrics.diagnostics import count_parameters, log_module_parameters
+from Halo_VLA.metrics.quality import (
+    ActionChunkAccuracyMetric,
+    ActionL1Metric,
+    ActionMSEMetric,
+    BoundaryF1,
+    GeometryErrors,
+    TrajectorySmoothnessMetric,
+)
 
 __all__ = [
     "ActionChunkAccuracyMetric",
     "ActionL1Metric",
     "ActionMSEMetric",
+    "BoundaryF1",
+    "GeometryErrors",
     "RoboticsMetricBase",
     "TrajectorySmoothnessMetric",
+    "count_parameters",
+    "log_module_parameters",
 ]

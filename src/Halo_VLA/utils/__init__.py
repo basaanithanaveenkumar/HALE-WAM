@@ -1,3 +1,3 @@
-from Halo_VLA.utils.param_count import count_parameters, log_module_parameters
+"""Remaining utility modules pending Waves 8–9 migration."""
 
-__all__ = ["count_parameters", "log_module_parameters"]
+__all__: list[str] = []

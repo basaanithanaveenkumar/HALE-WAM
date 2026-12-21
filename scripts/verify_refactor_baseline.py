@@ -133,12 +133,12 @@ def _capture_halo_vlm(state_dict: dict[str, torch.Tensor] | None = None) -> dict
 
 def _capture_metrics() -> dict[str, Any]:
     """Capture action and geometry metric outputs on fixed tensors."""
-    from Halo_VLA.metrics.action.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
-    from Halo_VLA.metrics.action.action_l1_metric import ActionL1Metric
-    from Halo_VLA.metrics.action.action_mse_metric import ActionMSEMetric
-    from Halo_VLA.metrics.action.trajectory_smoothness_metric import TrajectorySmoothnessMetric
-    from Halo_VLA.metrics.geometry.boundary_f1 import BoundaryF1
-    from Halo_VLA.metrics.geometry.geometry_errors import GeometryErrors
+    from Halo_VLA.metrics.quality.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
+    from Halo_VLA.metrics.quality.action_l1_metric import ActionL1Metric
+    from Halo_VLA.metrics.quality.action_mse_metric import ActionMSEMetric
+    from Halo_VLA.metrics.quality.trajectory_smoothness_metric import TrajectorySmoothnessMetric
+    from Halo_VLA.metrics.quality.boundary_f1 import BoundaryF1
+    from Halo_VLA.metrics.quality.geometry_errors import GeometryErrors
 
     torch.manual_seed(42)
     pred_actions = torch.randn(2, 8, 14)

@@ -8,7 +8,7 @@ import numpy as np
 
 from Halo_VLA.data_gen.benchmark.sim_depth_scenes import SimDepthFrame
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.metrics.geometry import BoundaryF1, GeometryErrors
+from Halo_VLA.metrics.quality import BoundaryF1, GeometryErrors
 
 
 class TeacherBenchmark:
