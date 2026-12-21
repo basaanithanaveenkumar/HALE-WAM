@@ -14,6 +14,7 @@ from .droid_config import DroidConfig
 from .hf_stream_config import HFStreamConfig
 from .language_config import LanguageConfig
 from .moma_config import MomaConfig
+from .temporal_curriculum_config import TemporalCurriculumConfig
 from .web_dataset_section import WebDatasetSection
 
 
@@ -82,6 +83,7 @@ class VLADataConfig(VLASection):
     moma: MomaConfig = Field(default_factory=MomaConfig)
     language: LanguageConfig = Field(default_factory=LanguageConfig)
     camera: CameraDataConfig = Field(default_factory=CameraDataConfig)
+    temporal_curriculum: TemporalCurriculumConfig = Field(default_factory=TemporalCurriculumConfig)
     webdataset: WebDatasetSection = Field(default_factory=WebDatasetSection)
 
     @model_validator(mode="after")

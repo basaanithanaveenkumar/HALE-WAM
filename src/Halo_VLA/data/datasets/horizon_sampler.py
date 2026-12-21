@@ -93,6 +93,22 @@ class HorizonWindowSampler:
             hist_step = self.pred_frame_step
         return [clamp(t - self.round_half_up((n - 1 - j) * hist_step)) for j in range(n)]
 
+    def with_dt(
+        self, dt_seconds: float, num_predict_frames: int | None = None
+    ) -> HorizonWindowSampler:
+        """Return a new sampler with frame spacing ``dt_seconds`` and optional frame count."""
+        frames = int(num_predict_frames) if num_predict_frames is not None else self.num_predict_frames
+        return HorizonWindowSampler(
+            fps=self.fps,
+            prediction_horizon_seconds=float(dt_seconds) * max(1, frames),
+            history_horizon_seconds=self.history_horizon_seconds,
+            stride_horizon_seconds=self.stride_horizon_seconds,
+            num_sample_frames=self.num_sample_frames,
+            num_predict_frames=frames,
+            action_horizon=self.action_horizon,
+            fallback_frame_stride=self.fallback_frame_stride,
+        )
+
     def future_indices(self, t: int, length: int, num_frames: int | None = None) -> list[int]:
         """Return clamped future frame indices spanning ``(t, t + prediction_horizon_seconds]``."""
         p = max(1, num_frames if num_frames is not None else self.num_predict_frames)
