@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 from PIL import Image
 
-from Halo_VLA.dataloader.language_dataset import (
+from Halo_VLA.data.datasets.language_dataset import (
     LanguageDatasetConfig,
     LanguageSampleBuilder,
 )

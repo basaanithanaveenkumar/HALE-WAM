@@ -15,7 +15,7 @@ import torch
 from loguru import logger
 
 from Halo_VLA.cli.step_compare import parse_steps
-from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
+from Halo_VLA.data.datasets.droid_dataset import build_droid_dataloader
 from Halo_VLA.core.device import resolve_device
 from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets

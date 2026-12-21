@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.data_gen.geometry_encoding import depth_to_display
+from Halo_VLA.data.generation.geometry_encoding import depth_to_display
 
 
 def _uses_joint_dino(predictor) -> bool:

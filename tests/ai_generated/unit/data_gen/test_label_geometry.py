@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from Halo_VLA.data_gen.geometry import DepthNormalEstimator, EdgePreservingDownsampler
-from Halo_VLA.data_gen.teachers import GeometryLabels, GeometryTeacher, TiledGeometryTeacher
+from Halo_VLA.data.generation.geometry import DepthNormalEstimator, EdgePreservingDownsampler
+from Halo_VLA.data.generation.teachers import GeometryLabels, GeometryTeacher, TiledGeometryTeacher
 
 FOCAL = 40.0
 

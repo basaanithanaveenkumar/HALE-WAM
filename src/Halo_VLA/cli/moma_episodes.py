@@ -8,7 +8,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from Halo_VLA.dataloader.airoa_moma_dataset.episode_jsonl import build_jsonl
+from Halo_VLA.data.datasets.airoa_moma_dataset.episode_jsonl import build_jsonl
 
 
 def parse_args() -> argparse.Namespace:

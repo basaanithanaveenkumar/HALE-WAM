@@ -14,8 +14,8 @@ from pathlib import Path
 
 from loguru import logger
 
-from Halo_VLA.data_gen.benchmark import SimDepthScenes, TeacherBenchmark
-from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS, TiledGeometryTeacher
+from Halo_VLA.data.generation.benchmark import SimDepthScenes, TeacherBenchmark
+from Halo_VLA.data.generation.teachers import GEOMETRY_TEACHERS, TiledGeometryTeacher
 
 #: setup name -> (registered teacher, constructor arguments, tile scale or None)
 SETUPS = {

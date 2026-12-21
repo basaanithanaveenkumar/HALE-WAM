@@ -209,7 +209,7 @@ class HaleTrunk(nn.Module):
                 "cam_to_ego": extr.unsqueeze(0).expand(batch, -1, -1, -1),
             }
         if self.model_config.state_dim > vlm_states.size(-1):
-            from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+            from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
             start, stop = EmbodimentSlots.slice_for("aloha", int(self.model_config.state_dim))
             packed = torch.zeros(

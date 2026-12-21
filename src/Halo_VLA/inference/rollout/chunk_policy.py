@@ -8,12 +8,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
-from Halo_VLA.dataloader.droid_dataset.droid_config import DROIDConfig
-from Halo_VLA.dataloader.droid_dataset.droid_prompt import DroidPromptMixin
-from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
-from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
-from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
+from Halo_VLA.data.action_tokens.action_tokenizer import ActionTokenizer
+from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
+from Halo_VLA.data.datasets.droid_dataset.droid_prompt import DroidPromptMixin
+from Halo_VLA.data.datasets.droid_dataset.frame_store import FrameStore
+from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
+from Halo_VLA.data.datasets.eo_dataset import eo_collate_fn
 from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.inference.action_token_decoder import ActionTokenDecoder
 

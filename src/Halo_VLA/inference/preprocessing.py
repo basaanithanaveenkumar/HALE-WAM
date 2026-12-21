@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from PIL import Image
 
-from Halo_VLA.dataloader.eo_dataset import EODatasetConfig
-from Halo_VLA.dataloader.eo_dataset.eo_dataset import build_image_transform
+from Halo_VLA.data.datasets.eo_dataset import EODatasetConfig
+from Halo_VLA.data.datasets.eo_dataset.eo_dataset import build_image_transform
 
 
 # Tokenizer helper

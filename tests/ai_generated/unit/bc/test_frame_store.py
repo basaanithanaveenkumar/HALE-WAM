@@ -2,8 +2,8 @@ import av
 import numpy as np
 import torch
 
-from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
-from Halo_VLA.dataloader.eo_dataset import build_image_transform
+from Halo_VLA.data.datasets.droid_dataset.frame_store import FrameStore
+from Halo_VLA.data.datasets.eo_dataset import build_image_transform
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 

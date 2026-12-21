@@ -21,13 +21,13 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def frames():
-    from Halo_VLA.data_gen.benchmark import SimDepthScenes
+    from Halo_VLA.data.generation.benchmark import SimDepthScenes
 
     return SimDepthScenes(str(SIM), str(MENAGERIE)).frames("aloha", 2, seed=1)
 
 
 def test_da3_labels_are_metric_sharp_and_consistent(frames):
-    from Halo_VLA.data_gen.teachers import DA3Teacher
+    from Halo_VLA.data.generation.teachers import DA3Teacher
 
     labels = DA3Teacher(upscale=2).infer(np.stack([f.rgb for f in frames]))
     assert labels.depth.shape == (2, 224, 224) and labels.normal.shape == (2, 224, 224, 3)

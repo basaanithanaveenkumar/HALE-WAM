@@ -2,7 +2,7 @@
 
 import torch
 
-from Halo_VLA.data_gen.geometry_encoding import decode_depth
+from Halo_VLA.data.generation.geometry_encoding import decode_depth
 from Halo_VLA.core.exceptions import ModelInputError
 from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 

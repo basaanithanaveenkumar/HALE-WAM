@@ -9,8 +9,8 @@ import numpy as np
 import pyarrow.parquet as pq
 import torch
 
-from Halo_VLA.data_gen.geometry_cache import GeometryCache
-from Halo_VLA.data_gen.geometry_encoding import decode_depth
+from Halo_VLA.data.generation.geometry_cache import GeometryCache
+from Halo_VLA.data.generation.geometry_encoding import decode_depth
 from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
 from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency
 from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics

@@ -7,7 +7,7 @@ from pathlib import Path
 from huggingface_hub import HfApi, snapshot_download
 from loguru import logger
 
-from Halo_VLA.data_gen.streaming_builder import RobotStreamingBuilder
+from Halo_VLA.data.generation.streaming_builder import RobotStreamingBuilder
 
 SOURCE_REPO = "naveenkumarbasaanitha/hale-wam-data"
 

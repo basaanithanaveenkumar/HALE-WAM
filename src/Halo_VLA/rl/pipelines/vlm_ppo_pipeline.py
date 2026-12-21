@@ -105,7 +105,7 @@ class VlmPpoPipeline:
         import numpy as np
         import torch
 
-        from Halo_VLA.camera import SimulatorCalibration
+        from Halo_VLA.data.camera import SimulatorCalibration
         from Halo_VLA.nn.blocks.kinematics import CameraRig
         from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 

@@ -14,7 +14,7 @@ import torch  # noqa: E402
 from matplotlib.collections import LineCollection  # noqa: E402
 from torch import nn  # noqa: E402
 
-from Halo_VLA.data_gen.geometry_encoding import decode_depth  # noqa: E402
+from Halo_VLA.data.generation.geometry_encoding import decode_depth  # noqa: E402
 from Halo_VLA.nn.models.consistency.depth_action_consistency import DepthActionConsistency  # noqa: E402
 from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency  # noqa: E402
 
@@ -119,7 +119,7 @@ class DepthActionTensorBoardLogger:
                     pred_actions = pred_actions[:, 0]
                 expected_dim = int(batch["joint_states"].size(-1))
                 if pred_actions.size(-1) > expected_dim:
-                    from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+                    from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
                     if pred_actions.size(-1) >= EmbodimentSlots.UNIFIED_DIM and expected_dim == 14:
                         start, stop = EmbodimentSlots.slice_for("aloha", int(pred_actions.size(-1)))

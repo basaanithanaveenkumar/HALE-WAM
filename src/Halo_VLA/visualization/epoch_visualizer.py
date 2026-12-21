@@ -11,10 +11,10 @@ import torch
 import torch.nn.functional as F
 from loguru import logger
 
-from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_to_display, encode_depth
-from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
-from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+from Halo_VLA.data.generation.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_to_display, encode_depth
+from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
+from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 from Halo_VLA.core.device import empty_cache, resolve_device
 from Halo_VLA.inference.rollout.hand_pose import HandPose
 from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame

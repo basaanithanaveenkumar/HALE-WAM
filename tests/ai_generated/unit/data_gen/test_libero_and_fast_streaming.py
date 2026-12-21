@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from Halo_VLA.dataloader.hf_streaming import (
+from Halo_VLA.data.datasets.hf_streaming import (
     LIBERO_SUITE_REPOS,
     ROBOT_DEFAULT_REPOS,
     HFStreamingConfig,
@@ -188,7 +188,7 @@ def test_pre_decode_worker_sharding_skips_other_workers_episodes() -> None:
 
     with (
         patch("datasets.load_dataset", return_value=iter(rows)),
-        patch("Halo_VLA.dataloader.hf_streaming.libero_dataset.get_worker_info", return_value=_FakeWorker()),
+        patch("Halo_VLA.data.datasets.hf_streaming.libero_dataset.get_worker_info", return_value=_FakeWorker()),
         patch.object(ds, "_episode_windows", wraps=ds._episode_windows) as spy_windows,
     ):
         got = list(ds)

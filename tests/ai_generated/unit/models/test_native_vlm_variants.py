@@ -15,7 +15,7 @@ from transformers import AutoConfig, AutoModelForImageTextToText
 
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
+from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms

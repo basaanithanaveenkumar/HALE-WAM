@@ -10,7 +10,7 @@ import argparse
 
 from loguru import logger
 
-from Halo_VLA.data_gen.sim_replay import REPLAY_ROBOTS, SimReplayPipeline
+from Halo_VLA.data.generation.sim_replay import REPLAY_ROBOTS, SimReplayPipeline
 from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS
 
 

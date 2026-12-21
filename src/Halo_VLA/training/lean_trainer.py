@@ -13,7 +13,7 @@ from torch import nn
 from torch.amp import GradScaler
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
-from Halo_VLA.camera import SessionCalibrationCache
+from Halo_VLA.data.camera import SessionCalibrationCache
 from Halo_VLA.training.amp_precision import resolve_amp_dtype
 from Halo_VLA.training.checkpoint_manager import CheckpointManager
 from Halo_VLA.training.consistency_builder import build_consistency_term
@@ -62,7 +62,7 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
     val_loader = None
     if args.val_fraction > 0:
         if args.dataset == "simulation_bc":
-            from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
+            from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
 
             val_samples = max(1, int((args.max_samples or 100) * args.val_fraction))
             def _horizon_arg(name: str) -> float | None:
@@ -342,7 +342,7 @@ def train_lean(args: argparse.Namespace) -> None:
         and (vp.targets.has_depth or vp.targets.has_depth_residual)
         and hasattr(train_loader.dataset, "iter_depth_frames")
     ):
-        from Halo_VLA.data_gen.geometry.da3_depth_cache import DA3DepthCache
+        from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
 
         with _phase("cache_precompute"):
             da3_cache = DA3DepthCache(

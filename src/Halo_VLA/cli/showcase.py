@@ -9,8 +9,8 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
+from Halo_VLA.data.datasets.droid_dataset import build_droid_dataloader
+from Halo_VLA.data.datasets.eo_dataset import build_eo_dataloader
 from Halo_VLA.core.device import resolve_device
 from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.inference import load_model

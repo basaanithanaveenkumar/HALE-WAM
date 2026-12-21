@@ -2,7 +2,7 @@
 
 import torch
 
-from Halo_VLA.data_gen import encode_depth
+from Halo_VLA.data.generation import encode_depth
 from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
 
 

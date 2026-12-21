@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
+from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.nn.models.consistency import DepthActionConsistency
 from Halo_VLA.nn.blocks.kinematics import CameraRig
 

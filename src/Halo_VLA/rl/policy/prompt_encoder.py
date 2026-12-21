@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.dataloader.droid_dataset.droid_config import DROIDConfig
-from Halo_VLA.dataloader.droid_dataset.droid_prompt import DroidPromptMixin
+from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
+from Halo_VLA.data.datasets.droid_dataset.droid_prompt import DroidPromptMixin
 
 
 class PromptEncoder(DroidPromptMixin):

@@ -12,7 +12,7 @@ if sys.platform.startswith("linux"):
 
 from loguru import logger
 
-from Halo_VLA.action_tokens.action_tokenizer import ActionTokenizer
+from Halo_VLA.data.action_tokens.action_tokenizer import ActionTokenizer
 from Halo_VLA.core.device import resolve_device
 from Halo_VLA.inference.model_loader import load_model
 from Halo_VLA.inference.rollout import SIM_BACKENDS, ChunkPolicy, RolloutEvaluator

@@ -13,8 +13,8 @@ pytestmark = pytest.mark.skipif(not DATA.is_dir(), reason="ALOHA dataset not pre
 
 @pytest.fixture(scope="module")
 def dataset(tmp_path_factory):
-    from Halo_VLA.dataloader.droid_dataset import DROIDDataset
-    from Halo_VLA.dataloader.droid_dataset.droid_config import DROIDConfig
+    from Halo_VLA.data.datasets.droid_dataset import DROIDDataset
+    from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
 
     config = DROIDConfig(
         data_root=str(DATA),
@@ -43,7 +43,7 @@ def test_every_moment_is_used_including_the_first(dataset):
 
 def test_policy_builds_the_same_inputs_as_training(dataset, tmp_path):
     from Halo_VLA.core.config import HaloVLMConfig
-    from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
+    from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
     from Halo_VLA.inference.rollout import ChunkPolicy
 
     stats = tmp_path / "stats.json"

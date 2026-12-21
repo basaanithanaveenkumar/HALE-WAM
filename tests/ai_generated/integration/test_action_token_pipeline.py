@@ -6,7 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from Halo_VLA.action_tokens import ActionTokenizer
+from Halo_VLA.data.action_tokens import ActionTokenizer
 from Halo_VLA.cli.action_tokens import main
 
 

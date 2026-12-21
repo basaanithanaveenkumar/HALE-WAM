@@ -291,7 +291,7 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
 
 
 def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = load_vla_config("configs/nimbus/midtrain.yaml")
     assert cfg.data.sim_cameras == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
@@ -304,7 +304,7 @@ def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> No
 
 
 def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
     from Halo_VLA.nn.models.consistency import DepthActionConsistency
 
     tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(32)

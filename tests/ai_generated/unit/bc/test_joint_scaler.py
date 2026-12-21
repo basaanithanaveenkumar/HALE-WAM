@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
+from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
 
 
 def test_round_trip_and_constant_joint(tmp_path):

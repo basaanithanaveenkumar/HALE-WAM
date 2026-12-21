@@ -8,7 +8,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 
 

@@ -23,9 +23,9 @@ CAMERAS = (
 
 
 def dataset(cameras):
-    from Halo_VLA.data_gen import GeometryCache
-    from Halo_VLA.dataloader.droid_dataset import DROIDDataset
-    from Halo_VLA.dataloader.droid_dataset.droid_config import DROIDConfig
+    from Halo_VLA.data.generation import GeometryCache
+    from Halo_VLA.data.datasets.droid_dataset import DROIDDataset
+    from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
 
     config = DROIDConfig(
         data_root=str(ROOT),

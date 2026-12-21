@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 from Halo_VLA.nn.models.consistency import DepthActionConsistency
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.visualization.depth_action_tensorboard import DepthActionTensorBoardLogger

@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from loguru import logger
 
-from Halo_VLA.data_gen.geometry_encoding import decode_depth
+from Halo_VLA.data.generation.geometry_encoding import decode_depth
 
 from .step_output import StepOutput
 
@@ -184,7 +184,7 @@ class HaloVLATrainingStep(nn.Module):
         estimate, flow_time = action_estimate
         expected_j = int(self.consistency.action_std.numel())
         if estimate.size(-1) != expected_j:
-            from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+            from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
             s, _ = EmbodimentSlots.slice_for("aloha", int(estimate.size(-1)))
             estimate = estimate[:, :, s : s + expected_j]

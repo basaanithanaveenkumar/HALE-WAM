@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from Halo_VLA.core.config.sections.vita import VitaToyConfig
-from Halo_VLA.dataloader.toy_dots import DotReachTask
+from Halo_VLA.data.datasets.toy_dots import DotReachTask
 from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
 from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicyBuilder
 

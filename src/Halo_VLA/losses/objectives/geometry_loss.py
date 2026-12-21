@@ -6,7 +6,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from Halo_VLA.data_gen.geometry_encoding import decode_depth
+from Halo_VLA.data.generation.geometry_encoding import decode_depth
 from Halo_VLA.losses.objectives.multi_scale_derivative_loss import MultiScaleDerivativeLoss
 
 #: Assumed focal length in image widths; MoGe's estimates on DROID frames are 0.5 to 0.9.

@@ -145,8 +145,8 @@ def test_world_model_action_film_renders_rgb_depth_and_action_chunks() -> None:
 
 
 def test_simulation_bc_horizon_packs_aloha_56_70_and_sample_episode() -> None:
-    from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = HFStreamingConfig(
         img_size=32,

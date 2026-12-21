@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from Halo_VLA.action_tokens import ActionTokenizer, RoundTripReport
+from Halo_VLA.data.action_tokens import ActionTokenizer, RoundTripReport
 from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 

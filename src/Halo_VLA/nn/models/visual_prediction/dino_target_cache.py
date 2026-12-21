@@ -1,6 +1,6 @@
 """Disk-backed DINOv2 patch-feature cache precomputed once before training starts.
 
-Mirrors :class:`~Halo_VLA.camera.session_calibration_cache.SessionCalibrationCache`:
+Mirrors :class:`~Halo_VLA.data.camera.session_calibration_cache.SessionCalibrationCache`:
 a single DINOv2 teacher runs on the main device before the epoch loop, saves
 normalized ``fp16`` patch tokens ``[F, rows * cols, D]`` atomically to disk, and
 releases its GPU weights so DINOv2 occupies **0 MB of VRAM** during training.

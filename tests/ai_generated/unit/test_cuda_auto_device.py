@@ -10,11 +10,11 @@ import torch
 from hale_core.config.load import load_yaml_tree, validate_config
 from torch.utils.data import DataLoader, IterableDataset
 
-from Halo_VLA.camera import GeoCalibEstimator
+from Halo_VLA.data.camera import GeoCalibEstimator
 from Halo_VLA.cli.profile import parse_args as parse_profile_args
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.core.config.sections.vita import VitaToyConfig
-from Halo_VLA.dataloader.hf_streaming import _dataloader_perf_kwargs
+from Halo_VLA.data.datasets.hf_streaming import _dataloader_perf_kwargs
 from Halo_VLA.core.device import resolve_device
 from Halo_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
 from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
@@ -79,7 +79,7 @@ def test_geocalib_falls_back_to_cpu_on_forked_cuda_error(monkeypatch) -> None:
                 )
             return self
 
-    monkeypatch.setattr("Halo_VLA.camera.geocalib_estimator.resolve_device", lambda _: torch.device("cuda"))
+    monkeypatch.setattr("Halo_VLA.data.camera.geocalib_estimator.resolve_device", lambda _: torch.device("cuda"))
     fake = _ForkFailingModel()
     estimator = GeoCalibEstimator(weights="pinhole", device=None, model=fake)
     assert estimator.device.type == "cpu"
@@ -192,7 +192,7 @@ def test_dit_block_jvp_avoids_multi_gb_allocation() -> None:
 
 
 def test_session_calibration_cache_runs_once_per_session() -> None:
-    from Halo_VLA.camera import CameraCalibration, SessionCalibrationCache
+    from Halo_VLA.data.camera import CameraCalibration, SessionCalibrationCache
 
     class _CountingEstimator:
         def __init__(self) -> None:
@@ -245,7 +245,7 @@ def test_session_calibration_cache_runs_once_per_session() -> None:
 
 
 def test_session_calibration_cache_precalibrates_and_releases_before_training() -> None:
-    from Halo_VLA.camera import CameraCalibration, SessionCalibrationCache
+    from Halo_VLA.data.camera import CameraCalibration, SessionCalibrationCache
 
     class _CountingEstimator:
         def __init__(self) -> None:
@@ -295,8 +295,8 @@ def test_session_calibration_cache_precalibrates_and_releases_before_training() 
 
 
 def test_egocentric_dataset_defers_geocalib_when_disabled_in_workers() -> None:
-    from Halo_VLA.dataloader.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
-    from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
+    from Halo_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
+    from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
 
     ds = object.__new__(StreamingEgocentricDataset)
     ds.cfg = HFStreamingConfig(

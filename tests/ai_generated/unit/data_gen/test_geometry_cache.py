@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.data_gen import GEOMETRY_TEACHERS, GeometryCache, decode_depth, encode_depth
-from Halo_VLA.data_gen.teachers import GeometryLabels, GeometryTeacher
+from Halo_VLA.data.generation import GEOMETRY_TEACHERS, GeometryCache, decode_depth, encode_depth
+from Halo_VLA.data.generation.teachers import GeometryLabels, GeometryTeacher
 
 CALLS = []
 

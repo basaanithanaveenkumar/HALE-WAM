@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
+from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
 from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency
 from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics

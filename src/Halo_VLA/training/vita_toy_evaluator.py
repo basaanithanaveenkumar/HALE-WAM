@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.dataloader.toy_dots import DotReachTask
+from Halo_VLA.data.datasets.toy_dots import DotReachTask
 from Halo_VLA.nn.models.vita import VitaPolicy
 
 

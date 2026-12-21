@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import torch
 import torch.nn as nn
 
-from Halo_VLA.camera import GeoCalibEstimator
+from Halo_VLA.data.camera import GeoCalibEstimator
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.dataloader.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
+from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Halo_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.training.training_step.halo_vla_training_step import HaloVLATrainingStep
 
@@ -159,7 +159,7 @@ class _CountingEstimator:
         self.calls = 0
 
     def estimate_session(self, frames, out_size):
-        from Halo_VLA.camera.camera_calibration import CameraCalibration
+        from Halo_VLA.data.camera.camera_calibration import CameraCalibration
 
         self.calls += 1
         return CameraCalibration(
@@ -174,7 +174,7 @@ def test_loading_geocalib_suppresses_torch_jit_deprecation() -> None:
     import sys
     import warnings
 
-    from Halo_VLA.camera import geocalib_estimator as geocalib_module
+    from Halo_VLA.data.camera import geocalib_estimator as geocalib_module
 
     saved = {
         name: module
@@ -199,7 +199,7 @@ def test_loading_geocalib_when_torch_jit_script_missing(monkeypatch) -> None:
     """GeoCalib still imports cleanly on PyTorch builds without ``torch.jit.script``."""
     import sys
 
-    from Halo_VLA.camera import geocalib_estimator as geocalib_module
+    from Halo_VLA.data.camera import geocalib_estimator as geocalib_module
 
     saved = {
         name: module
@@ -229,7 +229,7 @@ def test_geocalib_estimator_uses_best_available_device(monkeypatch) -> None:
             captured["weights"] = weights
             captured["device"] = device
 
-    monkeypatch.setattr("Halo_VLA.camera.GeoCalibEstimator", _FakeEstimator)
+    monkeypatch.setattr("Halo_VLA.data.camera.GeoCalibEstimator", _FakeEstimator)
     assert isinstance(ds._geocalib_estimator(), _FakeEstimator)
     assert captured == {"weights": ds.cfg.geocalib_weights, "device": None}
 
