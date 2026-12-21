@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from Halo_VLA.inference.rollout.chunk_policy import ChunkPolicy
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb
 from Halo_VLA.visualization.text_generation import generate_text

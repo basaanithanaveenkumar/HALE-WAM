@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.models.vision_encoders import encode_spatial_features
+from Halo_VLA.nn.models.vision_encoders import encode_spatial_features
 
 # 5-stop Viridis-inspired RGB colormap [5, 3] in [0, 1] for pure-PyTorch rendering.
 _VIRIDIS_STOPS = torch.tensor(

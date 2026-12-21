@@ -11,7 +11,7 @@ from torch import nn
 
 from Halo_VLA.dataloader.action_state_normalizer import ActionStateNormalizer
 from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
-from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
+from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.losses.composite.visual_prediction_loss import F_func_temporal
 
 

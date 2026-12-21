@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from loguru import logger
 
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb
 from Halo_VLA.visualization.showcase.prediction_collector import ASSISTANT_PREFIX
 from Halo_VLA.visualization.stepcompare.frame_step_sampler import FrameStepSampler

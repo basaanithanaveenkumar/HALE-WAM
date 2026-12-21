@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.visualization.text_generation import stop_token_ids
 
 

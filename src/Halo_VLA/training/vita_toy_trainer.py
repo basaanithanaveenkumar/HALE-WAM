@@ -7,7 +7,7 @@ from loguru import logger
 
 from Halo_VLA.dataloader.toy_dots import DotReachTask
 from Halo_VLA.core.exceptions import ModelStateError
-from Halo_VLA.models.vita import VitaLoss, VitaPolicy
+from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicy
 
 
 class VitaToyTrainer:

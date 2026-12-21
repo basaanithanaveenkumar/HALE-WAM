@@ -123,7 +123,7 @@ def test_build_tpv_epoch_panel_backward_compatible() -> None:
 def test_real_tpvformer_lifter_non_square_resolution_and_config_gate() -> None:
     import tempfile
     from Halo_VLA.core.config.run_config import load_vla_config
-    from Halo_VLA.nn.lifting.spatial_lifter import SpatialLifter
+    from Halo_VLA.nn.blocks.lifting.spatial_lifter import SpatialLifter
     from Halo_VLA.training.training_logger import TrainingLogger
 
     cfg = load_vla_config("configs/nimbus/midtrain.yaml")

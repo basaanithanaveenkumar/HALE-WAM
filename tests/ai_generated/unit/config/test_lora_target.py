@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.models.lora_targets import discover_all_linear_modules, resolve_lora_target_modules
+from Halo_VLA.nn.models.lora_targets import discover_all_linear_modules, resolve_lora_target_modules
 
 
 class _ToyHybridDecoder(nn.Module):

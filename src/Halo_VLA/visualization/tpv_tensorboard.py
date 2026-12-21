@@ -6,7 +6,7 @@ from typing import Any
 
 import torch
 
-from Halo_VLA.models.vision_encoders import encode_spatial_features
+from Halo_VLA.nn.models.vision_encoders import encode_spatial_features
 from Halo_VLA.visualization.encoder_attention_visualizer import EncoderAttentionVisualizer
 from Halo_VLA.visualization.tpv_3d_renderer import Tpv3DRenderer
 from Halo_VLA.visualization.tpv_feature_analyzer import TpvFeatureAnalyzer

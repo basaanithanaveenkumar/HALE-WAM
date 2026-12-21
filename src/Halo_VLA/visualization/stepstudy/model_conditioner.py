@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.visual_prediction.mean_flow import VelocityFn
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.visual_prediction.mean_flow import VelocityFn
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.visualization.showcase.prediction_collector import ASSISTANT_PREFIX
 
 

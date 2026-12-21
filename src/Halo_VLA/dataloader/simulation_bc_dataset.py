@@ -22,8 +22,8 @@ from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.models.kinematics import CameraRig, KinematicTree
-from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
+from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig

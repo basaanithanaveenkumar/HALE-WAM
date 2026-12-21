@@ -312,7 +312,7 @@ def train_lean(args: argparse.Namespace) -> None:
         and vp.targets.has_dino
         and hasattr(train_loader.dataset, "iter_dino_future_frames")
     ):
-        from Halo_VLA.models.visual_prediction.dino_target_cache import DinoTargetCache
+        from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
 
         with _phase("cache_precompute"):
             side = config.img_size // max(1, vp.dit_rgb.patch_size)

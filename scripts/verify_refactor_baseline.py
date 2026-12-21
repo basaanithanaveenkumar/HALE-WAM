@@ -17,7 +17,7 @@ import torch
 def _build_tiny_vlm() -> Any:
     """Build a small deterministic HaloVLM matching test_gradient_flow.py."""
     from Halo_VLA.core.config import HaloVLMConfig
-    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.nn.models.halo_vla import HaloVLM
 
     cfg = HaloVLMConfig(
         img_size=32,

@@ -15,8 +15,8 @@ from matplotlib.collections import LineCollection  # noqa: E402
 from torch import nn  # noqa: E402
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth  # noqa: E402
-from Halo_VLA.models.consistency.depth_action_consistency import DepthActionConsistency  # noqa: E402
-from Halo_VLA.models.consistency.static_camera_consistency import StaticCameraConsistency  # noqa: E402
+from Halo_VLA.nn.models.consistency.depth_action_consistency import DepthActionConsistency  # noqa: E402
+from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency  # noqa: E402
 
 
 def _figure_to_chw(fig: plt.Figure) -> torch.Tensor:
@@ -136,7 +136,7 @@ class DepthActionTensorBoardLogger:
                     return
                 total_frames = int(batch["future_geometry"].size(1))
                 height, width = int(batch["future_geometry"].shape[-2]), int(batch["future_geometry"].shape[-1])
-                from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+                from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 
                 present_frame = last_observed_frame(b_images, b_img_mask)
                 pred_raw = vp.predict_future_frames(

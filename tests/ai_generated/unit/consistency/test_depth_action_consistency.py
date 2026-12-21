@@ -2,8 +2,8 @@ import numpy as np
 import torch
 
 from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
-from Halo_VLA.models.consistency import DepthActionConsistency
-from Halo_VLA.models.kinematics import CameraRig
+from Halo_VLA.nn.models.consistency import DepthActionConsistency
+from Halo_VLA.nn.blocks.kinematics import CameraRig
 
 from .tiny_robot import build
 

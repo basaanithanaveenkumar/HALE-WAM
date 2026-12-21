@@ -17,9 +17,9 @@ from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.llm_registry import register_hale_wam_llms
-from Halo_VLA.models.omni import NativeVLMDecoder
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms
+from Halo_VLA.nn.models.omni import NativeVLMDecoder
 from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401
 from Halo_VLA.training.train_arg_parser import parse_args
 from Halo_VLA.training.train_dataloaders import _geometry_targets
@@ -313,8 +313,8 @@ def test_geometry_targets_excludes_dino_and_cli_finetune_flags() -> None:
 
 
 def test_dino_target_cache_precompute_release_and_loss_without_encoder(tmp_path: Path) -> None:
-    from Halo_VLA.models.visual_prediction.dino_target_cache import DinoTargetCache
-    from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+    from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
+    from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 
     class _FakeDinoEncoder(torch.nn.Module):
         def forward(self, rgb: torch.Tensor, rows: int, cols: int) -> torch.Tensor:

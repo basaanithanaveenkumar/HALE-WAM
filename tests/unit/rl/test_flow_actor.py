@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
+from Halo_VLA.nn.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.flow_actor import FlowActor
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk

@@ -1,6 +1,6 @@
 """Disk-backed offline DA3-SMALL depth, normal, and depth-residual cache.
 
-Mirrors :class:`~Halo_VLA.models.visual_prediction.dino_target_cache.DinoTargetCache`:
+Mirrors :class:`~Halo_VLA.nn.models.visual_prediction.dino_target_cache.DinoTargetCache`:
 runs once offline before training starts, writes ``fp16`` geometry tensors atomically to disk,
 and releases the depth teacher so it uses **0 MB VRAM** during training.
 """

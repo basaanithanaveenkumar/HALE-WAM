@@ -8,7 +8,7 @@ from pydantic import Field, model_validator
 
 from Halo_VLA.core.config.sections.base import VLASection
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.models.llm_registry import register_hale_wam_llms
+from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms
 
 from .halo_decoder_config import HaloDecoderConfig
 

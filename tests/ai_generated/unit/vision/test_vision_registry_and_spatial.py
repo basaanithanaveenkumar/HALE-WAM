@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.models.vision_encoders import (
+from Halo_VLA.nn.models.vision_encoders import (
     VISION_ENCODERS,
     build_vision_encoder,
     encode_spatial_features,
@@ -39,7 +39,7 @@ def test_tokens_to_spatial_grid_drops_cls() -> None:
 
 def test_video_spatiotemporal_context_preserves_order_and_patches() -> None:
     """Multi-frame video clips retain every spatial patch and frame-order identity in DiT context."""
-    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.nn.models.halo_vla import HaloVLM
 
     cfg = HaloVLMConfig(
         vision_encoder="fastvit_t8",

@@ -8,9 +8,9 @@ import pytest
 
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.heads import FlowActionDecoder
+from Halo_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
+from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.nn.blocks.heads import FlowActionDecoder
 from Halo_VLA.core.prompts.template_registry import resolve_template_name
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"

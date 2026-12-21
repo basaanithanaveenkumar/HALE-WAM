@@ -6,8 +6,8 @@ import torch
 
 from Halo_VLA.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.core.config.sections.vita import VitaTrainConfig
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.nn.heads.flow_action_decoder import FlowActionDecoder
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
 
 class FlowHeadTrainer:

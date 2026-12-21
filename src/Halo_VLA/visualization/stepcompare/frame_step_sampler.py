@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow, VelocityFn
+from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow, VelocityFn
 
 
 class FrameStepSampler:

@@ -5,9 +5,9 @@ from __future__ import annotations
 import torch
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-from Halo_VLA.nn.heads.flow_action_decoder import FlowActionDecoder
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
+from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
 
 def _assert_live_grad(tensor: torch.Tensor | None, label: str) -> float:

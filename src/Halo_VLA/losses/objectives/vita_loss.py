@@ -9,7 +9,7 @@ import torch
 from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
 
 if TYPE_CHECKING:
-    from Halo_VLA.models.vita.vita_policy import VitaPolicy
+    from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 
 
 class VitaLoss:

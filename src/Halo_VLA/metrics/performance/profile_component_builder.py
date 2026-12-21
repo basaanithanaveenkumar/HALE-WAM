@@ -85,7 +85,7 @@ def _build_vla_inference(b: ProfileComponentBuilder):
     """Profile small real HaloVLM inference path without training losses or consistency."""
     from Halo_VLA.core.config import HaloVLMConfig
     from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
-    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.nn.models.halo_vla import HaloVLM
 
     cfg = HaloVLMConfig(
         emb_dim=b.emb_dim,

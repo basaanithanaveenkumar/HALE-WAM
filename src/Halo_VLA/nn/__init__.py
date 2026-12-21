@@ -1,6 +1,3 @@
-"""Neural-network building blocks owned by this repo.
+"""Neural network package organized strictly into ``layers/``, ``blocks/``, and ``models/``."""
 
-Layout (lower layers never import higher ones)::
-
-    positional, moe, attention  ->  blocks  ->  backbones, projectors, heads
-"""
+__all__: list[str] = []

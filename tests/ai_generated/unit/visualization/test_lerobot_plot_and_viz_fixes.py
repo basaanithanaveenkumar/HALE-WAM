@@ -348,8 +348,8 @@ def test_attention_rollout_uses_inference_frames_for_midtrain_and_dataset_for_pr
 
 
 def test_flow_data_prediction_masks_inactive_dims_and_overfits_cleanly() -> None:
-    from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-    from Halo_VLA.nn.heads.flow_action_decoder import FlowActionDecoder
+    from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
+    from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
     class _Head(FlowActionHeadMixin):
         def __init__(self) -> None:

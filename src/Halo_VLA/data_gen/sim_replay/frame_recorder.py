@@ -5,7 +5,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 
 
 class FrameRecorder:

@@ -61,7 +61,7 @@ def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:
         flow_time_embed_dim=16,
         gradient_checkpointing=False,
     )
-    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.nn.models.halo_vla import HaloVLM
 
     vlm = HaloVLM(cfg)
     trunk = HaleTrunk(TrunkConfig(), state_dim=14, prompt=(torch.tensor([2, vlm.config.state_token_id, vlm.config.action_token_id]), torch.ones(3, dtype=torch.long)), vlm=vlm)
@@ -85,7 +85,7 @@ def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:
 
 
 def test_hale_trunk_maps_27d_env_state_into_14d_aloha_layout() -> None:
-    from Halo_VLA.models.halo_vla import HaloVLM
+    from Halo_VLA.nn.models.halo_vla import HaloVLM
 
     cfg = HaloVLMConfig(
         emb_dim=32,

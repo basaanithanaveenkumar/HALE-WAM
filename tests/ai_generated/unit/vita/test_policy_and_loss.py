@@ -6,7 +6,7 @@ import torch
 from Halo_VLA.core.config.sections.vita import VitaToyConfig
 from Halo_VLA.dataloader.toy_dots import DotReachTask
 from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.models.vita import VitaLoss, VitaPolicyBuilder
+from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicyBuilder
 
 
 @pytest.fixture(name="policy")

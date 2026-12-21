@@ -284,7 +284,7 @@ class HaloVLMConfig:
             )
         if self.uses_action_tokens and self.llm_backbone is None and self.vocab_size == 49156:
             self.vocab_size = 49156 + int(self.action_token_bins)
-        from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+        from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 
         self.world_model_targets = WorldModelTargets(self.world_model_targets).names  # checked, in order
         if self.num_cameras < 1:
@@ -349,7 +349,7 @@ class HaloVLMConfig:
                 "hale_core.config.sections.llm_backbone",
                 "llm_backbone needs a HaleBlocks with the LLM registry: pip install -e '.[finetune]'",
             ) from exc
-        from Halo_VLA.models.llm_registry import TRUST_REMOTE_CODE_BACKBONES
+        from Halo_VLA.nn.models.llm_registry import TRUST_REMOTE_CODE_BACKBONES
 
         trust = (
             self.llm_trust_remote_code

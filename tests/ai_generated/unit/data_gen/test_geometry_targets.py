@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 
 
 def test_layout_follows_a_fixed_order_whatever_the_order_given():

@@ -106,8 +106,8 @@ class VlmPpoPipeline:
         import torch
 
         from Halo_VLA.camera import SimulatorCalibration
-        from Halo_VLA.models.kinematics import CameraRig
-        from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+        from Halo_VLA.nn.blocks.kinematics import CameraRig
+        from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 
         task = self.new_task()
         num_cams = max(1, int(getattr(trunk.model_config, "num_cameras", 1)))

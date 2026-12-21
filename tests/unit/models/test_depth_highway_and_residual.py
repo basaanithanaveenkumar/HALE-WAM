@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import torch
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
-from Halo_VLA.models.visual_prediction.frame_target_assembler import assemble_world_targets
+from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import assemble_world_targets
 from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.backbones.dit import DiT
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.models.backbones.dit import DiT
 
 
 def test_dit_spatial_highway_zero_init_and_grad() -> None:

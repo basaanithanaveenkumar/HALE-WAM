@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 
 from Halo_VLA.dataloader.toy_dots import DotReachTask
-from Halo_VLA.models.vita import VitaPolicy
+from Halo_VLA.nn.models.vita import VitaPolicy
 
 
 class VitaToyEvaluator:

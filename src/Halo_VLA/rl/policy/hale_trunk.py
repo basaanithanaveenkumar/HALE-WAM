@@ -6,7 +6,7 @@ import torch
 from torch import nn
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
 

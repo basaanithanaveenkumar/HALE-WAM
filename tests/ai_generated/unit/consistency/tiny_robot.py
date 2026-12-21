@@ -5,7 +5,7 @@ import dataclasses
 import mujoco
 import numpy as np
 
-from Halo_VLA.models.kinematics import CameraRig, KinematicTree
+from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
 
 XML = """
 <mujoco>

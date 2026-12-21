@@ -31,7 +31,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
             args.dataset,
         )
         return None
-    from Halo_VLA.models.consistency import DepthActionConsistency
+    from Halo_VLA.nn.models.consistency import DepthActionConsistency
 
     shared_kwargs = {
         "weight": args.consistency_weight,

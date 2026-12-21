@@ -12,7 +12,7 @@ from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConf
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.models.consistency import DepthActionConsistency
+from Halo_VLA.nn.models.consistency import DepthActionConsistency
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 from Halo_VLA.training.train_arg_parser import parse_args

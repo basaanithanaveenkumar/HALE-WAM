@@ -55,7 +55,7 @@ class VLAModelConfig(VLASection):
                 )
             from hale_core.nn.llm.registry import get_llm_backbone_spec, is_registered
 
-            from Halo_VLA.models.llm_registry import register_hale_wam_llms
+            from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms
 
             register_hale_wam_llms()
             if not is_registered(self.llm.choice) or get_llm_backbone_spec(self.llm.choice).modality != "vision-language":

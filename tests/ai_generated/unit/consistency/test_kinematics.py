@@ -2,8 +2,8 @@ import mujoco
 import numpy as np
 import torch
 
-from Halo_VLA.models.kinematics import KinematicTree, TorchKinematics
-from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+from Halo_VLA.nn.blocks.kinematics import KinematicTree, TorchKinematics
+from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 
 from .tiny_robot import JOINTS, build
 

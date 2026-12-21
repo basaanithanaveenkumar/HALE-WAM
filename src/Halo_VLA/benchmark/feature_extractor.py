@@ -8,7 +8,7 @@ import torch.nn.functional as F  # noqa: N812
 from Halo_VLA.benchmark.droid_episode import DroidEpisode
 from Halo_VLA.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.core.exceptions import ModelStateError
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 
 
 class FeatureExtractor:

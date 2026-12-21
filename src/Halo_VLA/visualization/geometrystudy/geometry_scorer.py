@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 
 
 class GeometryScorer:

@@ -15,7 +15,7 @@ from Halo_VLA.data_gen.geometry_cache import GeometryCache
 from Halo_VLA.data_gen.sim_replay.frame_recorder import FrameRecorder
 from Halo_VLA.data_gen.sim_replay.replay_robot import ReplayRobot
 from Halo_VLA.core.exceptions import DatasetNotFoundError
-from Halo_VLA.models.kinematics import CameraRig, KinematicTree, TorchKinematics
+from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics
 
 #: recorded and replayed joint states must agree this closely (radians / metres)
 MATCH_TOLERANCE = 1e-3

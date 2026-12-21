@@ -9,7 +9,7 @@ from hale_core.config.load import load_yaml_tree, validate_config
 from Halo_VLA.benchmark import EpisodeFeatures
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.core.config.sections.vita import VitaModelConfig, VitaTrainConfig
-from Halo_VLA.models.vita.feature_vita_builder import FeatureVitaBuilder
+from Halo_VLA.nn.models.vita.feature_vita_builder import FeatureVitaBuilder
 from Halo_VLA.training.vita_head_trainer import VitaHeadTrainer
 
 SIZE = VitaModelConfig(

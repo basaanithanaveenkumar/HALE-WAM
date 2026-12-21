@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.vita import LatentFlow
+from Halo_VLA.nn.blocks.vita import LatentFlow
 
 
 @pytest.mark.parametrize("steps", [1, 2, 10])

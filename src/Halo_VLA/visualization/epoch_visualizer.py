@@ -17,7 +17,7 @@ from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
 from Halo_VLA.core.device import empty_cache, resolve_device
 from Halo_VLA.inference.rollout.hand_pose import HandPose
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
@@ -1221,7 +1221,7 @@ class EpochVisualizer:
                 ckpt_candidate = Path(str(config.init_from))
             if not ckpt_candidate.is_file():
                 return None, None, None
-            from Halo_VLA.models.halo_vla import HaloVLM
+            from Halo_VLA.nn.models.halo_vla import HaloVLM
             from Halo_VLA.training.model_factory import ModelFactory
             from Halo_VLA.training.train_arg_parser import parse_args
             from Halo_VLA.utils.checkpoint_loader import CheckpointLoader

@@ -17,7 +17,7 @@ from Halo_VLA.core.config.overrides import (
 from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
 from Halo_VLA.dual_system.config import parse_overrides
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.utils import log_module_parameters
 
 

@@ -9,7 +9,7 @@ import torch
 
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
 from Halo_VLA.utils import log_module_parameters
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer

@@ -10,7 +10,7 @@ import torch
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.core.exceptions import CheckpointNotFoundError
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
 from Halo_VLA.utils.warm_start_loader import WarmStartLoader
 

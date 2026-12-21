@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from Halo_VLA.nn.lifting import LIFTING_TECHNIQUES, SpatialLifter
+from Halo_VLA.nn.blocks.lifting import LIFTING_TECHNIQUES, SpatialLifter
 
 
 @pytest.mark.parametrize("lifting_type", [name for name in LIFTING_TECHNIQUES if name != "none"])

@@ -5,10 +5,10 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from Halo_VLA.nn.attention import MultiHeadAttn
+from Halo_VLA.nn.layers.attention.multi_head_attention import MultiHeadAttn
 from Halo_VLA.nn.blocks.feed_forward import FeedForward
-from Halo_VLA.nn.moe import DeepseekMoE
-from Halo_VLA.nn.positional import PositionalEncoding
+from Halo_VLA.nn.blocks.moe.deepseek_moe import DeepseekMoE
+from Halo_VLA.nn.layers.positional import PositionalEncoding
 
 
 class TransformerBlock(nn.Module):
