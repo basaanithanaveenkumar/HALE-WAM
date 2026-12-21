@@ -190,6 +190,8 @@ class HaloVLMConfig:
     dit_spatial_highway_gate_init: float = 0.1  # initial gate for present-frame spatial highway
     dit_dino_alignment: str = "repa"     # "repa" (intermediate DINOv2 cosine alignment) | "joint_flow"
     dit_decoder_type: str = "patch_linear"  # "patch_linear" | "conv_decoder" | "dino_latent_decoder"
+    world_model_motion_loss_alpha: float = 0.0
+    world_model_motion_loss_tau: float = 0.15
     dit_modality_decoders: bool = True   # per-modality 3x3 pixel refinement heads on unpatchified DiT output
     dit_spatial_cross_attn: bool = True  # mid-stack spatial + action cross-attention in DiT
     dit_temporal_attn: bool = True       # mid-stack 1-D temporal self-attention across predicted frames

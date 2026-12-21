@@ -12,7 +12,7 @@ from Halo_VLA.core.exceptions import HaloVLAConfigError
 from .dit_config import DiTConfig
 
 _TARGET_FIELDS: dict[str, set[str]] = {
-    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight"},
+    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight", "motion_loss_alpha", "motion_loss_tau"},
     "depth": {"depth_loss_weight", "depth_multiscale_weight", "depth_temporal_weight", "num_depth_hypotheses"},
     "depth_residual": {"depth_residual_loss_weight", "depth_temporal_weight"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
@@ -34,6 +34,8 @@ class WorldModelConfig(VLASection):
     }
     OVERRIDES = {
         "rgb_flow_weight": "rgb_flow_weight",
+        "motion_loss_alpha": "world_model_motion_loss_alpha",
+        "motion_loss_tau": "world_model_motion_loss_tau",
         "geometry_loss_weight": "geometry_loss_weight",
         "depth_loss_weight": "depth_loss_weight",
         "depth_residual_loss_weight": "depth_residual_loss_weight",
@@ -69,6 +71,8 @@ class WorldModelConfig(VLASection):
     ssim_weight: float = Field(0.4, ge=0.0)
     temporal_weight: float = Field(0.0, ge=0.0)
     rgb_flow_weight: float = Field(0.25, ge=0.0)
+    motion_loss_alpha: float = Field(0.0, ge=0.0)
+    motion_loss_tau: float = Field(0.15, gt=0.0)
     #: depth & surface-normal geometry losses (only when depth/normal in targets)
     geometry_loss_weight: float = Field(1.0, ge=0.0)
     depth_loss_weight: float = Field(1.0, ge=0.0)

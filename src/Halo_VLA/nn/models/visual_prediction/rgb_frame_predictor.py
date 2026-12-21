@@ -23,6 +23,7 @@ from Halo_VLA.losses.composite.visual_prediction_loss import (
     make_dit_config,
 )
 from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
+from Halo_VLA.losses.objectives.motion_weighted_loss import MotionWeightedLoss
 from Halo_VLA.losses.objectives.multi_scale_derivative_loss import MultiScaleDerivativeLoss
 from Halo_VLA.losses.objectives.optical_flow_loss import OpticalFlowLoss
 from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
@@ -140,6 +141,11 @@ class RGBFramePredictor(nn.Module):
         self.depth_temporal_weight = float(getattr(config, "depth_temporal_weight", 0.0))
         self.depth_temporal_loss = TemporalGradientMatchingLoss()
         self.rgb_edge_loss = MultiScaleDerivativeLoss(levels=4, laplacian=True)
+        motion_alpha = float(getattr(config, "world_model_motion_loss_alpha", 0.0))
+        motion_tau = float(getattr(config, "world_model_motion_loss_tau", 0.15))
+        self.motion_loss: MotionWeightedLoss | None = (
+            MotionWeightedLoss(alpha=motion_alpha, tau=motion_tau) if motion_alpha > 0.0 else None
+        )
         self.optical_flow_loss: OpticalFlowLoss | None = self._build_optical_flow_loss(config)
         self.optical_flow_loss_weight = getattr(config, "optical_flow_loss_weight", 1.0)
 
@@ -490,7 +496,12 @@ class RGBFramePredictor(nn.Module):
         if self.targets.has_rgb:
             rgb_pred = pred_pixels[:, : self.rgb_channels].float()  # (B*F, 3, H, W)
             rgb_tgt = targets_flat[:, : self.rgb_channels].float()  # (B*F, 3, H, W)
-            rgb_l1 = F.l1_loss(rgb_pred, rgb_tgt)
+            if self.motion_loss is not None and highway_flat is not None:
+                rgb_l1 = self.motion_loss(
+                    rgb_pred, rgb_tgt, highway_flat[:, : self.rgb_channels].float()
+                )
+            else:
+                rgb_l1 = F.l1_loss(rgb_pred, rgb_tgt)
             mask_all = torch.ones(bf, dtype=torch.bool, device=device)
             edge_loss, ssim_loss = self._compute_image_space_losses(
                 pred_pixels, targets_flat, mask_all, ssim_weight=ssim_weight, device=device
