@@ -1,6 +1,3 @@
-# Stage 1 Mix: Interleaved Human Egocentric + RoboCOIN/Airbot_MMK2_stack_cup
-# Unified 70-D action/state slots with per-dim action_dim_mask (20-D ego [0:20], 36-D Airbot [20:56]).
-# Offline DA3-SMALL depth + DINOv2 (REPA) targets; highest loss weight on depth & DINO.
 variant: halo_vla_nimbus_pretrain_mix
 device: null
 model:
@@ -50,16 +47,19 @@ model:
       token_bins: 64
   world_model:
     choice: meanflow_dit
-    targets: [rgb, depth, dino]
+    targets:
+    - rgb
+    - depth
+    - dino
     rgb_flow_weight: 0.5
-    geometry_loss_weight: 2.0
-    depth_loss_weight: 2.0
+    geometry_loss_weight: 3.0
+    depth_loss_weight: 3.0
     depth_temporal_weight: 0.5
     depth_multiscale_weight: 0.5
     consistency_loss_weight: 0.1
     multiscale_levels: 4
     num_depth_hypotheses: 1
-    dino_loss_weight: 2.0
+    dino_loss_weight: 3.0
     context_window: 3
     ego_motion_enabled: false
     ssim_weight: 0.4
@@ -129,7 +129,11 @@ data:
   history_horizon_seconds: 1.0
   stride_horizon_seconds: 1.0
   world_model_fps: 2.0
-  system_prompt: "You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction, a history of camera images labelled by view, and the robot's proprioceptive state. When asked to act, track 3D object-gripper geometry and output a smooth, collision-free action trajectory that advances the task. When asked to describe, report only what is visible in the images or given in the state."
+  system_prompt: 'You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,
+    a history of camera images labelled by view, and the robot''s proprioceptive state.
+    When asked to act, track 3D object-gripper geometry and output a smooth, collision-free
+    action trajectory that advances the task. When asked to describe, report only
+    what is visible in the images or given in the state.'
   hf_stream:
     robot: aloha
     repo_id: arete-robotics/egocentric-10k-actions
