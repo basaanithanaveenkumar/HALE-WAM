@@ -5,7 +5,7 @@ import torch
 
 from Halo_VLA.data.action_tokens import ActionTokenizer, ActionTokenVocab
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.inference.action_token_decoder import ActionTokenDecoder
+from Halo_VLA.evaluation.action_token_decoder import ActionTokenDecoder
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.training.training_step import HaloVLATrainingStep
 

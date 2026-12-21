@@ -10,13 +10,13 @@ import torch
 from hale_core.config.load import load_yaml_tree, validate_config
 from loguru import logger
 
-from Halo_VLA.benchmark import DroidEpisode, EpisodeScorer
-from Halo_VLA.benchmark.head_comparison import HeadComparison
-from Halo_VLA.benchmark.head_controls import HeadControls
+from Halo_VLA.evaluation.benchmark import DroidEpisode, EpisodeScorer
+from Halo_VLA.evaluation.benchmark.head_comparison import HeadComparison
+from Halo_VLA.evaluation.benchmark.head_controls import HeadControls
 from Halo_VLA.metrics.performance.speed_comparison import SpeedComparison
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.core.device import get_device
-from Halo_VLA.inference.model_loader import load_model
+from Halo_VLA.evaluation.model_loader import load_model
 
 PARTS = ("accuracy", "speed", "vita", "vita_speed", "controls")
 

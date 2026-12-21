@@ -6,10 +6,10 @@ import time
 
 import torch
 
-from Halo_VLA.inference.generation import generate
-from Halo_VLA.inference.model_loader import load_model
-from Halo_VLA.inference.preprocessing import get_tokenizer, preprocess_image
 from Halo_VLA.core.prompts import get_prompt_template
+from Halo_VLA.evaluation.generation import generate
+from Halo_VLA.evaluation.model_loader import load_model
+from Halo_VLA.evaluation.preprocessing import get_tokenizer, preprocess_image
 
 
 # Interactive mode

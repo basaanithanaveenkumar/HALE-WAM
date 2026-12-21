@@ -9,7 +9,7 @@ import torch.nn.functional as F
 from loguru import logger
 
 from Halo_VLA.data.datasets.eo_dataset import build_eo_dataloader
-from Halo_VLA.inference.model_loader import load_model
+from Halo_VLA.evaluation.model_loader import load_model
 
 
 # Dataset evaluation mode

@@ -44,7 +44,7 @@ def test_every_moment_is_used_including_the_first(dataset):
 def test_policy_builds_the_same_inputs_as_training(dataset, tmp_path):
     from Halo_VLA.core.config import HaloVLMConfig
     from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
-    from Halo_VLA.inference.rollout import ChunkPolicy
+    from Halo_VLA.evaluation.rollout import ChunkPolicy
 
     stats = tmp_path / "stats.json"
     JointScaler.save(stats, dataset.action_scaler, dataset.state_scaler)

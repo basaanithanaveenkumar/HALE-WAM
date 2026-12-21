@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import torch
 
-from Halo_VLA.benchmark.droid_episode import DroidEpisode
+from Halo_VLA.evaluation.benchmark.droid_episode import DroidEpisode
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.visualization.showcase.image_conversion import IMAGE_MEAN, IMAGE_STD
 

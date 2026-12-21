@@ -16,7 +16,7 @@ from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 from Halo_VLA.core.device import empty_cache, resolve_device
-from Halo_VLA.inference.rollout.hand_pose import HandPose
+from Halo_VLA.evaluation.rollout.hand_pose import HandPose
 from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.config.env_config import EnvConfig

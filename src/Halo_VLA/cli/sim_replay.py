@@ -11,7 +11,7 @@ import argparse
 from loguru import logger
 
 from Halo_VLA.data.generation.sim_replay import REPLAY_ROBOTS, SimReplayPipeline
-from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS
+from Halo_VLA.evaluation.rollout.sim_backend import SIM_BACKENDS
 
 
 def main(argv: list[str] | None = None) -> None:

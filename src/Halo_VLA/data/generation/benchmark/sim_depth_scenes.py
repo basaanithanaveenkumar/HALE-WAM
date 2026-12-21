@@ -7,7 +7,7 @@ import numpy as np
 
 from Halo_VLA.data.generation.benchmark.sim_depth_frame import SimDepthFrame
 from Halo_VLA.data.generation.geometry.depth_normal_estimator import DepthNormalEstimator
-from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS
+from Halo_VLA.evaluation.rollout.sim_backend import SIM_BACKENDS
 
 #: the camera each robot's training data uses
 CAMERAS = {"aloha": "overhead_cam", "g1": "world_cam"}

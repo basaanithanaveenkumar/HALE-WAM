@@ -5,14 +5,14 @@ from __future__ import annotations
 import torch
 from PIL import Image
 
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.data.datasets.language_dataset import (
     LanguageDatasetConfig,
     LanguageSampleBuilder,
 )
-from Halo_VLA.core.exceptions import ModelStateError
-from Halo_VLA.inference.dream import Dream
-from Halo_VLA.inference.generation import generate
-from Halo_VLA.inference.model_loader import load_model
+from Halo_VLA.evaluation.dream import Dream
+from Halo_VLA.evaluation.generation import generate
+from Halo_VLA.evaluation.model_loader import load_model
 
 
 class LanguageDreamer:

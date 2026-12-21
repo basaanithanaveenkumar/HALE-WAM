@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 
-from Halo_VLA.inference.rollout.sim_backend import SimBackend
+from Halo_VLA.evaluation.rollout.sim_backend import SimBackend
 
 
 class ReplayRobot(ABC):

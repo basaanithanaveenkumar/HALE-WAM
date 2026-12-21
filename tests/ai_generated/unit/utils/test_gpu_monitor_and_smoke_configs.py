@@ -116,7 +116,7 @@ def test_all_nimbus_configs_standalone_stripped_and_smoke_ready() -> None:
 
 
 def test_smoke_run_summary_verifies_overfit_and_rl_success(tmp_path: Path) -> None:
-    from Halo_VLA.utils.smoke_run_summary import SmokeRunSummary
+    from Halo_VLA.evaluation.smoke_run_summary import SmokeRunSummary
 
     pre = tmp_path / "nimbus_smoke_pretrain"
     mid = tmp_path / "nimbus_smoke_midtrain"

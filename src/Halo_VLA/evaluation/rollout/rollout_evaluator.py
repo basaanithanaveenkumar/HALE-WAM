@@ -9,8 +9,8 @@ import numpy as np
 from loguru import logger
 from PIL import Image
 
-from Halo_VLA.inference.rollout.chunk_policy import ChunkPolicy
-from Halo_VLA.inference.rollout.sim_backend import SimBackend
+from Halo_VLA.evaluation.rollout.chunk_policy import ChunkPolicy
+from Halo_VLA.evaluation.rollout.sim_backend import SimBackend
 
 
 class RolloutEvaluator:

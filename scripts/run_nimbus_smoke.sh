@@ -126,7 +126,7 @@ if [[ "${STAGE}" == "all" || "${STAGE}" == "rl" ]]; then
 fi
 
 echo ">>> Verifying smoke metrics, GPU gap telemetry, and visualization GIFs ..."
-uv run --no-sync python -m Halo_VLA.utils.smoke_run_summary \
+uv run --no-sync python -m Halo_VLA.evaluation.smoke_run_summary \
   --tier "${TIER}" \
   --pretrain-cfg "${PRETRAIN_CFG_NAME}" \
   --algo "${ALGO}" \

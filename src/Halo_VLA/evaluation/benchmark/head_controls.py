@@ -7,20 +7,20 @@ from dataclasses import replace
 import torch
 from loguru import logger
 
-from Halo_VLA.benchmark.droid_episode import DroidEpisode
-from Halo_VLA.benchmark.episode_features import EpisodeFeatures
-from Halo_VLA.benchmark.episode_scorer import EpisodeScorer
-from Halo_VLA.benchmark.feature_extractor import FeatureExtractor
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
+from Halo_VLA.evaluation.benchmark.droid_episode import DroidEpisode
+from Halo_VLA.evaluation.benchmark.episode_features import EpisodeFeatures
+from Halo_VLA.evaluation.benchmark.episode_scorer import EpisodeScorer
+from Halo_VLA.evaluation.benchmark.feature_extractor import FeatureExtractor
+from Halo_VLA.losses.objectives.vita_loss import VitaLoss
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.nn.models.vita.feature_vita_builder import FeatureVitaBuilder
-from Halo_VLA.losses.objectives.vita_loss import VitaLoss
 from Halo_VLA.training.flow_head_trainer import FlowHeadTrainer
 from Halo_VLA.training.vita_head_trainer import VitaHeadTrainer
 
 
 class HeadControls:
-    """Three controls for :class:`~Halo_VLA.benchmark.head_comparison.HeadComparison`:
+    """Three controls for :class:`~Halo_VLA.evaluation.benchmark.head_comparison.HeadComparison`:
 
     * the model's own kind of head, retrained from scratch with the VITA head's budget;
     * a VITA head that sees only what the model's head sees: the ``<halo_action>`` state;

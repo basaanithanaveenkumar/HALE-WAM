@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from Halo_VLA.benchmark import EpisodeFeatures, EpisodeScorer, LatencyMeter
+from Halo_VLA.evaluation.benchmark import EpisodeFeatures, EpisodeScorer, LatencyMeter
 from Halo_VLA.core.exceptions import EvaluationError
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from Halo_VLA.benchmark.episode_features import EpisodeFeatures
+from Halo_VLA.evaluation.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.core.config.sections.vita import VitaModelConfig
 from Halo_VLA.nn.models.vita.feature_vita_policy import FeatureVitaPolicy
 from Halo_VLA.nn.blocks.vita import (

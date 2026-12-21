@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
-from Halo_VLA.inference.rollout.hand_pose import HandPose
+from Halo_VLA.evaluation.rollout.hand_pose import HandPose
 from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
 from Halo_VLA.visualization.rollout.panel import Panel
 from Halo_VLA.visualization.rollout.replan import Replan

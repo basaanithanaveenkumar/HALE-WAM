@@ -7,13 +7,13 @@ from pathlib import Path
 import torch
 from loguru import logger
 
-from Halo_VLA.benchmark.droid_episode import DroidEpisode
-from Halo_VLA.benchmark.episode_features import EpisodeFeatures
-from Halo_VLA.benchmark.episode_scorer import EpisodeScorer
-from Halo_VLA.benchmark.feature_extractor import FeatureExtractor
-from Halo_VLA.metrics.performance.latency_meter import LatencyMeter
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.core.exceptions import CheckpointNotFoundError
+from Halo_VLA.evaluation.benchmark.droid_episode import DroidEpisode
+from Halo_VLA.evaluation.benchmark.episode_features import EpisodeFeatures
+from Halo_VLA.evaluation.benchmark.episode_scorer import EpisodeScorer
+from Halo_VLA.evaluation.benchmark.feature_extractor import FeatureExtractor
+from Halo_VLA.metrics.performance.latency_meter import LatencyMeter
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.nn.models.vita.feature_vita_builder import FeatureVitaBuilder
 from Halo_VLA.nn.models.vita.feature_vita_policy import FeatureVitaPolicy

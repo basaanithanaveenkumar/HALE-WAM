@@ -6,8 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
-from Halo_VLA.inference.rollout.hand_pose import HandPose
-from Halo_VLA.inference.rollout.sim_backend import SIM_BACKENDS, SimBackend
+from Halo_VLA.evaluation.rollout.hand_pose import HandPose
+from Halo_VLA.evaluation.rollout.sim_backend import SIM_BACKENDS, SimBackend
 
 CAMERA = "observation.images.exterior_image_1_left"  # overhead view
 
