@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.heads import FlowActionDecoder
-from Halo_VLA.prompts.template_registry import resolve_template_name
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
+from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.nn.blocks.heads import FlowActionDecoder
+from Halo_VLA.core.prompts.template_registry import resolve_template_name
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 
@@ -43,7 +43,7 @@ def test_master_configs_use_slm4all_and_half_sized_heads(stage: str) -> None:
     assert run.model.world_model.dit.num_heads == 16
 
     cfg = HaloVLMConfig()
-    from Halo_VLA.config.overrides import apply_model_overrides
+    from Halo_VLA.core.config.overrides import apply_model_overrides
 
     apply_model_overrides(cfg, run.model_overrides())
     visual = VisualDiTPredictor(cfg, num_predict_frames=cfg.num_visual_predict_frames)

@@ -31,7 +31,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
             args.dataset,
         )
         return None
-    from Halo_VLA.models.consistency import DepthActionConsistency
+    from Halo_VLA.nn.models.consistency import DepthActionConsistency
 
     shared_kwargs = {
         "weight": args.consistency_weight,
@@ -44,7 +44,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
         "visibility_tolerance": args.consistency_visibility_tolerance_cm / 100,
     }
     if args.dataset == "simulation_bc":
-        from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+        from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
         consistency_cams = tuple(
             getattr(args, "sim_predict_cameras", None)
@@ -56,7 +56,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
         frame_action_steps = None
         pred_h = getattr(args, "prediction_horizon_seconds", None)
         if pred_h is not None and pred_h > 0:
-            from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
+            from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
             from Halo_VLA.simulation.config.env_config import EnvConfig
 
             per_cam_fut = max(1, args.num_predict_frames // max(1, len(consistency_cams)))

@@ -12,8 +12,8 @@ from loguru import logger
 
 import Halo_VLA.rl.algorithms  # noqa: F401  (registers every algorithm)
 import Halo_VLA.simulation.mujoco  # noqa: F401  (registers every backend)
-from Halo_VLA.device import resolve_device
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.on_policy_algorithm import OnPolicyAlgorithm
 from Halo_VLA.rl.config.rl_config import RLConfig
 from Halo_VLA.rl.normalization.observation_normalizer import ObservationNormalizer
@@ -28,7 +28,7 @@ from Halo_VLA.rl.rollout.episode_collector import EpisodeCollector
 from Halo_VLA.rl.rollout.step_collector import StepCollector
 from Halo_VLA.simulation.mujoco.env_pool import EnvPool
 from Halo_VLA.simulation.mujoco.registry import ENV_BACKENDS
-from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 #: episodes averaged in the logged training return
 RETURN_WINDOW = 20

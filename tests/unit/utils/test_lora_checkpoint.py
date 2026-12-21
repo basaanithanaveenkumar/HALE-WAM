@@ -8,9 +8,9 @@ import torch
 from peft import LoraConfig, get_peft_model
 from torch import nn
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
-from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
+from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
 
 class _TinyLM(nn.Module):

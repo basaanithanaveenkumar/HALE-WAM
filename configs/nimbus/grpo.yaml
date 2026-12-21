@@ -20,9 +20,20 @@ task:
 judge:
   name: vlm_rating
   model_id: smolvlm2_256m
-  question: 'Look at this overhead camera image of a bimanual ALOHA robot task: {instruction}
-    Rate from 0 to 9 how high the orange bar is lifted above the table (0 = resting
-    on start stand, 9 = lifted high in the air). Answer ONLY with one digit (0-9).'
+  question: |-
+    You score a robot manipulation camera frame. Task: {instruction}
+    Return the highest stage (0-9) clearly true right now:
+    0 grippers never approach the bar
+    1 one gripper at the bar, or bar dropped off the stands
+    2 both grippers positioned around the bar on the start stand
+    3 both grippers closed on the bar, bar not yet lifted
+    4 bar clear of the start stand
+    5 bar raised above hurdle height, before the hurdle
+    6 bar directly over the hurdle
+    7 bar past the hurdle, not yet over the goal stand
+    8 bar over or touching the goal stand, still held or unstable
+    9 bar resting stably on the goal stand, grippers released
+    If unsure between two stages, choose the lower. Output one digit only.
   every_steps: 5
   image_size: 224
   baseline_score: 0.3

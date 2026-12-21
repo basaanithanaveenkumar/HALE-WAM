@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.sections.model.flow_config import FlowConfig
-from Halo_VLA.nn.backbones.dit import DiT
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.sections.model.flow_config import FlowConfig
+from Halo_VLA.nn.models.backbones.dit import DiT
 from Halo_VLA.nn.blocks.act_flow_block import ACTFlowBlock
-from Halo_VLA.nn.heads import FlowActionDecoder
-from Halo_VLA.nn.heads.sde_flow_sampler import SDEFlowSampler
+from Halo_VLA.nn.blocks.heads import FlowActionDecoder
+from Halo_VLA.nn.blocks.heads.sde_flow_sampler import SDEFlowSampler
 
 
 def test_act_flow_decoder_forward_and_sde_compatibility() -> None:

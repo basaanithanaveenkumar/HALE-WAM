@@ -92,7 +92,7 @@ def test_model_view_plays_history_and_future_frames_as_video():
 
 
 def test_rollout_evaluator_enables_model_view_by_default(tmp_path, monkeypatch):
-    from Halo_VLA.inference.rollout.rollout_evaluator import RolloutEvaluator
+    from Halo_VLA.evaluation.rollout.rollout_evaluator import RolloutEvaluator
 
     class StubBackend(FakeBackend):
         task_names = ["push"]

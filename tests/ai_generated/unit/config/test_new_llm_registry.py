@@ -7,17 +7,17 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.overrides import apply_model_overrides
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.models.llm_registry import (
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.overrides import apply_model_overrides
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.nn.models.llm_registry import (
     LLAMA_MLP_TARGETS,
     TRUST_REMOTE_CODE_BACKBONES,
     register_hale_wam_llms,
 )
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.heads import FlowActionDecoder
-from Halo_VLA.prompts.template_registry import resolve_template_name
+from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.nn.blocks.heads import FlowActionDecoder
+from Halo_VLA.core.prompts.template_registry import resolve_template_name
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 
@@ -79,7 +79,7 @@ def test_tier_stage_configs_exist_and_keep_half_flow_ratio(tier: str, stage: str
 def test_ouro_compat_wrappers_adapt_mask_kwargs_and_hidden_states() -> None:
     from types import SimpleNamespace
 
-    from Halo_VLA.models.ouro_backbone import _compute_default_rope_parameters, _wrap_causal_mask_fn, _patch_ouro_module
+    from Halo_VLA.nn.models.ouro_backbone import _compute_default_rope_parameters, _wrap_causal_mask_fn, _patch_ouro_module
 
     # 1. Default RoPE initializer computes standard half-head_dim inverse frequencies.
     cfg = SimpleNamespace(rope_theta=10000.0, partial_rotary_factor=1.0, head_dim=64, hidden_size=128, num_attention_heads=2)

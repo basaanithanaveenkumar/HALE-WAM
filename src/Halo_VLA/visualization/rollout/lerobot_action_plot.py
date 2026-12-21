@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 
-from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 from Halo_VLA.visualization.showcase import palette as color
 from Halo_VLA.visualization.showcase.fonts import get_font
 

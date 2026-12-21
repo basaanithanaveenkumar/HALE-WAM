@@ -9,7 +9,7 @@ import argparse
 
 from loguru import logger
 
-from Halo_VLA.action_tokens import ActionTokenPipeline
+from Halo_VLA.data.action_tokens import ActionTokenPipeline
 
 
 def main(argv: list[str] | None = None) -> None:

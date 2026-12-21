@@ -12,7 +12,7 @@ import torch
 import torch.multiprocessing as mp
 from loguru import logger
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 
 class DDPLauncher:

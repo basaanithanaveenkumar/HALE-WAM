@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.simulation.mujoco.hale_sim.generator_modules import GeneratorModules
 from Halo_VLA.simulation.mujoco.hale_sim.task_scene import TaskScene
 from Halo_VLA.simulation.mujoco.registry import TASK_SCENES

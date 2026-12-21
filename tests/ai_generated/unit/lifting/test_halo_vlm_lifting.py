@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 
 
 def _tiny_cfg(**overrides) -> HaloVLMConfig:

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config.sections.data.vla_data_config import VLADataConfig
-from Halo_VLA.prompts import PROMPT_TEMPLATES, get_prompt_template, resolve_template_name
+from Halo_VLA.core.config.sections.data.vla_data_config import VLADataConfig
+from Halo_VLA.core.prompts import PROMPT_TEMPLATES, get_prompt_template, resolve_template_name
 
 
 class _CharTokenizer:

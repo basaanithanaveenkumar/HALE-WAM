@@ -14,7 +14,7 @@ import torch.nn.functional as F
 from loguru import logger
 from PIL import Image, ImageDraw
 
-from Halo_VLA.models.vision_encoders import encode_spatial_features
+from Halo_VLA.nn.models.vision_encoders import encode_spatial_features
 from Halo_VLA.visualization.encoder_attention_visualizer import EncoderAttentionVisualizer
 from Halo_VLA.visualization.text_generation import generate_text
 

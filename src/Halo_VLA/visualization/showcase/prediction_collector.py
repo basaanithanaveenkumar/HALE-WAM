@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.data_gen.geometry_encoding import depth_to_display
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.data.generation.geometry_encoding import depth_to_display
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_and_depth_with_steps
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb
 from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction

@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from Halo_VLA.nn.heads.sde_flow_sampler import SDEFlowSampler
+from Halo_VLA.nn.blocks.heads.sde_flow_sampler import SDEFlowSampler
 
 
 class SDEFlowPolicy(nn.Module):

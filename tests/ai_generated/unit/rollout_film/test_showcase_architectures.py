@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.visualization.showcase.architecture_episode_builder import ArchitectureEpisodeBuilder
 from Halo_VLA.visualization.showcase.architecture_film import ArchitectureFilm
 from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo

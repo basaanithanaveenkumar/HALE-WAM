@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.exceptions import HaloVLAConfigError
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.models.visual_prediction.observed_frame import last_frame_per_camera
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_frame_per_camera
 
 
 def test_last_frame_per_camera_picks_each_cameras_newest_frame():

@@ -10,8 +10,8 @@ import torch
 from torch import nn
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from Halo_VLA.data_gen.geometry.da3_depth_cache import DA3DepthCache
-from Halo_VLA.models.visual_prediction.dino_target_cache import DinoTargetCache
+from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
+from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
 from Halo_VLA.training.training_logger import TrainingLogger
 
 
@@ -170,7 +170,7 @@ def test_training_logger_prints_and_logs_all_world_model_target_losses(tmp_path:
 
 
 def test_meanflow_reports_per_channel_mse_unweighted() -> None:
-    from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
+    from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
 
     torch.manual_seed(0)
     mf = MeanFlow(ratio=0.0)

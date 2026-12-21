@@ -13,7 +13,7 @@ import json
 
 from loguru import logger
 
-from Halo_VLA.models.consistency.consistency_dry_run import ConsistencyDryRun
+from Halo_VLA.nn.models.consistency.consistency_dry_run import ConsistencyDryRun
 
 
 def main(argv: list[str] | None = None) -> None:

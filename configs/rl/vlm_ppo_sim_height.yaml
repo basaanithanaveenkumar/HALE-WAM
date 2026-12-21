@@ -14,14 +14,20 @@ task:
 judge:
   name: sim_height
   model_id: smolvlm2_256m
-  question: 'You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot
-    arm task: {instruction} Inspect the orange bar position relative to the grey support
-    post and both grippers. Rate progress with one digit 0-9: 0 = orange bar resting
-    on or fallen off the grey post, or grippers idle/far away; 3 = both grippers positioned
-    around the bar ends preparing to lift; 5 = bar clearly lifted 1-4 cm above the
-    grey post; 7 = bar held steady 5-9 cm above the grey post; 9 = both grippers holding
-    the orange bar >10 cm high in mid-air above the post. Answer ONLY with one digit
-    (0-9).'
+  question: |-
+    You score a robot manipulation camera frame. Task: {instruction}
+    Return the highest stage (0-9) clearly true right now:
+    0 no approach
+    1 approaching the object, or object dropped
+    2 gripper aligned for grasp
+    3 grasp closed, object still supported
+    4 object just off the support
+    5 object clearly lifted
+    6 moving toward the goal
+    7 near the goal
+    8 at the goal, still held or unstable
+    9 task completed and stable
+    If unsure between two stages, choose the lower. Output one digit only.
   every_steps: 5
   image_size: 224
   baseline_score: 0.0

@@ -5,7 +5,7 @@ from __future__ import annotations
 import gymnasium as gym
 from gymnasium.wrappers import TimeLimit
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.simulation.mujoco.env_builder import EnvBuilder
 from Halo_VLA.simulation.mujoco.hale_sim.hale_sim_env import HaleSimEnv
 from Halo_VLA.simulation.mujoco.registry import ENV_BACKENDS, TASK_SCENES

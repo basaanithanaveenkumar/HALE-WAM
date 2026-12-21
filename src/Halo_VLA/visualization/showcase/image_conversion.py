@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.data_gen.geometry_encoding import depth_to_display
+from Halo_VLA.data.generation.geometry_encoding import depth_to_display
 
 #: the normalisation of the dataset images
 IMAGE_MEAN = (0.485, 0.456, 0.406)

@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 from loguru import logger
 
-from Halo_VLA.exceptions import CheckpointNotFoundError
+from Halo_VLA.core.exceptions import CheckpointNotFoundError
 
 
 class RLCheckpoint:

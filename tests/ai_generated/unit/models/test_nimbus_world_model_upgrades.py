@@ -10,11 +10,11 @@ import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
-from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.nn.backbones.dit import DiT
-from Halo_VLA.nn.heads import LatentSpatialPrior
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Halo_VLA.nn.models.backbones.dit import DiT
+from Halo_VLA.nn.blocks.heads import LatentSpatialPrior
 from Halo_VLA.visualization.showcase.frame_sampler import (
     sample_frames_and_depth,
     sample_frames_with_steps,

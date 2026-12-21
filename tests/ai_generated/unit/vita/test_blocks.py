@@ -3,8 +3,8 @@
 import pytest
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.nn.vita import (
+from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
+from Halo_VLA.nn.blocks.vita import (
     ActionEncoder,
     QKNormAttention,
     SourceQFormer,

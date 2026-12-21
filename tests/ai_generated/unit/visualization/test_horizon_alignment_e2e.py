@@ -12,10 +12,10 @@ import pytest
 import torch
 from PIL import ImageDraw
 
-from Halo_VLA.dataloader.hf_streaming.airbot_mmk2_dataset import AirbotMMK2Dataset
-from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+from Halo_VLA.data.datasets.hf_streaming.airbot_mmk2_dataset import AirbotMMK2Dataset
+from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 from Halo_VLA.training.model_factory import ModelFactory
 from Halo_VLA.training.train_arg_parser import parse_args
 from Halo_VLA.visualization.rollout.action_curve_view import ActionCurveView

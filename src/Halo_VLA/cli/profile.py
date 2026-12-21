@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 
-from Halo_VLA.device import get_device
-from Halo_VLA.profiling import PROFILE_COMPONENTS
-from Halo_VLA.profiling.run_profile import run_profile
+from Halo_VLA.core.device import get_device
+from Halo_VLA.metrics.performance.profile_component_builder import PROFILE_COMPONENTS
+from Halo_VLA.cli.run_profile import run_profile
 
 
 def parse_args() -> argparse.Namespace:

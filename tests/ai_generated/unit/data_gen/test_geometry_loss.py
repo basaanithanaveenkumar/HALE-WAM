@@ -2,8 +2,8 @@
 
 import torch
 
-from Halo_VLA.data_gen import encode_depth
-from Halo_VLA.models.visual_prediction.geometry_loss import GeometryLoss
+from Halo_VLA.data.generation import encode_depth
+from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
 
 
 def plane(batch=2, size=24):

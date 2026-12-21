@@ -85,7 +85,7 @@ def test_real_vlm_scores_are_probabilities(tmp_path):
 
 
 def test_manipulation_task_registry_supports_custom_and_transfer_tasks(tmp_path, tokenizer):
-    from Halo_VLA.exceptions import HaloVLAConfigError
+    from Halo_VLA.core.exceptions import HaloVLAConfigError
     from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask, TransferTask
 
     assert "lift" in MANIPULATION_TASKS and "transfer" in MANIPULATION_TASKS

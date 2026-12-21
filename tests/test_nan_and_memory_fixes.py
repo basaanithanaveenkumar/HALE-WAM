@@ -4,19 +4,19 @@ from types import SimpleNamespace
 
 import torch
 
-from Halo_VLA.config.model_config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.exceptions import ModelInputError
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.visual_prediction.frame_target_assembler import (
+from Halo_VLA.core.config.model_config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.core.exceptions import ModelInputError
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
     build_sliding_context_windows,
 )
-from Halo_VLA.models.visual_prediction.losses import _ssim_loss
-from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
-from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.backbones.dit import DiT
+from Halo_VLA.losses.composite.visual_prediction_loss import _ssim_loss
+from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.models.backbones.dit import DiT
 from Halo_VLA.training.amp_precision import resolve_amp_dtype
 
 
@@ -214,8 +214,8 @@ def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
 
 
 def test_pixel_unshuffle_projector_merges_square_grids_and_preserves_depth_planes() -> None:
-    from Halo_VLA.config.sections.vision.projector_config import ProjectorConfig
-    from Halo_VLA.nn.projectors import PixelUnshuffleProjector
+    from Halo_VLA.core.config.sections.vision.projector_config import ProjectorConfig
+    from Halo_VLA.nn.blocks.projectors import PixelUnshuffleProjector
 
     cfg = ProjectorConfig(choice="pixel_unshuffle")
     assert cfg.choice == "pixel_unshuffle"
@@ -291,7 +291,7 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
 
 
 def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = load_vla_config("configs/nimbus/midtrain.yaml")
     assert cfg.data.sim_cameras == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
@@ -304,8 +304,8 @@ def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> No
 
 
 def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
-    from Halo_VLA.models.consistency import DepthActionConsistency
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.nn.models.consistency import DepthActionConsistency
 
     tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(32)
     term = DepthActionConsistency(
@@ -331,7 +331,7 @@ def test_tier_configs_inherit_model_dataset_training_while_master_stays_standalo
     from pathlib import Path
     import yaml
     from hale_core.config.load import load_yaml_tree
-    from Halo_VLA.config.trace import _inheritance_chain
+    from Halo_VLA.cli.trace import _inheritance_chain
 
     for master_yaml in sorted(Path("configs/nimbus").glob("*.yaml")):
         raw = yaml.safe_load(master_yaml.read_text())

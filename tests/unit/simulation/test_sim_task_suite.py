@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig

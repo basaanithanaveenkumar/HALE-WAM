@@ -107,7 +107,7 @@ where = ["src"]
 include = ["Halo_VLA*"]
 
 [tool.setuptools.package-data]
-"Halo_VLA.config" = ["special_tokens.json"]
+"Halo_VLA.core.config" = ["special_tokens.json"]
 
 [tool.black]
 line-length = 100

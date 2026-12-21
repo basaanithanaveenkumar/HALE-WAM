@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from hale_core.registry import NamedRegistry
 
 from Halo_VLA.dual_system.config import DualSystemConfig

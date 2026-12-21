@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.config.run_config import VLARunConfig
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config.run_config import VLARunConfig
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 
 def _valid_llm_model() -> dict:

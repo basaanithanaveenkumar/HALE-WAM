@@ -6,7 +6,7 @@ import gymnasium as gym
 import numpy as np
 from gymnasium.wrappers import ClipAction, RescaleAction
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.simulation.mujoco.env_builder import EnvBuilder
 from Halo_VLA.simulation.mujoco.registry import ENV_BACKENDS
 

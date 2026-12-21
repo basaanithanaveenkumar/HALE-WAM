@@ -7,8 +7,8 @@ import argparse
 from loguru import logger
 from PIL import Image
 
-from Halo_VLA.device import get_device
-from Halo_VLA.inference.language_dreamer import LanguageDreamer
+from Halo_VLA.core.device import get_device
+from Halo_VLA.evaluation.language_dreamer import LanguageDreamer
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -33,8 +33,7 @@ def main(argv: list[str] | None = None) -> None:
         strip.paste(frame, (number * width, 0))
     strip.save(args.output)
 
-    # The words are the command's output, so they go to stdout.
-    print(f"Dreamed words : {dream.text}")
+    logger.info("Dreamed words : {}", dream.text)
     logger.info("saved {} dreamed pictures to {}", len(dream.frames), args.output)
 
 

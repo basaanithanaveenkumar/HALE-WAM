@@ -5,9 +5,9 @@ import pickle
 import pytest
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.models.visual_prediction import VisualDiTPredictor
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
+from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
 
 
 def build(targets):

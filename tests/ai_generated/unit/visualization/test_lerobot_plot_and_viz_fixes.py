@@ -145,8 +145,8 @@ def test_world_model_action_film_renders_rgb_depth_and_action_chunks() -> None:
 
 
 def test_simulation_bc_horizon_packs_aloha_56_70_and_sample_episode() -> None:
-    from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
-    from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
+    from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = HFStreamingConfig(
         img_size=32,
@@ -281,7 +281,7 @@ def test_viz_gripper_init_offset_configs_for_midtrain_and_rl() -> None:
     from hale_core.config.load import load_registered_config
 
     import Halo_VLA.rl.config.vlm_ppo_config  # noqa: F401
-    from Halo_VLA.config.run_config import load_vla_config
+    from Halo_VLA.core.config.run_config import load_vla_config
 
     mid_cfg = load_vla_config("configs/nimbus_smoke/midtrain.yaml")
     assert tuple(mid_cfg.viz.gripper_init_offset) == (0.03, 0.0, 0.0)
@@ -348,8 +348,8 @@ def test_attention_rollout_uses_inference_frames_for_midtrain_and_dataset_for_pr
 
 
 def test_flow_data_prediction_masks_inactive_dims_and_overfits_cleanly() -> None:
-    from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-    from Halo_VLA.nn.heads.flow_action_decoder import FlowActionDecoder
+    from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
+    from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
     class _Head(FlowActionHeadMixin):
         def __init__(self) -> None:

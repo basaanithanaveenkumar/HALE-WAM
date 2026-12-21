@@ -12,7 +12,7 @@ if sys.platform.startswith("linux"):
 from hale_core.config import load_registered_config
 from loguru import logger
 
-from Halo_VLA.exceptions import HaloVLAError
+from Halo_VLA.core.exceptions import HaloVLAError
 from Halo_VLA.rl.config import VlmPpoConfig
 from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer

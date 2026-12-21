@@ -10,7 +10,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from Halo_VLA.exceptions import DatasetNotFoundError  # noqa: E402
+from Halo_VLA.core.exceptions import DatasetNotFoundError  # noqa: E402
 
 
 class FidelityPlot:

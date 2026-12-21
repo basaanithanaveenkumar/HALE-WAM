@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from Halo_VLA.metrics.geometry import BoundaryF1, GeometryErrors
+from Halo_VLA.metrics.quality import BoundaryF1, GeometryErrors
 
 
 def step(position=8, size=16):

@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
-from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.device import resolve_device
-from Halo_VLA.exceptions import HaloVLAConfigError
-from Halo_VLA.inference import load_model
+from Halo_VLA.data.datasets.droid_dataset import build_droid_dataloader
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.evaluation import load_model
 from Halo_VLA.visualization.meanflow.meanflow_film import MeanFlowFilm
 from Halo_VLA.visualization.showcase.film_writer import FilmWriter
 from Halo_VLA.visualization.stepcompare.step_sweep_collector import StepSweepCollector

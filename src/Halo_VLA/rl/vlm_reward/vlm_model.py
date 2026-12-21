@@ -9,8 +9,8 @@ import torch
 from loguru import logger
 from PIL import Image
 
-from Halo_VLA.device import empty_cache
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.device import empty_cache
+from Halo_VLA.core.exceptions import ModelStateError
 
 
 class VlmModel:

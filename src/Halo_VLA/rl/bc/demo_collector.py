@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from loguru import logger
 
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.rl.bc.demonstrations import Demonstrations
 from Halo_VLA.rl.config.pretrain_config import PretrainConfig
 from Halo_VLA.rl.policy.image_resizer import ImageResizer

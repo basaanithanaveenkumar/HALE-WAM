@@ -6,13 +6,13 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
-from Halo_VLA.models.halo_vla import HaloVLM
-from Halo_VLA.models.kinematics import CameraRig, KinematicTree
-from Halo_VLA.models.kinematics.kinematic_tree import HINGE
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.heads import EgoMotionHead, FlowActionDecoder
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.nn.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
+from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
+from Halo_VLA.nn.blocks.kinematics.kinematic_tree import HINGE
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.nn.blocks.heads import EgoMotionHead, FlowActionDecoder
 from Halo_VLA.rl.policy import SDEFlowPolicy
 from Halo_VLA.training.lean_trainer import resolve_amp_dtype
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb

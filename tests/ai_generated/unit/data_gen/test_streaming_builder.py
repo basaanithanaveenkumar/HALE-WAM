@@ -7,7 +7,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from Halo_VLA.data_gen.streaming_builder import RobotStreamingBuilder
+from Halo_VLA.data.generation.streaming_builder import RobotStreamingBuilder
 
 
 def test_partition_episodes_counts() -> None:

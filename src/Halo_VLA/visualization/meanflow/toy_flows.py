@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from loguru import logger
 
-from Halo_VLA.device import resolve_device
-from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
 from Halo_VLA.visualization.meanflow.ring_of_blobs import RingOfBlobs
 from Halo_VLA.visualization.meanflow.toy_velocity_net import ToyVelocityNet
 

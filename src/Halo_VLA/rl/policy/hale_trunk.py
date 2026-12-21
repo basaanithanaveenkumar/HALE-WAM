@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
 
@@ -53,7 +53,7 @@ class HaleTrunk(nn.Module):
             prompt_style = "droid"
             system_prompt = None
             if config.vla_config:
-                from Halo_VLA.config.run_config import load_vla_config
+                from Halo_VLA.core.config.run_config import load_vla_config
 
                 vla_cfg = load_vla_config(config.vla_config)
                 if getattr(vla_cfg.data, "dataset", "") == "simulation_bc":
@@ -93,7 +93,7 @@ class HaleTrunk(nn.Module):
     @staticmethod
     def _resolve_num_sample_frames(config: TrunkConfig) -> int:
         if config.vla_config:
-            from Halo_VLA.config.run_config import load_vla_config
+            from Halo_VLA.core.config.run_config import load_vla_config
 
             vla_cfg = load_vla_config(config.vla_config)
             return max(1, int(getattr(vla_cfg.data.moma, "num_frames", 1)))
@@ -102,7 +102,7 @@ class HaleTrunk(nn.Module):
     @staticmethod
     def _resolve_num_state_frames(config: TrunkConfig, num_sample_frames: int) -> int:
         if config.vla_config:
-            from Halo_VLA.config.run_config import load_vla_config
+            from Halo_VLA.core.config.run_config import load_vla_config
 
             vla_cfg = load_vla_config(config.vla_config)
             hist_s = getattr(vla_cfg.data, "history_horizon_seconds", None)
@@ -113,7 +113,7 @@ class HaleTrunk(nn.Module):
     @staticmethod
     def _resolve_num_predict_frames(config: TrunkConfig) -> int:
         if config.use_world_tokens and config.vla_config:
-            from Halo_VLA.config.run_config import load_vla_config
+            from Halo_VLA.core.config.run_config import load_vla_config
 
             vla_cfg = load_vla_config(config.vla_config)
             wm = getattr(vla_cfg.model, "world_model", None)
@@ -209,7 +209,7 @@ class HaleTrunk(nn.Module):
                 "cam_to_ego": extr.unsqueeze(0).expand(batch, -1, -1, -1),
             }
         if self.model_config.state_dim > vlm_states.size(-1):
-            from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+            from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
             start, stop = EmbodimentSlots.slice_for("aloha", int(self.model_config.state_dim))
             packed = torch.zeros(

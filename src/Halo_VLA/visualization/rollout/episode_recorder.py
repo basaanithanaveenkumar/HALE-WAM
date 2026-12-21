@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.inference.rollout.chunk_policy import ChunkPolicy
-from Halo_VLA.inference.rollout.sim_backend import SimBackend
+from Halo_VLA.evaluation.rollout.chunk_policy import ChunkPolicy
+from Halo_VLA.evaluation.rollout.sim_backend import SimBackend
 from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
 from Halo_VLA.visualization.rollout.future_imaginer import FutureImaginer
 from Halo_VLA.visualization.rollout.replan import Replan

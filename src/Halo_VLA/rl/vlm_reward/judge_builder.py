@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.config.judge_config import JudgeConfig
 from Halo_VLA.rl.vlm_reward import REWARD_JUDGES, RewardJudge
 from Halo_VLA.rl.vlm_reward.vlm_model import VlmModel

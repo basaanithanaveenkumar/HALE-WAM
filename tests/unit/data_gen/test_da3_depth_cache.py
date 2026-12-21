@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from Halo_VLA.data_gen.geometry.da3_depth_cache import DA3DepthCache
+from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
 
 
 class _FakeDepthEstimator:

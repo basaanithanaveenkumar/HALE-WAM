@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.visualization.stepstudy.step_study_runner import StepStudyRunner
 from Halo_VLA.visualization.stepstudy.study_arm import StudyArm
 from Halo_VLA.visualization.stepstudy.study_result import StudyResult

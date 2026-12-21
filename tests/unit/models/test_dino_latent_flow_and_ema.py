@@ -8,10 +8,10 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.training.checkpoint_manager import CheckpointManager
 from Halo_VLA.training.model_ema import ModelEMA
 

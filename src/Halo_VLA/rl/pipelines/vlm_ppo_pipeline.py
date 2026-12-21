@@ -11,8 +11,8 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.device import get_device
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.device import get_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
 from Halo_VLA.rl.bc.demo_collector import DemoCollector
@@ -32,7 +32,8 @@ from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
 from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
-from Halo_VLA.utils import GpuUtilizationMonitor, log_module_parameters
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 
 class VlmPpoPipeline:
@@ -105,9 +106,9 @@ class VlmPpoPipeline:
         import numpy as np
         import torch
 
-        from Halo_VLA.camera import SimulatorCalibration
-        from Halo_VLA.models.kinematics import CameraRig
-        from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
+        from Halo_VLA.data.camera import SimulatorCalibration
+        from Halo_VLA.nn.blocks.kinematics import CameraRig
+        from Halo_VLA.nn.blocks.kinematics.camera_rig import MUJOCO_TO_OPENCV
 
         task = self.new_task()
         num_cams = max(1, int(getattr(trunk.model_config, "num_cameras", 1)))
@@ -140,7 +141,7 @@ class VlmPpoPipeline:
         """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""
         trunk, actor = self.new_policy()
         if self.config.init_from:
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             WarmStartLoader.warm_start_optional(
                 trunk.vlm, self.config.init_from, config=trunk.model_config
@@ -257,8 +258,8 @@ class VlmPpoPipeline:
 
             ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
             PolicyCheckpoint.save(ckpt_out, actor, critic)
-            from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-            from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
+            from Halo_VLA.training.checkpoint_loader import CheckpointLoader
+            from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
 
             self.output.mkdir(parents=True, exist_ok=True)
             base_sd = LoRACheckpoint.extract_base_state_dict(trunk.vlm)
@@ -338,7 +339,7 @@ class VlmPpoPipeline:
         """Free GPU memory held by the cached reward judge after RL training finishes."""
         import gc
 
-        from Halo_VLA.device import empty_cache
+        from Halo_VLA.core.device import empty_cache
 
         if "judge" in self.__dict__:
             self.__dict__.pop("judge", None)

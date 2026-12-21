@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
+from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
 from Halo_VLA.visualization.rollout.lerobot_action_plot import LeRobotActionChunkPlot
 from Halo_VLA.visualization.rollout.panel import Panel

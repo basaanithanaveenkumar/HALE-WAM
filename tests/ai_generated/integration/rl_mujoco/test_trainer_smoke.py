@@ -68,7 +68,7 @@ def test_train_then_eval_from_the_command_line(tmp_path, capsys):
 
 
 def test_unknown_algorithm_is_a_config_error(tmp_path):
-    from Halo_VLA.exceptions import HaloVLAConfigError
+    from Halo_VLA.core.exceptions import HaloVLAConfigError
 
     with pytest.raises(HaloVLAConfigError, match="registered algorithms"):
         main(

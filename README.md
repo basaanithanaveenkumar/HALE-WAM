@@ -250,6 +250,69 @@ Pretrained checkpoints, resolved configs, metrics, and rollouts are hosted on **
 Reinforcement-learning, test and deployment code are on the `backup/rl-and-tests` branch;
 notebooks are on `backup/notebooks`.
 
+## Package Structure & Data Flow
+
+![HALE-WAM Refactored Package Architecture](assets/hale_wam_refactored_architecture.png)
+
+`src/Halo_VLA/` is organized into modular, registry-driven packages (mapped in [`docs/refactor_map.md`](docs/refactor_map.md)):
+
+```text
+src/Halo_VLA/
+  core/            12 registries, builder, config schemas, prompts, exceptions, device
+  nn/
+    layers/        single operations (attention, embeddings, positional, moe, mot, vita)
+    blocks/        composable blocks (transformer/DiT blocks, heads, projectors, lifting)
+    models/        complete networks (HaloVLM, DiT, DecoderTransformer, MoT, VITA)
+  losses/
+    objectives/    geometry, optical flow, temporal gradient, vita losses
+    regularizers/  residual penalty
+    composite/     visual prediction composite loss helpers
+  metrics/
+    quality/       action & geometry metrics
+    diagnostics/   parameter count & health diagnostics
+    performance/   latency & profiling helpers
+  data/            datasets, generation/caches, camera calibration, action tokens
+  training/        Stage 1–3 trainer, optimizers, schedules, checkpoints, warm start
+  evaluation/      inference, rollouts, benchmarks, smoke summary
+  visualization/   GIF/MP4 renderers, showcase, TensorBoard views
+  logging_utils/   loguru + TensorBoard setup & GPU utilization monitor
+  cli/             thin entry points (all 21 hale-wam-* commands)
+  dual_system/     System 2 / System 1 VLA package
+  simulation/      MuJoCo environments, tasks, assets, scripted experts
+  rl/              PPO/GRPO trainers, policies, rollout buffers, VLM judges
+  hub/             Hugging Face streaming & checkpoint publishers
+```
+
+```mermaid
+flowchart LR
+  D["data/ (datasets, caches, camera)"] --> M["nn/models/ (HaloVLM, VITA, MoT)"]
+  C["core/ (registries, config, prompts)"] --> M
+  M --> L["losses/ (objectives, regularizers, composite)"]
+  M --> T["training/ (Stages 1–3)"]
+  T --> RL["rl/ (Stage 4 PPO/GRPO + VLM judge)"]
+  SIM["simulation/ (MuJoCo tasks)"] --> RL
+  T --> E["evaluation/ (rollouts, probes)"]
+  RL --> E
+  E --> MET["metrics/ (quality, diagnostics, perf)"]
+  E --> V["visualization/ (GIF, MP4, TB)"]
+  LOG["logging_utils/ (loguru + TB)"] --> T
+```
+
+### Adding a component
+
+Register any new layer, block, model, loss, metric, dataset, loader, processor, generator, visualizer, optimizer, or schedule in `Halo_VLA.core.registry` and build it from config:
+
+```python
+from Halo_VLA.core.builder import build_from_config
+from Halo_VLA.core.registry import LAYERS
+
+@LAYERS.register_module("my_layer")
+class MyLayer(nn.Module):
+    def __init__(self, dim: int): ...
+
+layer = build_from_config(LAYERS, {"type": "my_layer", "dim": 64})
+```
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party sources in [`ext_pkgs/`](ext_pkgs/) keep their own licenses.

@@ -13,7 +13,8 @@ from torch import nn
 from torch.amp import GradScaler
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
-from Halo_VLA.camera import SessionCalibrationCache
+from Halo_VLA.data.camera import SessionCalibrationCache
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
 from Halo_VLA.training.amp_precision import resolve_amp_dtype
 from Halo_VLA.training.checkpoint_manager import CheckpointManager
 from Halo_VLA.training.consistency_builder import build_consistency_term
@@ -29,7 +30,6 @@ from Halo_VLA.training.training_logger import TrainingLogger
 from Halo_VLA.training.training_step import HaloVLATrainingStep
 from Halo_VLA.training.validation_split import split_validation
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
-from Halo_VLA.utils.gpu_utilization_monitor import GpuUtilizationMonitor
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
@@ -62,7 +62,7 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
     val_loader = None
     if args.val_fraction > 0:
         if args.dataset == "simulation_bc":
-            from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
+            from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
 
             val_samples = max(1, int((args.max_samples or 100) * args.val_fraction))
             def _horizon_arg(name: str) -> float | None:
@@ -167,7 +167,7 @@ def train_lean(args: argparse.Namespace) -> None:
     model, dual = factory.build(config, device)
     network = dual if dual is not None else model
     if not args.resume and getattr(args, "init_from", None):
-        from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+        from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
         WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
     if dual is not None and args.vis_every > 0:
@@ -208,7 +208,7 @@ def train_lean(args: argparse.Namespace) -> None:
         log_sink_id = logger.add(log_path, level="INFO", mode="a", encoding="utf-8")
         logger.info("Persisting loguru training logs -> {}", log_path)
     if args.config and session.is_main:
-        from Halo_VLA.config.run_config import save_resolved_config
+        from Halo_VLA.core.config.run_config import save_resolved_config
 
         save_resolved_config(
             args.config,
@@ -269,7 +269,9 @@ def train_lean(args: argparse.Namespace) -> None:
                 amp_dtype=amp_dtype,
             )
             if stage_label == "PRETRAIN" and getattr(epoch_viz, "_baseline_recording", None) is not None:
-                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+                from Halo_VLA.visualization.rollout.stage_progression_film import (
+                    StageProgressionFilm,
+                )
 
                 StageProgressionFilm.record_stage(
                     checkpoints.directory / "before_pretrain",
@@ -312,7 +314,7 @@ def train_lean(args: argparse.Namespace) -> None:
         and vp.targets.has_dino
         and hasattr(train_loader.dataset, "iter_dino_future_frames")
     ):
-        from Halo_VLA.models.visual_prediction.dino_target_cache import DinoTargetCache
+        from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
 
         with _phase("cache_precompute"):
             side = config.img_size // max(1, vp.dit_rgb.patch_size)
@@ -342,7 +344,7 @@ def train_lean(args: argparse.Namespace) -> None:
         and (vp.targets.has_depth or vp.targets.has_depth_residual)
         and hasattr(train_loader.dataset, "iter_depth_frames")
     ):
-        from Halo_VLA.data_gen.geometry.da3_depth_cache import DA3DepthCache
+        from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
 
         with _phase("cache_precompute"):
             da3_cache = DA3DepthCache(
@@ -533,7 +535,9 @@ def train_lean(args: argparse.Namespace) -> None:
                     logger.warning("AttentionRolloutVideo generation skipped: {}", exc)
 
             try:
-                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+                from Halo_VLA.visualization.rollout.stage_progression_film import (
+                    StageProgressionFilm,
+                )
 
                 if epoch_viz.last_episode_frames:
                     StageProgressionFilm.record_stage(

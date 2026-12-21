@@ -10,7 +10,7 @@ import sys
 import pytest
 import torch
 
-from Halo_VLA.nn.vita import (
+from Halo_VLA.nn.blocks.vita import (
     ActionEncoder,
     LatentFlow,
     SourceQFormer,

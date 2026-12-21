@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from Halo_VLA.models.visual_prediction.mean_flow import VelocityFn
+from Halo_VLA.nn.models.visual_prediction.mean_flow import VelocityFn
 
 #: how a sampler walks from noise to a picture
 SAMPLERS = ("flow_matching", "mean_flow")

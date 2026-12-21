@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
 from Halo_VLA.simulation.config.task_config import TaskConfig

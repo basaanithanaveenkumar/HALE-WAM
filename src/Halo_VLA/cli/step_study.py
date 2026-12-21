@@ -9,10 +9,10 @@ import numpy as np
 from loguru import logger
 
 from Halo_VLA.cli.step_compare import parse_steps
-from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.device import resolve_device
-from Halo_VLA.exceptions import HaloVLAConfigError
-from Halo_VLA.inference import load_model
+from Halo_VLA.data.datasets.droid_dataset import build_droid_dataloader
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.evaluation import load_model
 from Halo_VLA.visualization.stepstudy.model_conditioner import ModelConditioner
 from Halo_VLA.visualization.stepstudy.step_study_runner import StepStudyRunner
 from Halo_VLA.visualization.stepstudy.study_arm import StudyArm

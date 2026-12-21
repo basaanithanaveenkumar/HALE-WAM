@@ -10,10 +10,10 @@ import torch
 from hale_core.config.load import load_yaml_tree, validate_config
 from loguru import logger
 
-from Halo_VLA.config.sections.vita import VitaToyConfig
-from Halo_VLA.dataloader.toy_dots import DotReachTask
-from Halo_VLA.device import get_device
-from Halo_VLA.models.vita import VitaLoss, VitaPolicyBuilder
+from Halo_VLA.core.config.sections.vita import VitaToyConfig
+from Halo_VLA.data.datasets.toy_dots import DotReachTask
+from Halo_VLA.core.device import get_device
+from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicyBuilder
 from Halo_VLA.training.vita_toy_evaluator import VitaToyEvaluator
 from Halo_VLA.training.vita_toy_trainer import VitaToyTrainer
 

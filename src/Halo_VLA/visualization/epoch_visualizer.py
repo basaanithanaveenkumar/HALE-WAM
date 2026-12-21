@@ -11,13 +11,13 @@ import torch
 import torch.nn.functional as F
 from loguru import logger
 
-from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_to_display, encode_depth
-from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
-from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.device import empty_cache, resolve_device
-from Halo_VLA.inference.rollout.hand_pose import HandPose
-from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
+from Halo_VLA.data.generation.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_to_display, encode_depth
+from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
+from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+from Halo_VLA.core.device import empty_cache, resolve_device
+from Halo_VLA.evaluation.rollout.hand_pose import HandPose
+from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
@@ -170,7 +170,7 @@ class EpochVisualizer:
                 ctx_states = [raw_state]
             st = self._encode_aloha_state(ctx_states, model, device)
 
-            from Halo_VLA.prompts import get_prompt_template
+            from Halo_VLA.core.prompts import get_prompt_template
 
             cfg = getattr(model, "config", None)
             img_tok = getattr(cfg, "image_token", "<image>")
@@ -1221,11 +1221,11 @@ class EpochVisualizer:
                 ckpt_candidate = Path(str(config.init_from))
             if not ckpt_candidate.is_file():
                 return None, None, None
-            from Halo_VLA.models.halo_vla import HaloVLM
+            from Halo_VLA.nn.models.halo_vla import HaloVLM
             from Halo_VLA.training.model_factory import ModelFactory
             from Halo_VLA.training.train_arg_parser import parse_args
-            from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.checkpoint_loader import CheckpointLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             args = parse_args(["--config", str(vla_cfg_path)])
             model_cfg = ModelFactory(args).config()
@@ -1287,7 +1287,7 @@ class EpochVisualizer:
         trunk = HaleTrunk(trunk_cfg, state_dim, instruction=instruction)
         ckpt_candidate = out_path / "halo_vla_best.pt"
         if ckpt_candidate.is_file():
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             WarmStartLoader.warm_start_optional(trunk.vlm, ckpt_candidate, config=trunk.model_config)
         tok = getattr(getattr(trunk.vlm, "language", None), "tokenizer", None)

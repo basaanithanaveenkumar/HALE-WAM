@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.visualization.showcase.image_conversion import to_rgb
 from Halo_VLA.visualization.stepcompare.frame_step_sampler import FrameStepSampler
 from Halo_VLA.visualization.stepcompare.image_metrics import ImageMetrics

@@ -10,7 +10,7 @@ import pytest
 from loguru import logger
 
 import Halo_VLA
-from Halo_VLA.config.overrides import format_model_overrides_summary
+from Halo_VLA.core.config.overrides import format_model_overrides_summary
 from Halo_VLA.training.model_factory import ModelFactory
 from Halo_VLA.training.train_arg_parser import parse_args
 

@@ -11,7 +11,7 @@ from loguru import logger
 from torch import nn
 from torch.optim import SGD, Adam, AdamW, Optimizer
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.training.optimizers.muon_aux_adamw import (
     MuonWithAuxAdamW,
     is_lora_parameter,

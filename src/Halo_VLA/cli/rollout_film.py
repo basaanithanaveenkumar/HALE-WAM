@@ -7,9 +7,9 @@ from pathlib import Path
 
 from loguru import logger
 
-from Halo_VLA.device import resolve_device
-from Halo_VLA.inference.model_loader import load_model
-from Halo_VLA.inference.rollout import SIM_BACKENDS, ChunkPolicy, RolloutEvaluator
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.evaluation.model_loader import load_model
+from Halo_VLA.evaluation.rollout import SIM_BACKENDS, ChunkPolicy, RolloutEvaluator
 from Halo_VLA.visualization.rollout import (
     EpisodeRecorder,
     HandPathView,

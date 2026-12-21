@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.models.vision_encoders import encode_spatial_features
+from Halo_VLA.nn.models.vision_encoders import encode_spatial_features
 from Halo_VLA.visualization.encoder_attention_visualizer import EncoderAttentionVisualizer
 
 

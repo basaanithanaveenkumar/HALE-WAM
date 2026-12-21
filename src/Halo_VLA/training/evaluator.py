@@ -9,7 +9,7 @@ import torch
 from loguru import logger
 from torch.amp import autocast
 
-from Halo_VLA.exceptions import EvaluationError
+from Halo_VLA.core.exceptions import EvaluationError
 from Halo_VLA.metrics import (
     ActionChunkAccuracyMetric,
     ActionL1Metric,
