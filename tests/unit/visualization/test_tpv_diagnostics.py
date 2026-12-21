@@ -126,7 +126,7 @@ def test_real_tpvformer_lifter_non_square_resolution_and_config_gate() -> None:
     from Halo_VLA.nn.lifting.spatial_lifter import SpatialLifter
     from Halo_VLA.training.training_logger import TrainingLogger
 
-    cfg = load_vla_config("configs/master/midtrain.yaml")
+    cfg = load_vla_config("configs/nimbus/midtrain.yaml")
     assert cfg.logging.tb_tpv_diagnostics is False
 
     class _RealTpvModel(nn.Module):

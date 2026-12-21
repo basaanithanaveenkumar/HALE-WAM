@@ -52,7 +52,6 @@ model:
     choice: meanflow_dit
     targets:
     - depth
-    - normal
     num_predict_frames: 5
     context_window: 2
     ego_motion_enabled: false
@@ -85,6 +84,7 @@ train:
   epochs: 2
   batch_size: 4
   lr: 0.0003
+  finetune_lr: 0.000225
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 1

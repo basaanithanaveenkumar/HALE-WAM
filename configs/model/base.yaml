@@ -32,8 +32,7 @@ model:
   llm:
     choice: ouro-1.4b
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
+    finetune: lora
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05

@@ -8,6 +8,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
+from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 
 
@@ -23,13 +24,14 @@ class FlowActor(nn.Module):
         trunk: HaleTrunk,
         act_dim: int,
         initial_std: float = 0.08,
-        num_steps: int = 4,
+        num_steps: int | None = None,
     ) -> None:
         super().__init__()
         self.flow_decoder = trunk.vlm.flow_matching_action_decoder
         self.obs_dim = int(trunk.model_config.emb_dim)
         self.act_dim = int(act_dim)
-        self.num_steps = max(1, int(num_steps))
+        cfg_steps = int(getattr(trunk.model_config, "flow_num_ode_steps", 12))
+        self.num_steps = max(1, int(num_steps)) if num_steps is not None else min(8, max(4, cfg_steps))
         self.log_std = nn.Parameter(torch.full((self.act_dim,), math.log(initial_std)))
 
     def restore_trainable_adapters(self, pretrained_lora: bool) -> None:
@@ -53,13 +55,20 @@ class FlowActor(nn.Module):
             device=cond.device,
             dtype=cond.dtype,
         )
+        start, stop = EmbodimentSlots.slice_for("aloha", int(self.flow_decoder.action_dim))
+        width = min(self.act_dim, max(0, stop - start))
+        slot_mask = torch.zeros(
+            1, self.flow_decoder.chunk_size, self.flow_decoder.action_dim, device=cond.device, dtype=cond.dtype
+        )  # [1, C, Da]
+        slot_mask[:, :, start : start + width] = 1.0
+        slot_mask_flat = slot_mask.reshape(1, self.flow_decoder.action_dim_flat)  # [1, flat_dim]
         dt = 1.0 / self.num_steps
         for step_idx in range(self.num_steps):
-            t = torch.full((bsz,), step_idx * dt, device=cond.device, dtype=cond.dtype)
-            vel = self.flow_decoder(x, t, cond)
-            x = x + dt * vel
-        chunk = x.float().view(bsz, self.flow_decoder.chunk_size, self.flow_decoder.action_dim)
-        mean = chunk[:, 0, : self.act_dim]
+            t = torch.full((bsz,), step_idx * dt, device=cond.device, dtype=cond.dtype)  # [B]
+            vel = self.flow_decoder.predict_velocity(x, t, cond)  # [B, flat_dim]
+            x = (x + dt * vel) * slot_mask_flat  # [B, flat_dim]
+        chunk = x.float().view(bsz, self.flow_decoder.chunk_size, self.flow_decoder.action_dim)  # [B, C, Da]
+        mean = chunk[:, 0, start : start + width]
         if mean.size(-1) < self.act_dim:
             mean = F.pad(mean, (0, self.act_dim - mean.size(-1)))
         return mean.view(*leading, self.act_dim)

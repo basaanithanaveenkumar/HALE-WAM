@@ -1,0 +1,58 @@
+# Stage 3 (Nimbus): Post-Training with VLM-Rewarded PPO directly from Stage 2 Best Checkpoint
+#   - Trunk: configs/nimbus_smolvlm2_256M/midtrain.yaml (HuggingFaceTB/SmolVLM2-256M-Video-Instruct (lift-free native VLM) + LoRA)
+#   - Warm-start: outputs/experiments/nimbus_smolvlm2_256M_midtrain/halo_vla_best.pt (no BC warm-start stage)
+#   - Reward Judge: HuggingFaceTB/SmolVLM2-256M-Video-Instruct in MuJoCo ALOHA simulation
+# Run: hale-wam-vlm-ppo all --config configs/nimbus_smolvlm2_256M/ppo.yaml
+variant: halo_vla_nimbus_smolvlm2_256m_ppo
+algorithm: ppo
+bc_warm_start: false
+init_from: outputs/experiments/nimbus_smolvlm2_256M_midtrain/halo_vla_best.pt
+output_dir: outputs/experiments/nimbus_smolvlm2_256M_ppo
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
+task:
+  kind: hurdle_transfer
+  instruction: Grasp the orange bar with both ALOHA arms, lift it cleanly over
+    the central hurdle, recover from any mid-carry disturbance, and place it on
+    the goal stand.
+  max_steps: 100
+  success_height: 0.11
+judge:
+  name: vlm_rating
+  model_id: smolvlm2_256m
+  question: 'Look at this overhead camera image of a bimanual ALOHA robot task: {instruction}
+    Rate from 0 to 9 how high the orange bar is lifted above the table (0 = resting
+    on start stand, 9 = lifted high in the air). Answer ONLY with one digit (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.3
+  progress_weight: 2.0
+trunk:
+  vla_config: configs/nimbus_smolvlm2_256M/midtrain.yaml
+  img_size: 224
+  use_world_model: false
+  use_world_tokens: true
+ppo:
+  iterations: 30
+  episodes_per_iteration: 8
+  epochs: 4
+  batch_size: 160
+  lr: 5.0e-05
+  critic_lr: 0.001
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  target_kl: 0.03
+  ent_coef: 0.005
+  vf_coef: 0.5
+  clip_vloss: true
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
+  critic_warmup: 3
+  checkpoint: outputs/experiments/nimbus_smolvlm2_256M_ppo/ppo.pt
+initial_std: 0.08
+eval_episodes: 16
+tensorboard: true
+viz:
+  gripper_init_offset: [0.02, 0.02, -0.015]

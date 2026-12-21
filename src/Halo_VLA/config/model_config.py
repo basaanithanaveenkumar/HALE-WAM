@@ -45,6 +45,7 @@ class HaloVLMConfig:
     vision_model_id: str | None = None          # siglip/clip/dinov2/internvit/timm repo
     vision_pretrained: bool = True              # False = random weights for offline tests
     vision_freeze: bool | None = None           # None: frozen for pretrained encoders, trained for "vit"
+    finetune_projector: bool = True             # train or freeze the vision -> LLM projector
     vision_num_tokens: int | None = None        # set by the encoder (or lifter) when built
 
     # 2D -> 3D / BEV spatial lifting (Halos-lift); "none" disables lifting
@@ -61,7 +62,6 @@ class HaloVLMConfig:
     lifting_default_fov_deg: float = 70.0
     lifting_output_triplanes: bool = True
     lifting_share_image_features: bool = False
-    omni_allow_lifting_before_projector: bool = False
 
     # Decoder transformer
     dec_num_layers: int = 8
@@ -88,7 +88,7 @@ class HaloVLMConfig:
     # Language backbone. None keeps the built-in decoder above (token_embedding + causal_decoder +
     # lm_head, cosmo2 tokenizer). Any name from hale_core.nn.llm.list_llm_backbones() - e.g.
     # "smollm2-360m", "qwen3-1.7b", "smollm3-3b", or the text tower of a natively multimodal model
-    # ("qwen3.5-4b-base", "gemma4-e4b", "ministral3-3b", "cosmos-reason2-2b", "lfm2.5-vl-1.6b"),
+    # ("qwen3.5-0.8b", "smolvlm2-256m", "visionpsy2-490m", "gemma4-e4b", "ministral3-3b"),
     # or "hale-autoregressive" with llm_checkpoint - replaces it with that pretrained causal LM,
     # fine-tuned with LoRA / full / frozen. Its tokenizer then defines every token id.
     llm_backbone: str | None = None
@@ -103,15 +103,11 @@ class HaloVLMConfig:
     # The VLA's special tokens (<image>, <halo_action>, <state>, <halo_world_video>) are new to
     # a pretrained vocabulary; their embeddings must be learned, so train embeddings by default.
     llm_lora_train_embeddings: bool = True
-    pretrained_lora: bool = False
-    pretrained_lora_r: int = 16
-    pretrained_lora_alpha: int = 32
-    pretrained_lora_dropout: float = 0.05
     llm_dtype: str = "bfloat16"
     llm_gradient_checkpointing: bool = False
     llm_attn_implementation: str | None = "sdpa"   # Gemma 2/3/4: "eager" (logit soft-capping)
-    llm_trust_remote_code: bool | None = None    # None = auto for LFM3 / custom models
-    prompt_template: str = "auto"                # LLaMA-Factory chat template ("auto", "lfm3", "llama3", ...)
+    llm_trust_remote_code: bool | None = None    # None = auto for custom models
+    prompt_template: str = "auto"                # LLaMA-Factory chat template ("auto", "qwen", "llama3", ...)
 
     # Dual-system VLA (src/Halo_VLA/dual_system, docs/dual_system.md): "none" keeps the
     # single-system Halo-VLA. A preset - basic, lcb, dp_vla, hirt, robodual, dexvla, openhelix -
@@ -171,6 +167,8 @@ class HaloVLMConfig:
     flow_sde_sigma: float = 0.15         # SDE diffusion noise scale
     flow_sde_schedule: str = "cosine"    # constant | cosine | linear_decay
     flow_num_trajectories: int = 1       # parallel candidate trajectories (N) for RL & depth ranking
+    delta_actions_enabled: bool = False  # opt-in: predict a_{t+k} - s_t (disabled by default)
+    action_smoothness_weight: float = 0.0  # opt-in: 2nd-order chunk smoothness loss (disabled by default)
 
     # DiT world model (models/visual_prediction)
     dit_in_channels: int = 3               # default RGB; overridden per head when needed
@@ -188,23 +186,39 @@ class HaloVLMConfig:
     dit_dropout: float = 0.0
     dit_max_resolution: int = 224        # pixel resolution of the DiT input (same as img_size)
     dit_rgb_in_channels: int = 3         # convenience mirrors for make_dit_config
+    dit_spatial_highway_channels: int = 0  # present-frame spatial highway input channels (0=off, 3=RGB)
+    dit_spatial_highway_gate_init: float = 0.1  # initial gate for present-frame spatial highway
+    dit_dino_alignment: str = "repa"     # "repa" (intermediate DINOv2 cosine alignment) | "joint_flow"
+    dit_modality_decoders: bool = True   # per-modality 3x3 pixel refinement heads on unpatchified DiT output
+    dit_spatial_cross_attn: bool = True  # mid-stack spatial + action cross-attention in DiT
+    dit_temporal_attn: bool = True       # mid-stack 1-D temporal self-attention across predicted frames
+    dit_cfg_dropout_prob: float = 0.0    # conditioning dropout prob (0.0 when guidance_scale == 1.0)
     dit_num_sample_steps: int = 4       # MeanFlow network evaluations per predicted frame
     # MeanFlow (models/visual_prediction/mean_flow.py)
     meanflow_ratio: float = 0.25        # share of samples with r < t; the rest are plain flow matching
-    meanflow_time_mean: float = 0.0     # logit-normal times; positive leans towards the data end
-    meanflow_time_std: float = 1.6      # broad, so that times near the noise end are trained too
+    meanflow_time_mean: float = -0.4    # logit-normal times biased toward noise start (Geng et al. 2025)
+    meanflow_time_std: float = 1.0      # concentrated logit-normal spread around noise-to-data bridge
     meanflow_adaptive_power: float = 0.5  # loss weight 1/(error+eps)^power; 0 = plain MSE
     meanflow_adaptive_eps: float = 1e-3
+    meanflow_warmup_steps: int = 200    # pure flow-matching (ratio=0) warmup before ramping MeanFlow JVP
+    world_model_prior_bridge: bool = True  # Gaussian-perturbed VLM latent spatial prior x0 = mu_prior + sigma*eps
+    world_model_prior_std: float = 1.0
 
     # What the world model predicts: any subset of ("rgb", "depth", "normal", "optical_flow");
     # RGB and normals can be omitted cleanly (e.g. ("depth",) or ("depth", "optical_flow")).
     world_model_targets: tuple = ("depth", "normal")
-    world_model_context_window: int = 2
+    world_model_context_window: int = 3
+    prediction_horizon_seconds: float = 3.0
+    history_horizon_seconds: float = 1.0
+    world_model_fps: float = 2.0
+    num_sample_frames: int = 3
     num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     world_model_num_cameras: int | None = None  # cameras predicted by world model (null = num_cameras)
     rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
     depth_loss_weight: float = 1.0
+    depth_residual_loss_weight: float = 1.0
+    depth_temporal_weight: float = 0.0    # Video Depth Anything-style temporal gradient matching weight
     normal_loss_weight: float = 1.0
     consistency_loss_weight: float = 0.1
     optical_flow_loss_weight: float = 1.0
@@ -212,6 +226,7 @@ class HaloVLMConfig:
     dino_loss_weight: float = 1.0
     dino_model_name: str = "vit_small_patch14_dinov2"
     dino_pretrained: bool = True
+    dino_precompute: bool = False        # true: precompute DINOv2 targets on disk & release GPU encoder before training
     ego_motion_enabled: bool = False      # 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_loss_weight: float = 0.5
     world_model_num_depth_hypotheses: int = 1  # N candidate future depth rollouts paired with N trajectories
@@ -314,9 +329,14 @@ class HaloVLMConfig:
         return self.llm_backbone is not None
 
     @property
+    def uses_vlm_backbone(self) -> bool:
+        """True when an end-to-end native VLM checkpoint supplies ViT + projector + LLM."""
+        return self.vision_encoder in ("from_llm", "none") and self.llm_backbone is not None
+
+    @property
     def uses_omni_backbone(self) -> bool:
-        """True when the model uses an end-to-end Omni checkpoint (e.g. LFM3-Omni-2B)."""
-        return self.llm_backbone in ("lfm3-omni-2b", "omni")
+        """Backward-compatible alias for :attr:`uses_vlm_backbone`."""
+        return self.uses_vlm_backbone
 
     def llm_backbone_config(self):
         """HaleBlocks ``LLMBackboneConfig`` for the ``llm_*`` fields (imports HaleBlocks lazily)."""

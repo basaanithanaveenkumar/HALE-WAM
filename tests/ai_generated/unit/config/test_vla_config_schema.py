@@ -15,7 +15,7 @@ def _valid_llm_model() -> dict:
         "vision": {"choice": "fastvit_t8", "image_size": 224, "pretrained": True},
         "projector": {"choice": "mlp"},
         "lifter": {"choice": "tpvformer", "resolution": [12, 12, 4]},
-        "llm": {"choice": "lfm3-1.7b-base", "use_lora": True, "lora_r": 16},
+        "llm": {"choice": "slm4all-v1", "use_lora": True, "lora_r": 16},
         "action": {"choice": "halo_flow", "action_dim": 14, "state_dim": 14, "chunk_size": 16},
         "world_model": {"choice": "meanflow_dit", "targets": ["rgb"]},
         "consistency": {"choice": "none"},
@@ -38,7 +38,7 @@ def test_pretrained_llm_rejects_from_scratch_halo_decoder_block() -> None:
 
 def test_pretrained_llm_rejects_disabled_lora_options() -> None:
     model = _valid_llm_model()
-    model["llm"] = {"choice": "lfm3-1.7b-base", "use_lora": False, "lora_r": 16}
+    model["llm"] = {"choice": "slm4all-v1", "use_lora": False, "lora_r": 16}
     _assert_config_error(model, "lora_r")
 
 
@@ -106,24 +106,33 @@ def test_lifter_none_rejects_geometry_params() -> None:
     assert cfg.model_overrides()["lifting_share_image_features"] is True
 
 
-def test_omni_requires_vision_none_and_forbids_lifting_unless_opted_in() -> None:
-    bad_vision = _valid_llm_model()
-    bad_vision["lifter"] = {"choice": "none"}
-    bad_vision["llm"] = {"choice": "lfm3-omni-2b"}
-    _assert_config_error(bad_vision, "vision")
-
+def test_native_vlm_requires_vision_none_projector_none_and_forbids_lifting() -> None:
     bad_lift = _valid_llm_model()
     bad_lift["vision"] = {"choice": "none"}
     bad_lift["projector"] = {"choice": "none"}
-    bad_lift["llm"] = {"choice": "lfm3-omni-2b"}
-    _assert_config_error(bad_lift, "omni_allow_lifting_before_projector")
+    bad_lift["lifter"] = {"choice": "tpvformer"}
+    bad_lift["llm"] = {"choice": "visionpsy2-490m"}
+    _assert_config_error(bad_lift, "does not use 3D lifting")
 
-    good_omni_lift = _valid_llm_model()
-    good_omni_lift["vision"] = {"choice": "none"}
-    good_omni_lift["projector"] = {"choice": "none"}
-    good_omni_lift["llm"] = {"choice": "lfm3-omni-2b", "omni_allow_lifting_before_projector": True}
-    cfg = VLARunConfig.model_validate({"model": good_omni_lift})
-    assert cfg.model_overrides()["omni_allow_lifting_before_projector"] is True
+    bad_text_only = _valid_llm_model()
+    bad_text_only["vision"] = {"choice": "none"}
+    bad_text_only["projector"] = {"choice": "none"}
+    bad_text_only["lifter"] = {"choice": "none"}
+    bad_text_only["llm"] = {"choice": "slm4all-v1"}
+    _assert_config_error(bad_text_only, "vision-language")
+
+    good_native = _valid_llm_model()
+    good_native["vision"] = {"choice": "none", "finetune": True}
+    good_native["projector"] = {"choice": "none", "finetune": False}
+    good_native["lifter"] = {"choice": "none"}
+    good_native["llm"] = {"choice": "visionpsy2-490m"}
+    cfg = VLARunConfig.model_validate({"model": good_native})
+    assert cfg.train_arguments()["vision_freeze"] is False
+    assert cfg.train_arguments()["finetune_projector"] is False
+
+    bad_lfm = _valid_llm_model()
+    bad_lfm["llm"] = {"choice": "lfm3-1.7b-base"}
+    _assert_config_error(bad_lfm, "archive/lfm-models")
 
 
 def test_action_decoder_rejects_unused_mode_blocks() -> None:

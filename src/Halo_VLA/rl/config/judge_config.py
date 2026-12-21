@@ -10,8 +10,8 @@ class JudgeConfig(StrictModel):
     """``name`` selects a class from the reward-judge registry."""
 
     name: str = "vlm_rating"
-    #: a ``VLM_MODELS`` alias (``lfm3_vl_2b``, ``qwen2_5_vl_3b``, ``smolvlm2_256m``) or a Hub id
-    model_id: str = "lfm3_vl_2b"
+    #: a ``VLM_MODELS`` alias (``smolvlm2_256m``, ``qwen2_5_vl_3b``, ``qwen3-vl-2b``) or a Hub id
+    model_id: str = "smolvlm2_256m"
     #: ``{instruction}`` is replaced by the task instruction
     question: str = (
         "You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot arm task: "

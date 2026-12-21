@@ -78,6 +78,7 @@ train:
   epochs: 25000
   batch_size: 3
   lr: 0.0003
+  finetune_lr: 0.000225
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 1

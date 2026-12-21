@@ -17,8 +17,11 @@ class VLAVizConfig(VLASection):
         "after_training": "vis_after_training",
         "quadrant": "vis_quadrant",
         "rollout_model_view": "vis_rollout_model_view",
+        "world_model_action": "vis_world_model_action",
         "rollout_task": "vis_rollout_task",
+        "attention_rollout": "vis_attention_rollout",
         "generate_text": "vis_generate_text",
+        "gripper_init_offset": "vis_gripper_init_offset",
     }
 
     every_n_steps: int = 10                # 0 = disabled
@@ -26,8 +29,11 @@ class VLAVizConfig(VLASection):
     after_training: bool = False           # render all visualizations once when training finishes
     quadrant: bool = True
     rollout_model_view: bool = True
+    world_model_action: bool = True
     rollout_task: bool = True
+    attention_rollout: bool = True
     generate_text: bool = True             # autoregressive caption ("predicted answer") in the GIFs; off = much faster on MPS
     max_videos: int = 4
     pace: float = 1.0                      # above 1 is slower
     diffusion_steps: int | None = None     # MeanFlow steps in the GIFs; None = dit.num_sample_steps
+    gripper_init_offset: tuple[float, float, float] = (0.0, 0.0, 0.0)  # [dx, dy, dz] m mirrored (±dx, dy, dz) for viz rollouts

@@ -1,5 +1,5 @@
-# Multi-trajectory SDE Flow-Matching RL + N depth maps + Optical Flow + Ego-Motion
-# RGB and surface normals are intentionally omitted (targets: [depth, optical_flow]).
+# Multi-trajectory SDE Flow-Matching RL + N depth maps + Ego-Motion
+# RGB, normals, and optical flow are omitted (targets: [depth]).
 variant: halo_vla_sde_depth_flow
 device: null
 model:
@@ -31,10 +31,9 @@ model:
     default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true
   llm:
-    choice: lfm3-1.7b-base
+    choice: slm4all-v1
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
+    finetune: lora
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
@@ -63,13 +62,10 @@ model:
     choice: meanflow_dit
     targets:
     - depth
-    - optical_flow
     num_predict_frames: 5
     context_window: 2
     ego_motion_enabled: true
     num_depth_hypotheses: 4
-    optical_flow_loss_weight: 1.0
-    optical_flow_smoothness_weight: 0.1
     ego_motion_loss_weight: 0.5
     dit:
       patch_size: 8
@@ -95,6 +91,7 @@ train:
   epochs: 3
   batch_size: 4
   lr: 0.0001
+  finetune_lr: 7.5e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 8
@@ -102,7 +99,7 @@ train:
   precision: auto
   resume: null
   checkpoint:
-    dir: outputs/experiments/master
+    dir: outputs/experiments/nimbus
     every_n_steps: 100
     keep_last: 2
   nproc: 0
@@ -149,7 +146,7 @@ eval:
   flow_steps: null
 logging:
   log_every: 10
-  tensorboard_dir: outputs/experiments/master/tb
+  tensorboard_dir: outputs/experiments/nimbus/tb
   tb_run_name: ''
   tb_image_every: 50
 viz:

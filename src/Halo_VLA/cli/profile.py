@@ -13,12 +13,12 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="HALE-WAM profiler")
     p.add_argument("--component",     default="vla", choices=list(PROFILE_COMPONENTS))
     p.add_argument("--config",        default=None, metavar="YAML",
-                   help="Optional run YAML (e.g. configs/master/pretrain.yaml) for real HaloVLM profiling")
+                   help="Optional run YAML (e.g. configs/nimbus/pretrain.yaml) for real HaloVLM profiling")
     p.add_argument("--inference-only", action="store_true",
                    help="Exclude training-only modules (depth consistency, VGG/SSIM) when profiling --config")
     p.add_argument("--include-world-model", action="store_true",
                    help="Include MeanFlow DiT sampling during --inference-only profiling")
-    p.add_argument("--device",        default="cpu", type=get_device)
+    p.add_argument("--device",        default="auto", type=get_device)
     p.add_argument("--batch-size",    type=int, default=2)
     p.add_argument("--emb-dim",       type=int, default=256,  help="use 1024 for full-scale")
     p.add_argument("--n-heads",       type=int, default=4,    help="use 8 for full-scale")

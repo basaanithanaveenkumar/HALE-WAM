@@ -9,6 +9,7 @@ import torch
 from loguru import logger
 from PIL import Image
 
+from Halo_VLA.device import empty_cache
 from Halo_VLA.exceptions import ModelStateError
 
 
@@ -27,7 +28,7 @@ class VlmModel:
         model_id = resolve_model_id(model_id)
         logger.info("loading judge model {} on {}", model_id, device)
         try:
-            # trust_remote_code: LFM3-VL ships its architecture as Hub code.
+            # trust_remote_code: allow Hub vision-language architectures when needed.
             self.processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
             dtype = torch.float32 if device == "cpu" else torch.float16
             model = AutoModelForImageTextToText.from_pretrained(model_id, dtype=dtype, trust_remote_code=True)
@@ -65,6 +66,5 @@ class VlmModel:
             ).to(self.device)
             logits = self.model(**inputs, logits_to_keep=1).logits[:, -1]  # [b, V]
             rows.append(torch.softmax(logits[:, ids].float(), dim=-1).cpu().numpy())
-            if torch.device(self.device).type == "mps":
-                torch.mps.empty_cache()
+            empty_cache(self.device)
         return np.concatenate(rows) if rows else np.zeros((0, len(answers)), np.float32)

@@ -32,9 +32,26 @@ class PromptEncoder(DroidPromptMixin):
         )
         self._setup_tokenizer(tokenizer)
 
-    def encode(self, instruction: str, num_images: int = 1) -> tuple[torch.Tensor, torch.Tensor]:
+    def encode(
+        self,
+        instruction: str,
+        num_images: int = 1,
+        num_states: int = 1,
+        cameras: tuple[str, ...] | None = None,
+        prompt_style: str = "droid",
+        system_prompt: str | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """``instruction`` -> ``input_ids [L]``, ``attention_mask [L]``."""
-        input_ids, attention_mask, _ = self._tokenise(*self._build_text(instruction, num_images))
+        user_body, assistant_body = self._build_text(
+            instruction,
+            num_images,
+            num_states=num_states,
+            cameras=cameras,
+            prompt_style=prompt_style,
+        )
+        input_ids, attention_mask, _ = self._tokenise(
+            user_body, assistant_body, system_prompt=system_prompt
+        )
         action_id = self.tokenizer.get_vocab()[self._action_tok]
         if not (input_ids == action_id).any():
             raise ValueError(

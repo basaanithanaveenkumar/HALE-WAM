@@ -23,7 +23,7 @@ class FilmWriter:
             turn grainy and, once scaled down, small text blurs; use the WebP for pages people read.
     """
 
-    def __init__(self, gif_width: int = 1380, fps: int = 20, video: bool = True,
+    def __init__(self, gif_width: int | None = 1380, fps: int = 20, video: bool = True,
                  webp: bool = False, webp_quality: int = 100) -> None:
         self.gif_width = gif_width
         self.fps = fps
@@ -49,8 +49,11 @@ class FilmWriter:
                 while movie is not None and owed >= 1:
                     movie.write(pixels)
                     owed -= 1
-            height = round(picture.height * self.gif_width / picture.width)
-            small.append(picture.resize((self.gif_width, height), Image.Resampling.LANCZOS))
+            if self.gif_width is None or picture.width == self.gif_width:
+                small.append(picture)
+            else:
+                height = round(picture.height * self.gif_width / picture.width)
+                small.append(picture.resize((self.gif_width, height), Image.Resampling.LANCZOS))
             durations.append(milliseconds)
             if self.webp:
                 full.append(picture)

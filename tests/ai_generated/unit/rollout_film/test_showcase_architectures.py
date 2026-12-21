@@ -45,16 +45,9 @@ def _dummy_moment() -> ShowcasePrediction:
     [
         ({}, "single"),
         ({"use_mot": True}, "mot"),
-        ({"llm_backbone": "lfm3-1.7b", "lifting_type": "tpvformer", "lifting_output_triplanes": True}, "llm"),
-        ({"llm_backbone": "lfm3-omni-2b", "lifting_type": "none"}, "omni"),
-        (
-            {
-                "llm_backbone": "lfm3-omni-2b",
-                "lifting_type": "bevformer",
-                "omni_allow_lifting_before_projector": True,
-            },
-            "omni",
-        ),
+        ({"llm_backbone": "slm4all-v1", "lifting_type": "tpvformer", "lifting_output_triplanes": True}, "llm"),
+        ({"llm_backbone": "visionpsy2-490m", "vision_encoder": "none", "lifting_type": "none"}, "omni"),
+        ({"llm_backbone": "smolvlm2-256m", "vision_encoder": "none", "lifting_type": "none"}, "omni"),
         ({"dual_system": "basic"}, "dual_system"),
     ],
 )
@@ -70,10 +63,10 @@ def test_architecture_film_draws_all_phases_across_variants():
     variants = [
         DecoderInfo(kind="single"),
         DecoderInfo(kind="mot", layers=8),
-        DecoderInfo(kind="llm", name="lfm3-1.7b", vision_encoder="fastvit_t8", lifting_type="tpvformer", output_triplanes=True, llm_finetune="lora", use_action_tokens=True),
-        DecoderInfo(kind="omni", name="lfm3-omni-2b", llm_finetune="lora"),
-        DecoderInfo(kind="omni", name="lfm3-omni-2b", lifting_type="bevformer", omni_pre_projector_lift=True, llm_finetune="lora"),
-        DecoderInfo(kind="llm", name="lfm3-1.7b", vision_encoder="fastvit_t8", lifting_type="tpvformer", output_triplanes=True, depth_action_consistency=True, world_model_targets=("rgb", "depth", "normal")),
+        DecoderInfo(kind="llm", name="slm4all-v1", vision_encoder="fastvit_t8", lifting_type="tpvformer", output_triplanes=True, llm_finetune="lora", use_action_tokens=True),
+        DecoderInfo(kind="omni", name="visionpsy2-490m", llm_finetune="lora"),
+        DecoderInfo(kind="omni", name="smolvlm2-256m", llm_finetune="lora"),
+        DecoderInfo(kind="llm", name="slm4all-v1", vision_encoder="fastvit_t8", lifting_type="tpvformer", output_triplanes=True, depth_action_consistency=True, world_model_targets=("rgb", "depth", "normal")),
         DecoderInfo(kind="dual_system", dual_system_preset="basic", dual_system_policy="flow_matching", dual_system_async_steps=4),
     ]
     moment = _dummy_moment()
@@ -97,9 +90,10 @@ def test_config_episode_builder_resolves_yaml_variants(monkeypatch):
 
     monkeypatch.setattr(ArchitectureEpisodeBuilder, "_record_mujoco_episode", fake_rollout)
     for yaml_path, expected_kind in (
-        ("configs/master/base.yaml", "llm"),
-        ("configs/examples/omni.yaml", "omni"),
-        ("configs/examples/omni_lift.yaml", "omni"),
+        ("configs/nimbus_tpv/base.yaml", "llm"),
+        ("configs/nimbus/base.yaml", "omni"),
+        ("configs/nimbus_smolvlm2_256M/base.yaml", "omni"),
+        ("configs/nimbus_qwen35_0_8B/base.yaml", "omni"),
         ("configs/examples/mot.yaml", "mot"),
         ("configs/dual_system/basic.yaml", "dual_system"),
     ):

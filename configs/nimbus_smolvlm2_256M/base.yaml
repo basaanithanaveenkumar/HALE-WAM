@@ -1,0 +1,150 @@
+# ============================================================
+# HALE-WAM Nimbus Config (Standalone Reference for Pretrain -> Midtrain -> Post-train RL)
+# Single-choice architecture (strict validation via HaloVLAConfigError):
+#   [1] Vision:    native ViT (HuggingFaceTB/SmolVLM2-256M-Video-Instruct, vision.finetune flag)
+#   [2] Lifter:    none (lift-free native VLM)
+#   [3] LLM:       slm4all-v1 (135M) + LoRA + trainable universal special & action tokens
+#   [4] Action:    both (halo_flow 24 ODE steps + rt2_tokens)
+#   [5] World:     meanflow_dit future predictor (8 frames @ 2 fps = 4s horizon)
+#   [6] Data:      Per-robot HF Streaming (naveenkumarbasaanitha/hale-wam-aloha)
+# ============================================================
+variant: halo_vla_nimbus_smolvlm2_256m
+device: null
+model:
+  latent_dim: 512                 # shared VLA width across vision/state/action/DiT/LLM bridges
+  vision:
+    choice: from_llm
+    finetune: false               # true finetunes the native ViT vision encoder
+  projector:
+    choice: from_llm
+    finetune: true                # true finetunes the native vision -> LLM projector
+  lifter:
+    choice: none                  # lift-free native VLM variant
+  llm:
+    choice: smolvlm2-256m          # SmolVLM2-256M (Apache-2.0, native ViT + projector + LLM)
+    dtype: bfloat16
+    finetune: lora
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.05
+    lora_target: all
+    lora_train_embeddings: true   # train universal VLA & <act_k> token embeddings
+    gradient_checkpointing: true    # recompute LLM activations in backward: avoids 20GB+ swap on 24GB MPS
+    attn_implementation: sdpa
+  action:
+    choice: both                  # train halo_flow + rt2_tokens jointly
+    action_dim: 14
+    state_dim: 14
+    chunk_size: 16
+    state_hidden_dims: [256, 512]
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 576
+      time_embed_dim: 128
+      num_layers: 8
+      num_heads: 9
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: velocity
+      sde_enabled: true            # multimodal action sampling (SDE) for midtrain + RL; consistency picks the best of N
+      sde_sigma: 0.15              # SDE noise scale
+      sde_schedule: cosine         # constant | cosine | linear_decay
+      num_trajectories: 4          # parallel candidate action chunks per observation
+    rt2_tokens:
+      token_bins: 64
+  world_model:
+    choice: meanflow_dit          # MeanFlow DiT world model
+    targets: [rgb]                # RGB frames predicted; depth target enables consistency
+    num_predict_frames: 8         # 8 frames at 2 Hz = next 4 s (frame_stride = dataset_fps / 2)
+    context_window: 3
+    ego_motion_enabled: false
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      patch_size: 8
+      hidden_size: 1024
+      depth: 6
+      num_heads: 16
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: 0.0
+      meanflow_time_std: 1.6
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+  consistency:
+    choice: none                  # set depth_action only when depth is in world_model.targets
+  dual_system:
+    choice: none
+train:
+  epochs: 3
+  batch_size: 4
+  lr: 0.0001
+  finetune_lr: 7.5e-05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  grad_accum_steps: 8
+  action_loss_weight: 2.0
+  precision: auto
+  resume: null
+  checkpoint:
+    dir: outputs/experiments/nimbus_smolvlm2_256M
+    every_n_steps: 100
+    keep_last: 1                  # keep best checkpoint only (halo_vla_best.pt)
+  nproc: 0
+data:
+  dataset: hf_stream
+  subset: interleave-temporal
+  template: auto
+  num_workers: 4
+  max_seq_len: 400
+  max_samples: 2000
+  hf_stream:
+    robot: aloha
+    repo_id: null
+    stage: pretrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 5
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 10
+  tensorboard_dir: outputs/experiments/nimbus_smolvlm2_256M/tb
+  tb_run_name: ''
+  tb_image_every: 50
+viz:
+  every_n_steps: 10
+  every_epoch: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  generate_text: true             # generate the model's text reply shown in visualizations
+  max_videos: 4
+  pace: 1.0
+  diffusion_steps: null

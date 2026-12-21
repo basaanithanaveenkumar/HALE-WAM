@@ -31,9 +31,7 @@ class TimelineBar:
         info = self.episode.decoder
         if info.kind == "omni":
             observe_note = (
-                f"{len(moment.context)} {frames} pass through Omni vision_tower -> {info.lifting_type} -> projector"
-                if info.omni_pre_projector_lift
-                else f"{len(moment.context)} {frames} enter LFM3-Omni vision_tower -> native projector (no lifting)"
+                f"{len(moment.context)} {frames} enter native VLM vision encoder -> projector (no lifting)"
             )
         elif info.is_triplane:
             observe_note = f"{len(moment.context)} {frames} lift into xy/xz/yz tri-planes via 3 trainable projectors"

@@ -113,7 +113,7 @@ def test_training_logger_logs_loss_tensors_without_autograd_warning() -> None:
 
 
 def test_model_factory_logs_grouped_summary_instead_of_raw_dict() -> None:
-    args = parse_args(["--config", "configs/master/pretrain.yaml"])
+    args = parse_args(["--config", "configs/nimbus/pretrain.yaml"])
     messages: list[str] = []
     sink_id = logger.add(lambda msg: messages.append(str(msg)), level="INFO")
     try:

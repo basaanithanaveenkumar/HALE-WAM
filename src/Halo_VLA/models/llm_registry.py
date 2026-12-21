@@ -1,31 +1,6 @@
-"""HALE-WAM LLM backbone registrations (LFM3, MiniCPM5, ByteDance Ouro LoopLM, ByteDance Sa2VA)."""
+"""HALE-WAM LLM/VLM backbone registrations (Apache-2.0 only; LFM archived on archive/lfm-models)."""
 
 from __future__ import annotations
-
-#: LFM3 hybrid decoder: attention (q/k/v/o_proj), short conv (in_proj/out_proj), SwiGLU (w1/w2/w3).
-LFM3_TARGETS: tuple[str, ...] = (
-    "q_proj",
-    "k_proj",
-    "v_proj",
-    "o_proj",
-    "in_proj",
-    "out_proj",
-    "w1",
-    "w2",
-    "w3",
-)
-
-#: LFM2.5 hybrid decoder: attention (q/k/v/o_proj), gated short-conv (in_proj/out_proj), SwiGLU (w1/w2/w3).
-LFM2_TARGETS: tuple[str, ...] = (
-    "q_proj",
-    "k_proj",
-    "v_proj",
-    "out_proj",
-    "in_proj",
-    "w1",
-    "w2",
-    "w3",
-)
 
 #: Standard Llama/Qwen/Ouro linear projections (attention + gated SwiGLU MLP).
 LLAMA_MLP_TARGETS: tuple[str, ...] = (
@@ -41,9 +16,6 @@ LLAMA_MLP_TARGETS: tuple[str, ...] = (
 #: Backbones whose HF repos rely on ``auto_map`` custom modeling code.
 TRUST_REMOTE_CODE_BACKBONES: frozenset[str] = frozenset(
     {
-        "lfm3-1.7b",
-        "lfm3-1.7b-base",
-        "lfm3-omni-2b",
         "ouro-1.4b",
         "ouro-1.4b-thinking",
         "ouro-2.6b",
@@ -57,26 +29,26 @@ _REGISTERED = False
 
 
 def register_hale_wam_llms() -> None:
-    """Register HALE-WAM curated LLM backbones in ``hale_core.nn.llm`` once (idempotent)."""
+    """Register HALE-WAM curated Apache-2.0 LLM/VLM backbones in ``hale_core.nn.llm`` once (idempotent)."""
     global _REGISTERED
     if _REGISTERED:
         return
     from hale_core.nn.llm.registry import is_registered, register_llm_backbone
-    from hale_core.nn.llm.spec import LLMBackboneSpec
+    from hale_core.nn.llm.spec import QWEN3_5_TARGETS, LLMBackboneSpec
 
     specs = (
         LLMBackboneSpec(
-            name="lfm2.5-350m",
-            family="lfm2.5",
+            name="visionpsy2-490m",
+            family="qwen3.5",
             source="hf",
-            model_id="LiquidAI/LFM2.5-350M",
-            params_b=0.35,
-            lora_targets=LFM2_TARGETS,
-            modality="text",
-            attention="conv_hybrid",
-            license="LFM Open License (non-commercial)",
-            paper="Liquid AI, LFM2.5-350M (2026)",
-            notes="Experimental non-commercial 350M conv/attention hybrid from configs/master_exp_lfm25_350m/.",
+            model_id="qvac/VisionPsy2-490M",
+            params_b=0.49,
+            lora_targets=QWEN3_5_TARGETS,
+            modality="vision-language",
+            attention="linear_hybrid",
+            license="Apache-2.0",
+            paper="QVAC, VisionPsy2-490M (pruned from Qwen/Qwen3.5-0.8B)",
+            notes="Default HALE-WAM lift-free native VLM nimbus backbone (configs/nimbus/).",
         ),
         LLMBackboneSpec(
             name="slm4all-v1",
@@ -89,46 +61,7 @@ def register_hale_wam_llms() -> None:
             attention="full",
             license="Apache-2.0",
             paper="SLM4ALL, SLM4ALL-v1 (fine-tuned from SmolLM2-135M-Instruct)",
-            notes="Default HALE-WAM master LLM backbone: 135M Llama-arch edge model.",
-        ),
-        LLMBackboneSpec(
-            name="lfm3-1.7b-base",
-            family="lfm3",
-            source="hf",
-            model_id="LiquidAI/LFM3-1.7B-Base",
-            params_b=1.73,
-            lora_targets=LFM3_TARGETS,
-            modality="text",
-            attention="conv_hybrid",
-            license="LFM Open License",
-            paper="Liquid AI, LFM3-1.7B-Base (2026)",
-            notes="Default HALE-WAM base LLM backbone (tri-hybrid short-conv + SWA + global attention).",
-        ),
-        LLMBackboneSpec(
-            name="lfm3-1.7b",
-            family="lfm3",
-            source="hf",
-            model_id="LiquidAI/LFM3-1.7B",
-            params_b=1.73,
-            lora_targets=LFM3_TARGETS,
-            modality="text",
-            attention="conv_hybrid",
-            license="LFM Open License",
-            paper="Liquid AI, LFM3-1.7B (2026)",
-            notes="Default HALE-WAM instruct/post-trained LLM backbone with LoRA.",
-        ),
-        LLMBackboneSpec(
-            name="lfm3-omni-2b",
-            family="lfm3-omni",
-            source="hf",
-            model_id="LiquidAI/LFM3-Omni-2B",
-            params_b=2.00,
-            lora_targets=LFM3_TARGETS,
-            modality="vision-language",
-            attention="conv_hybrid",
-            license="LFM Open License",
-            paper="Liquid AI, LFM3-Omni-2B (2026)",
-            notes="Any-to-any multimodal omni model; handled by Lfm3OmniDecoder.",
+            notes="Default HALE-WAM nimbus_tpv LLM backbone: 135M Llama-arch edge model.",
         ),
         LLMBackboneSpec(
             name="minicpm5-1b",

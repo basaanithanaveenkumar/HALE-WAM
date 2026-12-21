@@ -37,7 +37,7 @@ class PPOTrainer:
         started = time.time()
         for iteration in range(cfg.iterations):
             # 1. Fresh episodes with the current policy; seeds are never reused.
-            first = iteration * cfg.episodes_per_iteration
+            first = cfg.seed + iteration * cfg.episodes_per_iteration
             seeds = list(range(first, first + cfg.episodes_per_iteration))
             episodes = self.pool.collect(self.actor, seeds, explore=True)
             # 2. Update. In the first iterations only the critic moves.
@@ -76,7 +76,7 @@ class PPOTrainer:
         for _ in range(cfg.epochs):
             if stop_epochs:
                 break
-            for batch in torch.randperm(len(obs)).split(cfg.batch_size):
+            for batch in torch.randperm(len(obs), device=obs.device).split(cfg.batch_size):
                 v_pred = self.critic(obs[batch])
                 if clip_vloss:
                     v_clipped = old_values[batch] + torch.clamp(v_pred - old_values[batch], -cfg.clip, cfg.clip)
@@ -91,7 +91,14 @@ class PPOTrainer:
                 torch.nn.utils.clip_grad_norm_(self.critic.parameters(), cfg.max_grad_norm)
                 self.critic_optimizer.step()
 
-                dist = self.actor.distribution(obs[batch])
+                use_bf16 = obs.device.type == "cuda" and torch.cuda.is_bf16_supported()
+                actor_ctx = (
+                    torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16)
+                    if train_actor
+                    else torch.no_grad()
+                )
+                with actor_ctx:
+                    dist = self.actor.distribution(obs[batch])
                 log_prob = dist.log_prob(act[batch]).sum(-1)  # [b]
                 log_ratio = log_prob - old_log_prob[batch]    # [b]
                 ratio = log_ratio.exp()                       # [b]
@@ -123,21 +130,28 @@ class PPOTrainer:
 
     def _batch(self, episodes: list[Episode]) -> tuple[torch.Tensor, ...]:
         """Join the episodes into tensors ``obs, act, log_prob, advantage, returns, old_values``."""
+        device = next(self.actor.parameters()).device
+        critic_device = next(self.critic.parameters()).device
         advantages, returns, old_vals = [], [], []
         for episode in episodes:
             with torch.no_grad():
                 stacked = np.vstack([episode.obs, episode.last_obs[None]])  # [T+1, O]
-                value = self.critic(torch.from_numpy(stacked)).numpy()     # [T+1]
+                value = self.critic(torch.from_numpy(stacked).to(critic_device)).cpu().numpy()  # [T+1]
             advantage, target = self.advantages.estimate(episode.reward, value, episode.terminated)
             advantages.append(advantage)
             returns.append(target)
             old_vals.append(value[:-1].astype(np.float32))
 
         def join(parts: list[np.ndarray]) -> torch.Tensor:
-            return torch.as_tensor(np.concatenate(parts), dtype=torch.float32)
+            return torch.as_tensor(np.concatenate(parts), dtype=torch.float32, device=device)
 
         advantage = join(advantages)
-        advantage = (advantage - advantage.mean()) / (advantage.std() + 1e-8)
+        raw_rewards = np.concatenate([e.reward for e in episodes])
+        if float(np.std(raw_rewards)) < 1e-7 and float(np.max(np.abs(raw_rewards))) < 1e-7:
+            # Avoid amplifying pure critic-initialization noise when every rollout scores zero.
+            advantage = torch.zeros_like(advantage)
+        else:
+            advantage = (advantage - advantage.mean()) / (advantage.std() + 1e-8)
         return (
             join([e.obs for e in episodes]),
             join([e.act for e in episodes]),

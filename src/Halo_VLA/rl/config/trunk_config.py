@@ -18,3 +18,5 @@ class TrunkConfig(StrictModel):
     tokenizer: str = "HuggingFaceTB/cosmo2-tokenizer"
     use_world_model: bool = False
     use_world_tokens: bool = True
+    llm_lora_r: int | None = Field(None, ge=1)
+    llm_lora_alpha: int | None = Field(None, ge=1)

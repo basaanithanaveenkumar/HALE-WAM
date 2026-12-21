@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from functools import cached_property
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import numpy as np
 import torch
 from loguru import logger
 
+from Halo_VLA.device import get_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
@@ -30,7 +32,7 @@ from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
 from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
-from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.utils import GpuUtilizationMonitor, log_module_parameters
 
 
 class VlmPpoPipeline:
@@ -49,14 +51,18 @@ class VlmPpoPipeline:
         self._judge, self._tokenizer = judge, tokenizer
         self.device = self._resolve_device(config.device)
         self.output = Path(config.output_dir)
+        self.gpu_monitor: GpuUtilizationMonitor | None = (
+            GpuUtilizationMonitor(
+                device=self.device,
+                gap_threshold_pct=float(getattr(config, "gpu_gap_threshold", 20.0)),
+            )
+            if getattr(config, "gpu_monitor", False)
+            else None
+        )
 
     @staticmethod
     def _resolve_device(name: str) -> str:
-        if name != "auto":
-            return name
-        if torch.backends.mps.is_available():
-            return "mps"
-        return "cuda" if torch.cuda.is_available() else "cpu"
+        return get_device(name)
 
     @cached_property
     def judge(self) -> RewardJudge:
@@ -166,7 +172,9 @@ class VlmPpoPipeline:
 
     def probe(self) -> FidelityResult:
         """Stage 2: how well the judge follows the true height."""
-        result = JudgeFidelity(self.new_task(), self.judge).measure()
+        ctx = self.gpu_monitor.phase("probe") if self.gpu_monitor is not None else nullcontext()
+        with ctx:
+            result = JudgeFidelity(self.new_task(), self.judge).measure()
         logger.info("judge fidelity: {}", result)
         self._write_json(
             "fidelity.json",
@@ -190,63 +198,155 @@ class VlmPpoPipeline:
     def train(self) -> tuple[RolloutSummary, RolloutSummary]:
         """Stage 3: evaluate, run PPO, evaluate again on the same seeds -> before, after."""
         cfg = self.config
-        trunk, actor = self.load_policy()
-        # JudgedRolloutPool returns CPU features and calls action.numpy(), so keep actor/critic on CPU.
-        actor = actor.cpu()
-        torch.manual_seed(cfg.grpo.seed if cfg.algorithm == "grpo" else cfg.ppo.seed)
-        critic = Critic(trunk.feature_dim)
-        log_module_parameters(trunk.vlm, model_name="HaloVLM (RL)", logger_fn=logger)
-        log_module_parameters(actor, model_name=f"Actor ({cfg.algorithm.upper()})", logger_fn=logger)
-        if cfg.algorithm == "ppo":
-            log_module_parameters(critic, model_name="Critic (PPO)", logger_fn=logger)
-        seeds = list(range(cfg.eval_first_seed, cfg.eval_first_seed + cfg.eval_episodes))
-        pool = JudgedRolloutPool(
-            self.new_task,
-            trunk,
-            self.judge,
-            cfg.judge.every_steps,
-            self.device,
-            baseline_score=cfg.judge.baseline_score,
-            progress_weight=cfg.judge.progress_weight,
-        )
-        writer = self._tb_writer()
+        self.output.mkdir(parents=True, exist_ok=True)
+        log_sink = logger.add(self.output / "train.log", level="INFO", mode="a", encoding="utf-8")
         try:
-            before = pool.collect(actor, seeds, explore=False)
-            logger.info("before {}: {}", cfg.algorithm.upper(), RolloutSummary.of(before))
-            if cfg.algorithm == "grpo":
-                trainer = RecordingGRPOTrainer(actor, pool, cfg.grpo, writer=writer)
-            else:
-                trainer = RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer)
-            trainer.train()
-            after = pool.collect(actor, seeds, explore=False)
+            trunk, actor = self.load_policy()
+            torch.manual_seed(cfg.grpo.seed if cfg.algorithm == "grpo" else cfg.ppo.seed)
+            critic = Critic(trunk.feature_dim).to(self.device)
+            log_module_parameters(trunk.vlm, model_name="HaloVLM (RL)", logger_fn=logger)
+            log_module_parameters(actor, model_name=f"Actor ({cfg.algorithm.upper()})", logger_fn=logger)
+            if cfg.algorithm == "ppo":
+                log_module_parameters(critic, model_name="Critic (PPO)", logger_fn=logger)
+            seeds = list(range(cfg.eval_first_seed, cfg.eval_first_seed + cfg.eval_episodes))
+            pool = JudgedRolloutPool(
+                self.new_task,
+                trunk,
+                self.judge,
+                cfg.judge.every_steps,
+                self.device,
+                baseline_score=cfg.judge.baseline_score,
+                progress_weight=cfg.judge.progress_weight,
+                gpu_monitor=self.gpu_monitor,
+            )
+            writer = self._tb_writer()
+            try:
+                before = pool.collect(
+                    actor,
+                    seeds,
+                    explore=False,
+                    gripper_offset=cfg.viz.gripper_init_offset,
+                )
+                logger.info("before {}: {}", cfg.algorithm.upper(), RolloutSummary.of(before))
+                if cfg.algorithm == "grpo":
+                    trainer = RecordingGRPOTrainer(actor, pool, cfg.grpo, writer=writer, gpu_monitor=self.gpu_monitor)
+                else:
+                    trainer = RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer, gpu_monitor=self.gpu_monitor)
+                trainer.train()
+                after = pool.collect(
+                    actor,
+                    seeds,
+                    explore=False,
+                    gripper_offset=cfg.viz.gripper_init_offset,
+                )
+            finally:
+                pool.close()
+            summaries = RolloutSummary.of(before), RolloutSummary.of(after)
+            logger.info("A/B  before: {}  |  after: {}", *summaries)
+            if self.gpu_monitor is not None:
+                self.gpu_monitor.log_tensorboard(writer, step=len(trainer.history))
+                self.gpu_monitor.log_summary(logger_fn=logger, title=cfg.variant)
+                self.gpu_monitor.save_json(self.output / "gpu_utilization.json")
+            if writer is not None:
+                for tag, summary in (("before", summaries[0]), ("after", summaries[1])):
+                    writer.add_scalar(f"eval/{tag}_judge_score", summary.judge_score, 0)
+                    writer.add_scalar(f"eval/{tag}_final_lift_cm", summary.final_lift * 100.0, 0)
+                    writer.add_scalar(f"eval/{tag}_max_lift_cm", summary.max_lift * 100.0, 0)
+                    writer.add_scalar(f"eval/{tag}_success_rate", summary.success_rate, 0)
+                writer.close()
+
+            ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
+            PolicyCheckpoint.save(ckpt_out, actor, critic)
+            from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+            from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
+
+            self.output.mkdir(parents=True, exist_ok=True)
+            base_sd = LoRACheckpoint.extract_base_state_dict(trunk.vlm)
+            # Carry forward trained Stage 2 world-model weights missing from the DiT-free RL trunk.
+            if cfg.init_from and Path(str(cfg.init_from)).is_file():
+                init_payload = CheckpointLoader.load(str(cfg.init_from), map_location="cpu")
+                init_sd = init_payload.get("model_state_dict", init_payload) if isinstance(init_payload, dict) else {}
+                for key, val in init_sd.items():
+                    if key not in base_sd and key.startswith(
+                        ("meanflow_visual_predictor.", "visual_predictor.", "world_video")
+                    ):
+                        base_sd[key] = val
+            torch.save(
+                {
+                    "model_state_dict": base_sd,
+                    "config": trunk.model_config,
+                },
+                self.output / "halo_vla_best.pt",
+            )
+            LoRACheckpoint.save_adapter(trunk.vlm, self.output)
+            self._save_episode("before.npz", before[0], seed=seeds[0])
+            self._save_episode("after.npz", after[0], seed=seeds[0])
+            if after and len(after[0].positions) > 0:
+                import mujoco
+
+                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+
+                prog_task = self.new_task()
+                prog_renderer = mujoco.Renderer(prog_task.model, 224, 224)
+                overhead_frames = []
+                try:
+                    for qpos in after[0].positions:
+                        prog_task.data.qpos[:] = qpos
+                        mujoco.mj_forward(prog_task.model, prog_task.data)
+                        prog_renderer.update_scene(prog_task.data, camera=prog_task.camera_names[0])
+                        overhead_frames.append(prog_renderer.render().copy())
+                finally:
+                    prog_renderer.close()
+                StageProgressionFilm.record_stage(self.output, "after_rl", overhead_frames)
+                try:
+                    StageProgressionFilm.compose_for_experiment(self.output)
+                except Exception as exc:
+                    logger.warning("StageProgressionFilm composition skipped: {}", exc)
+            self._write_json(
+                "results.json",
+                {
+                    "config": cfg.model_dump(),
+                    "before": summaries[0].as_dict(),
+                    "after": summaries[1].as_dict(),
+                    "history": trainer.history,
+                },
+            )
+            return summaries
         finally:
-            pool.close()
-        summaries = RolloutSummary.of(before), RolloutSummary.of(after)
-        logger.info("A/B  before: {}  |  after: {}", *summaries)
-        if writer is not None:
-            for tag, summary in (("before", summaries[0]), ("after", summaries[1])):
-                writer.add_scalar(f"eval/{tag}_judge_score", summary.judge_score, 0)
-                writer.add_scalar(f"eval/{tag}_final_lift_cm", summary.final_lift * 100.0, 0)
-                writer.add_scalar(f"eval/{tag}_max_lift_cm", summary.max_lift * 100.0, 0)
-                writer.add_scalar(f"eval/{tag}_success_rate", summary.success_rate, 0)
-            writer.close()
+            logger.remove(log_sink)
 
-        ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
-        PolicyCheckpoint.save(ckpt_out, actor, critic)
-        self._save_episode("before.npz", before[0])
-        self._save_episode("after.npz", after[0])
-        self._write_json(
-            "results.json",
-            {
-                "config": cfg.model_dump(),
-                "before": summaries[0].as_dict(),
-                "after": summaries[1].as_dict(),
-                "history": trainer.history,
-            },
-        )
-        return summaries
+    def _expert_actions_for_seed(self, seed: int, steps: int) -> np.ndarray | None:
+        """Roll out the task's scripted expert deterministically to record GT RL actions."""
+        if steps <= 0:
+            return None
+        try:
+            task = self.new_task()
+            task.reset(seed)
+            task.apply_gripper_offset(self.config.viz.gripper_init_offset)
+            task.prepare_expert()
+            acts = []
+            for t in range(steps):
+                act = np.asarray(task.expert_action(t), dtype=np.float32)
+                acts.append(act)
+                task.step(act)
+            return np.stack(acts, axis=0)
+        except Exception as exc:
+            logger.debug("expert_actions capture skipped: {}", exc)
+            return None
 
-    def _save_episode(self, name: str, episode: JudgedEpisode) -> None:
+    def release_models(self) -> None:
+        """Free GPU memory held by the cached reward judge after RL training finishes."""
+        import gc
+
+        from Halo_VLA.device import empty_cache
+
+        if "judge" in self.__dict__:
+            self.__dict__.pop("judge", None)
+        self._judge = None
+        gc.collect()
+        empty_cache(self.device)
+
+    def _save_episode(self, name: str, episode: JudgedEpisode, *, seed: int = 0) -> None:
         self.output.mkdir(parents=True, exist_ok=True)
         payload = {
             "frames": episode.frames,
@@ -256,6 +356,11 @@ class VlmPpoPipeline:
         }
         if episode.positions.size:
             payload["positions"] = episode.positions
+        if episode.act.size:
+            payload["actions"] = episode.act
+            expert_actions = self._expert_actions_for_seed(seed, len(episode.act))
+            if expert_actions is not None:
+                payload["expert_actions"] = expert_actions
         np.savez_compressed(self.output / name, **payload)
 
     def _write_json(self, name: str, payload: dict) -> None:

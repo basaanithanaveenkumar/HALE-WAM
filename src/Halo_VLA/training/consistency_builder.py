@@ -53,6 +53,25 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
         tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(
             config.img_size, cameras=consistency_cams
         )
+        frame_action_steps = None
+        pred_h = getattr(args, "prediction_horizon_seconds", None)
+        if pred_h is not None and pred_h > 0:
+            from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
+            from Halo_VLA.simulation.config.env_config import EnvConfig
+
+            per_cam_fut = max(1, args.num_predict_frames // max(1, len(consistency_cams)))
+            sampler = HorizonWindowSampler(
+                fps=1.0 / float(EnvConfig().policy_dt),
+                prediction_horizon_seconds=float(pred_h),
+                history_horizon_seconds=getattr(args, "history_horizon_seconds", None),
+                stride_horizon_seconds=getattr(args, "stride_horizon_seconds", None),
+                num_sample_frames=args.moma_num_frames,
+                num_predict_frames=per_cam_fut,
+                action_horizon=config.action_chunk_size,
+            )
+            dt_steps = sampler.pred_frames / max(1, config.action_chunk_size)
+            action_scale = action_scale * float(dt_steps)
+            frame_action_steps = sampler.frame_action_steps(per_cam_fut)
         term = DepthActionConsistency(
             tree,
             rigs,
@@ -60,6 +79,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
             config.action_chunk_size,
             action_mode="delta",
             action_scale=action_scale,
+            frame_action_steps=frame_action_steps,
             **shared_kwargs,
         )
         logger.info(

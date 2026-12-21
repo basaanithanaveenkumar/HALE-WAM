@@ -103,6 +103,7 @@ def test_vlm_ppo_visualize_defaults_to_quadrant_only(tmp_path):
     assert (tmp_path / "quadrant.gif").is_file()
     assert (tmp_path / "quadrant.png").is_file()
     assert (tmp_path / "rollout_model_view.gif").is_file()
+    assert (tmp_path / "world_model_action.gif").is_file()
     assert (tmp_path / "rollout_task.gif").is_file()
     assert not (tmp_path / "reward_film.gif").exists()
     assert not (tmp_path / "training.png").exists()

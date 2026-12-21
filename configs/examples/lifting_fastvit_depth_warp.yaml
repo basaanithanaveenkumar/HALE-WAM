@@ -42,10 +42,9 @@ model:
     depth_bins: 16                # depth rays per pixel: ONLY frustum lifters (lift_splat, depth_warp, tiim) discretize depth; deformable-attention lifters (tpvformer, bevformer) have no depth axis and reject this key    default_fov_deg: 70.0
     output_triplanes: true
   llm:
-    choice: lfm3-1.7b
+    choice: slm4all-v1
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
+    finetune: lora
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
@@ -97,6 +96,7 @@ train:
   epochs: 5
   batch_size: 1
   lr: 0.0001
+  finetune_lr: 7.5e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 32

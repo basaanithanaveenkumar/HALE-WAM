@@ -1,0 +1,60 @@
+# Stage 3 (Nimbus): Post-Training with VLM-Rewarded PPO directly from Stage 2 Best Checkpoint
+#   - Trunk: configs/nimbus/midtrain.yaml (qvac/VisionPsy2-490M (lift-free native VLM) + LoRA)
+#   - Warm-start: outputs/experiments/nimbus_midtrain/halo_vla_best.pt (no BC warm-start stage)
+#   - Reward Judge: HuggingFaceTB/SmolVLM2-256M-Video-Instruct in MuJoCo ALOHA simulation
+# Run: hale-wam-vlm-ppo all --config configs/nimbus/ppo.yaml
+variant: halo_vla_nimbus_ppo
+algorithm: ppo
+bc_warm_start: false
+init_from: outputs/experiments/nimbus_midtrain/halo_vla_best.pt
+output_dir: outputs/experiments/nimbus_ppo
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
+task:
+  kind: hurdle_transfer
+  instruction: Grasp the orange bar with both ALOHA arms, lift it cleanly over
+    the central hurdle, recover from any mid-carry disturbance, and place it on
+    the goal stand.
+  max_steps: 120
+  success_height: 0.11
+judge:
+  name: sim_height
+  model_id: smolvlm2_256m
+  question: 'Look at this overhead camera image of a bimanual ALOHA robot task: {instruction}
+    Rate from 0 to 9 how high the orange bar is lifted above the table (0 = resting
+    on start stand, 9 = lifted high in the air). Answer ONLY with one digit (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.0
+  progress_weight: 2.0
+trunk:
+  vla_config: configs/nimbus/midtrain.yaml
+  img_size: 224
+  use_world_model: false
+  use_world_tokens: true
+  llm_lora_r: 81                  # ~7.0% trainable LLM backbone params in post-training
+  llm_lora_alpha: 162
+ppo:
+  iterations: 40
+  episodes_per_iteration: 12
+  epochs: 3
+  batch_size: 120
+  lr: 8.0e-06
+  critic_lr: 0.002
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.15
+  target_kl: 0.012
+  ent_coef: 0.001
+  vf_coef: 0.5
+  clip_vloss: true
+  min_log_std: -4.0
+  max_log_std: -1.2
+  max_grad_norm: 1.0
+  critic_warmup: 5
+  checkpoint: outputs/experiments/nimbus_ppo/ppo.pt
+initial_std: 0.05
+eval_episodes: 16
+tensorboard: true
+viz:
+  gripper_init_offset: [0.02, 0.02, -0.015]

@@ -48,11 +48,26 @@ class ModelFactory:
             if args.dataset == "simulation_bc" and getattr(args, "sim_predict_cameras", None)
             else num_cameras
         )
+        num_predict_frames = getattr(args, "num_predict_frames", None)
+        if num_predict_frames is None:
+            pred_h = getattr(args, "prediction_horizon_seconds", None)
+            wm_fps = float(getattr(args, "world_model_fps", 2.0) or 2.0)
+            if pred_h is not None and pred_h > 0:
+                from decimal import ROUND_HALF_UP, Decimal
+
+                per_cam = max(
+                    1,
+                    int(Decimal(str(float(pred_h) * wm_fps)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+                )
+                num_predict_frames = per_cam * max(1, wm_cams)
+            else:
+                num_predict_frames = 5 * max(1, wm_cams)
+            args.num_predict_frames = num_predict_frames
         config = HaloVLMConfig(
             action_dim=args.action_dim,
             state_dim=args.state_dim,
             action_chunk_size=args.action_chunk_size,
-            num_visual_predict_frames=args.num_predict_frames,
+            num_visual_predict_frames=num_predict_frames,
             proj_type=args.projector_type,
             world_model_targets=tuple(args.world_model_targets),
             num_cameras=num_cameras,
@@ -63,10 +78,21 @@ class ModelFactory:
             config.gated_xattn_num_latents = args.num_query_tokens
         if args.visual_loss_weight is not None:
             config.visual_loss_weight = args.visual_loss_weight
-        # 2. Vision encoder.
+        # 2. Vision encoder & projector finetuning flags.
         config.vision_encoder = args.vision_encoder
         config.vision_model_id = args.vision_model_id
         config.vision_freeze = args.vision_freeze
+        if getattr(args, "finetune_vision", None) is not None:
+            config.vision_freeze = not args.finetune_vision
+        config.finetune_projector = bool(getattr(args, "finetune_projector", True))
+        config.prediction_horizon_seconds = float(
+            getattr(args, "prediction_horizon_seconds", None) or 3.0
+        )
+        config.history_horizon_seconds = float(
+            getattr(args, "history_horizon_seconds", None) or 1.0
+        )
+        config.world_model_fps = float(getattr(args, "world_model_fps", None) or 2.0)
+        config.num_sample_frames = int(getattr(args, "moma_num_frames", 3) or 3)
         # 3. Optional pretrained LLM decoder.
         config.llm_backbone = args.llm_backbone
         config.llm_model_id = args.llm_model_id
@@ -80,6 +106,8 @@ class ModelFactory:
         config.llm_gradient_checkpointing = args.llm_gradient_checkpointing
         config.llm_attn_implementation = args.llm_attn_implementation
         config.prompt_template = getattr(args, "prompt_template", "auto")
+        if getattr(args, "system_prompt", None):
+            config.system_prompt = args.system_prompt
         # 4. Dual system.
         config.dual_system = args.dual_system
         config.dual_system_options = parse_overrides(args.dual_system_option) or None

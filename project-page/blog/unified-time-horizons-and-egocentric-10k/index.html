@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unified Time Horizons, Egocentric-10k Intrinsics &amp; Multi-State History · HALE-WAM</title>
+  <meta name="description" content="Aligning Stage 1 egocentric pretraining (15 fps) and Stage 2 MuJoCo ALOHA Behavior Cloning (10 Hz) on one physical clock, skipping GeoCalib with native intrinsics, buffering 3-step state history, and cutting DiT JVP VRAM by 3×.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Data Alignment &amp; Training Efficiency · Engineering Note</p>
+    <h1>One Physical Clock: <em>Unified Time Horizons, Native Intrinsics &amp; Multi-State History</em></h1>
+    <p class="dek">What happens when Stage 1 human video runs at 15 frames per second (fps) and Stage 2 robot simulation runs at 10 Hz, yet both configure their windows in raw frame counts? Every model head ends up predicting a different physical future. Here is how we locked both stages onto one shared clock, skipped GeoCalib with native camera intrinsics, passed 3-step state history into Reinforcement Learning (RL), and cut Diffusion Transformer (DiT) memory by 3×.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Pipeline &amp; systems note</span><span>8 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why: mismatched clocks &amp; single-frame state</a></li>
+        <li><a href="#what">What: shared 3 s / 1 s / 1 s horizons &amp; fixes</a></li>
+        <li><a href="#worked-example">Worked example: 15 fps vs. 10 Hz</a></li>
+        <li><a href="#intrinsics">Native intrinsics vs. GeoCalib</a></li>
+        <li><a href="#multistate">Multi-state history through RL</a></li>
+        <li><a href="#memory-muon">DiT JVP memory fix &amp; Muon default</a></li>
+        <li><a href="#measured">Measured numbers</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why: frame strides meant different physical futures</h2>
+      <p>Imagine learning to drive across two simulators where "look 10 steps ahead" means 0.67 seconds in the first simulator and 1.0 second in the second—while your speedometer is covered except for the exact current instant. That is what happens when a Vision-Language-Action (<b>VLA</b>) pipeline measures time in raw <i>frame indices</i> instead of <i>seconds</i>.</p>
+      <p>Here is what broke inside our own training stack:</p>
+      <ul>
+        <li><b>Mismatched dataset clocks:</b> Stage 1 human hand video (<code>arete-robotics/egocentric-10k-actions</code>) runs at <b>15 fps</b>, whereas Stage 2 MuJoCo ALOHA (A Low-cost Open-source Hardware System for Bimanual Teleoperation) Behavior Cloning (<b>BC</b>) steps at <b>10 Hz</b> (<code>policy_dt = 0.1 s</code>).</li>
+        <li><b>Head-to-head disagreement:</b> The Action Chunking Transformer (<b>ACT</b>) predicted 16 raw frames (~1.07 s at 15 fps), while the MeanFlow Diffusion Transformer (<b>DiT</b>) world model predicted 5 frames spaced by <code>frame_stride = 8</code> (2.67 s at 15 fps).</li>
+        <li><b>Blind to velocity:</b> Prompts carried <b>3</b> past+current camera images, yet only <b>1</b> <code>&lt;state&gt;</code> token at anchor <code>t</code>—hiding arm velocity and momentum from the state encoder.</li>
+        <li><b>OOM on 12 GB GPUs:</b> On an 11.6 GB RTX 3060 GPU (Graphics Processing Unit), running GeoCalib inside 4 forked DataLoader workers plus PyTorch's non-contiguous <code>nn.MultiheadAttention</code> fallback inside MeanFlow's Jacobian-Vector Product (<b>JVP</b>) triggered CUDA Out-of-Memory (<b>OOM</b>) crashes on step 1.</li>
+      </ul>
+
+      <h2 id="what">What: one physical clock, native intrinsics, 3-state history, and 3× lower JVP VRAM</h2>
+      <p>We replaced raw frame counts with a single shared <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/src/Halo_VLA/dataloader/horizon_sampler.py"><code>HorizonWindowSampler</code></a> configured by three parameters under <code>data:</code> in both Stage 1 (<code>configs/master/pretrain.yaml</code>) and Stage 2 (<code>configs/master/midtrain.yaml</code>):</p>
+      <ul>
+        <li><b><code>prediction_horizon_seconds: 3.0</code>:</b> Both the world-model future frames (<code>5</code> per predicted camera) and the <code>16</code>-step action chunk now span the exact same <b>3.0 s</b> future window.</li>
+        <li><b><code>history_horizon_seconds: 1.0</code>:</b> Both input frames (<code>3</code> per camera) and input states (<code>3</code> <code>&lt;state&gt;</code> tokens) cover <code>[-1.0 s, 0.0 s]</code> inclusive of the current instant.</li>
+        <li><b><code>stride_horizon_seconds: 1.0</code>:</b> Sliding window step across each episode, turning a 10 s clip into <b>8</b> training windows (<code>t = 0, 1, …, 7 s</code>) instead of 3 non-overlapping chunks.</li>
+        <li><b>Full 1,807-episode stream &amp; zero-VRAM intrinsics:</b> Switched Stage 1 default streaming to <code>arete-robotics/egocentric-10k-actions</code> (1,807 episodes, 325,748 frames, captions filtered) and rescaled native <code>observation.intrinsics</code> directly—cutting GeoCalib startup calibration to <b>0 s / 0 MB</b>.</li>
+        <li><b>3× lower DiT JVP VRAM:</b> Replacing <code>DiTBlock</code>'s non-contiguous attention call with contiguous Scaled Dot-Product Attention (<b>SDPA</b>) dropped MeanFlow DiT JVP peak Video Random Access Memory (<b>VRAM</b>) from <b>3,565 MB</b> down to <b>1,189 MB</b> on RTX 3060, alongside making the Muon 2D + auxiliary AdamW optimizer default.</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/unified_horizons.svg" alt="Timeline showing Stage 1 Egocentric (15 fps) and Stage 2 MuJoCo ALOHA (10 Hz) aligned on 1.0 s history, 3.0 s prediction, and 1.0 s sliding stride, plus native intrinsics skipping GeoCalib and DiT JVP VRAM reduction." loading="lazy">
+        <figcaption><b>One clock across two frame rates:</b> Both stages sample the exact same physical timestamps (<code>-1.0, -0.5, 0.0 s</code> input; <code>+0.6, +1.2, +1.8, +2.4, +3.0 s</code> future frames; 16 action steps every <code>0.1875 s</code>), even though their underlying frame indices differ (15 fps vs. 10 Hz). In 3-camera ALOHA midtraining, <code>images</code> holds 9 <code>&lt;image&gt;</code> tokens (3 cameras × 3 times) while proprioception stays at 3 <code>&lt;state&gt;</code> tokens.</figcaption>
+      </figure>
+
+      <h2 id="worked-example">A worked example: 15 fps vs. 10 Hz</h2>
+      <p>How does one second-based config translate into integer indices on two different datasets? Take an anchor at <code>t = 3.0 s</code> inside a 10-second episode:</p>
+      <ol>
+        <li><b>Stage 1 Egocentric (15 fps, 150 frames):</b> <code>prediction_horizon_seconds = 3.0</code> maps to <code>45</code> frames. Sliding by <code>stride_horizon_seconds = 1.0</code> (<code>15</code> frames) yields anchors <code>[0, 15, 30, 45, 60, 75, 90, 105]</code>. At anchor <code>45</code>, history frames and states are <code>[30, 37, 45]</code> (<code>[-1.0, -0.53, 0.0] s</code>), future frames are <code>[54, 63, 72, 81, 90]</code> (<code>+[0.6, 1.2, 1.8, 2.4, 3.0] s</code>), and the 16 actions interpolate linearly at <code>45 + k × 45 / 16</code>.</li>
+        <li><b>Stage 2 MuJoCo ALOHA BC (10 Hz, 100 steps):</b> <code>prediction_horizon_seconds = 3.0</code> maps to <code>30</code> sim steps. At anchor <code>30</code>, history frames and states are <code>[20, 25, 30]</code> (<code>[-1.0, -0.5, 0.0] s</code>), future frames are <code>[36, 42, 48, 54, 60]</code>, and each resampled action delta integrates the expert control change over <code>dt_steps = 30 / 16 = 1.875</code> sim steps, scaled by <code>action_scale × 1.875</code> to stay bounded in <code>[-1, 1]</code>.</li>
+        <li><b>Depth-Action Consistency alignment:</b> <code>DepthActionConsistency</code> receives <code>frame_action_steps = (2, 5, 9, 12, 15)</code> so every predicted future depth frame is checked against the cumulative joint command ending at that exact timestamp.</li>
+      </ol>
+
+      <h2 id="intrinsics">Native dataset intrinsics vs. GeoCalib fallback</h2>
+      <p>To lift 2-D pixels into 3-D space, a lifter needs the camera's focal lengths and optical center—its pinhole intrinsics matrix <code>K</code>. Previously, our DataLoader workers launched GeoCalib on every worker process to guess <code>K</code> from pixels, wasting ~2.2 GB VRAM and crashing forked workers.</p>
+      <p>Wait—does the dataset already know its own camera calibration? Every episode in <code>arete-robotics/egocentric-10k-actions</code> ships per-frame <code>observation.intrinsics</code> containing <code>[fx, fy, cx, cy, k1, k2, k3, k4]</code> for its native <code>640×360</code> frames.</p>
+      <p>Now <code>lean_trainer.py</code> checks <code>train_loader.dataset.has_dataset_intrinsics()</code> before loading GeoCalib. When present, each frame's pinhole parameters rescale cleanly to <code>img_size × img_size</code> (<code>fx × 224/640</code>, <code>fy × 224/360</code>, <code>cx × 224/640</code>, <code>cy × 224/360</code>) with identity <code>cam_to_ego</code>—skipping GeoCalib completely (<b>0 s</b> startup, <b>0 MB</b> VRAM). Datasets without native intrinsics still fall back to our single main-process <code>SessionCalibrationCache</code>, which pre-calibrates once and frees the GPU before step 1.</p>
+
+      <h2 id="multistate">Multi-state history across pretrain, midtrain, visualizers &amp; RL</h2>
+      <p><code>HaloVLM.forward</code> already knew how to encode <code>N</code> <code>&lt;state&gt;</code> tokens into <code>states [B, N, state_dim]</code>, yet datasets were only feeding <code>N = 1</code>. Without past states, the policy could see where the robot arm <i>was</i>, not how fast it was moving.</p>
+      <p>We wired matching <code>N = 3</code> state buffers across <code>StreamingEgocentricDataset</code>, <code>SimulationBCDataset</code>, <code>EpochVisualizer</code>, <code>PredictionCollector</code> (now displaying the <i>current</i> state <code>[-1]</code> instead of the oldest <code>[0]</code>), and Stage 3 Proximal Policy Optimization (<b>PPO</b>) via <code>HaleTrunk</code>, <code>PromptEncoder</code>, and <code>JudgedRolloutPool</code>. To keep older checkpoints and unit tests working, <code>HaleTrunk.forward</code> still accepts 2-D <code>[B, S]</code> states (broadcasting them across its <code>num_states</code> slots) and keeps <code>feature_dim = emb_dim + state_dim</code> unchanged.</p>
+
+      <h2 id="memory-muon">DiT JVP memory fix &amp; Muon optimizer default</h2>
+      <p>Why did MeanFlow DiT training blow up VRAM on an 11.6 GB GPU? MeanFlow computes a forward-mode Jacobian-Vector Product (<b>JVP</b>) through the DiT world model to estimate how velocity changes over time. Under PyTorch 2.16, <code>nn.MultiheadAttention(batch_first=True)</code> transposed <code>[B, N, D]</code> into non-contiguous <code>[N, B, D]</code> right before the Query-Key-Value (<b>QKV</b>) projection, triggering a 2.52 GiB eager fallback allocation.</p>
+      <p>Computing Q, K, and V directly with contiguous <code>F.linear</code> + <code>F.scaled_dot_product_attention</code> over the exact same weights keeps 100% checkpoint compatibility while slashing DiT JVP peak VRAM by <b>3.0×</b>. In the same pass, we registered <code>muon_aux_adamw</code> (Muon Newton-Schulz orthogonalization on 2-D weight matrices + auxiliary AdamW on embeddings, norms, and biases) in <code>hale_core.registry</code> and made it the default optimizer.</p>
+
+      <h2 id="measured">Measured numbers</h2>
+      <table class="tbl">
+        <thead>
+          <tr><th>Metric</th><th>Before</th><th>After</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Stage 1 egocentric dataset</td><td><code>egocentric-10k-actions-sample</code> (211 eps, 37,030 frames)</td><td><code>egocentric-10k-actions</code> (1,807 eps, 325,748 frames, captions)</td></tr>
+          <tr><td>Windows from a 10 s @ 15 fps clip</td><td>3 non-overlapping (2.5 s)</td><td>8 sliding (3.0 s pred, 1.0 s stride)</td></tr>
+          <tr><td>GeoCalib startup &amp; training VRAM</td><td>4 worker instances (~2.2 GB VRAM + fork crash)</td><td>0 runs / 0 MB when <code>observation.intrinsics</code> exists</td></tr>
+          <tr><td>MeanFlow DiT JVP peak VRAM (RTX 3060)</td><td>3,565 MB (OOM on 11.6 GB with LLM)</td><td>1,189 MB (3.0× lower, same checkpoint keys)</td></tr>
+          <tr><td>State history tokens in prompt</td><td>1 <code>&lt;state&gt;</code> token (no velocity cue)</td><td>3 <code>&lt;state&gt;</code> tokens over <code>[-1.0 s, 0.0 s]</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="limits">Honest limits &amp; open questions</h2>
+      <ul>
+        <li><b>License split on <code>arete-robotics/egocentric-10k-actions</code>:</b> While the raw videos are Apache-2.0 (and the 211-episode sample repo is fully Apache-2.0), the full dataset's <b>action &amp; hand-pose annotations</b> carry a <b>CC BY-NC 4.0</b> (non-commercial) license and require accepting gated Hugging Face Hub terms. Commercial deployments must stay on Apache-2.0 data or collect custom demonstrations.</li>
+        <li><b>Fisheye distortion approximation:</b> <code>TPVFormer</code> expects a linear <code>3×3</code> pinhole matrix <code>K</code>, so we rescale <code>(fx, fy, cx, cy)</code> and ignore the fisheye coefficients <code>(k1..k4)</code>. Rays near the extreme edges of wide-angle ego frames carry mild radial error; undistorting pixels before lifting remains open work.</li>
+        <li><b>Identity extrinsics in Stage 1:</b> <code>observation.intrinsics</code> gives camera focal geometry, not head-to-ego pose; Stage 1 uses identity <code>cam_to_ego</code>, whereas Stage 2 MuJoCo ALOHA uses exact simulator extrinsics.</li>
+      </ul>
+    </article>
+  </div>
+
+  <footer class="report-foot">HALE-WAM blog · <a href="../">all posts</a> · <a href="../../">project page</a> · <a href="../../report/">technical report</a></footer>
+</body>
+</html>

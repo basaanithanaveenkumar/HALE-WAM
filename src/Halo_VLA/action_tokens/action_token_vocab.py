@@ -30,7 +30,7 @@ class ActionTokenVocab:
 
     @classmethod
     def for_tokenizer(cls, tokenizer, bins: int, register: bool = True) -> ActionTokenVocab:
-        """Build an :class:`ActionTokenVocab` aligned with any HF tokenizer (LFM3, Qwen, Cosmo2...)."""
+        """Build an :class:`ActionTokenVocab` aligned with any HF tokenizer (Qwen, SmolLM, Cosmo2...)."""
         strings = [f"<act_{k}>" for k in range(bins)]
         vocab = tokenizer.get_vocab()
         missing = [s for s in strings if s not in vocab]

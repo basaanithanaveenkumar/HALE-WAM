@@ -7,6 +7,7 @@ from collections.abc import Callable
 import torch
 from loguru import logger
 
+from Halo_VLA.device import resolve_device
 from Halo_VLA.rl.config.bc_config import BCConfig
 from Halo_VLA.rl.policy.actor import Actor
 from Halo_VLA.rl.policy.critic import Critic
@@ -16,19 +17,21 @@ from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 class BCTrainer:
     """Supervised training from a :class:`DemoDataset`."""
 
-    def __init__(self, config: BCConfig) -> None:
+    def __init__(self, config: BCConfig, device: str | torch.device | None = None) -> None:
         self.config = config
+        self.device = resolve_device(device)
 
     def train(self, demos: DemoDataset) -> tuple[Actor, Critic]:
         """Return the cloned actor and a critic that already predicts the demos' returns."""
         cfg = self.config
         torch.manual_seed(cfg.seed)
-        obs = torch.from_numpy(demos.obs)  # [N, O]
-        act = torch.from_numpy(demos.act)  # [N, A]
-        returns = torch.from_numpy(demos.returns(cfg.gamma))  # [N]
+        obs = torch.from_numpy(demos.obs).to(self.device)  # [N, O]
+        act = torch.from_numpy(demos.act).to(self.device)  # [N, A]
+        returns = torch.from_numpy(demos.returns(cfg.gamma)).to(self.device)  # [N]
 
         # 1. Both networks normalise with the demo statistics.
-        actor, critic = Actor(obs.shape[1], act.shape[1]), Critic(obs.shape[1])
+        actor = Actor(obs.shape[1], act.shape[1]).to(self.device)
+        critic = Critic(obs.shape[1]).to(self.device)
         mu, sd = obs.mean(0), obs.std(0) + 1e-3
         actor.set_statistics(mu, sd)
         critic.set_statistics(mu, sd)
@@ -46,7 +49,7 @@ class BCTrainer:
         optimizer = torch.optim.Adam(parameters, cfg.lr)
         for epoch in range(cfg.epochs):
             total = 0.0
-            for batch in torch.randperm(size).split(cfg.batch_size):
+            for batch in torch.randperm(size, device=self.device).split(cfg.batch_size):
                 loss = loss_fn(batch)
                 optimizer.zero_grad()
                 loss.backward()

@@ -18,7 +18,8 @@ class PolicyCheckpoint:
     def save(path: str | Path, actor: Actor, critic: Critic) -> None:
         """Write both networks, creating the folder."""
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        dims = [actor.mu.numel(), actor.log_std.numel()]
+        obs_dim = int(actor.mu.numel()) if hasattr(actor, "mu") else int(actor.obs_dim)
+        dims = [obs_dim, actor.log_std.numel()]
         torch.save({"actor": actor.state_dict(), "critic": critic.state_dict(), "dims": dims}, path)
 
     @staticmethod

@@ -58,6 +58,26 @@ class BimanualEnv:
         self.t = 0
         return self.observation()
 
+    def apply_gripper_offset(self, offset_xyz: tuple[float, float, float] | list[float]) -> None:
+        """Shift left/right gripper sites from current pose by ``(-dx, dy, dz)`` and ``(+dx, dy, dz)``."""
+        dx, dy, dz = (float(offset_xyz[0]), float(offset_xyz[1]), float(offset_xyz[2]))
+        if abs(dx) <= 1e-6 and abs(dy) <= 1e-6 and abs(dz) <= 1e-6:
+            return
+        from Halo_VLA.simulation.bimanual.ik_solver import IKSolver
+
+        mujoco.mj_kinematics(self.model, self.data)
+        solver = IKSolver(self.model)
+        scratch = mujoco.MjData(self.model)
+        scratch.qpos[:] = self.data.qpos
+        for arm, sign in ((self.left, -1.0), (self.right, 1.0)):
+            target = self.data.site_xpos[arm.site].copy() + np.array([sign * dx, dy, dz], dtype=np.float64)
+            joints, _ = solver.solve(scratch, arm, target, self.data.qpos[arm.qadr])
+            self.data.qpos[arm.qadr] = joints
+            self.data.ctrl[arm.ctrl] = joints
+        self.data.qvel[:] = 0.0
+        mujoco.mj_forward(self.model, self.data)
+        self.t = 0
+
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool]:
         """Apply one action -> ``(observation, reward, terminated, truncated)``."""
         action = np.clip(action, -1, 1)

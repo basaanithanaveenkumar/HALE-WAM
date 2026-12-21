@@ -53,7 +53,7 @@ def test_config_grows_the_vocabulary_only_with_tokens():
     )
     with pytest.raises(HaloVLAConfigError):
         HaloVLMConfig(action_decoding="words")
-    llm_tok_cfg = HaloVLMConfig(action_decoding="tokens", llm_backbone="lfm3-1.7b")
+    llm_tok_cfg = HaloVLMConfig(action_decoding="tokens", llm_backbone="slm4all-v1")
     assert llm_tok_cfg.uses_action_tokens
 
 

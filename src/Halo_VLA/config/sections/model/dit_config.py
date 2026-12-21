@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 
 from Halo_VLA.config.sections.base import VLASection
@@ -16,7 +18,15 @@ class DiTConfig(VLASection):
                  "meanflow_ratio": "meanflow_ratio", "meanflow_time_mean": "meanflow_time_mean",
                  "meanflow_time_std": "meanflow_time_std",
                  "meanflow_adaptive_power": "meanflow_adaptive_power",
-                 "meanflow_adaptive_eps": "meanflow_adaptive_eps"}
+                 "meanflow_adaptive_eps": "meanflow_adaptive_eps",
+                 "meanflow_warmup_steps": "meanflow_warmup_steps",
+                 "spatial_highway_channels": "dit_spatial_highway_channels",
+                 "spatial_highway_gate_init": "dit_spatial_highway_gate_init",
+                 "dino_alignment": "dit_dino_alignment",
+                 "modality_decoders": "dit_modality_decoders",
+                 "spatial_cross_attn": "dit_spatial_cross_attn",
+                 "temporal_attn": "dit_temporal_attn",
+                 "cfg_dropout_prob": "dit_cfg_dropout_prob"}
 
     patch_size: int = 8
     hidden_size: int = 512
@@ -26,7 +36,16 @@ class DiTConfig(VLASection):
     dropout: float = Field(0.0, ge=0.0, lt=1.0)
     num_sample_steps: int = 4
     meanflow_ratio: float = 0.25
-    meanflow_time_mean: float = 0.0
-    meanflow_time_std: float = 1.6
+    meanflow_time_mean: float = -0.4
+    meanflow_time_std: float = 1.0
     meanflow_adaptive_power: float = 0.5
     meanflow_adaptive_eps: float = 1e-3
+    meanflow_warmup_steps: int = Field(200, ge=0)
+    #: present-frame spatial highway input channels (0 = disabled, 3 = RGB)
+    spatial_highway_channels: int = Field(0, ge=0)
+    spatial_highway_gate_init: float = 0.1
+    dino_alignment: Literal["repa", "joint_flow"] = "repa"
+    modality_decoders: bool = True
+    spatial_cross_attn: bool = True
+    temporal_attn: bool = True
+    cfg_dropout_prob: float = Field(0.0, ge=0.0, lt=1.0)

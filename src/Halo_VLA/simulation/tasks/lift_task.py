@@ -99,6 +99,11 @@ class LiftTask(ManipulationTask):
         self._start_height = self.height
         self._expert = None
 
+    def apply_gripper_offset(self, offset_xyz: tuple[float, float, float] | list[float]) -> None:
+        """Perturb left/right initial gripper sites by ``(±dx, dy, dz)`` for eval/viz rollouts."""
+        self.env.apply_gripper_offset(offset_xyz)
+        self._start_height = self.height
+
     def state(self) -> np.ndarray:
         """The policy's proprioceptive input ``[27]``."""
         data = self.env.data

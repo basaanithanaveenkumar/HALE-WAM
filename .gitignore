@@ -60,6 +60,8 @@ uv.lock
 
 # Directories
 checkpoints/
+data/cache/
+data/webdataset/
 outputs/
 runs/
 dataset_downloader/

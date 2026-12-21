@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" width="960" height="450" role="img" aria-labelledby="title desc">
+  <title id="title">Apache-2.0 Lift-Free Native VLM Master Variants and Egocentric Hand Validity Masking</title>
+  <desc id="desc">Comparison of the 4 standalone master config suites (master, master_tpv, master_smolvlm2_256M, master_qwen35_0_8B), independent ViT and projector finetuning switches, and observation.hands.valid masking stats.</desc>
+  <defs>
+    <style>
+      .bg { fill: #fdf6f3; }
+      .card { fill: #ffffff; stroke: #ead5cf; stroke-width: 1.5; }
+      .h1 { font: 700 20px "Bricolage Grotesque", system-ui, sans-serif; fill: #5e1123; }
+      .h2 { font: 700 13.5px "Geist", system-ui, sans-serif; fill: #701329; }
+      .lbl { font: 600 11.5px "Geist", system-ui, sans-serif; fill: #5b3b42; }
+      .mono { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #701329; }
+      .muted { font: 400 11px "Geist", system-ui, sans-serif; fill: #7d5b61; }
+      .badge-ok { fill: #e6f4ea; stroke: #2e7d32; stroke-width: 1.1; }
+      .badge-tpv { fill: #fceee9; stroke: #b81d2c; stroke-width: 1.1; }
+      .bar-both { fill: #2e7d32; }
+      .bar-one { fill: #d97706; }
+      .bar-none { fill: #b81d2c; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="960" height="450" rx="18"/>
+  <text class="h1" x="32" y="40">4 Standalone Apache-2.0 Master Suites + Hand Validity Masking</text>
+  <text class="muted" x="32" y="61">Non-commercial LFM code/configs archived on git branch archive/lfm-models</text>
+
+  <!-- 4 master suite cards -->
+  <rect class="card" x="28" y="80" width="214" height="196" rx="14"/>
+  <rect class="badge-ok" x="44" y="96" width="110" height="22" rx="11"/>
+  <text class="mono" x="54" y="111">Apache-2.0 · New</text>
+  <text class="h2" x="44" y="140">configs/master/</text>
+  <text class="lbl" x="44" y="160">qvac/VisionPsy2-490M</text>
+  <text class="muted" x="44" y="182">• Family: Qwen3.5 (pruned)</text>
+  <text class="muted" x="44" y="200">• Lifting: none (49 tok/img)</text>
+  <text class="muted" x="44" y="218">• vision.finetune: false</text>
+  <text class="muted" x="44" y="236">• projector.finetune: true</text>
+  <text class="mono" x="44" y="260">hidden_size = 1024</text>
+
+  <rect class="card" x="256" y="80" width="214" height="196" rx="14"/>
+  <rect class="badge-ok" x="272" y="96" width="110" height="22" rx="11"/>
+  <text class="mono" x="282" y="111">Apache-2.0 · New</text>
+  <text class="h2" x="272" y="140">master_smolvlm2_256M/</text>
+  <text class="lbl" x="272" y="160">SmolVLM2-256M-Video</text>
+  <text class="muted" x="272" y="182">• Family: SmolVLM2 (Llama)</text>
+  <text class="muted" x="272" y="200">• Lifting: none (64 tok/img)</text>
+  <text class="muted" x="272" y="218">• vision.finetune: false</text>
+  <text class="muted" x="272" y="236">• projector.finetune: true</text>
+  <text class="mono" x="272" y="260">hidden_size = 576</text>
+
+  <rect class="card" x="484" y="80" width="214" height="196" rx="14"/>
+  <rect class="badge-ok" x="500" y="96" width="110" height="22" rx="11"/>
+  <text class="mono" x="510" y="111">Apache-2.0 · New</text>
+  <text class="h2" x="500" y="140">master_qwen35_0_8B/</text>
+  <text class="lbl" x="500" y="160">Qwen/Qwen3.5-0.8B</text>
+  <text class="muted" x="500" y="182">• Family: Qwen3.5 (full)</text>
+  <text class="muted" x="500" y="200">• Lifting: none (49 tok/img)</text>
+  <text class="muted" x="500" y="218">• vision.finetune: false</text>
+  <text class="muted" x="500" y="236">• projector.finetune: true</text>
+  <text class="mono" x="500" y="260">hidden_size = 1024</text>
+
+  <rect class="card" x="712" y="80" width="220" height="196" rx="14"/>
+  <rect class="badge-tpv" x="728" y="96" width="118" height="22" rx="11"/>
+  <text class="mono" x="738" y="111">Apache-2.0 · 3D</text>
+  <text class="h2" x="728" y="140">configs/master_tpv/</text>
+  <text class="lbl" x="728" y="160">PE-Spatial + SLM4ALL-v1</text>
+  <text class="muted" x="728" y="182">• Renamed from master/</text>
+  <text class="muted" x="728" y="200">• Lifting: TPVFormer (3D)</text>
+  <text class="muted" x="728" y="218">• Native intrinsics (0 GC)</text>
+  <text class="muted" x="728" y="236">• pixel_unshuffle proj</text>
+  <text class="mono" x="728" y="260">135M LLM + 12×12×4 TPV</text>
+
+  <!-- Bottom panel: Hand validity stats from chunk-000/file-000.parquet -->
+  <rect class="card" x="28" y="294" width="904" height="128" rx="14"/>
+  <text class="h2" x="48" y="320">arete-robotics/egocentric-10k-actions · observation.hands.valid across 94,479 frames (chunk-000/file-000.parquet)</text>
+
+  <!-- Stacked horizontal bar (width 864) -->
+  <rect class="bar-both" x="48" y="336" width="415" height="34" rx="4"/>
+  <rect class="bar-one" x="465" y="336" width="394" height="34" rx="2"/>
+  <rect class="bar-none" x="861" y="336" width="51" height="34" rx="4"/>
+
+  <text x="200" y="358" font-family="Geist, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Both hands valid · 48.0%</text>
+  <text x="612" y="358" font-family="Geist, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">One hand valid · 45.6%</text>
+  <text x="868" y="358" font-family="Geist, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">6.4%</text>
+
+  <text class="lbl" x="48" y="394">Action mask rule:</text>
+  <text class="muted" x="160" y="394">Use observation.hands.ee [20] + action [20] + observation.hands.valid [2] (skip 126-D kp2d/kp3d). Mask [0, 0] steps to action_mask=0</text>
+  <text class="muted" x="160" y="410">and never linearly interpolate a valid 3D hand pose with a 0.0 missing-hand placeholder (prevents phantom jumps to camera origin).</text>
+</svg>

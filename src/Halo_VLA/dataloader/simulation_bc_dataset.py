@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -15,18 +16,20 @@ from torch.utils.data import DataLoader
 
 from Halo_VLA.camera import CameraCalibration, SimulatorCalibration
 from Halo_VLA.data_gen.geometry.depth_normal_estimator import DepthNormalEstimator
-from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, encode_depth
+from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_to_display, encode_depth
+from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
+from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.models.kinematics import CameraRig, KinematicTree
 from Halo_VLA.models.kinematics.camera_rig import MUJOCO_TO_OPENCV
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
-from Halo_VLA.simulation.tasks.hurdle_transfer_expert import HurdleTransferExpert
-from Halo_VLA.simulation.tasks.sim_task_suite import SimTaskSpec, SimTaskSuite
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.tasks.hurdle_transfer_expert import HurdleTransferExpert
+from Halo_VLA.simulation.tasks.sim_task_suite import SimTaskSpec, SimTaskSuite
 
 _PHASE_DESCRIPTIONS: tuple[str, ...] = (
     "Move both ALOHA arms symmetrically into ready position beside the orange bar.",
@@ -63,6 +66,8 @@ class _SimEpisode:
     qpos_14: np.ndarray
     ctrl_14: np.ndarray
     phase_texts: list[str]
+    policy_dt: float = 0.1
+    action_scale: np.ndarray | None = None
 
 
 class SimulationBCDataset(StreamingRobotDataset):
@@ -98,6 +103,40 @@ class SimulationBCDataset(StreamingRobotDataset):
             SimTaskSuite.subset(num_tasks) if task_kind == "multi_task" else []
         )
         self._normals = DepthNormalEstimator()
+        self._episode_cache: dict[int, _SimEpisode] = {}
+
+    @staticmethod
+    def compute_gt_chunk(
+        ctrl_14: np.ndarray,
+        action_scale: np.ndarray | None,
+        anchor: int,
+        dt_steps: float,
+        chunk_len: int,
+        action_dim: int,
+        *,
+        embodiment: str = "simulation_bc",
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Compute interpolated ``[chunk_len, action_dim]`` normalized delta chunk and validity mask."""
+        length = max(1, len(ctrl_14))
+        base_scale = action_scale if action_scale is not None else np.ones(14, dtype=np.float32)
+        eff_scale = np.maximum(base_scale * max(float(dt_steps), 1e-6), 1e-8)
+
+        def _ctrl_at(pos: float) -> np.ndarray:
+            pos_c = min(max(0.0, pos), float(length - 1))
+            lo = int(math.floor(pos_c))
+            hi = min(lo + 1, length - 1)
+            w = pos_c - lo
+            return (1.0 - w) * ctrl_14[lo] + w * ctrl_14[hi]
+
+        act_slice = np.empty((chunk_len, action_dim), dtype=np.float32)
+        valid = np.empty(chunk_len, dtype=np.int64)
+        for k in range(chunk_len):
+            pos0 = anchor + k * dt_steps
+            pos1 = anchor + (k + 1) * dt_steps
+            delta_14 = np.clip((_ctrl_at(pos1) - _ctrl_at(pos0)) / eff_scale, -1.0, 1.0).astype(np.float32)
+            act_slice[k] = EmbodimentSlots.pack(delta_14, embodiment, action_dim)
+            valid[k] = 1 if pos0 <= (length - 1) + 1e-6 else 0
+        return act_slice, valid
 
     @staticmethod
     def consistency_metadata(
@@ -212,13 +251,13 @@ class SimulationBCDataset(StreamingRobotDataset):
                         [env.data.ctrl[env.right.grip]],
                     ]
                 ).astype(np.float32)
-                states_list.append(self._fit_vector(state_14, self.cfg.state_dim))
+                states_list.append(EmbodimentSlots.pack(state_14, "simulation_bc", self.cfg.state_dim))
 
                 elapsed = (t + 1) * env.config.policy_dt
                 phase_texts.append(self._phase_description(elapsed, expert.times))
                 target = expert.control_at(elapsed)
                 action = np.clip((target - env.data.ctrl) / env.action_scale, -1.0, 1.0).astype(np.float32)
-                actions_list.append(self._fit_vector(action, self.cfg.action_dim))
+                actions_list.append(EmbodimentSlots.pack(action, "simulation_bc", self.cfg.action_dim))
                 _, _, done, truncated = env.step(action)
                 if done or truncated:
                     break
@@ -256,16 +295,24 @@ class SimulationBCDataset(StreamingRobotDataset):
             qpos_14=np.stack(qpos_14_list),
             ctrl_14=np.stack(ctrl_14_list),
             phase_texts=phase_texts,
+            policy_dt=float(env.config.policy_dt),
+            action_scale=env.action_scale.astype(np.float32).copy(),
         )
 
     def _quantize_actions(self, act_seq: np.ndarray) -> np.ndarray:
         scaled = np.clip((act_seq + 1.0) * 0.5, 0.0, 1.0)
         return np.clip(np.round(scaled * (self.cfg.action_token_bins - 1)), 0, self.cfg.action_token_bins - 1).astype(np.int64)
 
-    def _build_phase_text(self, task: str, phase: str, num_images: int, action_text: str = "") -> tuple[str, str]:
-        img_tags = " ".join([self._image_tok] * num_images)
+    def _build_phase_text(
+        self, task: str, phase: str, num_images: int, action_text: str = "", num_states: int = 1
+    ) -> tuple[str, str]:
+        per_cam = max(1, num_images // max(1, len(self.cameras)))
+        img_tags = self.prompt_template.format_camera_tokens(
+            self.cameras, per_cam, self._image_tok
+        )
+        state_tags = " ".join([self._state_tok] * max(1, num_states))
         user_body = (
-            f"{img_tags} {self._state_tok} Task: {task}\n"
+            f"{img_tags} {state_tags} Task: {task}\n"
             "Predict the future geometry, camera motion, visual rollout, and next action."
         )
         wv_tokens = self._world_video_tok * self.cfg.num_predict_frames
@@ -286,15 +333,22 @@ class SimulationBCDataset(StreamingRobotDataset):
             else "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
         )
 
+        ep_limit = getattr(self.cfg, "max_episodes", None)
         ep_idx = 0
         while limit is None or yielded < limit:
+            slot_idx = (ep_idx % max(1, int(ep_limit))) if ep_limit is not None else ep_idx
             task_spec = (
-                self._task_suite[ep_idx % len(self._task_suite)]
+                self._task_suite[slot_idx % len(self._task_suite)]
                 if self._task_suite
                 else None
             )
             task = task_spec.instruction if task_spec is not None else default_task
-            ep = self._rollout_expert_episode(self.cfg.seed + ep_idx, task_spec=task_spec)
+            if ep_limit is not None and slot_idx in self._episode_cache:
+                ep = self._episode_cache[slot_idx]
+            else:
+                ep = self._rollout_expert_episode(self.cfg.seed + slot_idx, task_spec=task_spec)
+                if ep_limit is not None:
+                    self._episode_cache[slot_idx] = ep
             ep_idx += 1
             pred_tracks = [ep.tracks[idx] for idx in pred_indices]
             primary = pred_tracks[0]
@@ -304,12 +358,38 @@ class SimulationBCDataset(StreamingRobotDataset):
             def clamp(idx: int) -> int:
                 return max(0, min(idx, length - 1))
 
-            anchors = list(range(0, length, stride)) if not self.cfg.all_moments else list(range(length))
+            pred_h = getattr(self.cfg, "prediction_horizon_seconds", None)
+            multi_state = bool(
+                getattr(self.cfg, "history_horizon_seconds", None)
+                and float(self.cfg.history_horizon_seconds) > 0
+            )
+            sampler = (
+                HorizonWindowSampler(
+                    fps=1.0 / max(1e-6, float(ep.policy_dt)),
+                    prediction_horizon_seconds=float(pred_h),
+                    history_horizon_seconds=getattr(self.cfg, "history_horizon_seconds", None),
+                    stride_horizon_seconds=getattr(self.cfg, "stride_horizon_seconds", None),
+                    num_sample_frames=n,
+                    num_predict_frames=per_cam_fut,
+                    action_horizon=self.cfg.action_horizon,
+                    fallback_frame_stride=stride,
+                )
+                if pred_h is not None and pred_h > 0
+                else None
+            )
+            if sampler is not None:
+                anchors = sampler.anchors(length, require_full_horizon=False)
+            else:
+                anchors = list(range(0, length, stride)) if not self.cfg.all_moments else list(range(length))
             for t in anchors:
                 if limit is not None and yielded >= limit:
                     return
-                hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
-                fut_idx_cam = [clamp(t + (j + 1) * stride) for j in range(per_cam_fut)]
+                if sampler is not None:
+                    hist_idx = sampler.history_indices(t, length)
+                    fut_idx_cam = sampler.future_indices(t, length, num_frames=per_cam_fut)
+                else:
+                    hist_idx = [clamp(t - (n - 1 - j) * stride) for j in range(n)]
+                    fut_idx_cam = [clamp(t + (j + 1) * stride) for j in range(per_cam_fut)]
                 images = torch.stack([tr.frames[i] for tr in ep.tracks for i in hist_idx])
                 future_frames = torch.stack([tr.frames[i] for tr in pred_tracks for i in fut_idx_cam])
 
@@ -345,15 +425,44 @@ class SimulationBCDataset(StreamingRobotDataset):
                 ctrl_moments = ep.ctrl_14[moments]
                 offsets_fut = (ctrl_moments[1:] - q_moments[1:]) - (ctrl_moments[0:1] - q_moments[0:1])
                 depth_now = np.clip(np.nan_to_num(primary.depth[t], nan=1.0), MIN_DEPTH_M, MAX_DEPTH_M).astype(np.float32)
+                enc_depth_now = np.concatenate(
+                    [
+                        encode_depth(np.clip(np.nan_to_num(tr.depth[t], nan=1.0), MIN_DEPTH_M, MAX_DEPTH_M))[None]
+                        for tr in pred_tracks
+                        for _ in fut_idx_cam
+                    ],
+                    axis=0,
+                ).astype(np.float32)
+                depth_residual = np.where(fut_valid, enc_depth - enc_depth_now, 0.0)[:, None, :, :].astype(np.float32)
 
-                act_idxs = [clamp(t + k) for k in range(self.cfg.action_horizon)]
-                act_slice = ep.actions[act_idxs]
-                actions = torch.from_numpy(act_slice.copy())
-                action_mask = torch.tensor(
-                    [1 if t + k < length else 0 for k in range(self.cfg.action_horizon)],
-                    dtype=torch.long,
-                )
-                state_t = torch.from_numpy(ep.states[t : t + 1].copy())
+                if sampler is not None:
+                    dt_steps = sampler.pred_frames / max(1, self.cfg.action_horizon)
+                    act_slice, act_valid_arr = self.compute_gt_chunk(
+                        ep.ctrl_14,
+                        ep.action_scale,
+                        t,
+                        dt_steps,
+                        self.cfg.action_horizon,
+                        self.cfg.action_dim,
+                    )
+                    actions = torch.from_numpy(act_slice)
+                    action_mask = torch.from_numpy(act_valid_arr).long()
+                else:
+                    act_idxs = [clamp(t + k) for k in range(self.cfg.action_horizon)]
+                    act_slice = ep.actions[act_idxs]
+                    actions = torch.from_numpy(act_slice.copy())
+                    action_mask = torch.tensor(
+                        [1 if t + k < length else 0 for k in range(self.cfg.action_horizon)],
+                        dtype=torch.long,
+                    )
+                if multi_state:
+                    state_t = torch.from_numpy(ep.states[hist_idx].copy())
+                    state_mask = torch.ones(len(hist_idx), dtype=torch.long)
+                    num_states = len(hist_idx)
+                else:
+                    state_t = torch.from_numpy(ep.states[t : t + 1].copy())
+                    state_mask = torch.ones(1, dtype=torch.long)
+                    num_states = 1
 
                 action_text = ""
                 if self.action_vocab is not None:
@@ -361,7 +470,9 @@ class SimulationBCDataset(StreamingRobotDataset):
                     tok_bins = self._quantize_actions(act_slice[:steps])
                     action_text = self.action_vocab.text(tok_bins)
 
-                user_body, asst_body = self._build_phase_text(task, ep.phase_texts[t], images.size(0), action_text)
+                user_body, asst_body = self._build_phase_text(
+                    task, ep.phase_texts[t], images.size(0), action_text, num_states=num_states
+                )
                 input_ids, attention_mask, labels = self._tokenise(user_body, asst_body)
                 camera = {}
                 if all(tr.calibration is not None for tr in ep.tracks):
@@ -375,28 +486,81 @@ class SimulationBCDataset(StreamingRobotDataset):
                             dim=0,
                         ),
                     }
+                dino_key = (
+                    f"sim|{self.task_kind}|{ep_idx}|{t}|{future_frames.size(0)}|{self.cfg.img_size}|{'-'.join(self.cameras)}"
+                )
                 yield {
                     **camera,
                     "images": images,
                     "future_frames": future_frames,
                     "future_geometry": torch.from_numpy(geom),
+                    "future_depth_residual": torch.from_numpy(depth_residual),
                     "future_valid": torch.from_numpy(fut_valid[:, None].astype(np.float32)),
                     "future_optical_flow": torch.from_numpy(opt_flow),
                     "future_ego_motion": torch.from_numpy(ego_motion),
                     "depth_now": torch.from_numpy(depth_now[None, None, :, :]),
                     "joint_states": torch.from_numpy(q_moments),
                     "joint_offsets": torch.from_numpy(offsets_fut.astype(np.float32)),
+                    "dino_key": dino_key,
                     "input_ids": input_ids,
                     "attention_mask": attention_mask,
                     "labels": labels,
                     "actions": actions,
                     "action_mask": action_mask,
+                    "action_dim_mask": EmbodimentSlots.mask("simulation_bc", self.cfg.action_dim),
                     "states": state_t,
-                    "state_mask": torch.ones(1, dtype=torch.long),
+                    "state_mask": state_mask,
                     "num_images": images.size(0),
                     "pad_token_id": self.pad_token_id,
                 }
                 yielded += 1
+
+    def sample_episode(self, max_frames: int = 150, episode_index: int = 0) -> dict[str, Any] | None:
+        """Return full-episode RGB frames, colour-coded GT depth, states, and expert controls."""
+        task_spec = (
+            self._task_suite[episode_index % len(self._task_suite)]
+            if self._task_suite
+            else None
+        )
+        ep = self._episode_cache.get(episode_index)
+        if ep is None:
+            ep = self._rollout_expert_episode(self.cfg.seed + episode_index, task_spec=task_spec)
+            if getattr(self.cfg, "max_episodes", None) is not None:
+                self._episode_cache[episode_index] = ep
+        primary = ep.tracks[self.predict_cam_indices[0]]
+        end = min(len(primary.frames), max(1, int(max_frames)))
+        mean = torch.tensor(self.cfg.img_mean, dtype=torch.float32).view(1, 3, 1, 1)
+        std = torch.tensor(self.cfg.img_std, dtype=torch.float32).view(1, 3, 1, 1)
+        seq = torch.stack(primary.frames[:end], dim=0).cpu().float()
+        rgb_px = (seq * std + mean).clamp(0.0, 1.0)
+        rgb_frames = [(f.permute(1, 2, 0).numpy() * 255.0).round().astype(np.uint8) for f in rgb_px]
+
+        enc_depth = encode_depth(np.nan_to_num(primary.depth[:end], nan=1.0))
+        enc_depth = np.where(primary.valid[:end], enc_depth, 0.0).astype(np.float32)
+        depth_disp = depth_to_display(
+            torch.from_numpy(enc_depth[:, None, :, :]), self.cfg.img_mean, self.cfg.img_std
+        )
+        depth_px = (depth_disp.cpu().float() * std + mean).clamp(0.0, 1.0)
+        depth_frames = [(f.permute(1, 2, 0).numpy() * 255.0).round().astype(np.uint8) for f in depth_px]
+
+        default_task = (
+            "Grasp the orange bar with both ALOHA arms, lift it cleanly over the central hurdle, and place it on the goal stand."
+            if self.task_kind == "hurdle_transfer"
+            else "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."
+        )
+        return {
+            "frames": rgb_frames,
+            "depth_frames": depth_frames,
+            "states": ep.states[:end].copy(),
+            "actions": ep.actions[:end].copy(),
+            "ctrl_14": ep.ctrl_14[:end].copy(),
+            "action_scale": ep.action_scale.copy() if ep.action_scale is not None else np.ones(14, dtype=np.float32),
+            "action_dim_mask": EmbodimentSlots.mask("simulation_bc", self.cfg.action_dim).numpy(),
+            "instruction": task_spec.instruction if task_spec is not None else default_task,
+            "task": self.task_kind,
+            "dataset_label": f"simulation_bc ({self.task_kind})",
+            "fps": max(1, int(round(1.0 / max(1e-6, float(ep.policy_dt))))),
+        }
 
 
 def build_simulation_bc_dataloader(
@@ -410,8 +574,12 @@ def build_simulation_bc_dataloader(
     num_sample_frames: int = 3,
     num_predict_frames: int = 5,
     frame_stride: int = 5,
+    prediction_horizon_seconds: float | None = None,
+    history_horizon_seconds: float | None = None,
+    stride_horizon_seconds: float | None = None,
     action_horizon: int = 16,
     max_samples: int | None = 500,
+    max_episodes: int | None = None,
     action_tokens: bool = True,
     action_token_bins: int = 256,
     action_token_steps: int | None = None,
@@ -422,6 +590,7 @@ def build_simulation_bc_dataloader(
     num_tasks: int = 50,
     seed: int = 42,
     prompt_template: str = "auto",
+    system_prompt: str | None = None,
     llm_backbone: str | None = None,
 ) -> DataLoader:
     """Build a MuJoCo ALOHA Behavior Cloning ``DataLoader`` for mid-training."""
@@ -433,14 +602,19 @@ def build_simulation_bc_dataloader(
         num_sample_frames=num_sample_frames,
         num_predict_frames=num_predict_frames,
         frame_stride=frame_stride,
+        prediction_horizon_seconds=prediction_horizon_seconds,
+        history_horizon_seconds=history_horizon_seconds,
+        stride_horizon_seconds=stride_horizon_seconds,
         action_horizon=action_horizon,
         max_samples=max_samples,
+        max_episodes=max_episodes,
         action_tokens=action_tokens,
         action_token_bins=action_token_bins,
         action_token_steps=action_token_steps,
         camera_source=camera_source,
         seed=seed,
         prompt_template=prompt_template,
+        system_prompt=system_prompt,
         llm_backbone=llm_backbone,
     )
     return DataLoader(

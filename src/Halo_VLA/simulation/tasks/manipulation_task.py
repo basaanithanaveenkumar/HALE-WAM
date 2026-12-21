@@ -88,6 +88,10 @@ class ManipulationTask(ABC):
         """Whether current :meth:`progress` meets :attr:`success_threshold`."""
         return self.progress() >= self.success_threshold
 
+    def apply_gripper_offset(self, offset_xyz: tuple[float, float, float] | list[float]) -> None:
+        """Optional visualization/eval perturbation applied after :meth:`reset`."""
+        del offset_xyz
+
     @abstractmethod
     def prepare_expert(self, level: float | None = None) -> None:
         """Plan an expert trajectory for the current reset state (raises on unreachable goals)."""

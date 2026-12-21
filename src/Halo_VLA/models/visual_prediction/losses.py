@@ -52,8 +52,9 @@ def _ssim_loss_fp32(pred: torch.Tensor, target: torch.Tensor, window_size: int) 
 def make_dit_config(
     base_config: Any,
     in_channels: int,
-    out_channels: Optional[int] = None,
+    out_channels: int | None = None,
     dino_dim: int = 0,
+    modality_slices: dict[str, tuple[int, int]] | None = None,
 ) -> SimpleNamespace:
     """Config namespace for a :class:`DiT`, filling in defaults for missing ``dit_*`` fields.
 
@@ -62,6 +63,8 @@ def make_dit_config(
         in_channels: input channels (3 for RGB).
         out_channels: output channels; ``in_channels`` when ``None``.
         dino_dim: optional DINOv2 patch-token dimension (0 disables latent DINO branch).
+        modality_slices: optional mapping ``{modality_name: (start_ch, stop_ch)}`` for
+            per-modality lightweight pixel heads.
     """
     if out_channels is None:
         out_channels = in_channels
@@ -69,6 +72,11 @@ def make_dit_config(
         dit_in_channels=in_channels,
         dit_out_channels=out_channels,
         dit_dino_dim=dino_dim,
+        dit_dino_alignment=getattr(base_config, "dit_dino_alignment", "repa"),
+        dit_modality_decoders=bool(getattr(base_config, "dit_modality_decoders", True)),
+        dit_modality_slices=modality_slices or {},
+        dit_spatial_cross_attn=bool(getattr(base_config, "dit_spatial_cross_attn", True)),
+        dit_temporal_attn=bool(getattr(base_config, "dit_temporal_attn", True)),
         dit_patch_size=getattr(base_config, "dit_patch_size", getattr(base_config, "patch_size", 4)),
         dit_hidden_size=getattr(base_config, "dit_hidden_size", getattr(base_config, "emb_dim", 768)),
         dit_depth=getattr(base_config, "dit_depth", 12),
@@ -77,9 +85,18 @@ def make_dit_config(
         dit_max_resolution=getattr(base_config, "dit_max_resolution", 256),
         emb_dim=base_config.emb_dim,
         dit_time_freq_dim=getattr(base_config, "dit_time_freq_dim", 256),
+        dit_spatial_highway_channels=getattr(base_config, "dit_spatial_highway_channels", 0),
+        dit_spatial_highway_gate_init=float(getattr(base_config, "dit_spatial_highway_gate_init", 0.0)),
     )
 
 
-def F_func_temporal(v_frames: torch.Tensor) -> torch.Tensor:
-    """L2 difference between consecutive predicted velocity fields [B, F, C, H, W]."""
-    return F.mse_loss(v_frames[:, 1:], v_frames[:, :-1])
+def F_func_temporal(
+    pred_frames: torch.Tensor, target_frames: torch.Tensor | None = None
+) -> torch.Tensor:
+    """Match temporal frame differences ``x_{t+1} - x_t`` on clean estimates (or L2 smoothness)."""
+    if target_frames is not None:
+        return F.mse_loss(
+            pred_frames[:, 1:] - pred_frames[:, :-1],
+            target_frames[:, 1:] - target_frames[:, :-1],
+        )
+    return F.mse_loss(pred_frames[:, 1:], pred_frames[:, :-1])

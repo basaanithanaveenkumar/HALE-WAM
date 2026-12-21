@@ -9,7 +9,8 @@ import torch.nn.functional as F
 from loguru import logger
 from torch import nn
 
-from Halo_VLA.nn.blocks import DiTBlock
+from Halo_VLA.nn.blocks import DiTBlock, SpatialContextCrossAttention, TemporalDiTBlock
+from Halo_VLA.nn.heads import ModalityPixelHead, RepaProjector
 from Halo_VLA.nn.positional import ScalarTimestepEmbedder
 
 
@@ -57,11 +58,69 @@ class DiT(nn.Module):
         self.out_channels = config.dit_out_channels
         self.unpatch_embed = nn.Linear(hidden_size, patch_size * patch_size * self.out_channels)
         self.dino_dim = int(getattr(config, "dit_dino_dim", 0))
+        self.dino_alignment = str(getattr(config, "dit_dino_alignment", "joint_flow"))
         self.dino_embed: nn.Linear | None = None
         self.dino_head: nn.Linear | None = None
-        if self.dino_dim > 0:
+        self.repa_projector: RepaProjector | None = None
+        self.repa_layer = max(0, self.depth // 2 - 1)
+        if self.dino_dim > 0 and self.dino_alignment == "repa":
+            self.repa_projector = RepaProjector(
+                hidden_size, self.dino_dim, bottleneck_dim=min(256, hidden_size)
+            )
+        elif self.dino_dim > 0:
             self.dino_embed = nn.Linear(self.dino_dim, hidden_size)
             self.dino_head = nn.Linear(hidden_size, self.dino_dim)
+
+        # Mid-stack bottleneck spatial+action cross-attention and 1-D temporal self-attention.
+        self.mid_attn_layer = max(0, self.depth // 2 - 1)
+        self.mid_spatial_cross_attn: SpatialContextCrossAttention | None = (
+            SpatialContextCrossAttention(
+                hidden_size,
+                config.emb_dim,
+                inner_dim=min(192, hidden_size),
+                dropout=dit_drop,
+            )
+            if bool(getattr(config, "dit_spatial_cross_attn", False))
+            else None
+        )
+        self.mid_temporal_attn: TemporalDiTBlock | None = (
+            TemporalDiTBlock(
+                hidden_size,
+                inner_dim=min(192, hidden_size),
+                dropout=dit_drop,
+            )
+            if bool(getattr(config, "dit_temporal_attn", False))
+            else None
+        )
+
+        # Optional per-modality lightweight pixel refinement heads after unpatchification.
+        raw_slices = dict(getattr(config, "dit_modality_slices", {}) or {})
+        self.modality_slices: dict[str, tuple[int, int]] = {
+            str(k): (int(v[0]), int(v[1])) for k, v in raw_slices.items()
+        }
+        self.modality_heads: nn.ModuleDict | None = None
+        if bool(getattr(config, "dit_modality_decoders", False)) and self.modality_slices:
+            self.modality_heads = nn.ModuleDict(
+                {
+                    name: ModalityPixelHead(stop - start, hidden_channels=32)
+                    for name, (start, stop) in self.modality_slices.items()
+                    if stop > start
+                }
+            )
+
+        # Optional present-frame spatial feature highway (ControlNet/ReferenceNet style).
+        self.spatial_highway_channels = int(getattr(config, "dit_spatial_highway_channels", 0))
+        self.spatial_highway_embed: nn.Conv2d | None = None
+        self.spatial_highway_gate: nn.Parameter | None = None
+        if self.spatial_highway_channels > 0:
+            self.spatial_highway_embed = nn.Conv2d(
+                self.spatial_highway_channels,
+                hidden_size,
+                kernel_size=patch_size,
+                stride=patch_size,
+            )
+            gate_init = float(getattr(config, "dit_spatial_highway_gate_init", 0.0))
+            self.spatial_highway_gate = nn.Parameter(torch.full((1,), gate_init))
         self.initialize_weights()
 
     def initialize_weights(self) -> None:
@@ -109,6 +168,10 @@ class DiT(nn.Module):
         context: torch.Tensor | None = None,
         interval: torch.Tensor | None = None,
         x_dino: torch.Tensor | None = None,
+        x_highway: torch.Tensor | None = None,
+        context_tokens: torch.Tensor | None = None,
+        num_frames: int = 1,
+        return_repa: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Predict a velocity.
 
@@ -118,31 +181,64 @@ class DiT(nn.Module):
             context: conditioning ``[B, emb_dim]`` or ``None``.
             interval: interval lengths ``[B]``; ``None`` means 0, the instantaneous velocity.
             x_dino: optional noisy DINOv2 patch tokens ``[B, N, dino_dim]`` at time ``t``.
+            x_highway: optional present-frame spatial tensor ``[B, C_hw, H, W]`` injected via a
+                gated residual highway.
+            context_tokens: optional unpooled spatial + action tokens ``[B, L_ctx, emb_dim]``
+                cross-attended at the DiT midpoint.
+            num_frames: predicted frame count ``F`` when ``B = batch_size * F`` for 1-D temporal
+                self-attention across frames.
+            return_repa: when ``True`` and ``repa_projector`` is configured, also return
+                intermediate REPA token projections ``[B, N, dino_dim]``.
 
         Returns:
-            ``[B, out_C, H, W]``, or ``(spatial [B, out_C, H, W], dino [B, N, dino_dim])``
-            when ``x_dino`` is provided.
+            ``[B, out_C, H, W]``, ``(spatial, repa_proj)`` when ``return_repa``, or
+            ``(spatial [B, out_C, H, W], dino [B, N, dino_dim])`` when ``x_dino`` is provided.
         """
         batch, _, height, width = x.shape
         p = self.patch_size
-        # 1. Patchify and add positions (plus optional DINOv2 latent tokens).
+        # 1. Patchify and add positions (plus optional DINOv2 latent tokens and spatial highway).
         grid = self.patch_embed(x)  # [B, D, H/p, W/p]
         rows, cols = grid.shape[2], grid.shape[3]
         tokens = grid.flatten(2).transpose(1, 2)  # [B, N, D]
+        if x_highway is not None and self.spatial_highway_embed is not None and self.spatial_highway_gate is not None:
+            hw_in = x_highway.to(dtype=grid.dtype)  # [B, C_hw, H_in, W_in]
+            if hw_in.shape[-2:] != (height, width):
+                hw_in = F.interpolate(hw_in, size=(height, width), mode="bilinear", align_corners=False)  # [B, C_hw, H, W]
+            hw_grid = self.spatial_highway_embed(hw_in)  # [B, D, H/p, W/p]
+            hw_tokens = hw_grid.flatten(2).transpose(1, 2)  # [B, N, D]
+            tokens = tokens + self.spatial_highway_gate.to(tokens.dtype) * hw_tokens  # [B, N, D]
         if x_dino is not None and self.dino_embed is not None:
             tokens = tokens + self.dino_embed(x_dino.to(tokens.dtype))  # [B, N, D]
         tokens = tokens + self._positions(rows, cols)  # [B, N, D]
         # 2. Conditioning from time and context.
         condition = self._conditioning(t, interval, context)  # [B, D]
-        # 3. The adaLN blocks.
-        for block in self.blocks:
+        # 3. The adaLN blocks, plus mid-stack spatial cross-attn, temporal attn, and REPA hook.
+        repa_out: torch.Tensor | None = None
+        for idx, block in enumerate(self.blocks):
             tokens = block(tokens, condition)  # [B, N, D]
-        # 4. Back to pixels (and optional DINOv2 patch velocities).
+            if idx == self.mid_attn_layer:
+                if self.mid_spatial_cross_attn is not None and context_tokens is not None:
+                    tokens = self.mid_spatial_cross_attn(tokens, context_tokens)  # [B, N, D]
+                if self.mid_temporal_attn is not None and num_frames > 1:
+                    tokens = self.mid_temporal_attn(tokens, num_frames=num_frames)  # [B, N, D]
+            if return_repa and self.repa_projector is not None and idx == self.repa_layer:
+                repa_out = self.repa_projector(tokens)  # [B, N, dino_dim]
+        # 4. Back to pixels (and optional per-modality pixel refinement heads).
         normed = self.final_norm(tokens)  # [B, N, D]
         patches = self.unpatch_embed(normed)  # [B, N, p*p*out_C]
         patches = patches.reshape(batch, rows, cols, p, p, self.out_channels)  # [B, rows, cols, p, p, out_C]
         patches = patches.permute(0, 5, 1, 3, 2, 4).contiguous()  # [B, out_C, rows, p, cols, p]
         spatial_out = patches.reshape(batch, self.out_channels, height, width)  # [B, out_C, H, W]
+        if self.modality_heads is not None and self.modality_slices:
+            refined: list[torch.Tensor] = []
+            for name, (start, stop) in sorted(self.modality_slices.items(), key=lambda kv: kv[1][0]):
+                part = spatial_out[:, start:stop]  # [B, C_m, H, W]
+                if name in self.modality_heads:
+                    part = self.modality_heads[name](part)  # [B, C_m, H, W]
+                refined.append(part)
+            spatial_out = torch.cat(refined, dim=1)  # [B, out_C, H, W]
+        if return_repa and repa_out is not None:
+            return spatial_out, repa_out
         if x_dino is not None and self.dino_head is not None:
             dino_out = self.dino_head(normed)  # [B, N, dino_dim]
             return spatial_out, dino_out

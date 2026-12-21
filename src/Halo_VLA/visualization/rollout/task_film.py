@@ -32,6 +32,8 @@ class TaskFilm:
         before_title: str = "BEFORE RL · BEHAVIOR CLONING",
         after_title: str = "AFTER RL · PPO",
         header_title: str | None = None,
+        single_title: str | None = None,
+        single_badge_fill: tuple[int, int, int] = (37, 99, 235),
     ) -> None:
         self.recording = recording
         self.camera = camera
@@ -41,6 +43,23 @@ class TaskFilm:
         self.before_title = before_title
         self.after_title = after_title
         self.header_title = header_title
+        self.single_title = single_title
+        self.single_badge_fill = single_badge_fill
+
+    @staticmethod
+    def _fit_font(
+        draw: ImageDraw.ImageDraw,
+        text: str,
+        max_width: int,
+        start_size: int,
+        min_size: int = 14,
+    ):
+        for size in range(start_size, min_size - 1, -1):
+            font = get_font(size, bold=True)
+            bbox = draw.textbbox((0, 0), text, font=font)
+            if (bbox[2] - bbox[0]) <= max_width:
+                return font
+        return get_font(min_size, bold=True)
 
     def frames(self, every: int = 2) -> Iterator[tuple[Image.Image, int]]:
         """``(picture, milliseconds)`` for every ``every``-th step, at real speed."""
@@ -95,9 +114,10 @@ class TaskFilm:
     def _picture(self, step: int, finished: bool = False) -> Image.Image:
         n_cols = max(len(self.camera.cameras), 1)
         is_quad = self.before_recording is not None
+        has_single_badge = (not is_quad) and (self.single_title is not None)
         tile_size = QUAD_SIZE if is_quad else SIZE
         width = n_cols * tile_size + (n_cols + 1) * GAP
-        row_height = (ROW_LABEL_H + tile_size) if is_quad else tile_size
+        row_height = (ROW_LABEL_H + tile_size) if (is_quad or has_single_badge) else tile_size
         body_height = (row_height * 2 + GAP) if is_quad else row_height
         total_height = HEADER + body_height + 46
 
@@ -107,7 +127,9 @@ class TaskFilm:
             "Behavior Cloning vs. After RL PPO" if is_quad else "Trained policy in the simulator"
         )
         draw.text((GAP, 24), title, color.SOFT, get_font(17, bold=True))
-        draw.text((GAP, 80), f"“{self.recording.instruction}”", color.INK, get_font(22 if is_quad else 23, bold=True))
+        instr_text = f"“{self.recording.instruction}”"
+        instr_font = self._fit_font(draw, instr_text, width - 2 * GAP, 22 if is_quad else 23)
+        draw.text((GAP, 80), instr_text, color.INK, instr_font)
         self.label.draw(picture, GAP)
 
         if is_quad and self.before_recording is not None:
@@ -122,7 +144,7 @@ class TaskFilm:
         else:
             self._draw_row(
                 picture, draw, self.recording, step, HEADER, tile_size,
-                None, (37, 99, 235), finished,
+                self.single_title if has_single_badge else None, self.single_badge_fill, finished,
             )
 
         # progress bar and clock

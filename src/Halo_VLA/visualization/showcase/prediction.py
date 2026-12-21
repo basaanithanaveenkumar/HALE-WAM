@@ -37,6 +37,12 @@ class ShowcasePrediction:
     predicted_answer: str = ""
     seconds: float | None = None
     num_cameras: int = 1
+    sampling_depth: list[list[np.ndarray]] | None = None
+    gt_depth: list[np.ndarray] | None = None
+    action_dim_mask: np.ndarray | None = None
+    state_history: np.ndarray | None = None
+    horizon_seconds: float = 3.0
+    history_horizon_seconds: float = 1.0
 
     @property
     def num_steps(self) -> int:

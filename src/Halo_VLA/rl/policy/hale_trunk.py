@@ -45,9 +45,20 @@ class HaleTrunk(nn.Module):
         self.num_sample_frames = self._resolve_num_sample_frames(config)
         self.num_predict_frames = self._resolve_num_predict_frames(config)
         if prompt is None:
+            self.num_states = self._resolve_num_state_frames(config, self.num_sample_frames)
             vlm_tok = getattr(getattr(self.vlm, "language", None), "tokenizer", None)
             tok_name = getattr(self.model_config, "llm_model_id", None) or config.tokenizer
             num_cams = max(1, int(getattr(self.model_config, "num_cameras", 1)))
+            cameras = ("overhead_cam", "wrist_cam_left", "wrist_cam_right")[:num_cams] if num_cams > 1 else None
+            prompt_style = "droid"
+            system_prompt = None
+            if config.vla_config:
+                from Halo_VLA.config.run_config import load_vla_config
+
+                vla_cfg = load_vla_config(config.vla_config)
+                if getattr(vla_cfg.data, "dataset", "") == "simulation_bc":
+                    prompt_style = "simulation_bc"
+                system_prompt = getattr(vla_cfg.data, "system_prompt", None)
             prompt = PromptEncoder(
                 tok_name,
                 self.model_config.img_size,
@@ -55,7 +66,18 @@ class HaleTrunk(nn.Module):
                 prompt_template=getattr(self.model_config, "prompt_template", "auto"),
                 llm_backbone=getattr(self.model_config, "llm_backbone", None),
                 num_predict_frames=self.num_predict_frames,
-            ).encode(instruction, num_images=num_cams * self.num_sample_frames)
+            ).encode(
+                instruction,
+                num_images=num_cams * self.num_sample_frames,
+                num_states=self.num_states,
+                cameras=cameras,
+                prompt_style=prompt_style,
+                system_prompt=system_prompt,
+            )
+        else:
+            state_tok_id = getattr(self.model_config, "state_token_id", None)
+            count = int((prompt[0] == state_tok_id).sum().item()) if state_tok_id is not None else 1
+            self.num_states = max(1, count)
         self.register_buffer("input_ids", prompt[0])
         self.register_buffer("attention_mask", prompt[1])
         self.register_buffer("state_mean", torch.zeros(state_dim))
@@ -78,6 +100,17 @@ class HaleTrunk(nn.Module):
         return 1
 
     @staticmethod
+    def _resolve_num_state_frames(config: TrunkConfig, num_sample_frames: int) -> int:
+        if config.vla_config:
+            from Halo_VLA.config.run_config import load_vla_config
+
+            vla_cfg = load_vla_config(config.vla_config)
+            hist_s = getattr(vla_cfg.data, "history_horizon_seconds", None)
+            if hist_s is not None and float(hist_s) > 0:
+                return max(1, num_sample_frames)
+        return 1
+
+    @staticmethod
     def _resolve_num_predict_frames(config: TrunkConfig) -> int:
         if config.use_world_tokens and config.vla_config:
             from Halo_VLA.config.run_config import load_vla_config
@@ -85,6 +118,8 @@ class HaleTrunk(nn.Module):
             vla_cfg = load_vla_config(config.vla_config)
             wm = getattr(vla_cfg.model, "world_model", None)
             n = getattr(wm, "num_predict_frames", None) if wm is not None else None
+            if n is None:
+                n = vla_cfg.train_arguments().get("num_predict_frames")
             if n is None:
                 n = getattr(vla_cfg.data.moma, "num_predict_frames", 0)
             return max(0, int(n or 0))
@@ -100,7 +135,11 @@ class HaleTrunk(nn.Module):
             model_cfg = ModelFactory(args).config()
             model_cfg.enable_visual_dit = bool(model_cfg.enable_visual_dit and config.use_world_model)
             model_cfg.gradient_checkpointing = False
-            if model_cfg.state_dim != state_dim:
+            if config.llm_lora_r is not None:
+                model_cfg.llm_lora_r = config.llm_lora_r
+            if config.llm_lora_alpha is not None:
+                model_cfg.llm_lora_alpha = config.llm_lora_alpha
+            if model_cfg.state_dim < state_dim:
                 model_cfg.state_dim = state_dim
             return model_cfg
         return HaloVLMConfig(
@@ -134,14 +173,27 @@ class HaleTrunk(nn.Module):
         self.has_calibration.fill_(True)
 
     def forward(self, images: torch.Tensor, states: torch.Tensor) -> torch.Tensor:
-        """``images [B, H, W, 3]`` or ``[B, N_cam, H, W, 3]`` uint8, ``states [B, S]`` -> ``[B, emb_dim + S]``."""
+        """``images [B, H, W, 3]`` or ``[B, N_img, H, W, 3]`` uint8, ``states [B, S]`` or ``[B, N_state, S]`` -> ``[B, emb_dim + S]``."""
         batch = images.size(0)
         if images.dim() == 4:
             images = images.unsqueeze(1)  # [B, 1, H, W, 3]
         num_images = images.size(1)
         pixels = images.permute(0, 1, 4, 2, 3).float() / 255.0  # [B, N_img, 3, H, W]
-        pixels = (pixels - self.image_mean.unsqueeze(1)) / self.image_std.unsqueeze(1)
-        state = (states - self.state_mean) / self.state_std  # [B, S]
+        pixels = (pixels - self.image_mean.unsqueeze(1)) / self.image_std.unsqueeze(1)  # [B, N_img, 3, H, W]
+        norm_states = (states - self.state_mean) / self.state_std  # [B, S] or [B, T_s, S]
+        if norm_states.dim() == 2:
+            curr_state = norm_states  # [B, S]
+            vlm_states = norm_states.unsqueeze(1).expand(-1, self.num_states, -1)  # [B, N_state, S]
+        else:
+            curr_state = norm_states[:, -1]  # [B, S]
+            t_s = norm_states.size(1)
+            if t_s == self.num_states:
+                vlm_states = norm_states  # [B, N_state, S]
+            elif t_s > self.num_states:
+                vlm_states = norm_states[:, -self.num_states :]  # [B, N_state, S]
+            else:
+                pad = norm_states[:, :1].expand(-1, self.num_states - t_s, -1)  # [B, N_state - T_s, S]
+                vlm_states = torch.cat([pad, norm_states], dim=1)  # [B, N_state, S]
         calibration = None
         if bool(self.has_calibration.item()):
             n_cam = self.camera_intrinsics.size(0)
@@ -156,14 +208,47 @@ class HaleTrunk(nn.Module):
                 "intrinsics": intr.unsqueeze(0).expand(batch, -1, -1, -1),
                 "cam_to_ego": extr.unsqueeze(0).expand(batch, -1, -1, -1),
             }
+        if self.model_config.state_dim > vlm_states.size(-1):
+            from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+
+            start, stop = EmbodimentSlots.slice_for("aloha", int(self.model_config.state_dim))
+            packed = torch.zeros(
+                vlm_states.size(0),
+                vlm_states.size(1),
+                int(self.model_config.state_dim),
+                device=vlm_states.device,
+                dtype=vlm_states.dtype,
+            )
+            if vlm_states.size(-1) == 27 and (stop - start) == 14:
+                # Map LiftTask/TransferTask 27-D [q_left(6), q_right(6), ctrl_left(7), ctrl_right(7), t(1)]
+                # into SimulationBCDataset's 14-D [q_left(6), g_left(1), q_right(6), g_right(1)] layout.
+                aloha_14 = torch.cat(
+                    [
+                        vlm_states[:, :, 0:6],
+                        vlm_states[:, :, 18:19],
+                        vlm_states[:, :, 6:12],
+                        vlm_states[:, :, 25:26],
+                    ],
+                    dim=-1,
+                )
+                packed[:, :, start:stop] = aloha_14
+            else:
+                width = min(stop - start, vlm_states.size(-1))
+                packed[:, :, start : start + width] = vlm_states[:, :, :width]
+            vlm_states = packed
         amp_device = pixels.device.type
         if amp_device in ("cuda", "mps"):
-            with torch.autocast(device_type=amp_device, dtype=torch.bfloat16):
+            amp_dtype = (
+                torch.bfloat16
+                if (amp_device == "mps" or torch.cuda.is_bf16_supported())
+                else torch.float16
+            )
+            with torch.autocast(device_type=amp_device, dtype=amp_dtype):
                 _, hidden, _, _ = self.vlm(
                     images=pixels,
                     input_ids=self.input_ids.expand(batch, -1),  # [B, L]
                     attention_mask=self.attention_mask.expand(batch, -1),  # [B, L]
-                    states=state.unsqueeze(1),  # [B, 1, S]
+                    states=vlm_states,  # [B, N_state, S]
                     calibration=calibration,
                 )
         else:
@@ -171,7 +256,7 @@ class HaleTrunk(nn.Module):
                 images=pixels,
                 input_ids=self.input_ids.expand(batch, -1),  # [B, L]
                 attention_mask=self.attention_mask.expand(batch, -1),  # [B, L]
-                states=state.unsqueeze(1),  # [B, 1, S]
+                states=vlm_states,  # [B, N_state, S]
                 calibration=calibration,
             )
-        return torch.cat([hidden[:, 0].float(), state.float()], dim=-1)  # [B, emb_dim + S]
+        return torch.cat([hidden[:, 0].float(), curr_state.float()], dim=-1)  # [B, emb_dim + S]

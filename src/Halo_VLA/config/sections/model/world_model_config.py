@@ -13,7 +13,8 @@ from .dit_config import DiTConfig
 
 _TARGET_FIELDS: dict[str, set[str]] = {
     "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight"},
-    "depth": {"depth_loss_weight", "depth_multiscale_weight", "num_depth_hypotheses"},
+    "depth": {"depth_loss_weight", "depth_multiscale_weight", "depth_temporal_weight", "num_depth_hypotheses"},
+    "depth_residual": {"depth_residual_loss_weight", "depth_temporal_weight"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
     "optical_flow": {"optical_flow_loss_weight", "optical_flow_smoothness_weight"},
     "dino": {"dino_loss_weight"},
@@ -35,6 +36,8 @@ class WorldModelConfig(VLASection):
         "rgb_flow_weight": "rgb_flow_weight",
         "geometry_loss_weight": "geometry_loss_weight",
         "depth_loss_weight": "depth_loss_weight",
+        "depth_residual_loss_weight": "depth_residual_loss_weight",
+        "depth_temporal_weight": "depth_temporal_weight",
         "normal_loss_weight": "normal_loss_weight",
         "consistency_loss_weight": "consistency_loss_weight",
         "depth_multiscale_weight": "depth_multiscale_weight",
@@ -46,20 +49,22 @@ class WorldModelConfig(VLASection):
         "ego_motion_enabled": "ego_motion_enabled",
         "ego_motion_loss_weight": "ego_motion_loss_weight",
         "num_depth_hypotheses": "world_model_num_depth_hypotheses",
+        "prior_bridge": "world_model_prior_bridge",
+        "prior_std": "world_model_prior_std",
     }
 
     #: world model predictor: meanflow_dit (from-scratch MeanFlow DiT) | none
     choice: Literal["meanflow_dit", "none"] = "meanflow_dit"
-    #: modalities predicted per future frame: subset of [rgb, depth, normal, optical_flow, dino]
-    targets: list[Literal["rgb", "depth", "normal", "optical_flow", "dino"]] = Field(
+    #: modalities predicted per future frame: subset of [rgb, depth, depth_residual, normal, optical_flow, dino]
+    targets: list[Literal["rgb", "depth", "depth_residual", "normal", "optical_flow", "dino"]] = Field(
         default_factory=lambda: ["rgb"]
     )
     #: overall weight of the world-model loss (null = 8.0)
     loss_weight: float | None = Field(None, ge=0.0)
-    #: number of future frames rolled out per context clip (9 frames @ 2 fps = 4.5s horizon)
-    num_predict_frames: int = Field(9, ge=1)
+    #: number of future frames rolled out per context clip (None = derive from data.prediction_horizon_seconds * data.world_model_fps)
+    num_predict_frames: int | None = Field(None, ge=1)
     #: sliding window of history/generated frame embeddings passed to the world model
-    context_window: int = Field(2, ge=1)
+    context_window: int = Field(3, ge=1)
     #: RGB-only SSIM, temporal-consistency, and optical-flow losses
     ssim_weight: float = Field(0.4, ge=0.0)
     temporal_weight: float = Field(0.0, ge=0.0)
@@ -67,6 +72,8 @@ class WorldModelConfig(VLASection):
     #: depth & surface-normal geometry losses (only when depth/normal in targets)
     geometry_loss_weight: float = Field(1.0, ge=0.0)
     depth_loss_weight: float = Field(1.0, ge=0.0)
+    depth_residual_loss_weight: float = Field(1.0, ge=0.0)
+    depth_temporal_weight: float = Field(0.0, ge=0.0)
     normal_loss_weight: float = Field(1.0, ge=0.0)
     consistency_loss_weight: float = Field(0.1, ge=0.0)
     depth_multiscale_weight: float = Field(0.5, ge=0.0)
@@ -82,6 +89,9 @@ class WorldModelConfig(VLASection):
     #: 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_enabled: bool = False
     ego_motion_loss_weight: float = Field(0.5, ge=0.0)
+    #: Gaussian-perturbed VLM spatial prior bridge matching
+    prior_bridge: bool = True
+    prior_std: float = Field(1.0, gt=0.0)
     #: MeanFlow DiT architecture and sampling hyperparameters
     dit: DiTConfig = Field(default_factory=DiTConfig)
 
@@ -99,6 +109,8 @@ class WorldModelConfig(VLASection):
             "num_predict_frames",
             "context_window",
             "ego_motion_enabled",
+            "prior_bridge",
+            "prior_std",
             "dit",
         }
         target_set = set(self.targets)
@@ -111,6 +123,12 @@ class WorldModelConfig(VLASection):
             allowed.add("ego_motion_loss_weight")
         self._require_allowed_fields("model.world_model", f"targets={self.targets}", allowed)
         return self
+
+    def train_arguments(self) -> dict[str, Any]:
+        out = super().train_arguments()
+        if self.num_predict_frames is None:
+            out.pop("num_predict_frames", None)
+        return out
 
     def model_overrides(self) -> dict[str, Any]:
         out = super().model_overrides()

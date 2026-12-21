@@ -11,7 +11,7 @@ from Halo_VLA.models.lora_targets import resolve_lora_target_modules
 
 
 class PretrainedLanguageDecoder(nn.Module):
-    """Any registered HaleBlocks or LFM3 LLM backbone, bridged to the VLA's ``emb_dim`` space.
+    """Any registered HaleBlocks or Apache-2.0 LLM backbone, bridged to the VLA's ``emb_dim`` space.
 
     Universal special tokens (``<image>``, ``<halo_action>``, ``<state>``, ``<halo_world_video>``,
     and discrete ``<act_0>..<act_{bins-1}>`` action tokens) are registered on the tokenizer

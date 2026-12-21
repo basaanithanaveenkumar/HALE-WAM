@@ -2,7 +2,7 @@
 #   hale-wam-vita-toy --config configs/vita/toy_no_fla.yaml
 name: toy_without_fla
 seed: 0
-device: cpu
+device: auto
 horizon: 32
 image_size: 32
 eval_samples: 2000

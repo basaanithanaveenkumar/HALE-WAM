@@ -176,6 +176,8 @@ class ArchitectureEpisodeBuilder:
         footnote = f"architecture walkthrough ({self.label})  ·  {source}"
 
         noise_rng = np.random.default_rng(self.seed + 7)
+        import cv2
+
         moments_out: list[ShowcasePrediction] = []
         for anchor in picks.tolist():
             ctx = [rgbs[max(0, anchor - (self.history - 1 - k) * self.stride)] for k in range(self.history)]

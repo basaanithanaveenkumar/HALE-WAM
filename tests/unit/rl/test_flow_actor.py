@@ -89,10 +89,10 @@ def test_hale_trunk_world_model_and_world_tokens_flags() -> None:
     import Halo_VLA.rl.config  # noqa: F401
     from hale_core.config.load import load_registered_config
 
-    ppo_cfg = load_registered_config("configs/master/ppo.yaml", schema="vlm_ppo")
+    ppo_cfg = load_registered_config("configs/nimbus/ppo.yaml", schema="vlm_ppo")
     assert ppo_cfg.trunk.use_world_model is False
     assert ppo_cfg.trunk.use_world_tokens is True
-    assert HaleTrunk._resolve_num_predict_frames(ppo_cfg.trunk) == 5
+    assert HaleTrunk._resolve_num_predict_frames(ppo_cfg.trunk) == 6
 
     no_tok_cfg = ppo_cfg.trunk.model_copy(update={"use_world_tokens": False})
     assert HaleTrunk._resolve_num_predict_frames(no_tok_cfg) == 0

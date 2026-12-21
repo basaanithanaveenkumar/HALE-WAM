@@ -32,7 +32,7 @@ def test_slm4all_v1_registered_and_uses_chatml() -> None:
 
 @pytest.mark.parametrize("stage", ["base", "pretrain", "midtrain"])
 def test_master_configs_use_slm4all_and_half_sized_heads(stage: str) -> None:
-    path = _CONFIG_ROOT / "master" / f"{stage}.yaml"
+    path = _CONFIG_ROOT / "nimbus_tpv" / f"{stage}.yaml"
     run = load_vla_config(path)
     assert run.model.llm.choice == "slm4all-v1"
     assert run.model.action.halo_flow.hidden_dim == 576

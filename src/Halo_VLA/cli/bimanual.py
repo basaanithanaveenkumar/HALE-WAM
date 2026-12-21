@@ -9,6 +9,7 @@ from pathlib import Path
 from hale_core.config import load_registered_config
 from loguru import logger
 
+from Halo_VLA.device import get_device, resolve_device
 from Halo_VLA.exceptions import HaloVLAError
 from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
 from Halo_VLA.rl.bc.bc_trainer import BCTrainer
@@ -29,6 +30,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read the command line."""
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", default="configs/rl/bimanual.yaml")
+    common.add_argument("--device", default="auto", type=get_device)
     common.add_argument(
         "--vis",
         default=True,
@@ -55,7 +57,8 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
         generator.generate().save(config.datagen.path)
         logger.info("saved {}", config.datagen.path)
     elif args.command == "bc":
-        actor, critic = BCTrainer(config.bc).train(DemoDataset.load(config.datagen.path))
+        device = resolve_device(getattr(args, "device", "auto"))
+        actor, critic = BCTrainer(config.bc, device=device).train(DemoDataset.load(config.datagen.path))
         PolicyCheckpoint.save(config.bc.checkpoint, actor, critic)
         logger.info("saved {}", config.bc.checkpoint)
         if getattr(args, "vis", True):
@@ -88,6 +91,7 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
                 model_name=f"HALE-WAM ({Path(args.ckpt).stem})",
             )
     else:
+        device = resolve_device(getattr(args, "device", "auto"))
         ckpt_path = args.ckpt or (config.bc.checkpoint if getattr(config, "bc_warm_start", False) else None)
         if ckpt_path is not None and Path(ckpt_path).is_file():
             actor, critic = PolicyCheckpoint.load(ckpt_path)
@@ -97,6 +101,8 @@ def run(args: argparse.Namespace, config: BimanualConfig) -> None:
             critic = Critic(BimanualEnv.OBS_DIM)
             before_actor = deepcopy(actor)
             logger.info("initializing bimanual PPO policy directly without Behavior Cloning warm-start")
+        actor = actor.to(device)
+        critic = critic.to(device)
         log_module_parameters(actor, model_name="Actor (Bimanual RL)", logger_fn=logger)
         log_module_parameters(critic, model_name="Critic (Bimanual RL)", logger_fn=logger)
         workers = args.workers or config.ppo.workers

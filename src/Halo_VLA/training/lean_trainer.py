@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import math
+from contextlib import nullcontext
+from pathlib import Path
 
 import torch
 from loguru import logger
 from torch import nn
 from torch.amp import GradScaler
-from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
+from Halo_VLA.camera import SessionCalibrationCache
 from Halo_VLA.training.amp_precision import resolve_amp_dtype
 from Halo_VLA.training.checkpoint_manager import CheckpointManager
 from Halo_VLA.training.consistency_builder import build_consistency_term
@@ -21,11 +23,13 @@ from Halo_VLA.training.epoch_runner import EpochRunner, EpochRunnerConfig
 from Halo_VLA.training.evaluator import VLAEvaluator
 from Halo_VLA.training.model_ema import ModelEMA
 from Halo_VLA.training.model_factory import ModelFactory
+from Halo_VLA.training.optimizers import OptimizerFactory
 from Halo_VLA.training.train_dataloaders import build_train_dataloader
 from Halo_VLA.training.training_logger import TrainingLogger
 from Halo_VLA.training.training_step import HaloVLATrainingStep
 from Halo_VLA.training.validation_split import split_validation
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
+from Halo_VLA.utils.gpu_utilization_monitor import GpuUtilizationMonitor
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
@@ -40,7 +44,7 @@ def _dataset_label(dataset, args: argparse.Namespace) -> str:
 
 def _stage_label(args: argparse.Namespace) -> str:
     """Return the training stage tag shown on per-epoch rollout films."""
-    if args.dataset == "egocentric":
+    if args.dataset in ("egocentric", "airbot_mmk2", "pretrain_mix"):
         return "PRETRAIN"
     if args.dataset == "simulation_bc":
         return "MIDTRAIN"
@@ -61,6 +65,10 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
             from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
 
             val_samples = max(1, int((args.max_samples or 100) * args.val_fraction))
+            def _horizon_arg(name: str) -> float | None:
+                value = getattr(args, name, None)
+                return float(value) if value is not None and value > 0 else None
+
             val_loader = build_simulation_bc_dataloader(
                 batch_size=args.batch_size,
                 tokenizer=tokenizer,
@@ -71,6 +79,9 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
                 num_sample_frames=args.moma_num_frames,
                 num_predict_frames=args.num_predict_frames,
                 frame_stride=args.moma_frame_stride,
+                prediction_horizon_seconds=_horizon_arg("prediction_horizon_seconds"),
+                history_horizon_seconds=_horizon_arg("history_horizon_seconds"),
+                stride_horizon_seconds=_horizon_arg("stride_horizon_seconds"),
                 action_horizon=args.action_chunk_size,
                 max_samples=val_samples,
                 action_tokens=args.action_decoding != "flow",
@@ -155,6 +166,10 @@ def train_lean(args: argparse.Namespace) -> None:
     config = factory.config()
     model, dual = factory.build(config, device)
     network = dual if dual is not None else model
+    if not args.resume and getattr(args, "init_from", None):
+        from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+
+        WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
     if dual is not None and args.vis_every > 0:
         logger.warning("training GIFs need Halo-VLA's own heads; disabled for --dual_system")
         args.vis_every = 0
@@ -181,18 +196,17 @@ def train_lean(args: argparse.Namespace) -> None:
         session.world_size,
         args.batch_size * accumulate_steps * session.world_size,
     )
-    decay_params = [p for p in trainable_params if p.ndim >= 2]
-    no_decay_params = [p for p in trainable_params if p.ndim < 2]
-    param_groups = [
-        {"params": decay_params, "weight_decay": args.weight_decay},
-        {"params": no_decay_params, "weight_decay": 0.0},
-    ]
-    optimizer = AdamW(param_groups, lr=args.lr)
+    optimizer = OptimizerFactory.build(network, trainable_params, args)
     updates_per_epoch = math.ceil(len(train_loader) / accumulate_steps)
     scheduler = CosineAnnealingLR(optimizer, T_max=max(1, args.epochs * updates_per_epoch))
     scaler = GradScaler(device.type, enabled=use_scaler)
 
     checkpoints = CheckpointManager(args.ckpt_dir, keep_last=args.keep_ckpts)
+    log_sink_id: int | None = None
+    if session.is_main:
+        log_path = checkpoints.directory / "train.log"
+        log_sink_id = logger.add(log_path, level="INFO", mode="a", encoding="utf-8")
+        logger.info("Persisting loguru training logs -> {}", log_path)
     if args.config and session.is_main:
         from Halo_VLA.config.run_config import save_resolved_config
 
@@ -206,10 +220,6 @@ def train_lean(args: argparse.Namespace) -> None:
         start_epoch, global_step = checkpoints.resume(
             args.resume, device, config, network, optimizer, scheduler, scaler
         )
-    elif getattr(args, "init_from", None):
-        from Halo_VLA.utils.warm_start_loader import WarmStartLoader
-
-        WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
 
     ema_decay = float(getattr(args, "ema_decay", 0.999))
     ema = ModelEMA(network, decay=ema_decay) if ema_decay > 0.0 else None
@@ -217,14 +227,31 @@ def train_lean(args: argparse.Namespace) -> None:
     step_module = _build_step_module(args, config, device, model, dual, global_step)
     train_step = session.wrap(step_module, find_unused_parameters=True)
     records = TrainingLogger(args, session.is_main)
+    if session.is_main and (checkpoints.directory / "run_config.yaml").is_file():
+        records.log_config(checkpoints.directory / "run_config.yaml")
     evaluator = VLAEvaluator(max_batches=args.eval_max_batches, flow_steps=args.eval_flow_steps)
 
     model.train()
     saved_at_step = global_step
+    gpu_monitor: GpuUtilizationMonitor | None = None
+    if session.is_main and getattr(args, "gpu_monitor", False):
+        gpu_monitor = GpuUtilizationMonitor(
+            device=device,
+            gap_threshold_pct=float(getattr(args, "gpu_gap_threshold", 20.0)),
+        ).start()
+
+    def _phase(name: str):
+        return gpu_monitor.phase(name) if gpu_monitor is not None else nullcontext()
+
     epoch_viz = EpochVisualizer(
         generate_text=getattr(args, "vis_generate_text", True),
         sim_task=getattr(args, "sim_task", "transfer"),
         sim_num_tasks=getattr(args, "sim_num_tasks", 50),
+        prediction_horizon_seconds=float(getattr(args, "prediction_horizon_seconds", None) or 3.0),
+        history_horizon_seconds=float(getattr(args, "history_horizon_seconds", None) or 1.0),
+        num_sample_frames=int(getattr(args, "moma_num_frames", 3) or 3),
+        sim_cameras=tuple(getattr(args, "sim_cameras", ("overhead_cam",))),
+        gripper_init_offset=tuple(getattr(args, "vis_gripper_init_offset", (0.0, 0.0, 0.0))),
     )
     stage_label = _stage_label(args)
     if (
@@ -233,13 +260,100 @@ def train_lean(args: argparse.Namespace) -> None:
         and session.is_main
         and dual is None
     ):
-        epoch_viz.capture_baseline(
-            model=model,
-            tokenizer=tokenizer,
-            device=device,
-            model_name=getattr(config, "llm_backbone", None) or "HALE-WAM",
-            amp_dtype=amp_dtype,
+        with _phase("viz_eval_checkpoint"):
+            epoch_viz.capture_baseline(
+                model=model,
+                tokenizer=tokenizer,
+                device=device,
+                model_name=getattr(config, "llm_backbone", None) or "HALE-WAM",
+                amp_dtype=amp_dtype,
+            )
+            if stage_label == "PRETRAIN" and getattr(epoch_viz, "_baseline_recording", None) is not None:
+                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+
+                StageProgressionFilm.record_stage(
+                    checkpoints.directory / "before_pretrain",
+                    "before_pretrain",
+                    epoch_viz._baseline_recording.frames,
+                )
+
+    calibration_cache: SessionCalibrationCache | None = None
+    camera_source = getattr(args, "camera_source", "auto")
+    if (
+        args.dataset == "egocentric"
+        and camera_source != "none"
+        and not getattr(train_loader.dataset, "run_geocalib_in_workers", True)
+    ):
+        has_native_intrinsics = (
+            hasattr(train_loader.dataset, "has_dataset_intrinsics")
+            and train_loader.dataset.has_dataset_intrinsics()
         )
+        if has_native_intrinsics:
+            logger.info(
+                "Dataset {} provides per-frame observation.intrinsics; skipping GeoCalib precalibration",
+                dataset_label,
+            )
+        else:
+            with _phase("cache_precompute"):
+                calibration_cache = SessionCalibrationCache(
+                    weights=getattr(args, "geocalib_weights", "pinhole"),
+                    device=device,
+                    img_mean=tuple(getattr(config, "img_mean", (0.485, 0.456, 0.406))),
+                    img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
+                    img_size=config.img_size,
+                )
+                calibration_cache.precalibrate_dataset(train_loader.dataset, release_after=True)
+
+    dino_cache = None
+    vp = getattr(model, "meanflow_visual_predictor", None)
+    if (
+        vp is not None
+        and getattr(vp, "targets", None) is not None
+        and vp.targets.has_dino
+        and hasattr(train_loader.dataset, "iter_dino_future_frames")
+    ):
+        from Halo_VLA.models.visual_prediction.dino_target_cache import DinoTargetCache
+
+        with _phase("cache_precompute"):
+            side = config.img_size // max(1, vp.dit_rgb.patch_size)
+            transfer_encoder = getattr(vp, "dino_encoder", None)
+            if transfer_encoder is not None:
+                vp.dino_encoder = None
+            dino_cache = DinoTargetCache(
+                Path("data/cache/dino"),
+                model_name=getattr(config, "dino_model_name", "vit_small_patch14_dinov2"),
+                pretrained=bool(getattr(config, "dino_pretrained", True)),
+                img_size=config.img_size,
+                rows=side,
+                cols=side,
+                device=device,
+                img_mean=tuple(getattr(config, "img_mean", (0.485, 0.456, 0.406))),
+                img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
+                encoder=transfer_encoder,
+                fallback_dirs=[Path(args.ckpt_dir) / "dino_cache"],
+            )
+            dino_manifest = f"{args.dataset}|{args.max_samples}|{getattr(args, 'max_episodes', None)}|{config.img_size}|{side}|{args.num_predict_frames}"
+            dino_cache.precompute_dataset(train_loader.dataset, release_after=True, manifest_id=dino_manifest)
+
+    da3_cache = None
+    if (
+        vp is not None
+        and getattr(vp, "targets", None) is not None
+        and (vp.targets.has_depth or vp.targets.has_depth_residual)
+        and hasattr(train_loader.dataset, "iter_depth_frames")
+    ):
+        from Halo_VLA.data_gen.geometry.da3_depth_cache import DA3DepthCache
+
+        with _phase("cache_precompute"):
+            da3_cache = DA3DepthCache(
+                Path("data/cache/da3"),
+                device=device,
+                img_mean=tuple(getattr(config, "img_mean", (0.485, 0.456, 0.406))),
+                img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
+                fallback_dirs=[Path(args.ckpt_dir) / "da3_cache"],
+            )
+            da3_manifest = f"{args.dataset}|{args.max_samples}|{getattr(args, 'max_episodes', None)}|{config.img_size}|{args.num_predict_frames}"
+            da3_cache.precompute_dataset(train_loader.dataset, release_after=True, manifest_id=da3_manifest)
 
     runner = EpochRunner(
         EpochRunnerConfig(
@@ -252,6 +366,10 @@ def train_lean(args: argparse.Namespace) -> None:
             checkpoint_dir=checkpoints.directory,
             dataset_label=dataset_label,
             args=args,
+            calibration_cache=calibration_cache,
+            dino_cache=dino_cache,
+            da3_cache=da3_cache,
+            gpu_monitor=gpu_monitor,
         ),
         records,
     )
@@ -271,58 +389,77 @@ def train_lean(args: argparse.Namespace) -> None:
             tokenizer=tokenizer,
             ema=ema,
         )
+        if (
+            session.is_main
+            and dual is None
+            and getattr(step_module, "consistency", None) is not None
+        ):
+            with _phase("viz_eval_checkpoint"):
+                records.epoch_depth_action(
+                    epoch,
+                    model,
+                    step_module.consistency,
+                    last_batch,
+                    device=device,
+                    amp_dtype=amp_dtype,
+                )
         if getattr(args, "vis_every_epoch", True) and session.is_main:
-            records.epoch_params(epoch, network)
-            if dual is None:
-                records.epoch_tpv(epoch, model, last_batch)
-            epoch_viz.render_epoch(
-                checkpoints.directory,
-                epoch,
-                global_step,
-                model=model if dual is None else None,
-                tokenizer=tokenizer,
-                batch=last_batch,
-                device=device,
-                pace=args.vis_pace,
-                diffusion_steps=args.vis_diffusion_steps,
-                quadrant=getattr(args, "vis_quadrant", True),
-                rollout_model_view=getattr(args, "vis_rollout_model_view", True),
-                rollout_task=getattr(args, "vis_rollout_task", True),
-                amp_dtype=amp_dtype,
-                stage_label=stage_label,
-                dataset=dataset_label,
-            )
+            with _phase("viz_eval_checkpoint"):
+                viz_model = model if dual is None else getattr(dual, "system2", None)
+                records.epoch_params(epoch, network)
+                if dual is None:
+                    records.epoch_tpv(epoch, model, last_batch)
+                epoch_viz.render_epoch(
+                    checkpoints.directory,
+                    epoch,
+                    global_step,
+                    model=viz_model,
+                    tokenizer=tokenizer,
+                    batch=last_batch,
+                    device=device,
+                    pace=args.vis_pace,
+                    diffusion_steps=args.vis_diffusion_steps,
+                    quadrant=getattr(args, "vis_quadrant", True),
+                    rollout_model_view=getattr(args, "vis_rollout_model_view", True),
+                    world_model_action=getattr(args, "vis_world_model_action", True),
+                    rollout_task=getattr(args, "vis_rollout_task", True),
+                    attention_rollout=getattr(args, "vis_attention_rollout", True),
+                    amp_dtype=amp_dtype,
+                    stage_label=stage_label,
+                    dataset=dataset_label,
+                    train_dataset=train_loader.dataset,
+                )
         epoch_metric = epoch_averages["total"]
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:
-                from contextlib import nullcontext
-
-                eval_ctx = ema.apply(network) if ema is not None else nullcontext()
-                with eval_ctx:
-                    val_metrics = evaluator.run(
-                        step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
-                    )
-                records.validation(epoch, val_metrics)
-                if isinstance(val_metrics, dict) and "total" in val_metrics:
-                    epoch_metric = float(val_metrics["total"])
+                with _phase("viz_eval_checkpoint"):
+                    eval_ctx = ema.apply(network) if ema is not None else nullcontext()
+                    with eval_ctx:
+                        val_metrics = evaluator.run(
+                            step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
+                        )
+                    records.validation(epoch, val_metrics)
+                    if isinstance(val_metrics, dict) and "total" in val_metrics:
+                        epoch_metric = float(val_metrics["total"])
             session.barrier()
 
         is_checkpoint_due = (
             args.save_every > 0 and global_step // args.save_every > saved_at_step // args.save_every
         )
         if session.is_main:
-            checkpoints.save(
-                epoch,
-                global_step,
-                config,
-                network,
-                optimizer,
-                scheduler,
-                scaler,
-                metric=epoch_metric,
-                write_epoch_ckpt=(is_checkpoint_due or epoch == args.epochs),
-                ema=ema,
-            )
+            with _phase("viz_eval_checkpoint"):
+                checkpoints.save(
+                    epoch,
+                    global_step,
+                    config,
+                    network,
+                    optimizer,
+                    scheduler,
+                    scaler,
+                    metric=epoch_metric,
+                    write_epoch_ckpt=(is_checkpoint_due or epoch == args.epochs),
+                    ema=ema,
+                )
         if is_checkpoint_due:
             saved_at_step = global_step
 
@@ -330,28 +467,97 @@ def train_lean(args: argparse.Namespace) -> None:
         if last_batch is None:
             last_batch = next(iter(train_loader), None)
         if last_batch is not None:
-            records.epoch_params(args.epochs, network)
-            if dual is None:
-                records.epoch_tpv(args.epochs, model, last_batch)
-            epoch_viz.render_epoch(
-                checkpoints.directory,
-                args.epochs,
-                global_step,
-                model=model if dual is None else None,
-                tokenizer=tokenizer,
-                batch=last_batch,
-                device=device,
-                pace=args.vis_pace,
-                diffusion_steps=args.vis_diffusion_steps,
-                quadrant=getattr(args, "vis_quadrant", True),
-                rollout_model_view=getattr(args, "vis_rollout_model_view", True),
-                rollout_task=getattr(args, "vis_rollout_task", True),
-                amp_dtype=amp_dtype,
-                stage_label=stage_label,
-                dataset=dataset_label,
-            )
+            with _phase("viz_eval_checkpoint"):
+                viz_model = model if dual is None else getattr(dual, "system2", None)
+                records.epoch_params(args.epochs, network)
+                if dual is None:
+                    records.epoch_tpv(args.epochs, model, last_batch)
+                epoch_viz.render_epoch(
+                    checkpoints.directory,
+                    args.epochs,
+                    global_step,
+                    model=viz_model,
+                    tokenizer=tokenizer,
+                    batch=last_batch,
+                    device=device,
+                    pace=args.vis_pace,
+                    diffusion_steps=args.vis_diffusion_steps,
+                    quadrant=getattr(args, "vis_quadrant", True),
+                    rollout_model_view=getattr(args, "vis_rollout_model_view", True),
+                    world_model_action=getattr(args, "vis_world_model_action", True),
+                    rollout_task=getattr(args, "vis_rollout_task", True),
+                    attention_rollout=getattr(args, "vis_attention_rollout", True),
+                    amp_dtype=amp_dtype,
+                    stage_label=stage_label,
+                    dataset=dataset_label,
+                    train_dataset=train_loader.dataset,
+                )
+
+    if session.is_main and last_batch is not None:
+        with _phase("viz_eval_checkpoint"):
+            viz_model = model if dual is None else getattr(dual, "system2", None)
+            if (
+                viz_model is not None
+                and getattr(args, "vis_attention_rollout", True)
+                and not (checkpoints.directory / "attention_rollout.gif").is_file()
+            ):
+                try:
+                    from Halo_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
+
+                    use_inference_rollout = bool(epoch_viz.last_episode_frames) and (
+                        stage_label.upper() != "PRETRAIN" or str(dataset_label).startswith("simulation")
+                    )
+                    attn_frames = (
+                        epoch_viz.last_episode_frames
+                        if use_inference_rollout
+                        else (epoch_viz.last_dataset_episode_frames or epoch_viz.last_episode_frames or None)
+                    )
+                    attn_instruction = (
+                        epoch_viz.last_episode_instruction
+                        if use_inference_rollout
+                        else (epoch_viz.last_dataset_instruction or epoch_viz.last_episode_instruction or None)
+                    )
+                    AttentionRolloutVideo().render(
+                        checkpoints.directory,
+                        model=viz_model,
+                        tokenizer=tokenizer,
+                        batch=last_batch,
+                        device=device,
+                        stage_label=stage_label,
+                        dataset=dataset_label,
+                        amp_dtype=amp_dtype,
+                        episode_frames=attn_frames,
+                        instruction=attn_instruction,
+                    )
+                except Exception as exc:
+                    logger.warning("AttentionRolloutVideo generation skipped: {}", exc)
+
+            try:
+                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+
+                if epoch_viz.last_episode_frames:
+                    StageProgressionFilm.record_stage(
+                        checkpoints.directory,
+                        f"after_{stage_label.lower()}",
+                        epoch_viz.last_episode_frames,
+                    )
+                StageProgressionFilm.compose_for_experiment(checkpoints.directory)
+            except Exception as exc:
+                logger.warning("StageProgressionFilm composition skipped: {}", exc)
+
+    if gpu_monitor is not None:
+        gpu_monitor.stop()
+        gpu_monitor.log_summary(logger_fn=logger, title=getattr(args, "run_variant", None) or "HALE-WAM")
+        gpu_monitor.save_json(checkpoints.directory / "gpu_utilization.json")
+        gpu_monitor.log_tensorboard(records.writer, step=global_step)
 
     logger.info("Training complete.")
+    if calibration_cache is not None:
+        calibration_cache.release()
+    if da3_cache is not None:
+        da3_cache.release()
     records.close()
+    if log_sink_id is not None:
+        logger.remove(log_sink_id)
     session.barrier()
     session.close()

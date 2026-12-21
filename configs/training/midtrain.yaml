@@ -3,6 +3,7 @@ train:
   epochs: 2
   batch_size: 1
   lr: 8.0e-05
+  finetune_lr: 6.0e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 4
@@ -38,3 +39,4 @@ viz:
   max_videos: 4
   pace: 1.0
   diffusion_steps: null
+  gripper_init_offset: [0.03, 0.0, 0.0]

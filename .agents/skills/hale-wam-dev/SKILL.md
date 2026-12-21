@@ -18,8 +18,8 @@ Follow `/CLAUDE.md` and `/GEMINI.md` strictly on every task:
 - World model targets accept any non-empty subset of `rgb`, `depth`, `normal`, and `optical_flow` (RGB and normals may be omitted, e.g. `[depth, optical_flow]`), plus optional 6-DoF camera `ego_motion_enabled`, multi-hypothesis `num_depth_hypotheses`, and stochastic Flow-Matching SDE RL sampling (`flow.sde_enabled`, `flow.num_trajectories`).
 
 ## Quick Commands
-- `make trace CONFIG=configs/master/pretrain.yaml`
+- `make trace CONFIG=configs/nimbus/pretrain.yaml`
 - `make test` (`uv run --no-sync pytest tests/ai_generated -q -m "not slow"`)
-- `uv run --no-sync hale-wam-profile --config configs/master/pretrain.yaml --inference-only`
+- `uv run --no-sync hale-wam-profile --config configs/nimbus/pretrain.yaml --inference-only`
 - `uv run --no-sync tensorboard --logdir outputs/`
 - `uv run --no-sync hale-wam-publish checkpoints --repo-id naveenkumarbasaanitha/hale-wam-tpvformer`

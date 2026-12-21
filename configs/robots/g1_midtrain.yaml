@@ -31,10 +31,9 @@ model:
     default_fov_deg: 70.0         # LAST-RESORT fallback only: horizontal FoV (deg) used to synthesize pinhole K when neither the dataset nor GeoCalib supplies intrinsics
     output_triplanes: true
   llm:
-    choice: lfm3-1.7b
+    choice: slm4all-v1
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
+    finetune: lora
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
@@ -88,6 +87,7 @@ train:
   epochs: 2
   batch_size: 4
   lr: 0.0001
+  finetune_lr: 7.5e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 32
@@ -155,3 +155,4 @@ viz:
   max_videos: 4
   pace: 1.0
   diffusion_steps: null
+  gripper_init_offset: [0.03, 0.0, 0.0]

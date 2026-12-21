@@ -31,6 +31,11 @@ def readable_answer(text: str) -> str:
 def generate_text(model, tokenizer, images, input_ids, attention_mask, states, *, max_new_tokens, device):
     """Greedy auto-regressive generation. Returns the readable reply and the sampled actions."""
     stop_ids = stop_token_ids(tokenizer)
+    blocked_ids = []
+    for tok in ("<image>", "<state>"):
+        tid = tokenizer.convert_tokens_to_ids(tok)
+        if tid is not None and tid != getattr(tokenizer, "unk_token_id", None) and tid >= 0:
+            blocked_ids.append(tid)
     original_len = input_ids.size(1)
     latest_hiddens = None  # decoder states at the <halo_action> tokens seen so far
 
@@ -46,8 +51,16 @@ def generate_text(model, tokenizer, images, input_ids, attention_mask, states, *
             latest_hiddens = action_hiddens
         if step == max_new_tokens:
             break
-        # 3. Most likely next token.
-        next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
+        # 3. Most likely next token (mask placeholder tokens & damp repeats cleanly).
+        step_logits = logits[:, -1, :].clone()
+        for tid in blocked_ids:
+            if tid < step_logits.size(-1):
+                step_logits[:, tid] = -float("inf")
+        if input_ids.size(1) > original_len:
+            seen = input_ids[0, original_len:].unique()
+            vals = step_logits[0, seen]
+            step_logits[0, seen] = torch.where(vals > 0, vals / 1.25, vals * 1.25)
+        next_token = step_logits.argmax(dim=-1, keepdim=True)
         if next_token.item() in stop_ids:
             break
         # 4. Append it to the sequence.

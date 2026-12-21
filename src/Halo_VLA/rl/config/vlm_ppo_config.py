@@ -12,6 +12,7 @@ from Halo_VLA.rl.config.grpo_config import GRPOConfig
 from Halo_VLA.rl.config.judge_config import JudgeConfig
 from Halo_VLA.rl.config.ppo_config import PPOConfig
 from Halo_VLA.rl.config.pretrain_config import PretrainConfig
+from Halo_VLA.rl.config.rl_viz_config import RlVizConfig
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
@@ -41,3 +42,6 @@ class VlmPpoConfig(StrictModel):
     eval_episodes: int = Field(16, gt=0)
     eval_first_seed: int = 10_000
     tensorboard: bool = True
+    gpu_monitor: bool = False
+    gpu_gap_threshold: float = Field(20.0, ge=0.0, le=100.0)
+    viz: RlVizConfig = Field(default_factory=RlVizConfig)

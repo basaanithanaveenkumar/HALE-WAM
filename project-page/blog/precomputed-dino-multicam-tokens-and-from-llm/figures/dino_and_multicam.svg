@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" font-family="Geist, system-ui, -apple-system, sans-serif">
+  <rect width="920" height="340" rx="18" fill="#fdf6f4" stroke="#ebd3ce" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" font-size="15" font-weight="700" fill="#5c1625">Precomputed DINOv2 Target Cache (0 MB VRAM in Training) &amp; Multi-Camera Token Layout</text>
+  <text x="28" y="54" font-size="11.5" fill="#7d5860">Left: single pre-training pass saves fp16 patch tokens to disk and frees GPU memory. Right: robotics camera boundary tokens wrap every camera view.</text>
+
+  <!-- Left Panel: DINOv2 Cache -->
+  <rect x="24" y="72" width="424" height="244" rx="12" fill="#ffffff" stroke="#e8cec8" stroke-width="1.2"/>
+  <text x="42" y="96" font-size="12" font-weight="700" fill="#b81d2c">1 · BEFORE TRAINING (main process, once)</text>
+
+  <rect x="42" y="110" width="114" height="54" rx="8" fill="#fceee9" stroke="#e0b5ac"/>
+  <text x="99" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#5c1625">DinoTargetEncoder</text>
+  <text x="99" y="150" text-anchor="middle" font-size="9.5" fill="#7d5860">vit_small_patch14</text>
+
+  <line x1="156" y1="137" x2="188" y2="137" stroke="#b81d2c" stroke-width="2"/>
+  <polygon points="188,132 198,137 188,142" fill="#b81d2c"/>
+
+  <rect x="200" y="110" width="114" height="54" rx="8" fill="#fef5f3" stroke="#e0b5ac"/>
+  <text x="257" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#5c1625">Atomic Disk Cache</text>
+  <text x="257" y="150" text-anchor="middle" font-size="9.5" fill="#7d5860">dino_cache/&lt;sha1&gt;.pt</text>
+
+  <line x1="314" y1="137" x2="346" y2="137" stroke="#b81d2c" stroke-width="2"/>
+  <polygon points="346,132 356,137 346,142" fill="#b81d2c"/>
+
+  <rect x="358" y="110" width="72" height="54" rx="8" fill="#e8f5ee" stroke="#9ecbb1"/>
+  <text x="394" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#1f5f3c">release()</text>
+  <text x="394" y="150" text-anchor="middle" font-size="9.5" fill="#1f5f3c">0 MB VRAM</text>
+
+  <text x="42" y="196" font-size="12" font-weight="700" fill="#5c1625">2 · DURING TRAINING (every micro-step)</text>
+  <rect x="42" y="208" width="388" height="44" rx="8" fill="#f9f0ed" stroke="#e8cec8"/>
+  <text x="56" y="227" font-size="10.5" font-weight="600" fill="#5c1625">EpochRunner._move_batch_to_device(batch)</text>
+  <text x="56" y="242" font-size="9.5" fill="#7d5860">attach_to_batch() loads fp16 [B, F, P, 384] → MeanFlow.loss_pair() (dino_encoder is None)</text>
+
+  <rect x="42" y="264" width="186" height="36" rx="7" fill="#fff" stroke="#e0b5ac"/>
+  <text x="135" y="286" text-anchor="middle" font-size="10" font-weight="600" fill="#5c1625">Muon aux_fused = True (CUDA)</text>
+  <rect x="244" y="264" width="186" height="36" rx="7" fill="#fff" stroke="#e0b5ac"/>
+  <text x="337" y="286" text-anchor="middle" font-size="10" font-weight="600" fill="#5c1625">aux_foreach = False (low peak)</text>
+
+  <!-- Right Panel: Multi-Camera Tokens + Derived Horizon -->
+  <rect x="468" y="72" width="428" height="244" rx="12" fill="#ffffff" stroke="#e8cec8" stroke-width="1.2"/>
+  <text x="486" y="96" font-size="12" font-weight="700" fill="#b81d2c">MULTI-CAMERA BOUNDARY TOKENS (after &lt;act_k&gt;)</text>
+
+  <!-- Single cam -->
+  <text x="486" y="122" font-size="10.5" font-weight="700" fill="#5c1625">Pretrain (egocentric-10k, 1 camera):</text>
+  <rect x="486" y="130" width="392" height="30" rx="6" fill="#fceee9" stroke="#e0b5ac"/>
+  <text x="498" y="149" font-size="10" font-family="monospace" fill="#5c1625">&lt;ego_cam_start&gt; &lt;image&gt; &lt;image&gt; &lt;image&gt; &lt;ego_cam_end&gt;</text>
+
+  <!-- Multi cam -->
+  <text x="486" y="182" font-size="10.5" font-weight="700" fill="#5c1625">Midtrain (simulation_bc, 3 cameras):</text>
+  <rect x="486" y="190" width="392" height="50" rx="6" fill="#fef5f3" stroke="#e0b5ac"/>
+  <text x="498" y="210" font-size="9.5" font-family="monospace" fill="#5c1625">&lt;overhead_cam_start&gt; &lt;image&gt;... &lt;overhead_cam_end&gt;</text>
+  <text x="498" y="228" font-size="9.5" font-family="monospace" fill="#5c1625">&lt;wrist_cam_left_start&gt;... &lt;wrist_cam_right_start&gt;...</text>
+
+  <!-- Derived frames & ID note -->
+  <rect x="486" y="256" width="190" height="44" rx="7" fill="#f9f0ed" stroke="#e8cec8"/>
+  <text x="581" y="274" text-anchor="middle" font-size="10" font-weight="700" fill="#5c1625">Derived predict frames</text>
+  <text x="581" y="290" text-anchor="middle" font-size="9.5" fill="#7d5860">3.0 s × 2.0 fps = 6 frames</text>
+
+  <rect x="688" y="256" width="190" height="44" rx="7" fill="#e8f5ee" stroke="#9ecbb1"/>
+  <text x="783" y="274" text-anchor="middle" font-size="10" font-weight="700" fill="#1f5f3c">Action IDs preserved</text>
+  <text x="783" y="290" text-anchor="middle" font-size="9.5" fill="#1f5f3c">FIRST_ACTION_TOKEN_ID = 49156</text>
+</svg>

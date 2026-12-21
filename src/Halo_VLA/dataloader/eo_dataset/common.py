@@ -144,6 +144,12 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
             padded_k[i, :n] = b["intrinsics"][:n]
             padded_pose[i, :n] = b["cam_to_ego"][:n]
         out["intrinsics"], out["cam_to_ego"] = padded_k, padded_pose
+    elif any("session_key" in b for b in batch):
+        out["session_key"] = [b.get("session_key") for b in batch]
+    if any("dino_key" in b for b in batch):
+        out["dino_key"] = [b.get("dino_key") for b in batch]
+    if any("depth_key" in b for b in batch):
+        out["depth_key"] = [b.get("depth_key") for b in batch]
 
     # Optional: future_frames from datasets that provide ground-truth prediction targets.
     # Only stack when ALL items in the batch have future_frames to avoid shape mismatches.
@@ -154,9 +160,12 @@ def eo_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     # Teacher & simulation labels (depth, normals, optical flow, ego-motion, consistency kinematics).
     for key in (
         "future_geometry",
+        "future_depth_residual",
         "future_valid",
         "future_optical_flow",
         "future_ego_motion",
+        "future_dino_targets",
+        "action_dim_mask",
         "joint_states",
         "joint_offsets",
         "depth_now",

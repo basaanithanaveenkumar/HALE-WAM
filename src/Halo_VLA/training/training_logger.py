@@ -19,6 +19,28 @@ class TrainingLogger:
     """
 
     LOSS_PARTS = ("loss_rgb_flow_mse", "loss_rgb_edge", "loss_rgb_ssim", "loss_rgb_temporal")
+    WORLD_MODEL_TARGET_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("rgb", ("loss_rgb", "loss_rgb_flow_mse")),
+        ("dino", ("loss_dino", "loss_dino_flow")),
+        ("depth", ("loss_depth",)),
+        ("depth_residual", ("loss_depth_residual",)),
+        ("normal", ("loss_normal",)),
+        ("optical_flow", ("loss_optical_flow",)),
+    )
+
+    @classmethod
+    def extract_world_model_losses(cls, vis_sub: dict) -> dict[str, float]:
+        """Extract all 6 per-target world-model scalar losses ``[rgb, dino, depth, depth_residual, normal, optical_flow]``."""
+        out: dict[str, float] = {}
+        for label, candidates in cls.WORLD_MODEL_TARGET_KEYS:
+            val = 0.0
+            for key in candidates:
+                if key in vis_sub:
+                    raw = vis_sub[key]
+                    val = float(raw.detach()) if isinstance(raw, torch.Tensor) else float(raw)
+                    break
+            out[label] = val
+        return out
 
     def __init__(self, args: argparse.Namespace, is_main: bool) -> None:
         self.log_every = args.log_every
@@ -63,12 +85,19 @@ class TrainingLogger:
             return float(value.detach()) if isinstance(value, torch.Tensor) else float(value)
 
         parts = {name: scalar(out.vis_sub.get(name, 0.0)) for name in self.LOSS_PARTS}
+        wm_targets = self.extract_world_model_losses(out.vis_sub)
         if global_step % self.log_every == 0:
             logger.info(
                 "Epoch {} | Step {}/{} | lang={:.4f} act={:.4f} vis={:.4f} "
                 "(flow_mse={:.4f} perc={:.4f} ssim={:.4f} temp={:.4f}) total={:.4f} | lr={:.2e}",
                 epoch, step, batches, scalar(out.lang), scalar(out.act), scalar(out.vis),
                 *parts.values(), scalar(out.total), lr,
+            )
+            logger.info(
+                "    world_model: rgb={:.4f} dino={:.4f} depth={:.4f} depth_residual={:.4f} "
+                "normal={:.4f} optical_flow={:.4f}",
+                wm_targets["rgb"], wm_targets["dino"], wm_targets["depth"],
+                wm_targets["depth_residual"], wm_targets["normal"], wm_targets["optical_flow"],
             )
             if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
                 names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
@@ -85,6 +114,8 @@ class TrainingLogger:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
                    "loss/total": out.total,
+                   **{f"world_model/{k}": v for k, v in wm_targets.items()},
+                   **{f"loss/{k}": v for k, v in wm_targets.items()},
                    **{(k if "/" in k else f"loss/{k}"): v for k, v in out.vis_sub.items()},
                    "optim/lr": lr, "epoch": epoch}
         if grad_norm is not None:
@@ -104,6 +135,13 @@ class TrainingLogger:
             epoch, seconds, micro_steps, global_step,
             averages["lang"], averages["act"], averages["vis"], averages["total"],
         )
+        wm_names = ("rgb", "dino", "depth", "depth_residual", "normal", "optical_flow")
+        if all(k in averages for k in wm_names):
+            logger.info(
+                "    epoch_avg world_model: rgb={:.4f} dino={:.4f} depth={:.4f} "
+                "depth_residual={:.4f} normal={:.4f} optical_flow={:.4f}",
+                *(averages[k] for k in wm_names),
+            )
         if self.writer is not None:
             for name, value in averages.items():
                 self.writer.add_scalar(f"epoch_avg/{name}", value, epoch)
@@ -115,6 +153,40 @@ class TrainingLogger:
         from Halo_VLA.visualization.tpv_tensorboard import TpvTensorBoardLogger
 
         TpvTensorBoardLogger().log_epoch(self.writer, epoch, model, batch)
+
+    def epoch_depth_action(
+        self,
+        epoch: int,
+        model,
+        consistency,
+        batch: dict | None,
+        *,
+        device=None,
+        amp_dtype=None,
+    ) -> None:
+        """Log depth-action consistency visual diagnostics and scalars after every epoch."""
+        if (
+            self.writer is None
+            or not self.is_main
+            or model is None
+            or consistency is None
+            or batch is None
+        ):
+            return
+        try:
+            from Halo_VLA.visualization.depth_action_tensorboard import DepthActionTensorBoardLogger
+
+            DepthActionTensorBoardLogger().log_epoch(
+                self.writer,
+                epoch,
+                model,
+                consistency,
+                batch,
+                device=device,
+                amp_dtype=amp_dtype,
+            )
+        except Exception as exc:
+            logger.warning("depth-action TensorBoard logging skipped at epoch {}: {}", epoch, exc)
 
     @torch.no_grad()
     def log_module_grad_norms(
@@ -132,26 +204,34 @@ class TrainingLogger:
             if include_histograms:
                 self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), global_step)
 
+    def log_config(self, config_path: str | Path | None = None, cfg: dict | None = None) -> None:
+        """Log the resolved YAML configuration to TensorBoard (Holo-Plane-JEPA style)."""
+        if self.writer is None or not self.is_main:
+            return
+        yaml_str = ""
+        if config_path is not None and Path(config_path).is_file():
+            yaml_str = Path(config_path).read_text(encoding="utf-8")
+        elif cfg is not None:
+            import yaml
+
+            yaml_str = yaml.safe_dump(cfg, sort_keys=False)
+        if yaml_str:
+            self.writer.add_text("config/resolved_yaml", f"```yaml\n{yaml_str}\n```", global_step=0)
+
     @torch.no_grad()
     def epoch_params(
         self, epoch: int, model: torch.nn.Module, include_histograms: bool = True
     ) -> None:
-        """Log Holo-Plane-JEPA-style per-parameter norms, stds, and weight/grad histograms."""
-        if self.writer is None or not self.is_main or model is None:
+        """Log optional weight/grad histograms (no ``param_norm`` / ``param_std`` scalars)."""
+        if self.writer is None or not self.is_main or model is None or not include_histograms:
             return
         for name, param in model.named_parameters():
             clean_name = name.replace(".", "/")
             data = param.detach().float()
-            self.writer.add_scalar(f"param_norm/{clean_name}", float(data.norm().item()), epoch)
-            std_val = float(data.std(unbiased=False).item()) if data.numel() > 1 else 0.0
-            self.writer.add_scalar(f"param_std/{clean_name}", std_val, epoch)
-            if include_histograms:
-                self.writer.add_histogram(f"params/{clean_name}", data.cpu(), epoch)
+            self.writer.add_histogram(f"params/{clean_name}", data.cpu(), epoch)
             if param.grad is not None:
                 g = param.grad.detach().float()
-                self.writer.add_scalar(f"grad_norm/{clean_name}", float(g.norm().item()), epoch)
-                if include_histograms:
-                    self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), epoch)
+                self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), epoch)
 
     def validation(self, epoch: int, metrics: dict[str, float]) -> None:
         logger.info("=== Epoch {} validation | {} ===", epoch,

@@ -3,6 +3,12 @@
     "action_token": "<halo_action>",
     "state_token": "<state>",
     "world_video_token": "<halo_world_video>",
+    "camera_tokens": {
+        "ego_cam": ["<ego_cam_start>", "<ego_cam_end>"],
+        "overhead_cam": ["<overhead_cam_start>", "<overhead_cam_end>"],
+        "wrist_cam_left": ["<wrist_cam_left_start>", "<wrist_cam_left_end>"],
+        "wrist_cam_right": ["<wrist_cam_right_start>", "<wrist_cam_right_end>"]
+    },
     "token_ids": {
         "image_token_id": 49152,
         "action_token_id": 49153,

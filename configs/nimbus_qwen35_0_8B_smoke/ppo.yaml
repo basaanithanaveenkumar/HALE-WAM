@@ -1,0 +1,60 @@
+# Smoke overfit (1 episode, 1 task, GPU gap profiler + per-epoch GIFs) copy of configs/nimbus_qwen35_0_8B/ppo.yaml
+variant: halo_vla_nimbus_qwen35_0_8b_smoke_ppo
+algorithm: ppo
+bc_warm_start: false
+init_from: outputs/experiments/nimbus_qwen35_0_8B_smoke_midtrain/halo_vla_best.pt
+output_dir: outputs/experiments/nimbus_qwen35_0_8B_smoke_ppo
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
+env:
+  start_offset: 0.015
+task:
+  kind: transfer
+  instruction: Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand.
+  max_steps: 135
+  success_height: 0.08
+judge:
+  name: sim_height
+  model_id: smolvlm2_256m
+  question: 'Look at this overhead camera image of a bimanual ALOHA robot task: {instruction}
+    Rate from 0 to 9 how high the orange bar is lifted above the table (0 = resting
+    on start stand, 9 = lifted high in the air). Answer ONLY with one digit (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.0
+  progress_weight: 2.0
+trunk:
+  vla_config: configs/nimbus_qwen35_0_8B_smoke/midtrain.yaml
+  img_size: 224
+  use_world_model: false
+  use_world_tokens: true
+  llm_lora_r: 84
+  llm_lora_alpha: 168
+ppo:
+  iterations: 12
+  episodes_per_iteration: 4
+  epochs: 3
+  batch_size: 32
+  lr: 2.5e-05
+  critic_lr: 0.003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.15
+  target_kl: 0.02
+  ent_coef: 0.0005
+  vf_coef: 0.5
+  clip_vloss: true
+  min_log_std: -4.0
+  max_log_std: -0.8
+  max_grad_norm: 1.0
+  critic_warmup: 3
+  seed: 42
+  checkpoint: outputs/experiments/nimbus_qwen35_0_8B_smoke_ppo/ppo.pt
+initial_std: 0.04
+eval_episodes: 1
+eval_first_seed: 42
+tensorboard: true
+gpu_monitor: true
+gpu_gap_threshold: 20.0
+viz:
+  gripper_init_offset: [0.02, 0.02, -0.015]

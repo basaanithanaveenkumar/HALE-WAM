@@ -24,8 +24,9 @@ def encode_depth(depth_m: np.ndarray) -> np.ndarray:
 
 
 def decode_depth(encoded: torch.Tensor) -> torch.Tensor:
-    """Normalised log-depth (any shape) -> metric depth in metres."""
-    return torch.exp(encoded * LOG_DEPTH_SCALE + LOG_DEPTH_CENTER).clamp(MIN_DEPTH_M, MAX_DEPTH_M)
+    """Normalised log-depth (any shape) -> metric depth in metres (clamped before exp to prevent spikes)."""
+    safe = encoded.clamp(-4.0, 4.0)
+    return torch.exp(safe * LOG_DEPTH_SCALE + LOG_DEPTH_CENTER).clamp(MIN_DEPTH_M, MAX_DEPTH_M)
 
 
 def depth_to_display(encoded: torch.Tensor, mean: tuple, std: tuple) -> torch.Tensor:

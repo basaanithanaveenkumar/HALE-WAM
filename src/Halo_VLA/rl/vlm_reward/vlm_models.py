@@ -4,13 +4,13 @@ from __future__ import annotations
 
 #: alias -> Hugging Face repo id, so a config does not have to spell the id out
 VLM_MODELS: dict[str, str] = {
-    "lfm3-vl-2b": "LiquidAI/LFM3-VL-2B",
-    "lfm3_vl_2b": "LiquidAI/LFM3-VL-2B",
     "qwen3-vl-2b": "Qwen/Qwen3-VL-2B-Instruct",
     "qwen2.5-vl-3b": "Qwen/Qwen2.5-VL-3B-Instruct",
     "qwen2_5_vl_3b": "Qwen/Qwen2.5-VL-3B-Instruct",
     "smolvlm2-500m": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
     "smolvlm2_256m": "HuggingFaceTB/SmolVLM2-256M-Video-Instruct",
+    "qwen3.5-0.8b": "Qwen/Qwen3.5-0.8B",
+    "visionpsy2-490m": "qvac/VisionPsy2-490M",
 }
 
 

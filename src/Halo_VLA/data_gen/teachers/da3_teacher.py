@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import torch
 
 from Halo_VLA.data_gen.geometry.depth_normal_estimator import DepthNormalEstimator
 from Halo_VLA.data_gen.geometry.edge_preserving_downsampler import EdgePreservingDownsampler
@@ -11,7 +10,7 @@ from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS
 from Halo_VLA.data_gen.teachers.da3_network import DA3Network
 from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 
 #: DA3's metric model predicts depth for a focal length of 300 pixels; real depth scales with focal
 METRIC_FOCAL = 300.0
@@ -47,7 +46,7 @@ class DA3Teacher(GeometryTeacher):
         device: str | None = None,
         fallback_focal: float = 0.6,
     ) -> None:
-        self.device = torch.device(device) if device else get_device()
+        self.device = resolve_device(device)
         self.depth_net = DA3Network(depth_model, self.device)
         self.camera_net = None
         if camera_model is not None:

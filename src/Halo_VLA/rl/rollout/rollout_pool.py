@@ -33,7 +33,7 @@ class RolloutPool:
 
     def collect(self, actor: torch.nn.Module, seeds: list[int], explore: bool) -> list[Episode]:
         """One episode per seed with the current weights of ``actor``."""
-        weights = {k: v.detach().clone() for k, v in actor.state_dict().items()}
+        weights = {k: v.detach().cpu().clone() for k, v in actor.state_dict().items()}
         if self._pool is None:
             return self._local.run(weights, seeds, explore)
         jobs = [(weights, seeds[i::self.workers], explore) for i in range(self.workers)]

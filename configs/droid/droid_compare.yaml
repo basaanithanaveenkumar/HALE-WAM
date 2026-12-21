@@ -10,9 +10,9 @@ runs:
 data_root: outputs/data/droid_one_episode
 output_dir: outputs/experiments/droid_compare
 devices:
-- mps
+- gpu
 - cpu
-score_device: mps
+score_device: auto
 action_steps:
 - 24
 - 10

@@ -6,12 +6,11 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-import torch
 from loguru import logger
 
 from Halo_VLA.cli.step_compare import parse_steps
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.inference import load_model
 from Halo_VLA.visualization.stepstudy.model_conditioner import ModelConditioner
@@ -41,7 +40,7 @@ def main(argv: list[str] | None = None) -> None:
     """Sample both models at every step count and write the table, the figure and the raw numbers."""
     args = parse_args(argv)
     steps = parse_steps(args.steps, args.reference_steps)
-    device = torch.device(args.device) if args.device else get_device()
+    device = resolve_device(args.device)
     flow_model, flow_config = load_model(args.flow_matching_ckpt, device)
     mean_model, mean_config = load_model(args.mean_flow_ckpt, device)
     for name, model, config in (("flow matching", flow_model, flow_config), ("MeanFlow", mean_model, mean_config)):

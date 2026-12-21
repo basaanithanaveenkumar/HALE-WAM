@@ -20,20 +20,31 @@ class MenagerieAssets:
     )
 
     @classmethod
+    def _roots(cls) -> tuple[Path, ...]:
+        repo_root = Path(__file__).resolve().parents[4]
+        cwd = Path.cwd()
+        return (cwd, repo_root) if repo_root != cwd else (cwd,)
+
+    @classmethod
     def default_root(cls) -> str:
         """Return the first existing Menagerie directory relative to repo root, or canonical default."""
-        for rel in cls.CANDIDATES:
-            if Path(rel).is_dir():
-                return rel
+        for base in cls._roots():
+            for rel in cls.CANDIDATES:
+                candidate = base / rel
+                if (candidate / "aloha" / "scene.xml").is_file() or (
+                    candidate.is_dir() and any(candidate.iterdir())
+                ):
+                    return str(candidate) if base != Path.cwd() else rel
         return cls.CANDIDATES[1]
 
     @classmethod
     def default_aloha_scene(cls) -> str:
         """Return the first existing ``aloha/scene.xml`` path."""
-        for rel in cls.CANDIDATES:
-            candidate = Path(rel) / "aloha" / "scene.xml"
-            if candidate.is_file():
-                return str(candidate)
+        for base in cls._roots():
+            for rel in cls.CANDIDATES:
+                candidate = base / rel / "aloha" / "scene.xml"
+                if candidate.is_file():
+                    return str(candidate) if base != Path.cwd() else str(Path(rel) / "aloha" / "scene.xml")
         return "ext_pkgs/mujoco_menagerie/aloha/scene.xml"
 
     @classmethod
@@ -47,8 +58,9 @@ class MenagerieAssets:
             marker = f"{prefix}/"
             if marker in text:
                 suffix = text.split(marker, 1)[1]
-                for alt in cls.CANDIDATES:
-                    candidate = Path(alt) / suffix
-                    if candidate.exists():
-                        return candidate
+                for base in cls._roots():
+                    for alt in cls.CANDIDATES:
+                        candidate = base / alt / suffix
+                        if candidate.exists():
+                            return candidate
         return path

@@ -63,6 +63,29 @@ class PromptTemplate:
 
         return "".join(chunk for _, chunk in spans), spans
 
+    def format_camera_tokens(
+        self,
+        cameras: Sequence[str],
+        frames_per_camera: int,
+        image_token: str = "<image>",
+    ) -> str:
+        """Wrap each camera's ``<image>`` tokens with its robotics boundary markers.
+
+        Example:
+            ``cameras=("overhead_cam", "wrist_cam_left"), frames_per_camera=2`` ->
+            ``"<overhead_cam_start> <image> <image> <overhead_cam_end> "``
+            ``"<wrist_cam_left_start> <image> <image> <wrist_cam_left_end>"``
+        """
+        from Halo_VLA.config.tokens import camera_boundary_tokens
+
+        n_frames = max(1, int(frames_per_camera))
+        blocks: list[str] = []
+        for cam in cameras:
+            start_tok, end_tok = camera_boundary_tokens(cam)
+            img_span = " ".join([image_token] * n_frames)
+            blocks.append(f"{start_tok} {img_span} {end_tok}")
+        return " ".join(blocks)
+
     def build_generation_prompt(
         self,
         *,

@@ -49,6 +49,8 @@ class PretrainedLoRAAdapter:
         dropout: float = 0.05,
     ) -> int:
         """Freeze base weights of pretrained modules and wrap their ``nn.Linear`` layers with LoRA."""
+        finetune_proj = bool(getattr(getattr(model, "config", None), "finetune_projector", True))
+        projector_modules = {"triplane_projectors", "image_projector", "raw_image_projector"}
         total_wrapped = 0
         for attr in cls.PRETRAINED_MODULES:
             mod = getattr(model, attr, None)
@@ -56,6 +58,8 @@ class PretrainedLoRAAdapter:
                 continue
             for param in mod.parameters():
                 param.requires_grad_(False)
+            if attr in projector_modules and not finetune_proj:
+                continue
             total_wrapped += cls._wrap_linear_children(mod, r=r, alpha=alpha, dropout=dropout)
         for emb_name in ("plane_type_embeddings", "raw_image_type_embedding"):
             emb = getattr(model, emb_name, None)

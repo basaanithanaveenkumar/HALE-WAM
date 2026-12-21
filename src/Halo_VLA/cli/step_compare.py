@@ -6,11 +6,10 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-import torch
 from loguru import logger
 
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.inference import load_model
 from Halo_VLA.visualization.meanflow.meanflow_film import MeanFlowFilm
@@ -56,7 +55,7 @@ def main(argv: list[str] | None = None) -> None:
     """Sample the same frames both ways and write the comparison."""
     args = parse_args(argv)
     steps = parse_steps(args.steps, args.reference_steps)
-    device = torch.device(args.device) if args.device else get_device()
+    device = resolve_device(args.device)
     model, config = load_model(args.checkpoint, device)
     if model.meanflow_visual_predictor is None:
         raise HaloVLAConfigError("this checkpoint has no frame predictor (world model disabled)")

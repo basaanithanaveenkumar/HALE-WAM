@@ -15,13 +15,15 @@ def test_bc_fits_and_checkpoint_round_trips(tmp_path):
     obs = np.random.default_rng(0).standard_normal((512, 4)).astype(np.float32)
     demos = DemoDataset(obs, 0.5 * obs[:, :2], np.array([512]))
     actor, critic = BCTrainer(BCConfig(epochs=40)).train(demos)
-    x = torch.from_numpy(obs)
-    assert ((actor(x) - torch.from_numpy(demos.act)) ** 2).mean() < 0.01
+    dev = next(actor.parameters()).device
+    x = torch.from_numpy(obs).to(dev)
+    assert ((actor(x) - torch.from_numpy(demos.act).to(dev)) ** 2).mean() < 0.01
 
     PolicyCheckpoint.save(tmp_path / "bc.pt", actor, critic)
     loaded_actor, loaded_critic = PolicyCheckpoint.load(tmp_path / "bc.pt")
-    torch.testing.assert_close(loaded_actor(x), actor(x))
-    torch.testing.assert_close(loaded_critic(x), critic(x))
+    x_cpu = torch.from_numpy(obs)
+    torch.testing.assert_close(loaded_actor(x_cpu), actor(x).cpu())
+    torch.testing.assert_close(loaded_critic(x_cpu), critic(x).cpu())
 
 
 def test_missing_checkpoint(tmp_path):

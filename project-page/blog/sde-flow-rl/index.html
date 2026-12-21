@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Track 04 · Stochastic Flow RL, Geometry &amp; Mixed Precision</p>
     <h1>From ODEs to <em>SDEs</em>: Multi-Trajectory Flow RL, Ego-Motion &amp; N-Depth Consistency</h1>
-    <p class="dek">Why deterministic flow-matching policies cannot supply per-action likelihoods for PPO/GRPO, how injecting Gaussian noise at every Euler step gives exact transition densities across N trajectories paired with N depth maps, and verified Mac MPS bf16 vs fp16 convergence.</p>
+    <p class="dek">What happens when you try to run reinforcement learning on a deterministic flow-matching robot policy—and discover you cannot even compute the probability of the action it just took? Here is how adding scheduled Gaussian noise at every Euler step turns a rigid curve into a branching stochastic policy across <code>N</code> candidate trajectories and <code>N</code> depth rollouts, plus verified Apple Silicon mixed-precision numbers.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Engineering note</span><span>10 min read</span></p>
   </div>
 
@@ -45,37 +45,39 @@
 
     <article class="prose">
       <section id="why">
-        <h2>Why: deterministic flows lack tractable action probabilities</h2>
-        <p>Standard flow matching trains a velocity field <code>v_theta(x, t, cond)</code> that transports standard Gaussian noise <code>x_0 ~ N(0, I)</code> to an action chunk <code>x_1</code> by integrating a deterministic Ordinary Differential Equation (ODE): <code>x_{k+1} = x_k + v_theta(x_k, t_k, cond) * dt</code>. Because that map from <code>x_0</code> to <code>x_1</code> is deterministic, computing the exact terminal log-probability <code>log p(x_1 | cond)</code> requires the instantaneous change-of-variables trace (the divergence of <code>v_theta</code> at every integration step)—which is prohibitively expensive in high-dimensional action chunks.</p>
-        <p>Recent flow-policy reinforcement learning literature has explored several workarounds around that bottleneck, with sobering empirical limits noted across benchmarks and talks (<a href="https://youtu.be/9UG4amweIjk?si=2vdNAm04KbUrEnJR">video discussion</a>):</p>
+        <h2>Why: deterministic flows hide their action probabilities</h2>
+        <p>How do you reward a robot policy for a lucky grasp if you cannot measure how likely that grasp was? Standard flow matching learns a velocity field <code>v_theta(x, t, cond)</code> that slides random noise <code>x_0 ~ N(0, I)</code> (a standard normal distribution) into an action chunk <code>x_1</code> along a deterministic Ordinary Differential Equation (ODE): <code>x_{k+1} = x_k + v_theta(x_k, t_k, cond) * dt</code>.</p>
+        <p>Why does that break reinforcement learning? Policy-gradient methods like Proximal Policy Optimization (PPO) and Group Relative Policy Optimization (GRPO) need the exact log-probability <code>log p(x_1 | cond)</code> of each sampled action so they know how much to nudge the weights.</p>
+        <p>On a deterministic ODE, computing <code>log p(x_1 | cond)</code> requires summing the Jacobian divergence (the trace of derivatives of <code>v_theta</code>) at every single integration step—far too slow and noisy in high-dimensional robot action chunks. Across benchmarks and talks (<a href="https://youtu.be/9UG4amweIjk?si=2vdNAm04KbUrEnJR">video discussion</a>), earlier flow-policy reinforcement learning workarounds hit real walls:</p>
         <ul>
-          <li><strong>ReFlow [10]</strong>: Zero to modest improvement at scale; unstable under multi-round policy iteration.</li>
+          <li><strong>ReFlow [10]</strong>: Zero to modest improvement at scale, and unstable under multi-round policy iteration.</li>
           <li><strong>Flow Policy Optimization (FPO) [2]</strong>: Worked on the simplest manipulation environments, but struggled on harder multi-step tasks.</li>
-          <li><strong>Flow-GRPO [5]</strong>: Worked on industrial manipulation tasks, but proved extremely sample-inefficient.</li>
-          <li><strong>Reinforce Adjoint Matching [3]</strong>: Behaved much like Flow-GRPO without delivering the sample-efficiency gains it advertises.</li>
-          <li><strong>OKAMI</strong>: Humanoid motion retargeting and vision-conditioned manipulation perspective motivating geometric pose awareness alongside action execution.</li>
+          <li><strong>Flow-GRPO [5]</strong>: Worked on industrial manipulation tasks, yet proved extremely sample-inefficient.</li>
+          <li><strong>Reinforce Adjoint Matching [3]</strong>: Behaved much like Flow-GRPO without delivering the sample-efficiency gains it advertised.</li>
+          <li><strong>OKAMI</strong>: Humanoid motion retargeting and vision-conditioned manipulation work highlighting why geometric pose awareness matters alongside action execution.</li>
         </ul>
       </section>
 
       <section id="what">
         <h2>What was built</h2>
         <ul>
-          <li><strong><code>SDEFlowSampler</code> &amp; <code>SDEFlowPolicy</code></strong> (<code>src/Halo_VLA/nn/heads/sde_flow_sampler.py</code>, <code>src/Halo_VLA/rl/policy/sde_flow_policy.py</code>): Converts deterministic Euler integration into a Markovian Stochastic Differential Equation (SDE) by injecting scheduled Gaussian noise at every integration step, yielding exact per-step Gaussian log-probabilities and normalized softmax weights across <code>N</code> parallel trajectories.</li>
-          <li><strong>Configurable world-model geometry + motion predictions</strong>: Added <strong>6-DoF relative camera ego-motion</strong> (<code>EgoMotionHead</code> → SE(3) transforms, resolving depth ambiguity under camera motion), <strong>2-D optical flow</strong> (<code>OpticalFlowLoss</code>), <strong>surface normals &amp; depth</strong>, and clean support for <strong>omitting RGB and normals</strong> (e.g. <code>targets: [depth, optical_flow]</code>).</li>
-          <li><strong><code>N</code>-trajectory × <code>N</code>-depth consistency (<code>MultiHypothesisDepthConsistency</code>)</strong>: Ranks and scores <code>N</code> candidate action trajectories paired with <code>N</code> stochastic depth rollouts and optional ego-motion even when RGB and normals are disabled.</li>
-          <li><strong>Lean trainer <code>bf16</code> &amp; <code>fp16</code> + Mac MPS default</strong>: Added <code>--precision auto|fp32|bf16|fp16</code> to <code>lean_trainer.py</code> and benchmarked all three on Apple M4 MPS—setting <code>auto</code> to select <code>bfloat16</code> on MPS and bf16-capable CUDA GPUs.</li>
-          <li><strong>Animated per-epoch pretraining &amp; depth world-model visualizations</strong>: <code>EpochVisualizer</code> renders animated multi-frame <code>quadrant.gif</code>, <code>rollout_model_view.gif</code>, and 2×2 <code>rollout_task.gif</code> every epoch during pretraining (visualizing depth world-model predictions via <code>depth_to_display</code> alongside RGB/future frames and horizon progressions).</li>
-          <li><strong>Self-contained configs &amp; direct RL without BC warm-start</strong>: Flattened all 69 YAMLs under <code>configs/</code> without <code>inherits:</code>, organized loose files into <code>robots/</code>, <code>droid/</code>, <code>smoke/</code>, and <code>examples/</code>, and set <code>bc_warm_start: false</code> as the default RL fine-tuning recipe.</li>
+          <li><strong><code>SDEFlowSampler</code> &amp; <code>SDEFlowPolicy</code></strong> (<code>src/Halo_VLA/nn/heads/sde_flow_sampler.py</code>, <code>src/Halo_VLA/rl/policy/sde_flow_policy.py</code>): Turns deterministic Euler integration into a Markovian Stochastic Differential Equation (SDE) by injecting scheduled Gaussian noise at every step, giving exact per-step Gaussian log-probabilities across <code>N</code> parallel trajectories.</li>
+          <li><strong>Configurable 3-D world-model targets</strong>: Adds 6-Degree-of-Freedom (6-DoF) relative camera ego-motion (<code>EgoMotionHead</code> predicting rigid 3-D Special Euclidean <code>SE(3)</code> transforms), dense 2-D optical flow (<code>OpticalFlowLoss</code>), surface normals, and depth—plus clean support for omitting Red-Green-Blue (RGB) colour and normals (<code>targets: [depth, optical_flow]</code>).</li>
+          <li><strong><code>N</code>-trajectory × <code>N</code>-depth consistency (<code>MultiHypothesisDepthConsistency</code>)</strong>: Scores and ranks <code>N</code> candidate action trajectories paired with <code>N</code> stochastic depth rollouts and optional ego-motion, even when RGB and normals are off.</li>
+          <li><strong>Mixed precision on Apple Silicon (<code>bf16</code> &amp; <code>fp16</code>)</strong>: Added <code>--precision auto|fp32|bf16|fp16</code> to <code>lean_trainer.py</code> and benchmarked 20-step overfitting on Apple M4 Metal Performance Shaders (MPS): <code>bf16</code> reached the lowest final loss (<code>3.8293 → 2.2878</code> at <code>497.4 ms/step</code>) and became the <code>auto</code> default; end-to-end <code>overfit.yaml</code> smoke training finished Epoch 1 in <code>4.4s</code> and Epoch 2 in <code>2.3s</code>, dropping average language loss from <code>9.4389</code> to <code>7.7353</code>.</li>
+          <li><strong>Animated per-epoch visuals &amp; flattened configs</strong>: <code>EpochVisualizer</code> writes animated <code>quadrant.gif</code>, <code>rollout_model_view.gif</code>, and 2×2 <code>rollout_task.gif</code> every epoch (rendering depth via <code>depth_to_display</code>); all 69 YAML configs under <code>configs/</code> are flattened without <code>inherits:</code> (organized into <code>robots/</code>, <code>droid/</code>, <code>smoke/</code>, <code>examples/</code>), with <code>bc_warm_start: false</code> as the default RL recipe.</li>
         </ul>
       </section>
 
       <section id="ode-to-sde">
-        <h2>Converting the Flow-Matching ODE into an SDE</h2>
-        <p>Instead of following a single deterministic curve from <code>x_0</code> to <code>x_1</code>, <code>SDEFlowSampler</code> discretizes the integration interval <code>t ∈ [0, 1]</code> into <code>K</code> steps (<code>dt = 1 / K</code>) and adds Gaussian diffusion noise scaled by a time schedule <code>sigma(t_k)</code> (<code>constant</code>, <code>cosine</code>, or <code>linear_decay</code>):</p>
+        <h2>From one rigid ODE curve to a branching SDE with exact probabilities</h2>
+        <p>Think of an ODE sampler like a train on a single fixed track: once you pick the starting noise <code>x_0</code>, every bend to the destination <code>x_1</code> is locked in. There is no simple ruler for how probable a detour was.</p>
+        <p>How do we put probability back into every step? Instead of following one deterministic line across <code>K</code> steps (<code>dt = 1 / K</code>), <code>SDEFlowSampler</code> nudges the state with small, scheduled Gaussian noise <code>sigma(t_k)</code>—choosing from a <code>constant</code>, <code>cosine</code>, or <code>linear_decay</code> schedule—at every tick of the clock:</p>
         <pre><code>mu_k   = x_k + v_theta(x_k, t_k, cond) * dt
 s_k    = max(sigma(t_k) * sqrt(dt), 1e-4)
 x_{k+1} = mu_k + s_k * eps_k,   eps_k ~ N(0, I)</code></pre>
-        <p>At each step <code>k</code>, the transition kernel <code>p_theta(x_{k+1} | x_k, cond)</code> is an isotropic Gaussian <code>N(mu_k, s_k^2 I)</code> with exact closed-form log-density and differential entropy. Saving the Markov chain <code>x_{0..K}</code> during rollout lets Clipped PPO / GRPO recompute differentiable transition log-probs across minibatches without divergence approximations, while injected noise <code>sigma(t_k)</code> natively explores multiple candidate manipulation trajectories in parallel.</p>
+        <p>Watch what this buys us immediately. Each individual jump <code>p_theta(x_{k+1} | x_k, cond)</code> is now a plain isotropic Gaussian <code>N(mu_k, s_k^2 I)</code> (a bell curve with identical variance in every direction), which has a one-line closed-form log-density and entropy.</p>
+        <p>By saving the intermediate chain <code>x_{0..K}</code> during rollouts, Clipped PPO and GRPO can replay the exact transition log-probabilities across minibatches with zero Jacobian-trace tricks. Even better, the injected noise <code>sigma(t_k)</code> naturally fans out a single observation into <code>N</code> distinct candidate robot trajectories that can be scored in parallel.</p>
         <figure>
           <svg viewBox="0 0 760 220" width="100%" role="img" aria-label="Deterministic ODE single curve vs Stochastic SDE branching N trajectories with Gaussian transition kernels">
             <rect width="760" height="220" rx="14" fill="#fff"/>
@@ -101,28 +103,30 @@ x_{k+1} = mu_k + s_k * eps_k,   eps_k ~ N(0, I)</code></pre>
               <text x="260" y="182" font-size="11" fill="#6b5c5f">N trajectories with p_theta</text>
             </g>
           </svg>
-          <figcaption><strong>ODE vs. SDE sampling:</strong> Adding isotropic Gaussian noise at every integration step branches a single starting noise draw into <code>N</code> candidate trajectories, each with an exact step-wise Gaussian density <code>N(mu_k, s_k^2 I)</code>.</figcaption>
+          <figcaption><strong>ODE vs. SDE sampling:</strong> Left: a deterministic ODE locks a starting noise draw onto one curve with no cheap action probability. Right: injecting isotropic Gaussian noise at every step branches into <code>N</code> candidate trajectories, each governed by an exact Gaussian transition kernel <code>N(mu_k, s_k^2 I)</code>.</figcaption>
         </figure>
       </section>
 
       <section id="world-targets">
-        <h2>Ego-Motion, Surface Normals, Optical Flow &amp; N-Depth Consistency</h2>
-        <p>Predicting depth alone is ambiguous whenever the camera moves—a shifting pixel depth could indicate object motion or camera motion. HALE-WAM now supports four configurable world-model signals (listed in any combination via <code>model.world_model.targets</code> and <code>ego_motion_enabled</code>):</p>
+        <h2>Why depth alone gets confused—and how N-depth consistency pairs with N actions</h2>
+        <p>Imagine watching a cup get closer in a camera image. Did the cup slide toward the robot, or did the robot's wrist camera move forward? Depth alone cannot tell those two apart whenever the camera itself is moving.</p>
+        <p>To break that ambiguity without forcing the network to reconstruct every pixel of RGB texture, HALE-WAM lets you toggle four geometry and motion targets in any combination through <code>model.world_model.targets</code> and <code>ego_motion_enabled</code>:</p>
         <ul>
-          <li><strong>Ego-motion &amp; camera pose (<code>EgoMotionHead</code>)</strong>: Predicts 6-DoF relative <code>SE(3)</code> pose <code>(Δt, Δω)</code> per predicted future frame.</li>
-          <li><strong>Surface normals &amp; local shape</strong>: Surface orientations critical for grasp contact and traversability, supervised with cosine + multi-scale gradient losses.</li>
-          <li><strong>Dense optical flow (<code>OpticalFlowLoss</code>)</strong>: 2-channel <code>(dx, dy)</code> motion prediction supervised by endpoint L1 + edge smoothness.</li>
-          <li><strong>Depth-only / flow-only mode (<code>[depth, optical_flow]</code>)</strong>: RGB and normals can be omitted completely via YAML (<code>configs/examples/sde_flow_depth_only.yaml</code>) when geometry and action trajectories are paired with <code>MultiHypothesisDepthConsistency</code> across <code>N</code> rollout candidates.</li>
+          <li><strong>Ego-motion &amp; camera pose (<code>EgoMotionHead</code>)</strong>: Predicts the camera's 6-DoF relative <code>SE(3)</code> rigid motion <code>(Δt, Δω)</code>—three translation axes and three rotation axes—for each future frame.</li>
+          <li><strong>Surface normals &amp; local shape</strong>: Captures which way every surface tilts, essential for grasp contact and collision avoidance, trained with cosine and multi-scale gradient losses.</li>
+          <li><strong>Dense optical flow (<code>OpticalFlowLoss</code>)</strong>: Predicts 2-channel <code>(dx, dy)</code> pixel motion vectors between frames, supervised by endpoint L1 distance and edge-aware smoothness.</li>
+          <li><strong>Geometry-only mode (<code>[depth, optical_flow]</code>)</strong>: Drops RGB and normals altogether via YAML (<code>configs/examples/sde_flow_depth_only.yaml</code>), pairing <code>N</code> candidate action trajectories with <code>N</code> stochastic depth rollouts inside <code>MultiHypothesisDepthConsistency</code>.</li>
         </ul>
         <figure>
           <img src="../../assets/hale_wam_depth_consistency.webp" alt="HALE-WAM Depth-Action Consistency animated architecture walkthrough" loading="lazy">
-          <figcaption><strong>Configurable geometry + FK consistency walkthrough:</strong> Green <code>SE(3)</code> FK warp feedback ties world-model depth predictions directly to action trajectories. Architecture walkthrough over MuJoCo ALOHA rollout (<code>configs/master/base.yaml</code>).</figcaption>
+          <figcaption><strong>Configurable geometry + Forward Kinematics (FK) consistency walkthrough:</strong> Green <code>SE(3)</code> FK warp feedback ties imagined depth futures directly to candidate action trajectories over a MuJoCo ALOHA rollout (<code>configs/master/base.yaml</code>).</figcaption>
         </figure>
       </section>
 
       <section id="mps-precision">
-        <h2>Lean Trainer Mixed Precision (`bf16` &amp; `fp16`) Verified on Mac MPS</h2>
-        <p>We benchmarked 20-step overfitting convergence across <code>fp32</code>, <code>bf16</code>, and <code>fp16</code> inside PyTorch 2.15 on Apple Silicon M4 MPS (synchronized timings, identical fixed initialization, <code>emb_dim=256</code>, 4 decoder + 4 DiT layers):</p>
+        <h2>Does mixed precision stay stable on a Mac laptop?</h2>
+        <p>Full 32-bit floating-point math (<code>fp32</code>) burns twice the memory and bandwidth of 16-bit math, yet naive half-precision (<code>fp16</code>) can overflow inside Large Language Model (LLM) attention logits or Root Mean Square Layer Normalization (RMSNorm). Brain float 16 (<code>bf16</code>) keeps the same wide exponent range as <code>fp32</code> while using 16-bit storage—matching our <code>LFM3-1.7B</code> bfloat16 backbone weights.</p>
+        <p>To verify this without guessing, we ran an identical 20-step overfitting benchmark across <code>fp32</code>, <code>bf16</code>, and <code>fp16</code> in PyTorch 2.15 on Apple Silicon M4 MPS (synchronized timings, identical fixed initialization, <code>emb_dim=256</code>, 4 decoder + 4 Diffusion Transformer (DiT) layers):</p>
         <table>
           <thead><tr><th scope="col">Precision</th><th scope="col">Finite</th><th scope="col">Speed (ms / step)</th><th scope="col">Loss Trajectory (20 steps)</th></tr></thead>
           <tbody>
@@ -131,7 +135,14 @@ x_{k+1} = mu_k + s_k * eps_k,   eps_k ~ N(0, I)</code></pre>
             <tr><th scope="row"><code>fp16</code></th><td>True</td><td>516.7 ms</td><td><code>3.8303 → 2.3111</code></td></tr>
           </tbody>
         </table>
-        <p>Both <code>bf16</code> and <code>fp16</code> converge cleanly on M4 MPS. We make <code>bf16</code> the <code>--precision auto</code> default on Apple Silicon (and bf16-capable CUDA GPUs) because it retains full float32 exponent range without GradScaler overflow on LLM softmax/RMSNorm logits and matches our <code>LFM3-1.7B</code> bfloat16 weights. End-to-end <code>lean_trainer</code> smoke training on <code>overfit.yaml</code> with <code>--precision auto</code> ran in <code>4.4s</code> (Epoch 1) and <code>2.3s</code> (Epoch 2), cutting average language loss from <code>9.4389</code> to <code>7.7353</code> while rendering all 3 per-epoch GIFs.</p>
+        <p>Every precision stayed finite, and <code>bf16</code> achieved the lowest 20-step loss (<code>2.2878</code> vs. <code>2.3045</code> for <code>fp32</code> and <code>2.3111</code> for <code>fp16</code>). That is why <code>--precision auto</code> now defaults to <code>bf16</code> on Apple Silicon MPS and bf16-capable CUDA GPUs without needing a GradScaler.</p>
+        <p>An end-to-end <code>lean_trainer.py</code> smoke run on <code>overfit.yaml</code> with <code>--precision auto</code> finished Epoch 1 in <code>4.4s</code> and Epoch 2 in <code>2.3s</code>, dropping average language loss from <code>9.4389</code> to <code>7.7353</code> while rendering all three per-epoch GIF diagnostics.</p>
+
+        <h3>Honest limits</h3>
+        <ul>
+          <li><strong>No multi-task closed-loop SDE RL benchmark yet:</strong> <code>SDEFlowSampler</code>, <code>SDEFlowPolicy</code>, and <code>MultiHypothesisDepthConsistency</code> are verified in code and smoke runs, while closed-loop manipulation success rates across long-horizon tasks remain to be measured against the literature baselines (ReFlow, FPO, Flow-GRPO).</li>
+          <li><strong>Short precision benchmark:</strong> The M4 MPS comparison measures 20-step overfitting stability and 2-epoch <code>overfit.yaml</code> smoke execution rather than multi-hour wall-clock throughput on large batches.</li>
+        </ul>
       </section>
 
       <section id="references">

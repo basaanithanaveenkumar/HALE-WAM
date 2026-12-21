@@ -53,8 +53,22 @@ def test_scripted_expert_solves_all_5_families() -> None:
         assert len(expert.targets) > 0
 
 
+def test_scripted_expert_solves_extreme_offsets() -> None:
+    tasks = SimTaskSuite.subset(10)
+    # Exact failing case from midtrain simulation BC generation (task_000_transfer, seed 44).
+    env0 = BimanualEnv(tasks[0].scene, EnvConfig())
+    expert0 = ScriptedExpert(env0, -0.01132303, lift_height=tasks[0].lift_height)
+    assert len(expert0.targets) > 0
+
+    for spec in tasks:
+        env = BimanualEnv(spec.scene, EnvConfig())
+        for offset in (-0.015, 0.0, 0.015):
+            expert = ScriptedExpert(env, offset, lift_height=spec.lift_height)
+            assert len(expert.targets) > 0
+
+
 def test_midtrain_configs_enable_50_task_mixture() -> None:
-    master_cfg = load_vla_config("configs/master/midtrain.yaml")
+    master_cfg = load_vla_config("configs/nimbus/midtrain.yaml")
     assert master_cfg.data.sim_task == "multi_task"
     assert 1 <= master_cfg.data.sim_num_tasks <= 100
 

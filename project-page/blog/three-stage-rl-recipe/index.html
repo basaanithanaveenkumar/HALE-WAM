@@ -28,7 +28,7 @@
   <div class="cover">
     <p class="kicker">Three-Stage Recipe · Pretrain → Midtrain (Depth + Consistency) → PPO / GRPO</p>
     <h1>From Egocentric Video to Clipped PPO &amp; GRPO: <em>The HALE-WAM Three-Stage Recipe</em></h1>
-    <p class="dek">Why HALE-WAM now uses a clean three-stage pipeline per model tier (<code>master</code>, <code>base</code>, <code>nano</code>, <code>n_omni</code>)—replacing SFT fine-tuning with direct VLM-rewarded PPO and GRPO from Stage 2 checkpoints, predicting 4.5 seconds at 2 fps (9 future frames), grounding MuJoCo mid-training in depth, normals, flow, and ego-motion, and keeping only the single best checkpoint per stage.</p>
+    <p class="dek">Why did default reinforcement learning wipe out a 100%-successful Behavior Cloning policy in two iterations—and how do you wire one Vision-Language-Action (VLA) trunk cleanly from human hand video through 3-D simulation to closed-loop Proximal Policy Optimization (PPO) and Group Relative Policy Optimization (GRPO)? Here is the three-stage recipe per model tier (<code>master</code>, <code>base</code>, <code>nano</code>, <code>n_omni</code>), three silent bugs caught in live runs, and verified MuJoCo rollouts lifting Carry-Bar success from 95.0% to 100.0%.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Engineering deep dive</span><span>16 min read</span></p>
   </div>
 
@@ -47,17 +47,19 @@
 
     <article class="prose">
       <h2 id="why">Why one loss function is not enough</h2>
-      <p>Every robot manipulation stack runs into the same asymmetry: vision-language pretraining data has no joint torques, while simulator trajectories with exact physics have almost no visual or linguistic diversity. Trying to optimize one joint objective across both sources forces either the world model to hallucinate physics it never saw or the action head to fit poorly aligned offline labels.</p>
+      <p>Can a single training loop turn internet hand videos into a robot that manipulates physical objects reliably? Every robotics stack hits the same mismatch: human video gives rich visual and language diversity with zero joint torques, while simulator physics gives exact geometry and contacts in a tiny set of rooms.</p>
+      <p>Trying to blend both into one objective forces the world model to hallucinate physics it never saw—or forces the action head to fit noisy offline labels. So HALE-WAM splits training into three isolated stages per model tier (<code>configs/{master,base,nano,n_omni}/</code>) over a single causal Transformer backbone (<code>HaloVLM</code> in <code>src/Halo_VLA/models/halo_vla/halo_vlm.py</code>).</p>
 
-      <p>HALE-WAM separates the full stack into three clean stages per model tier (<code>configs/{master,base,nano,n_omni}/</code>) over a single causal Transformer backbone (<code>HaloVLM</code> in <code>src/Halo_VLA/models/halo_vla/halo_vlm.py</code>):</p>
-      <ol>
-        <li><b>Stage 1 — Egocentric pretraining (<code>pretrain.yaml</code>):</b> Streams action-labeled human hand manipulation (<code>arete-robotics/egocentric-10k-actions-sample</code>) with instruction and hand-motion language supervision, <code>model.lifter.projector</code> over <code>TPVFormer</code>, 24-step flow-matching action chunks, and a <code>4.5 s @ 2 fps</code> (<code>9</code> future frames) MeanFlow DiT predictor. Saves the lowest-loss checkpoint (<code>keep_last: 1</code> → <code>halo_vla_best.pt</code>).</li>
-        <li><b>Stage 2 — 3D-Grounded simulation mid-training (<code>midtrain.yaml</code>):</b> Warm-starts weights via <code>init_from</code> from Stage 1 <code>halo_vla_best.pt</code>. Generates live MuJoCo ALOHA demonstrations (<code>dataset: simulation_bc</code>) complete with exact metric <code>depth</code>, edge-aware surface <code>normal</code>, dense <code>optical_flow</code>, 6-DoF camera <code>ego_motion</code>, phase-aware language captions, and <code>depth_action</code> geometric consistency across <code>9</code> future frames (<code>4.5 s @ 2 fps</code>).</li>
-        <li><b>Stage 3 — Post-training RL without SFT or BC warm-start (<code>ppo.yaml</code> &amp; <code>grpo.yaml</code>):</b> Replaces SFT fine-tuning completely. Closed-loop PPO and GRPO initialize directly from each tier's Stage 2 <code>halo_vla_best.pt</code> (via <code>trunk.vla_config</code>, <code>bc_warm_start: false</code>) inside MuJoCo with plug-and-play VLM reward judging (<code>LiquidAI/LFM3-VL-2B</code>).</li>
-      </ol>
+      <h3>What was built and measured</h3>
+      <ul>
+        <li><b>Stage 1 — Egocentric pretraining (<code>pretrain.yaml</code>):</b> Streams action-labeled human hand manipulation (<code>arete-robotics/egocentric-10k-actions-sample</code>) with <code>model.lifter.projector</code> over Tri-Perspective View (<code>TPVFormer</code>) lifting, 24-step flow-matching actions, and <code>4.5 s @ 2 fps</code> (<code>9</code> future frames) MeanFlow Diffusion Transformer (DiT) imagination, saving <code>halo_vla_best.pt</code> (<code>keep_last: 1</code>).</li>
+        <li><b>Stage 2 — 3-D simulation mid-training (<code>midtrain.yaml</code>):</b> Warm-starts via <code>init_from</code> from Stage 1 and generates live MuJoCo ALOHA demonstrations (<code>simulation_bc</code>) with metric <code>depth</code>, edge-aware surface <code>normal</code>, dense <code>optical_flow</code>, 6-Degree-of-Freedom (6-DoF) camera <code>ego_motion</code>, and <code>depth_action</code> geometric consistency across <code>9</code> future frames.</li>
+        <li><b>Stage 3 — Direct RL without Supervised Fine-Tuning (SFT) or Behavior Cloning (BC) warm-start (<code>ppo.yaml</code>, <code>grpo.yaml</code>):</b> Replaces SFT with closed-loop PPO and GRPO from Stage 2 <code>halo_vla_best.pt</code> (<code>bc_warm_start: false</code>) scored by a plug-and-play Vision-Language Model (VLM) judge (<code>LiquidAI/LFM3-VL-2B</code>).</li>
+        <li><b>Measured MuJoCo &amp; compute results:</b> Swapping SigLIP (<code>92.88M</code>) for <code>fastvit_t8</code> (<code>3.17M</code>) trims total size from <code>1,888.76M</code> to <code>1,798.80M</code> (<code>328.97M</code> trainable, <code>18.3%</code>); Carry-Bar PPO lifts 40-episode eval from <code>95.0% → 100.0%</code> (judge <code>0.9423 → 0.9548</code>); stabilized Bar-Lift PPO holds <code>100%</code> eval across 8 iterations after diagnosing a <code>100% → 0%</code> collapse.</li>
+      </ul>
 
       <h2 id="architecture">What flows through the trunk—and what it costs</h2>
-      <p>In <code>configs/master/base.yaml</code>, a video clip of shape <code>[B, T, 3, 224, 224]</code> is processed per frame through four components before reaching the action or world-model heads:</p>
+      <p>Follow one video clip of shape <code>[B, T, 3, 224, 224]</code> through <code>configs/master/base.yaml</code>. Every frame passes through a frozen 2-D vision tower, a trainable 3-D spatial lifter, and a Large Language Model (LLM) adapted with Low-Rank Adaptation (LoRA) before branching into action and world-model heads:</p>
       <pre><code>images [B, T, 3, 224, 224]
   └─▶ fastvit_t8 (frozen, 3.17M)           # 2D spatial patch features
         └─▶ tpvformer (trainable, 1.33M)    # 3D orthogonal XY, XZ, YZ tri-planes
@@ -66,36 +68,36 @@
                           ├─▶ flow_matching_action_decoder (3.21M, 24 ODE steps)
                           └─▶ meanflow_visual_predictor (43.04M DiT, 4 sample steps)</code></pre>
 
-      <p>Two architectural choices govern the compute envelope:</p>
+      <p>How does that parameter budget map to actual wall-clock latency?</p>
       <ul>
-        <li><b>Why <code>fastvit_t8</code> replaced <code>siglip-base-patch16-224</code> as default:</b> Swapping the frozen vision tower from SigLIP (<code>92.88M</code> params) to <code>fastvit_t8</code> (<code>3.17M</code> params) shrinks total model size from <code>1,888.76M</code> (<code>329.22M</code> trainable, <code>17.4%</code>) to <code>1,798.80M</code> (<code>328.97M</code> trainable, <code>18.3%</code>) while leaving the <code>TPVFormer</code> 3D lifter trainable (<code>1.33M</code>) to extract multi-view geometry. On a 2-step Stage 1 MPS smoke run (<code>egocentric</code>, batch=1, <code>fastvit_t8</code>), Epoch 1 finished cleanly with <code>Step 1 lang=5.1257 vis=2.1640</code> and <code>Step 2 lang=3.6079 vis=2.7528</code> (<code>avg total=24.0342</code>, <code>257.9s</code>).</li>
-        <li><b>Where inference wall-clock actually goes:</b> Running <code>hale-wam-profile --config configs/master/pretrain.yaml --inference-only</code> (SigLIP variant, batch size 1, Apple M4 MPS, excluding training-only <code>depth_action_consistency</code>) measured <code>1,349.68 ms</code> end-to-end (<code>2,634.611 GFLOPs</code> across <code>924</code> matmuls). Nearly all compute sits inside the LLM forward pass (<code>model.language: 974.12 ms</code>, <code>72%</code> of end-to-end time), whereas 3D spatial lifting takes <code>51.44 ms</code> (<code>3.8%</code>).</li>
+        <li><b>Why <code>fastvit_t8</code> replaced <code>siglip-base-patch16-224</code> as default:</b> Cutting the frozen vision encoder from <code>92.88M</code> to <code>3.17M</code> drops total parameters from <code>1,888.76M</code> (<code>329.22M</code> trainable, <code>17.4%</code>) to <code>1,798.80M</code> (<code>328.97M</code> trainable, <code>18.3%</code>) while keeping <code>TPVFormer</code> (<code>1.33M</code>) trainable. On a 2-step Stage 1 Apple Metal Performance Shaders (MPS) smoke run (<code>egocentric</code>, batch=1, <code>fastvit_t8</code>), Epoch 1 completed cleanly: <code>Step 1 lang=5.1257 vis=2.1640</code> and <code>Step 2 lang=3.6079 vis=2.7528</code> (<code>avg total=24.0342</code>, <code>257.9s</code>).</li>
+        <li><b>Where inference milliseconds actually go:</b> Profiling <code>hale-wam-profile --config configs/master/pretrain.yaml --inference-only</code> (SigLIP variant, batch size 1, Apple M4 MPS, excluding training-only <code>depth_action_consistency</code>) measured <code>1,349.68 ms</code> end-to-end (<code>2,634.611</code> Giga Floating-Point Operations (GFLOPs) across <code>924</code> matrix multiplications). The LLM forward pass takes <code>72%</code> of the budget (<code>model.language: 974.12 ms</code>), whereas 3-D lifting takes just <code>51.44 ms</code> (<code>3.8%</code>).</li>
       </ul>
 
       <figure class="fig wide">
         <img src="figures/parameter_and_latency_budget.webp" alt="HALE-WAM module-by-module parameter breakdown comparing FastViT-T8 vs SigLIP defaults and M4 MPS inference-only latency breakdown" loading="lazy">
-        <figcaption><b>Parameter and inference latency breakdown.</b> Left: FastViT-T8 (3.17M frozen) vs SigLIP (92.88M frozen) keeps <code>1,798.80M</code> total / <code>328.97M</code> trainable parameters (<code>18.3%</code>). Right: Measured M4 MPS <code>--inference-only --batch-size 1</code> profile (SigLIP variant): <code>model.language</code> dominates at <code>974.12 ms</code> out of <code>1,349.68 ms</code> end-to-end (<code>2,634.611 GFLOPs</code>), while <code>spatial_lifter</code> (<code>TPVFormer</code>) adds only <code>51.44 ms</code>.</figcaption>
+        <figcaption><b>Where parameters and milliseconds live.</b> Left: switching to FastViT-T8 (<code>3.17M</code> frozen) vs. SigLIP (<code>92.88M</code> frozen) holds total size at <code>1,798.80M</code> with <code>328.97M</code> trainable parameters (<code>18.3%</code>). Right: measured M4 MPS <code>--inference-only --batch-size 1</code> latency (SigLIP variant): <code>model.language</code> consumes <code>974.12 ms</code> of <code>1,349.68 ms</code> total (<code>2,634.611 GFLOPs</code>), while <code>spatial_lifter</code> (<code>TPVFormer</code>) takes <code>51.44 ms</code>.</figcaption>
       </figure>
 
       <h2 id="bugs">Three silent bugs that only end-to-end runs exposed</h2>
-      <p>Unit tests on individual modules passed cleanly while full training and RL runs hit three structural bugs. Each one taught a concrete lesson about how multimodal VLA pipelines fail in practice.</p>
+      <p>Unit tests passed on every module in isolation—yet full runs immediately broke in three places. Each failure revealed a subtle boundary bug in multimodal VLA pipelines.</p>
 
       <h3>Bug 1: <code>PromptEncoder</code> truncated <code>&lt;halo_action&gt;</code> at 128 tokens</h3>
-      <p><b>Symptom:</b> When expanding <code>TaskConfig.instruction</code> from terse tags to full natural-language ALOHA instructions, <code>HaleTrunk</code> crashed with <code>NoneType</code> subscripting because <code>in_ids</code> for the action token query resolved to <code>0</code>.</p>
-      <p><b>Root cause:</b> <code>PromptEncoder</code> in <code>src/Halo_VLA/rl/policy/prompt_encoder.py</code> defaulted to <code>max_seq_len=128</code>. Adding chat template tokens, multi-camera <code>&lt;image&gt;</code> placeholders, <code>&lt;state&gt;</code>, <code>Task: ...</code>, and <code>Executing: ...</code> exceeded 128 tokens and sliced off <code>&lt;halo_action&gt;</code> at the tail of the prompt—leaving no hidden state for the action head to read.</p>
-      <p><b>Fix:</b> Raised <code>max_seq_len=512</code> and added an explicit assertion verifying <code>&lt;halo_action&gt;</code> exists in the tokenized sequence before trunk forward passes (covered by <code>tests/ai_generated/rl/vlm_ppo/test_trunk_and_plots.py</code>).</p>
+      <p><b>Symptom:</b> Switching <code>TaskConfig.instruction</code> from short tags to full natural-language ALOHA sentences crashed <code>HaleTrunk</code> with a <code>NoneType</code> subscript error because <code>in_ids</code> for the action query came back empty (<code>0</code>).</p>
+      <p><b>Why it happened:</b> <code>PromptEncoder</code> (<code>src/Halo_VLA/rl/policy/prompt_encoder.py</code>) capped sequences at <code>max_seq_len=128</code>. Once chat templates, multi-camera <code>&lt;image&gt;</code> tokens, <code>&lt;state&gt;</code>, <code>Task: ...</code>, and <code>Executing: ...</code> filled the front, the tokenizer silently sliced <code>&lt;halo_action&gt;</code> off the end.</p>
+      <p><b>Fix:</b> Raised <code>max_seq_len=512</code> and added a pre-forward assertion verifying <code>&lt;halo_action&gt;</code> is present (tested in <code>tests/ai_generated/rl/vlm_ppo/test_trunk_and_plots.py</code>).</p>
 
       <h3>Bug 2: Mean-pooling destroyed spatiotemporal structure before the DiT</h3>
-      <p><b>Symptom:</b> Future frames generated by MeanFlow DiT lost motion direction across multi-frame clips even when individual 2D encoders produced clean patch maps.</p>
-      <p><b>Root cause:</b> Inside <code>HaloVLM.forward</code> and <code>encode_visual_context_from_past_vit</code>, past frame patch embeddings <code>[B, N_img, P, D]</code> were averaged over patches (<code>mean(dim=2)</code>) and pooled by <code>pool_past_frame_embeddings_for_visual_dit</code> down to a single vector <code>[B, D]</code>. Flattening space and time to one vector discarded which arm was on the left vs right and which frame came first.</p>
-      <p><b>Fix:</b> Replaced the pooled context with <code>spatiotemporal_frame_context_for_visual_dit</code>, preserving the full token tensor <code>[B, N_img * P, D]</code> stamped with a sinusoidal temporal embedding (<code>_frame_pos_embedding</code> over frame index <code>t = 0..N-1</code>), alongside <code>_mean_lifting_metrics</code> so multi-frame runs report mean rank and entropy across frames without discarding tokens.</p>
+      <p><b>Symptom:</b> Even when 2-D encoders produced crisp patch maps, future frames imagined by MeanFlow DiT lost motion direction across multi-frame clips.</p>
+      <p><b>Why it happened:</b> Inside <code>HaloVLM.forward</code> and <code>encode_visual_context_from_past_vit</code>, past patch tokens <code>[B, N_img, P, D]</code> were averaged over patches (<code>mean(dim=2)</code>) and collapsed by <code>pool_past_frame_embeddings_for_visual_dit</code> into one vector <code>[B, D]</code>—erasing which arm was left vs. right and which frame came first.</p>
+      <p><b>Fix:</b> Replaced the single vector with <code>spatiotemporal_frame_context_for_visual_dit</code>, preserving the full <code>[B, N_img * P, D]</code> tensor stamped with sinusoidal frame indices (<code>_frame_pos_embedding</code> for <code>t = 0..N-1</code>), alongside <code>_mean_lifting_metrics</code> for clean per-frame rank and entropy logging.</p>
 
-      <h3>Bug 3: MPS SVD crashes on large tri-plane feature matrices</h3>
-      <p><b>Symptom:</b> Every training step on Apple Silicon logged <code>UserWarning: linalg.svd: matrix too large to stage in MPS threadgroup memory (737280 &gt; 32768 bytes); falling back to CPU</code> inside <code>src/Halo_VLA/nn/lifting/lifting_metrics.py</code>.</p>
-      <p><b>Fix:</b> Because singular-value rank and spectral entropy are strictly detached TensorBoard diagnostics (no gradients flow through <code>torch.linalg.svdvals</code>), moving only the centered tensor to CPU prior to SVD on <code>mps</code> eliminates the runtime fallback warning while keeping forward/backward lifting tensors on device.</p>
+      <h3>Bug 3: MPS Singular Value Decomposition (SVD) fallback warnings on large tri-planes</h3>
+      <p><b>Symptom:</b> Every Apple Silicon step threw <code>UserWarning: linalg.svd: matrix too large to stage in MPS threadgroup memory (737280 &gt; 32768 bytes); falling back to CPU</code> inside <code>src/Halo_VLA/nn/lifting/lifting_metrics.py</code>.</p>
+      <p><b>Fix:</b> Because singular-value rank and spectral entropy are strictly detached TensorBoard diagnostics (no gradients flow through <code>torch.linalg.svdvals</code>), moving only the centered diagnostic tensor to Central Processing Unit (CPU) before SVD on <code>mps</code> silences the warning while keeping all training tensors on GPU.</p>
 
       <h2 id="stages">The three-stage recipe in one table</h2>
-      <p>All YAML files are standalone self-contained configs under <code>configs/{master,base,nano,n_omni}/</code> with <code>data.language_dream.enabled: false</code> (text instructions and step plans still train LLM cross-entropy on every robot/egocentric dataset), <code>keep_last: 1</code> best checkpoint retention (<code>halo_vla_best.pt</code>), <code>num_predict_frames: 9</code> (<code>4.5 s @ 2 fps</code> with <code>frame_stride=5</code>), and <code>model.lifter.projector</code> configuring the tri-plane bridge.</p>
+      <p>Every YAML file is self-contained under <code>configs/{master,base,nano,n_omni}/</code> with <code>data.language_dream.enabled: false</code> (language Cross-Entropy (CE) still trains on instructions and step plans), <code>keep_last: 1</code> (<code>halo_vla_best.pt</code>), <code>num_predict_frames: 9</code> (<code>4.5 s @ 2 fps</code>, <code>frame_stride=5</code>), and <code>model.lifter.projector</code> configuring the tri-plane bridge.</p>
 
       <table>
         <thead>
@@ -134,45 +136,46 @@
       </table>
 
       <h2 id="rollouts">BC vs PPO rollouts in MuJoCo: four-quadrant proof</h2>
-      <p>Numbers in a JSON summary do not show whether a policy reaches cleanly around a bar or drags across the table. Across every RL run and CLI, HALE-WAM now renders three diagnostics by default: <code>rollout_task.gif</code> (a synced 2×2 four-quadrant layout comparing <b>Upper 2 = Behavior Cloning</b> directly against <b>Bottom 2 = After RL PPO</b> from overhead + front cameras), <code>quadrant.gif</code> (4-panel telemetry comparing camera view, action deltas, and judge score curves), and <code>rollout_model_view.gif</code> (3D MuJoCo end-effector path view).</p>
+      <p>A scalar success rate hides whether a robot glides cleanly around a bar or scrapes across the table. Every RL run now renders three animated diagnostics by default: <code>rollout_task.gif</code> (a synced 2×2 grid putting <b>Upper 2 = Behavior Cloning</b> directly above <b>Bottom 2 = After RL PPO</b> from overhead and front cameras), <code>quadrant.gif</code> (telemetry curves), and <code>rollout_model_view.gif</code> (3-D end-effector path).</p>
 
       <h3>Task 1: Bimanual Carry-Bar (ALOHA Dual-Arm Transfer)</h3>
-      <p>Starting from <code>300</code> scripted demonstrations in <code>outputs/bimanual/demos.npz</code>, 100 epochs of Behavior Cloning produced <code>bc.pt</code> at <b><code>95.0%</code> success over 40 evaluation episodes</b> (reaching success at step <code>118</code>). Sixty iterations of clipped PPO (<code>32</code> rollout episodes per iteration) lifted evaluation performance to <b><code>100.0%</code> success over 40 evaluation episodes</b> (<code>118</code> steps; single-seed benchmark in <code>outputs/bimanual/results.json</code>: judge score <code>0.9423 → 0.9548</code>, max bar lift <code>9.8 cm → 8.7 cm</code>).</p>
+      <p>From <code>300</code> scripted demonstrations in <code>outputs/bimanual/demos.npz</code>, 100 epochs of Behavior Cloning produced <code>bc.pt</code> at <b><code>95.0%</code> evaluation success across 40 episodes</b> (<code>118</code> steps). Sixty iterations of clipped PPO (<code>32</code> rollout episodes per iteration) lifted evaluation success to <b><code>100.0%</code> over 40 episodes</b> (<code>118</code> steps; single-seed benchmark in <code>outputs/bimanual/results.json</code>: judge score <code>0.9423 → 0.9548</code>, max bar lift <code>9.8 cm → 8.7 cm</code>).</p>
 
       <figure class="fig wide">
         <img src="figures/bimanual_rollout_task.gif" alt="4-quadrant rollout animation of ALOHA Carry-Bar comparing Behavior Cloning in top 2 quadrants vs After RL PPO in bottom 2 quadrants" loading="lazy">
-        <figcaption><b>Carry-Bar 4-quadrant comparison (<code>rollout_task.gif</code>, 31 frames).</b> <b>Upper 2 quadrants:</b> Behavior Cloning baseline (<code>bc.pt</code>, <code>95.0%</code> eval over 40 eps). <b>Bottom 2 quadrants:</b> After 60 iterations of clipped PPO (<code>rl.pt</code>, <code>100.0%</code> eval over 40 eps; judge score <code>0.9548</code>). Synchronized timeline lets us inspect grasp approach, coordinated lift, and blue-stand placement side-by-side.</figcaption>
+        <figcaption><b>Carry-Bar 4-quadrant comparison (<code>rollout_task.gif</code>, 31 frames).</b> Upper 2 quadrants show Behavior Cloning (<code>bc.pt</code>, <code>95.0%</code> over 40 eps); bottom 2 show After 60 iterations of clipped PPO (<code>rl.pt</code>, <code>100.0%</code> over 40 eps; judge score <code>0.9548</code>) under synced overhead and front views.</figcaption>
       </figure>
 
       <figure class="fig wide">
         <img src="figures/bimanual_quadrant.gif" alt="4-quadrant telemetry plot showing Carry-Bar BC vs RL PPO camera frame, trajectory score, and lift height" loading="lazy">
-        <figcaption><b>Carry-Bar telemetry quadrant (<code>quadrant.gif</code>).</b> Tracks step-by-step lift height and episode score across BC vs RL PPO trajectories under identical MuJoCo seeds.</figcaption>
+        <figcaption><b>Carry-Bar telemetry quadrant (<code>quadrant.gif</code>).</b> Plots step-by-step lift height and episode judge score comparing BC and RL PPO under matching MuJoCo seeds.</figcaption>
       </figure>
 
       <figure class="fig wide">
         <img src="figures/bimanual_model_view.gif" alt="3D MuJoCo workspace view showing dual-arm trajectory during ALOHA Carry-Bar" loading="lazy">
-        <figcaption><b>3D MuJoCo end-effector model view (<code>rollout_model_view.gif</code>).</b> Offscreen perspective rendering showing symmetric bimanual wrist trajectories over the wooden table.</figcaption>
+        <figcaption><b>3-D MuJoCo end-effector model view (<code>rollout_model_view.gif</code>).</b> Offscreen perspective view tracing both wrists carrying the bar over the table.</figcaption>
       </figure>
 
       <h3>Task 2: ALOHA Bar-Lift with <code>HaleTrunk</code> + <code>SimHeightJudge</code></h3>
-      <p>To test RL directly on top of the full VLA trunk (<code>HaleTrunk</code> with LoRA-adapted LFM3 + action MLP policy head) before relying on a noisy zero-shot VLM reward, we evaluated <code>configs/rl/vlm_ppo_sim_height_small.yaml</code>. Here <code>SimHeightJudge</code> scores physical bar elevation with <code>Spearman ρ = 0.984</code> and <code>AUC = 1.0</code>. Once stabilized, clipped PPO preserved the <code>100%</code> BC solve rate while holding rollout exploration between <code>50%</code> and <code>100%</code> across all 8 iterations.</p>
+      <p>Before trusting a noisy zero-shot VLM reward on the full VLA trunk (<code>HaleTrunk</code> with LoRA-adapted LFM3 and a Multi-Layer Perceptron (MLP) action head), we tested <code>configs/rl/vlm_ppo_sim_height_small.yaml</code>. Here <code>SimHeightJudge</code> scores true physical bar height with rank correlation <code>Spearman ρ = 0.984</code> and Area Under the Curve (<code>AUC</code>) <code>= 1.0</code>—and once stabilized, clipped PPO preserved the <code>100%</code> BC solve rate while keeping rollout exploration between <code>50%</code> and <code>100%</code> over all 8 iterations.</p>
 
       <figure class="fig wide">
         <img src="figures/barlift_rollout_task.gif" alt="4-quadrant rollout animation of ALOHA Bar-Lift comparing Behavior Cloning upper 2 quadrants vs After RL PPO bottom 2 quadrants" loading="lazy">
-        <figcaption><b>Bar-Lift 4-quadrant comparison (<code>rollout_task.gif</code>, 28 frames).</b> <b>Upper 2:</b> <code>HaleTrunk</code> BC policy (<code>100%</code> eval, <code>12.9 cm</code> lift). <b>Bottom 2:</b> After stabilized PPO (<code>100%</code> eval, <code>11.2 cm</code> lift; zero collapse across 8 iterations).</figcaption>
+        <figcaption><b>Bar-Lift 4-quadrant comparison (<code>rollout_task.gif</code>, 28 frames).</b> Upper 2: <code>HaleTrunk</code> BC baseline (<code>100%</code> eval, <code>12.9 cm</code> lift). Bottom 2: After stabilized PPO (<code>100%</code> eval, <code>11.2 cm</code> lift; zero collapse across all 8 iterations).</figcaption>
       </figure>
 
       <figure class="fig wide">
         <img src="figures/barlift_quadrant.gif" alt="ALOHA Bar-Lift 4-quadrant telemetry comparing BC and RL PPO judge scores and lift height" loading="lazy">
-        <figcaption><b>Bar-Lift telemetry quadrant (<code>quadrant.gif</code>).</b> <code>SimHeightJudge</code> gives a monotone physical signal (<code>Spearman ρ = 0.984</code>, <code>AUC = 1.0</code>), allowing <code>HaleTrunk</code> PPO updates to stay centered on true bar elevation.</figcaption>
+        <figcaption><b>Bar-Lift telemetry quadrant (<code>quadrant.gif</code>).</b> <code>SimHeightJudge</code> provides a clean monotone signal (<code>Spearman ρ = 0.984</code>, <code>AUC = 1.0</code>), keeping <code>HaleTrunk</code> PPO updates locked onto physical lift height.</figcaption>
       </figure>
 
       <h2 id="ablations">Why PPO collapsed before it worked</h2>
-      <p>Getting PPO to keep a working BC policy healthy—let alone improve it—required diagnosing two separate failure modes recorded in <code>outputs/vlm_ppo_sim_height_small/fidelity.json</code> and <code>results.json</code>. Left unadjusted, standard VLM-PPO defaults destroyed a <code>100%</code> BC checkpoint in two iterations.</p>
+      <p>Watch what happened on our very first run of <code>HaleTrunk</code> PPO: standard VLM-PPO defaults destroyed a <code>100%</code>-working Behavior Cloning checkpoint in just two iterations (<code>outputs/vlm_ppo_sim_height_small/fidelity.json</code> and <code>results.json</code>).</p>
+      <p>Why did a clean reward destroy a working policy so fast? Two separate mechanisms—reward inversion and hyperparameter shock—came to light in the ablations below.</p>
 
       <figure class="fig wide">
         <img src="figures/ppo_stability_ablation.webp" alt="PPO stability ablation showing iteration-by-iteration success rate collapse vs stabilized recipe and reward judge rank correlation" loading="lazy">
-        <figcaption><b>Measured RL stability ablation (ALOHA Bar-Lift with <code>HaleTrunk</code>).</b> <b>Left:</b> Inheriting VLM-PPO hyperparameters (<code>baseline_score=0.40</code>, <code>lr=3e-5</code>, <code>target_kl=0.025</code>, <code>critic_warmup=2</code>) caused rollout success to collapse from <code>25% → 0%</code> and wiped out evaluation from <code>100% → 0%</code> (<code>critic_loss=13.5</code>). Fixing baseline offset, LR, KL ceiling, critic warmup, and action std kept rollout exploration at <code>50–100%</code> and evaluation at <code>100%</code>. <b>Right:</b> Reward signal fidelity determines whether RL improves or breaks the policy: zero-shot <code>LFM3-VL-2B</code> correlated negatively with lift height (<code>ρ = −0.280</code>, <code>AUC = 0.195</code>).</figcaption>
+        <figcaption><b>Measured RL stability ablation (ALOHA Bar-Lift with <code>HaleTrunk</code>).</b> Left: default VLM-PPO hyperparameters (<code>baseline_score=0.40</code>, <code>lr=3e-5</code>, <code>target_kl=0.025</code>, <code>critic_warmup=2</code>) collapsed rollout success <code>25% → 0%</code> and evaluation <code>100% → 0%</code> (<code>critic_loss=13.5</code>); stabilizing baseline, learning rate (LR), Kullback-Leibler (KL) ceiling, critic warmup, and noise std held rollout exploration at <code>50–100%</code> and eval at <code>100%</code>. Right: zero-shot <code>LFM3-VL-2B</code> correlated negatively with true lift height (<code>ρ = −0.280</code>, <code>AUC = 0.195</code>).</figcaption>
       </figure>
 
       <table>
@@ -215,10 +218,11 @@
         </tbody>
       </table>
 
-      <p>The lesson is mechanical, not mysterious: if your BC policy already succeeds at <code>95–100%</code> on narrow contact tasks, subtracting an arbitrary <code>baseline_score = 0.40</code> makes early moderate-height rollouts look worse than zero, while an under-trained critic (<code>critic_warmup = 2</code>, <code>critic_loss = 13.5</code>) injects huge advantage variance into <code>lr = 3e-5</code> actor updates. Lowering actor LR by <code>6×</code> (<code>5e-6</code>), capping per-update KL at <code>0.012</code>, warming the critic for 5 iterations before touching the actor, and starting exploration noise at <code>initial_std = 0.05</code> turned immediate policy collapse into steady exploration.</p>
+      <p>Once you read the numbers, the collapse makes complete mechanical sense. When BC already succeeds <code>95–100%</code> of the time, subtracting an arbitrary <code>baseline_score = 0.40</code> penalizes moderate-height rollouts as negative advantages—while an uncalibrated critic (<code>critic_warmup = 2</code>, <code>critic_loss = 13.5</code>) injects massive variance into <code>lr = 3e-5</code> actor updates.</p>
+      <p>Cutting actor learning rate <code>6×</code> (to <code>5e-6</code>), tightening the per-update KL ceiling to <code>0.012</code>, warming the critic for 5 full iterations before moving the actor, and starting exploration noise at <code>initial_std = 0.05</code> turned immediate collapse into steady exploration.</p>
 
       <h2 id="reproduce">Reproduce, inspect checkpoints &amp; open gaps</h2>
-      <p>All three stage configurations per tier (<code>master</code>, <code>base</code>, <code>nano</code>, <code>n_omni</code>) are wired into <code>Makefile</code> targets and resolve directly from <code>configs/&lt;tier&gt;/</code>. Multi-stage weights and configs are also published at <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer">huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer</a>.</p>
+      <p>All three stage configs per tier (<code>master</code>, <code>base</code>, <code>nano</code>, <code>n_omni</code>) wire straight into <code>Makefile</code> targets, with multi-stage weights and YAMLs published at <a href="https://huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer">huggingface.co/naveenkumarbasaanitha/hale-wam-tpvformer</a>.</p>
 
       <pre><code># 1. Inspect resolved YAML + run 3-stage pipeline (Pretrain -> Midtrain w/ Depth+Consistency -> PPO)
 make trace CONFIG=configs/nano/midtrain.yaml
@@ -239,12 +243,12 @@ uv run --no-sync hale-wam-bimanual --config configs/rl/bimanual.yaml all
 # 5. Verify codebase tests (observed: 265 passed, 15 slow skipped)
 make test</code></pre>
 
-      <h3>What remains unfinished</h3>
-      <p>Treating this as a finished solved stack would hide three genuine engineering gaps observed directly in these runs:</p>
+      <h3>Honest limits: what remains unfinished</h3>
+      <p>Calling this stack finished would gloss over three real gaps measured directly in these runs:</p>
       <ul>
-        <li><b>Zero-shot VLM rewards are not yet reliable judges:</b> Even with calibrated digit extraction, zero-shot <code>LFM3-VL-2B</code> had inverted correlation (<code>ρ = −0.280</code>) on bar height. Replacing the simulator proxy judge with a visual VLM requires either goal-frame contrast / fine-tuned reward pairs or explicit pairwise preference training—covered next in the fidelity probe roadmap.</li>
-        <li><b>Single-episode &amp; multi-seed RL headroom:</b> On Carry-Bar, PPO raised 40-episode success from <code>95.0%</code> to <code>100.0%</code>, whereas on ALOHA Bar-Lift BC already began at <code>100%</code> single-seed eval (<code>12.9 cm</code> vs <code>11.2 cm</code> after RL). Meaningful RL uplift benchmarks need harder randomized initial poses where BC falls below <code>60%</code>.</li>
-        <li><b>Edge control-loop latency:</b> Measured inference-only latency on Apple M4 MPS with SigLIP + <code>LFM3-1.7B</code> + 4-step DiT is <code>1,349.68 ms</code>—roughly <code>0.74 Hz</code>, far below <code>10–50 Hz</code> closed-loop bimanual control. Quantization, action chunk reuse across steps, and smaller vision/LLM pairings remain necessary before physical deployment.</li>
+        <li><b>Zero-shot VLM rewards still invert:</b> Even with calibrated digit extraction, zero-shot <code>LFM3-VL-2B</code> correlated negatively with bar height (<code>ρ = −0.280</code>). Replacing the simulator proxy judge with a real VLM requires goal-frame contrast or pairwise preference tuning.</li>
+        <li><b>Single-seed and ceiling headroom:</b> On Carry-Bar, PPO lifted 40-episode success from <code>95.0% → 100.0%</code>, whereas on Bar-Lift BC started at <code>100%</code> single-seed eval (<code>12.9 cm</code> vs. <code>11.2 cm</code> after RL). Meaningful RL uplift benchmarks need harder randomized initial poses where BC drops below <code>60%</code>.</li>
+        <li><b>Control-loop latency:</b> Inference-only latency on Apple M4 MPS with SigLIP + <code>LFM3-1.7B</code> + 4-step DiT sits at <code>1,349.68 ms</code> (~<code>0.74 Hz</code>), far below <code>10–50 Hz</code> closed-loop bimanual control—requiring quantization, chunk reuse across steps, and smaller vision/LLM pairs before physical hardware deployment.</li>
       </ul>
     </article>
   </div>

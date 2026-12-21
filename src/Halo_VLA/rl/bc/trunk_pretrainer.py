@@ -48,5 +48,5 @@ class TrunkPretrainer:
             logger.info("BC epoch {:2d}/{}  action mse {:.5f}", epoch + 1, cfg.epochs, error)
 
         trunk.eval().requires_grad_(False)
-        actor.to("cpu").eval()
+        actor.eval()
         return error

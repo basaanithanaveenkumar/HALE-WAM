@@ -29,12 +29,7 @@
   <div class="cover">
     <p class="kicker">Blog · December 2026 · for anyone new to deep learning</p>
     <h1>PPO with a <em>vision-language model</em> reward</h1>
-    <p class="dek">A hand‑shaped reward is easy to debug but brittle — every new task needs new code,
-    new thresholds, and a new weighting scheme.  A vision-language model offers a zero‑code
-    alternative: ask a natural‑language question and use the model's yes/no probability as the
-    policy's reward signal.  But does the model's verdict track real task progress?  We probe
-    one ALOHA lifting episode and compare the model's P("Yes") against the simulator's ground‑truth
-    bar height.</p>
+    <p class="dek">Can you replace brittle hand-coded robot rewards with a plain English question? A vision-language model lets you ask "Is the bar lifted off the table?" and feed its yes-probability straight into reinforcement learning—no threshold tuning required. We probed real ALOHA episodes against simulator ground truth: two camera-and-question pairs tracked bar height cleanly (AUC 0.812 and 0.874), while one obvious phrasing went completely flat (AUC 0.523).</p>
   </div>
 
   <div class="layout">
@@ -52,48 +47,29 @@
 
     <article>
       <h2 id="why">Why</h2>
-      <p>The hand‑shaped reward in HALE-WAM has six stages: <code>reach</code>, <code>goal</code>,
-      <code>lift</code>, <code>lift_cap</code>, <code>success</code>, <code>control</code>.  It is legible and
-      easy to debug, but it is brittle: a new task means new code, new thresholds, and a new
-      weighting formula.  Every addition to the reward function is a new place where the
-      learning signal can go wrong — and every removal is a risk of losing task‑specific
-      information.</p>
-      <p>A vision-language model (VLM) offers a compelling alternative.  You ask a natural‑language
-      question such as *"Is the bar lifted off the table?"* and the model returns a probability
-      that can be used directly as the policy's reward.  No new code, no new thresholds — just
-      a prompt and an image.  The question we address is whether this convenience comes at the
-      cost of fidelity: does the model's yes/no verdict actually track real task progress, or is
-      it a misleading signal that wastes the policy's learning budget?</p>
+      <p>Why is writing robot rewards by hand so exhausting? HALE-WAM's hand-shaped simulator reward has six separate stages: <code>reach</code>, <code>goal</code>, <code>lift</code>, <code>lift_cap</code>, <code>success</code>, and <code>control</code>. Every new manipulation task demands fresh geometry code, hand-tuned distance thresholds, and careful weight balancing.</p>
+      <p>A Vision-Language Model (VLM)—a network that reads camera images alongside natural-language questions—promises a zero-code shortcut. Ask <em>"Is the bar lifted off the table?"</em> and turn the model's yes probability <code>P("Yes")</code> directly into the reward signal for Proximal Policy Optimization (PPO), a reinforcement-learning algorithm that improves a policy through trial and error while clipping updates for stability.</p>
+      <p>But convenience means nothing if the judge is wrong. Does a VLM's yes/no probability actually rise as the robot succeeds, or can one poorly phrased question flatten the reward and stall learning?</p>
 
       <h2 id="what">What</h2>
       <ul>
-        <li>A plug-and-play VLM reward pipeline (<code>src/Halo_VLA/rl/vlm_ppo/</code>, <code>hale-wam-vlm-ppo</code>) with swappable registries: <code>VLM_MODELS</code> (defaulting to <b><code>LiquidAI/LFM3-VL-2B</code></b>, alongside <code>qwen3-vl-2b</code>, <code>qwen2.5-vl-3b</code>, and <code>smolvlm2-500m</code>) and <code>REWARD_JUDGES</code> (<code>vlm_rating</code>, <code>vlm_yes_no</code>, <code>sim_height</code>).</li>
-        <li>A standalone probe script (<code>examples/vlm_reward_probe.py</code>) that scores every frame of an ALOHA episode and compares P("Yes") against the simulator's ground-truth bar height using AUC and Spearman ρ.</li>
-        <li>Step-by-step PPO training on a frozen HALE-WAM trunk (<code>pretrain → probe → train → visualize</code>), verified end-to-end with <code>LiquidAI/LFM3-VL-2B</code> on Apple MPS.</li>
+        <li><b>Plug-and-play VLM reward pipeline:</b> Built <code>src/Halo_VLA/rl/vlm_ppo/</code> (<code>hale-wam-vlm-ppo</code>) with swappable registries: <code>VLM_MODELS</code> (defaulting to <b><code>LiquidAI/LFM3-VL-2B</code></b>, alongside <code>qwen3-vl-2b</code>, <code>qwen2.5-vl-3b</code>, and <code>smolvlm2-500m</code>) and <code>REWARD_JUDGES</code> (<code>vlm_rating</code>, <code>vlm_yes_no</code>, <code>sim_height</code>).</li>
+        <li><b>Frame-by-frame fidelity probe:</b> Added <code>examples/vlm_reward_probe.py</code> to score every frame of a bimanual ALOHA (A Low-cost Open-source Hardware System for Bimanual Teleoperation) lifting episode and compare <code>P("Yes")</code> against true simulator bar height using Area Under the Receiver Operating Characteristic Curve (AUC) and Spearman rank correlation (<code>ρ</code>).</li>
+        <li><b>Measured signal vs failure mode:</b> On Episode 74, a wrist-camera gripper prompt hits <b>AUC 0.812</b> (<code>ρ = 0.461</code>) and an exterior lifted prompt hits <b>AUC 0.874</b> (<code>ρ = 0.528</code>), whereas an exterior holding prompt on Episode 0 collapses to <b>AUC 0.523</b> (<code>ρ = −0.262</code>).</li>
+        <li><b>End-to-end PPO check:</b> Verified <code>pretrain → probe → train → visualize</code> on a frozen HALE-WAM trunk with <code>LiquidAI/LFM3-VL-2B</code> on Apple Metal Performance Shaders (MPS) at ≈30 ms per Graphics Processing Unit (GPU) reward check (≈33 checks/s).</li>
       </ul>
 
       <h2 id="probe">The probe: yes / no vs. simulator height</h2>
-      <p>The probe reuses one episode from the published HF dataset
-      (<code>naveenkumarbasaanitha/hale-wam-data</code>).  For every frame it asks a vision-language
-      model a yes/no question, keeps P("Yes") as the would‑be reward, and compares that number
-      with the simulator's own <code>observation.environment_state</code>: the bar's height above the
-      table in metres.</p>
-      <p>The three probe runs and their results are summarised below.</p>
+      <p>How do you test a VLM judge before trusting it with expensive reinforcement learning? You score recorded robot frames whose true physical answer you already know.</p>
+      <p>The probe pulls episodes from the published Hugging Face (HF) dataset (<code>naveenkumarbasaanitha/hale-wam-data</code>). For every video frame, it asks the VLM a yes/no question, extracts <code>P("Yes")</code> as the candidate reward, and lines that curve up against the simulator's ground-truth <code>observation.environment_state</code>—the bar's real height above the table in meters.</p>
 
       <figure class="fig wide">
         <img src="figures/vlm_fidelity.webp" alt="Three panels: P(Yes) over bar height for three ALOHA episodes, coloured by camera and question" loading="lazy">
-        <figcaption>The VLM's yes‑probability (dots) plotted against the simulator's true bar height
-        (vertical line = threshold 0.15 m).  Left: wrist camera, question *"Is the robot gripper
-        holding the bar?"* — strong signal (AUC 0.81, ρ 0.46).  Centre: exterior camera, question
-        *"Is the bar lifted off the table?"* — good signal (AUC 0.87, ρ 0.53).  Right: exterior
-        camera, question *"Is the robot holding the bar?"* — near‑constant P("Yes") ≈ 0.06, so
-        the reward would be flat and useless.</figcaption>
+        <figcaption><b>What to notice:</b> Each dot plots the VLM's <code>P("Yes")</code> against true simulator bar height (dashed line = <code>0.15 m</code> lift threshold). <b>Left:</b> Wrist camera + <em>"Is the robot gripper holding the bar?"</em> climbs clearly (AUC 0.81, ρ 0.46). <b>Centre:</b> Exterior camera + <em>"Is the bar lifted off the table?"</em> tracks lift height (AUC 0.87, ρ 0.53). <b>Right:</b> Exterior camera + <em>"Is the robot holding the bar?"</em> stays flat near <code>0.06</code>—a useless reward.</figcaption>
       </figure>
 
       <h2 id="fidelity">Measured fidelity</h2>
-      <p>The table below is the core measured result.  AUC > 0.8 means the model consistently
-      ranks higher‑bar frames higher; Spearman ρ > 0 means P("Yes") goes up as the bar actually
-      goes up.</p>
+      <p>Why do AUC and Spearman <code>ρ</code> matter here? An AUC above <code>0.8</code> (on a scale where <code>0.5</code> is a coin flip and <code>1.0</code> is perfect) means frames where the bar is actually lifted almost always beat frames where it is on the table, and Spearman <code>ρ &gt; 0</code> confirms <code>P("Yes")</code> rises smoothly with height.</p>
 
       <table class="data">
         <caption>VLM fidelity against the ALOHA simulator</caption>
@@ -103,26 +79,19 @@
         <tr><td>0</td><td>exterior</td><td>"Is the robot holding the bar?"</td><td>32</td><td>0.523</td><td>−0.262</td><td>0.054 → 0.073</td></tr>
       </table>
 
-      <p><strong>Key take‑away</strong>: The wrist camera with a gripper‑holding question gives the
-      strongest signal (AUC > 0.8, ρ ≈ 0.46).  The fixed exterior camera with a "lifted off table"
-      question also works well (AUC > 0.86).  The simple "holding the bar" question on the exterior
-      view fails to vary (P("Yes") is near‑constant ≈ 0.06), so it would make a useless reward.</p>
+      <p><strong>Key takeaway:</strong> Camera viewpoint and phrasing make or break the judge. The wrist camera paired with a gripper-holding question gives a wide, strong signal (<code>0.664 → 0.859</code>, AUC <code>0.812</code>), and the exterior camera asking if the bar is lifted off the table ranks well (AUC <code>0.874</code>) even though its raw spread is narrow (<code>0.051 → 0.073</code>). Ask the exterior camera the vague question <em>"Is the robot holding the bar?"</em>, and the score stays near <code>0.06</code> with negative correlation (<code>ρ = −0.262</code>).</p>
 
       <h2 id="latency">Latency budget</h2>
-      <p>One VLM forward pass takes ≈30 ms on an Apple M4 GPU.  That is ≈33 reward checks per
-      second.  For PPO, which typically updates every few rollouts, this is sufficient — the
-      VLM reward can be evaluated every *k* environment steps without becoming a bottleneck.  A
-      common pattern is to keep a hand‑shaped dense reward for the intermediate steps and
-      evaluate the VLM reward only every *k* steps (e.g. every 10 steps), which brings the
-      effective cost down to ≈3 checks per second — well within the budget.</p>
+      <p>How much does calling a VLM inside an RL loop cost in wall-clock time? One VLM forward pass takes ≈30 ms on an Apple M4 GPU, or ≈33 checks per second, compared with ~4,500 checks per second for a hand-shaped simulator formula.</p>
+      <p>Why is that still fast enough for PPO? You do not have to run the VLM on every millisecond tick: checking the VLM every <em>k</em> environment steps (for example every 10 steps, or mixing it with a cheap intermediate signal) cuts overhead to ≈3 checks per second while keeping PPO rollouts moving.</p>
 
       <figure class="fig">
         <img src="figures/reward_latency.webp" alt="Bar chart: hand-shaped reward 4,500 /s, VLM reward 33 /s" loading="lazy">
-        <figcaption>Reward evaluation rate: the hand‑shaped simulator reward can be computed
-        ~4,500 times per second, while the VLM reward achieves ~33 per second on the same hardware.</figcaption>
+        <figcaption><b>What to notice:</b> On the same hardware, the hand-shaped simulator reward runs ~4,500 times per second while the VLM reward runs ~33 times per second—so evaluating the VLM every <em>k</em> steps keeps RL training practical.</figcaption>
       </figure>
 
       <h2 id="usage">How to use the VLM reward in PPO</h2>
+      <p>Once your probe confirms high AUC on a handful of logged frames, wiring the judge into PPO takes three lines of Python. The returned callable accepts a single Python Imaging Library (PIL) image and returns a float in <code>[0, 1]</code>.</p>
       <pre><code>from examples.vlm_reward_probe import make_vlm_reward
 
 reward_fn = make_vlm_reward(
@@ -135,30 +104,18 @@ r_t = reward_fn(current_frame_image)   # float in [0, 1]
 # Optionally mix with hand‑shaped reward:
 # r_t = (1 - λ) * r_hand + λ * r_vlm
 </code></pre>
-      <p>The returned callable accepts a single PIL image and outputs a float in [0, 1].  In a
-      PPO loop the caller can:</p>
       <ul>
-        <li>Use it as the sole reward: works best when the question is chosen so that P("Yes")
-        varies across the task (AUC > 0.8).</li>
-        <li>Mix it with a hand‑shaped reward: <code>r_t = (1 − λ) * r_hand + λ * r_vlm</code> keeps
-        learning stable while the VLM is being validated.</li>
-        <li>Evaluate it every *k* steps: the VLM is ~30× slower than a hand‑shaped scalar,
-        so down‑sampling avoids bottlenecks.</li>
+        <li><b>Solo reward:</b> Works cleanly once the probe verifies <code>AUC &gt; 0.8</code> and meaningful <code>P("Yes")</code> separation for your chosen camera and prompt.</li>
+        <li><b>Blended reward:</b> Mixing <code>r_t = (1 − λ) * r_hand + λ * r_vlm</code> stabilizes early exploration while validating a new judge.</li>
+        <li><b>Down-sampled checks:</b> Because the VLM is far slower than simulator math (~30×–136× slower depending on step overhead), querying every <em>k</em> steps avoids bottlenecks.</li>
       </ul>
 
       <h2 id="open">What is still open</h2>
       <ul>
-        <li><strong>Other VLMs</strong>: the probe works for any
-        <code>AutoProcessor</code>/<code>AutoModelForImageTextToText</code>; SmolVLM2-256M was too
-        weak (P("Yes") near‑constant), and larger models (LLaVA, Qwen-VL) have not yet been
-        benchmarked against the ALOHA simulator.</li>
-        <li><strong>Multi‑camera</strong>: stacking wrist + overhead images into a single query
-        could increase AUC but raises latency.</li>
-        <li><strong>Continuous rewards</strong>: smoothing over a short window (exponential moving
-        average of the last 5 P("Yes") values) reduces score jitter at the cost of latency.</li>
-        <li><strong>Task generalisation</strong>: the probe was tested on ALOHA lifting episodes.
-        Whether a VLM reward transfers to other domains (dexterous manipulation, navigation,
-        sim‑to‑real) is an open question.</li>
+        <li><b>Small model limits:</b> The probe works with any <code>AutoProcessor</code>/<code>AutoModelForImageTextToText</code> model, but tiny models like <code>SmolVLM2-256M</code> produced near-constant <code>P("Yes")</code>, and larger LLaVA or Qwen-VL checkpoints still need full simulator benchmarks.</li>
+        <li><b>Narrow probability spread:</b> Even when exterior <em>"lifted off the table"</em> achieved <code>AUC 0.874</code>, its raw <code>P("Yes")</code> only moved from <code>0.051</code> to <code>0.073</code>—so PPO often needs normalization or <code>vlm_rating</code> prompts rather than raw probabilities.</li>
+        <li><b>Multi-camera &amp; temporal jitter:</b> Feeding wrist + overhead views together could raise AUC at extra latency cost, and single-frame scores jitter without a short moving average.</li>
+        <li><b>Task generalization:</b> All fidelity probes here cover ALOHA bar lifting; transfer to dexterous manipulation, navigation, and real-world cameras remains open.</li>
       </ul>
     </article>
   </div>

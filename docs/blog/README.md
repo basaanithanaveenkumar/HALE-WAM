@@ -38,6 +38,14 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
   wrist camera depth warping consistency residual ([consistency docs](../depth_action_consistency.md)).
 - [Aligning depth, language, and robot action](alignment-depth-language-action.md) —
   multi-camera forward-kinematics residuals and shared causal grounding.
+- [Sample-efficient depth world modeling: spatial highways, depth residuals, and offline DA3](2026-12-20-sample-efficient-depth-world-model.md) —
+  zero-init present-frame highway into DiT, `depth_residual`, Temporal Gradient Matching loss, offline `DA3-SMALL` cache, Option A `action_dim_mask`, `Airbot_MMK2` + `pretrain_mix` configs, and 4-stage full-resolution progression films.
+- [Multi-view vision, DINO-head, and LLM action-to-image attention rollout video](2026-12-20-multiview-vision-llm-attention-video.md) —
+  end-of-training multi-camera video showing prompt/reasoning, mean vision attention, 3 DINO-style heads, and `<halo_action>`→image attention maps.
+- [Separate lower learning rate for LoRA finetuning blocks](2026-12-20-separate-lora-finetune-lr.md) —
+  configurable `train.finetune_lr` (`--finetune_lr`) routing `lora_*` parameters to a lower LR group in `MuonWithAuxAdamW` and `AdamW`/`Adam`/`SGD`.
+- [Sample-efficient actions & world model diagnostics](2026-12-20-sample-efficient-actions-and-world-model.md) —
+  clean-estimate `F_func_temporal`, unfrozen `vlm.projector`, offline `ActionStateNormalizer`, disjoint 70-D `EmbodimentSlots`, opt-in delta/smoothness flags, and wider `1680×960` `ModelViewFilm`.
 
 ## Track 04 · Stages 3–4 Streaming Data, Recipe & Closed-Loop RL
 
@@ -49,3 +57,5 @@ Engineering posts organized along the 4 recipe tracks (rendered on the [blog hub
   `VLM_MODELS` (`LiquidAI/LFM3-VL-2B`, Qwen-VL, SmolVLM2) + `REWARD_JUDGES` for PPO.
 - [Stochastic Flow-Matching SDEs for Multi-Trajectory RL & Depth Consistency](../../project-page/blog/sde-flow-rl/index.html) —
   ODE→SDE Gaussian log-probabilities across `N` trajectories, `N` depth maps (RGB/normals omissible), `EgoMotionHead`, `OpticalFlowLoss`, Mac MPS `bf16` vs `fp16` benchmarks, and flow-RL references.
+- [Master PPO tuning, 70-D ALOHA RL alignment & 100%+100% pretrain mix](2026-12-20-master-ppo-tuning-and-full-pretrain-mix.md) —
+  fixing `[56:70]` ALOHA slot routing in `HaleTrunk`/`FlowActor`, tuning `configs/master/ppo.yaml` (`sim_height`, `lr=8e-6`, `target_kl=0.012`), and streaming 100% of both pretraining datasets.

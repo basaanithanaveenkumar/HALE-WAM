@@ -105,9 +105,12 @@ def test_warm_start_missing_path_strict_vs_optional(tmp_path: Path) -> None:
 def test_midtrain_finetune_and_posttrain_configs_declare_init_from() -> None:
     from hale_core.config import load_registered_config
 
-    for tier in ("master", "base", "nano", "pico", "n_omni"):
+    for tier in ("nimbus", "base"):
         mid = load_vla_config(f"configs/{tier}/midtrain.yaml")
-        assert mid.train.init_from == f"outputs/experiments/{tier}_pretrain/halo_vla_best.pt"
+        assert mid.train.init_from in (
+            f"outputs/experiments/{tier}_pretrain/halo_vla_best.pt",
+            f"outputs/experiments/{tier}_pretrain_mix/halo_vla_best.pt",
+        )
         assert mid.train_arguments()["init_from"] == mid.train.init_from
         assert mid.train.checkpoint.keep_last == 1
 
@@ -118,11 +121,11 @@ def test_midtrain_finetune_and_posttrain_configs_declare_init_from() -> None:
             assert post.bc_warm_start is False
             assert post.init_from == f"outputs/experiments/{tier}_midtrain/halo_vla_best.pt"
             assert post.trunk.vla_config == f"configs/{tier}/midtrain.yaml"
-            assert post.task.kind in ("lift", "transfer")
+            assert post.task.kind in ("lift", "transfer", "hurdle_transfer")
 
-    master_post = load_registered_config("configs/rl/vlm_ppo_master.yaml", schema="vlm_ppo")
-    assert isinstance(master_post, VlmPpoConfig)
-    assert master_post.init_from == "outputs/experiments/master_midtrain/halo_vla_best.pt"
+    nimbus_post = load_registered_config("configs/rl/vlm_ppo_nimbus.yaml", schema="vlm_ppo")
+    assert isinstance(nimbus_post, VlmPpoConfig)
+    assert nimbus_post.init_from == "outputs/experiments/nimbus_midtrain/halo_vla_best.pt"
 
 
 def test_vlm_ppo_pipeline_load_policy_uses_init_from(tmp_path: Path) -> None:

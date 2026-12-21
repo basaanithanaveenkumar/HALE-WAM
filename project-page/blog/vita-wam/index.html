@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Generative Policies · VITA-WAM</p>
     <h1>Starting from Meaning: <em>VITA-WAM</em> in HALE-WAM</h1>
-    <p class="dek">Standard action flow starts from random Gaussian noise and refines over 10 to 24 ODE steps while cross-attending back to vision tokens. VITA compresses the observation into one 512-dimensional latent <code>z_0</code> and transports it in 1–2 steps. We reimplemented the path, ran the missing Flow Latent Alignment ablation, and measured where the gains actually come from.</p>
+    <p class="dek">Why start an action generator from pure random noise if you already know what the camera sees? VITA compresses the whole observation into one 512-dimensional latent vector <code>z_0</code> and transports it to a robot trajectory in just 1–2 steps. We reimplemented the module, ran the missing Flow Latent Alignment ablation, and tested whether the speed and accuracy gains actually hold up on DROID.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>11 min read</span></p>
   </div>
 
@@ -44,10 +44,15 @@
     </aside>
 
     <article class="prose">
-      <h2 id="intro">Introduction</h2>
-      <p>Generating robot trajectories with diffusion or flow matching introduces a basic runtime tax: the action head starts from an uninformative sample <code>z_0 ~ N(0, I)</code> and spends 10 to 24 solver steps moving toward valid joint targets. At each solver evaluation, the action network typically has to query hundreds of vision and language key-value pairs just to stay grounded in what the camera saw.</p>
-      <p>Suppose a policy observes two camera views and outputs a 32-step chunk of 8-dimensional robot actions. In a conventional 24-step flow head, inference evaluates the velocity field 24 times against conditioning states of width 512 to 3072. In <a href="../../docs/vita_wam_walkthrough.html">VITA-WAM</a> (Zhao, Gao et al., arXiv:2611.31195v1), a 16-query Q-Former first condenses all camera tokens, instruction tokens, and proprioceptive state once into a single vector <code>z_0 ∈ R^512</code>. Because <code>z_0</code> already sits close to the action manifold, an action autoencoder target <code>z_1 ∈ R^512</code> can be reached in one or two Euler steps with zero image or text attention inside the ODE solver.</p>
-      <p>Notice the core tradeoff across action-head architectures inside HALE-WAM:</p>
+      <h2 id="intro">Why &amp; What: starting flow from meaning instead of noise</h2>
+      <p><b>Why:</b> Generating robot actions with standard flow matching pays a steep runtime tax. The action head starts from an uninformative random sample <code>z_0 ~ N(0, I)</code> and spends 10 to 24 Ordinary Differential Equation (<b>ODE</b>) solver steps marching toward valid joint targets—re-attending to hundreds of image and text tokens at every step.</p>
+      <p>What if your starting point already understood the scene? In <a href="../../docs/vita_wam_walkthrough.html">VITA-WAM</a> (Zhao, Gao et al., arXiv:2611.31195v1), a 16-query Querying Transformer (<b>Q-Former</b>) compresses all camera views, instructions, and robot state once into a single vector <code>z_0 ∈ R^512</code>. An action autoencoder target <code>z_1 ∈ R^512</code> can then be reached in 1–2 Euler steps with zero image or text cross-attention inside the ODE loop.</p>
+      <p><b>What we built and measured:</b></p>
+      <ul>
+        <li><b>Parity-verified integration:</b> Reimplemented the Q-Former (27.6M weights at full scale), action autoencoder, velocity transformer, and scheduler across <code>src/Halo_VLA/nn/vita/</code> and <code>src/Halo_VLA/models/vita/</code> against upstream commit <code>63b1396</code>.</li>
+        <li><b>Missing Flow Latent Alignment (FLA) ablation:</b> On a 2-D dot-reaching benchmark, FLA slashes 1-step Mean Absolute Error (<b>MAE</b>) to <code>0.0034–0.0045</code> (vs. <code>0.033–0.189</code> without FLA)—yet causes a <b>3×–15×</b> error spike if evaluated at 2 or 10 steps due to a boundary jump at <code>t=1000</code>.</li>
+        <li><b>DROID negative controls:</b> On a frozen DROID (Distributed Robot Interaction Dataset) episode, VITA hits <code>0.00009–0.00012</code> Mean Squared Error (<b>MSE</b>), beating 24-step Gaussian flow (<code>0.0033</code>), but a plain deterministic Multilayer Perceptron (<b>MLP</b>) gets <code>0.00017–0.00018</code> with no ODE at all—and 1-step Gaussian flow is actually faster on GPU (<code>24.9 ms</code> vs. <code>30.5 ms</code>).</li>
+      </ul>
 
       <table>
         <thead>
@@ -61,29 +66,29 @@
       </table>
 
       <h2 id="latent-bridge">Building the latent bridge</h2>
-      <p>We integrated the VITA action architecture into HALE-WAM across <code>src/Halo_VLA/nn/vita/</code> and <code>src/Halo_VLA/models/vita/</code>, verified for tensor-level numerical parity against upstream commit <code>63b1396</code> across the Q-Former (27.6M weights at full scale), the action autoencoder, the single-token velocity transformer, and the continuous timestep scheduler.</p>
-      <p>Inside <code>HaloVLM</code>, the hidden representation at <code>&lt;halo_action&gt;</code> already plays a similar anchoring role. When running <code>hale-wam-droid-compare</code>, we freeze HALE-WAM's causal decoder and attach a VITA head reading either only the <code>&lt;halo_action&gt;</code> hidden state or the full sequence of 588 image states plus 79 text states through the Q-Former. During training, a temporal action autoencoder compresses demonstrated trajectories into targets <code>z_1</code>, and the flow loss trains a velocity network <code>v_θ(z_t, t)</code> along linear interpolations <code>z_t = (1 − t)z_0 + t z_1</code>.</p>
+      <p>How does VITA actually plug into a causal Vision-Language-Action (<b>VLA</b>) trunk? Inside <code>HaloVLM</code>, the hidden vector at the special <code>&lt;halo_action&gt;</code> token already acts as a readout anchor.</p>
+      <p>When running <code>hale-wam-droid-compare</code>, we freeze HALE-WAM's causal decoder and attach a VITA head reading either only <code>&lt;halo_action&gt;</code> or the full sequence of 588 image states plus 79 text states via the Q-Former. During training, a temporal autoencoder packs demonstrated trajectories into targets <code>z_1</code>, while the flow loss trains a velocity network <code>v_θ(z_t, t)</code> along straight-line paths <code>z_t = (1 − t)z_0 + t z_1</code>.</p>
 
       <h2 id="fla">What Flow Latent Alignment really does</h2>
-      <p>Because VITA replaces fixed isotropic noise with a learned source distribution <code>z_0</code>, nothing prevents <code>z_0</code> and <code>z_1</code> from living in incompatible regions of <code>R^512</code>. VITA introduces <b>Flow Latent Alignment (FLA)</b>—a direct L2 and cosine alignment penalty tying <code>z_0</code> and <code>z_1</code>—arguing that shorter transport paths make 1-step integration exact. However, the original release contained no ablation removing FLA while holding the autoencoder bottleneck fixed.</p>
-      <p>We built a reproducible 2D dot-reaching benchmark (<code>hale-wam-vita-toy</code>, 3,000 steps per run on CPU, held-out error over 2,000 samples against a mean-guessing baseline MAE of <code>0.325</code>) to test both FLA and step count directly.</p>
+      <p>Here is the catch with replacing Gaussian noise with a learned vector <code>z_0</code>: nothing forces <code>z_0</code> and <code>z_1</code> to live in compatible regions of <code>R^512</code>. To bridge them, VITA adds <b>Flow Latent Alignment (FLA)</b>—a direct L2 and cosine penalty pulling <code>z_0</code> close to <code>z_1</code>—arguing that shorter paths make 1-step integration exact.</p>
+      <p>Wait—is shorter geometry really why 1-step works? The original release never ran an ablation removing FLA while keeping the autoencoder fixed. So we built a 2-D dot-reaching benchmark (<code>hale-wam-vita-toy</code>, 3,000 steps on Central Processing Unit (<b>CPU</b>), evaluated over 2,000 held-out samples against a mean-guessing baseline MAE of <code>0.325</code>) to test FLA and step count head-to-head.</p>
 
       <figure class="fig wide">
         <img src="figures/vita_fla_ablation.webp" alt="VITA toy benchmark comparing FLA vs no-FLA MAE across 1, 2, 10 eval steps and velocity RMS jump at t=1000" loading="lazy">
-        <figcaption><b>Left:</b> Action MAE on held-out trajectories. With FLA, 1-step trained models hit <code>0.0034–0.0045</code> MAE at 1 step but degrade 10–15× if evaluated at 2 or 10 steps. Without FLA, MAE degrades to <code>0.033–0.189</code>. <b>Right:</b> Inspecting the velocity error exposes an unexpected mechanism: FLA drives the network at <code>t=1000</code> (where the loss weight is zero) to jump to an endpoint far from <code>z_1</code> that the decoder maps accurately only at that step count.</figcaption>
+        <figcaption><b>What FLA actually changes:</b> <i>Left:</i> Held-out action MAE across evaluation step counts. With FLA, 1-step trained models hit <code>0.0034–0.0045</code> MAE at 1 step, yet degrade 10–15× when evaluated at 2 or 10 steps; without FLA, MAE degrades to <code>0.033–0.189</code>. <i>Right:</i> Velocity error exposes the hidden mechanism—FLA pushes the network at <code>t=1000</code> (where loss weight is zero) to jump to an endpoint far from <code>z_1</code> that only decodes accurately at that exact step count.</figcaption>
       </figure>
 
-      <p>Two findings stand out cleanly from the numbers. First, FLA does sharply improve 1-step accuracy (<code>0.0034</code> vs <code>0.033–0.189</code>), even though the autoencoder itself still reconstructs ground-truth <code>z_1</code> at <code>0.0024</code> error without FLA. Second, FLA achieves this by exploiting the zero-weight boundary at <code>t=1000</code>: root-mean-square velocity error against <code>z_0 − z_1</code> jumps from <code>0.012</code> at <code>t=990</code> to <code>0.57</code> at <code>t=1000</code>. As a result, a model trained for 1 step suffers a 3×–15× jump in error if sampled with 2 or 10 steps at test time.</p>
+      <p>Now look closely at what happened in those two plots. First, FLA genuinely boosts 1-step accuracy (<code>0.0034</code> vs. <code>0.033–0.189</code>), even though the autoencoder still reconstructs ground-truth <code>z_1</code> at <code>0.0024</code> error without FLA. Second, inspecting Root-Mean-Square (<b>RMS</b>) velocity error against <code>z_0 − z_1</code> reveals a quirk: error jumps from <code>0.012</code> at <code>t=990</code> to <code>0.57</code> at the zero-weight boundary <code>t=1000</code>, locking a 1-step trained model into 1 step (sampling at 2 or 10 steps spikes error 3×–15×).</p>
 
       <h2 id="droid">DROID controls against MLP and Flow</h2>
-      <p>Toy tasks do not tell us whether VITA flow matching adds value inside a full Vision-Language-Action trunk. On one DROID episode (131 moments, 16-step chunks, Apple M4 MPS GPU), we froze the HALE-WAM backbone and compared the default 24-step Gaussian flow head against VITA and an explicit negative control: a deterministic MLP regression head trained on the exact same frozen decoder states.</p>
+      <p>Toy tasks cannot tell us whether latent flow helps inside a real VLA trunk. On one DROID episode (131 moments, 16-step chunks, Apple M4 Metal Performance Shaders (<b>MPS</b>) Graphics Processing Unit (<b>GPU</b>)), we froze the HALE-WAM backbone and pitted the default 24-step Gaussian flow head against VITA and a critical negative control: a plain deterministic MLP trained on the exact same frozen decoder states.</p>
 
       <figure class="fig wide">
         <img src="figures/vita_droid_tradeoff.webp" alt="DROID 1-episode MSE comparison across Flow, MLP, and VITA alongside batch-1 GPU latency breakdown" loading="lazy">
-        <figcaption><b>Left:</b> On frozen DROID states, VITA reaches <code>0.00009–0.00012</code> MSE (all states) vs <code>0.0033</code> for the jointly trained 24-step flow head—but plain MLP regression achieves <code>0.00017–0.00018</code> with no ODE solver. <b>Right:</b> At batch size 1 on MPS, the causal backbone costs ~23–27 ms, limiting total speedup over 1-step Gaussian flow (<code>30.5 ms</code> vs <code>24.9 ms</code>).</figcaption>
+        <figcaption><b>DROID negative control and latency breakdown:</b> <i>Left:</i> On frozen DROID states, VITA reaches <code>0.00009–0.00012</code> MSE (all states) vs. <code>0.0033</code> for the jointly trained 24-step flow head—yet plain MLP regression hits <code>0.00017–0.00018</code> without an ODE solver. <i>Right:</i> At batch size 1 on MPS, the causal backbone costs ~23–27 ms, leaving 1-step Gaussian flow faster overall than VITA (<code>24.9 ms</code> vs. <code>30.5 ms</code>).</figcaption>
       </figure>
 
-      <p>The control experiment isolates what is happening. Moving from stochastic noise sampling to a deterministic map accounts for nearly the entire MSE gap between 24-step Flow (<code>0.0011–0.0013</code> retrained) and VITA (<code>0.00016–0.00017</code> on action state alone): a plain MLP gets <code>0.00017–0.00018</code>. Meanwhile, passing all 588 image states through the Q-Former costs <code>7.5 ms</code> for the VITA head vs <code>0.7 ms</code> for 1-step Gaussian flow, making 1-step Gaussian flow slightly faster overall on GPU (<code>24.9 ms</code> vs <code>30.5 ms</code> total).</p>
+      <p>That single negative control isolates the real source of the gain. Dropping random noise accounts for nearly the entire MSE gap between retrained 24-step Flow (<code>0.0011–0.0013</code>) and VITA on action state alone (<code>0.00016–0.00017</code>), because a plain MLP hits <code>0.00017–0.00018</code> directly. Meanwhile, pushing 588 image states through the Q-Former costs <code>7.5 ms</code> for VITA versus <code>0.7 ms</code> for 1-step Gaussian flow, leaving 1-step Gaussian flow faster overall on GPU (<code>24.9 ms</code> vs. <code>30.5 ms</code>).</p>
 
       <h2 id="recipe">Recipe details</h2>
       <ul>
@@ -92,8 +97,9 @@
         <li><b>Code entry points:</b> <code>src/Halo_VLA/models/vita/</code> (losses and policy wrapper) and <code>src/Halo_VLA/nn/vita/</code> (Q-Former, autoencoder, velocity transformer).</li>
       </ul>
 
-      <h2 id="closing">Closing thoughts</h2>
-      <p>VITA demonstrates that compressing vision-language context once before ODE integration allows compact single-step action decoders without per-step cross-attention. At the same time, our controlled runs clarify two design limits: VITA's advantage over Gaussian flow on memorised trajectories comes primarily from removing noise rather than curved ODE geometry, and FLA couples the model tightly to its training step count. For this reason, <code>HaloVLM</code> keeps the 24-step Gaussian <code>FlowActionDecoder</code> as default to preserve multimodal action distributions, while exposing the VITA module as a tested, parity-verified head for latency benchmarks.</p>
+      <h2 id="closing">Closing thoughts &amp; honest limits</h2>
+      <p>Compressing vision-language context once before ODE integration lets VITA decode actions in 1–2 steps without per-step cross-attention. Yet our controlled runs surface two clear limits: on memorized DROID trajectories, VITA's MSE edge over Gaussian flow comes mainly from removing noise (matching a deterministic MLP) rather than curved ODE transport, and FLA ties the model tightly to its training step count.</p>
+      <p>For that reason, <code>HaloVLM</code> keeps the 24-step Gaussian <code>FlowActionDecoder</code> as default so policies retain multimodal action distributions—while keeping the VITA head parity-verified and ready for latency studies.</p>
     </article>
   </div>
 

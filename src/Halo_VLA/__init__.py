@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes.util
 import logging
 import os
 import sys
@@ -47,7 +48,7 @@ def _install_optional_kernel_fallback_filter() -> None:
 
 
 def configure_runtime_logging() -> None:
-    """Configure concise ``INFO`` logging by default and filter upstream LFM3 cache warnings.
+    """Configure concise ``INFO`` logging by default and filter noisy cache FutureWarnings.
 
     Set ``HALE_LOG_LEVEL=DEBUG`` to inspect library registration and debug traces.
     """
@@ -69,11 +70,21 @@ def configure_runtime_logging() -> None:
     level = os.environ.get("HALE_LOG_LEVEL", "INFO").strip().upper() or "INFO"
     _DEFAULT_SINK_ID = logger.add(sys.stderr, level=level, diagnose=False)
 
-    # LiquidAI/LFM3 cached modeling_lfm3.py (Transformers v4 style) emits repeated
+    # Some Transformers v4-style remote modeling files emit repeated
     # past_key_values / cache_params deprecation FutureWarnings under Transformers v5.
     warnings.filterwarnings("ignore", message=r".*past_key_values.*", category=FutureWarning)
     warnings.filterwarnings("ignore", message=r".*cache_params.*", category=FutureWarning)
     _install_optional_kernel_fallback_filter()
 
 
+def _configure_headless_mujoco_gl() -> None:
+    """Select an offscreen MuJoCo GL backend on headless Linux before ``mujoco`` is imported."""
+    if sys.platform != "linux" or "MUJOCO_GL" in os.environ:
+        return
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        return
+    os.environ["MUJOCO_GL"] = "egl" if ctypes.util.find_library("EGL") else "osmesa"
+
+
+_configure_headless_mujoco_gl()
 configure_runtime_logging()

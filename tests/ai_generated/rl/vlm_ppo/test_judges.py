@@ -43,7 +43,8 @@ def test_registry_and_builder():
 def test_vlm_model_aliases_resolve_to_hub_ids():
     from Halo_VLA.rl.vlm_reward.vlm_models import VLM_MODELS, resolve_model_id
 
-    assert resolve_model_id("lfm3_vl_2b") == "LiquidAI/LFM3-VL-2B"
+    assert resolve_model_id("smolvlm2_256m") == "HuggingFaceTB/SmolVLM2-256M-Video-Instruct"
+    assert resolve_model_id("visionpsy2-490m") == "qvac/VisionPsy2-490M"
     # A full Hub id passes through, so a new model needs no code change.
     assert resolve_model_id("some/new-model") == "some/new-model"
     # The default judge model is a registered alias, not a hard-coded id.

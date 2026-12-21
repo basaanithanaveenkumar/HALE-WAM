@@ -30,6 +30,10 @@ dreams the next frames, all from the same stream of tokens.
 
 ---
 
+## Architecture Overview (Nimbus)
+
+![HALE-WAM Nimbus Architecture Overview](assets/hale_wam_architecture.png)
+
 ## Watch it think
 
 ![HALE-WAM architecture walkthrough showcase](assets/hale_wam_showcase.webp)
@@ -45,11 +49,11 @@ Every supported HALE-WAM architecture variant can also be rendered via `hale-wam
 
 | Architecture | Config | Walkthrough Animation |
 |---|---|---|
-| **Without Omni · TPVFormer 3-D Tri-Planes** (`FastViT-T8` + `xy/xz/yz` projectors + `SLM4ALL-v1` LoRA + `<act_*>`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Without Omni TPVFormer](assets/hale_wam_without_omni_tpv.webp)](assets/hale_wam_without_omni_tpv.webp) |
+| **Without Omni · TPVFormer 3-D Tri-Planes** (`FastViT-T8` + `xy/xz/yz` projectors + `SLM4ALL-v1` LoRA + `<act_*>`) | [`configs/nimbus/base.yaml`](configs/nimbus/base.yaml) | [![Without Omni TPVFormer](assets/hale_wam_without_omni_tpv.webp)](assets/hale_wam_without_omni_tpv.webp) |
 | **Without Omni · Plain 2-D MLP** (`FastViT-T8` + single projector + `LFM3-1.7B` LoRA) | [`configs/examples/lfm3_fastvit_t8.yaml`](configs/examples/lfm3_fastvit_t8.yaml) | [![Without Omni 2-D MLP](assets/hale_wam_without_omni_2d.webp)](assets/hale_wam_without_omni_2d.webp) |
 | **With Omni · Native (`LFM3-Omni-2B`, No Lifting)** (`vision_tower -> native multi_modal_projector`) | [`configs/examples/omni.yaml`](configs/examples/omni.yaml) | [![With Omni Native](assets/hale_wam_omni.webp)](assets/hale_wam_omni.webp) |
 | **With Omni + Pre-Projector 3-D Lifting** (`Omni vision_tower -> BEVFormer -> native projector`) | [`configs/examples/omni_lift.yaml`](configs/examples/omni_lift.yaml) | [![With Omni Lift](assets/hale_wam_omni_lift.webp)](assets/hale_wam_omni_lift.webp) |
-| **With Depth-Action Consistency** (`MeanFlow RGB+Depth+Norm DiT` + `SE(3) FK Depth-Warp Loop`) | [`configs/master/base.yaml`](configs/master/base.yaml) | [![Depth Action Consistency](assets/hale_wam_depth_consistency.webp)](assets/hale_wam_depth_consistency.webp) |
+| **With Depth-Action Consistency** (`MeanFlow RGB+Depth DiT` + `SE(3) FK Depth-Warp Loop`) | [`configs/nimbus/base.yaml`](configs/nimbus/base.yaml) | [![Depth Action Consistency](assets/hale_wam_depth_consistency.webp)](assets/hale_wam_depth_consistency.webp) |
 | **Mixture of Transformers (MoT)** (`3 experts: context · world · action`) | [`configs/examples/mot.yaml`](configs/examples/mot.yaml) | [![Mixture of Transformers](assets/hale_wam_mot.webp)](assets/hale_wam_mot.webp) |
 | **Dual-System VLA** (`System 2 VLM -> <ACT> latent -> System 1 Flow Policy`) | [`configs/dual_system/basic.yaml`](configs/dual_system/basic.yaml) | [![Dual-System VLA](assets/hale_wam_dual_system.webp)](assets/hale_wam_dual_system.webp) |
 
@@ -127,12 +131,15 @@ make install-scripts
 ### Stage 1 — Pretrain (Human Egocentric Video: `jesbu1/egodex_rfm`)
 
 ```bash
-# Default Makefile target (CUDA / high-RAM)
+# Default suites:
+#   - `configs/nimbus/`                 (VisionPsy2-490M, LoRA r=120/108/94/81)
+#   - `configs/nimbus_qwen35_0_8B/`     (Qwen3.5-0.8B, LoRA r=124/110/97/84)
+#   - `configs/nimbus_smoke/` & `configs/nimbus_qwen35_0_8B_smoke/` (1-episode, 1-task overfit + GPU gap monitor)
 make pretrain
 
 # Apple Silicon (MPS)
 uv run --no-sync hale-wam-train \
-  --config configs/master/pretrain.yaml \
+  --config configs/nimbus/pretrain.yaml \
   --llm_dtype bfloat16 \
   --batch_size 1 \
   --grad_accum_steps 8
@@ -142,57 +149,57 @@ uv run --no-sync hale-wam-train \
 
 ```bash
 # Default Makefile target (warm-started from Stage 1)
-make midtrain PRETRAIN_CKPT=outputs/experiments/master_pretrain/halo_vla_epoch3.pt
+make midtrain PRETRAIN_CKPT=outputs/experiments/nimbus_pretrain/halo_vla_best.pt
 
 # Apple Silicon (MPS)
 uv run --no-sync hale-wam-train \
-  --config configs/master/midtrain.yaml \
+  --config configs/nimbus/midtrain.yaml \
   --llm_dtype bfloat16 \
   --batch_size 1 \
   --grad_accum_steps 8 \
-  --init_from outputs/experiments/master_pretrain/halo_vla_epoch3.pt
+  --init_from outputs/experiments/nimbus_pretrain/halo_vla_best.pt
 ```
 
 ### Stage 3 — Finetune / SFT (Robot Streaming Dataset)
 
 ```bash
 # Default Makefile target (ROBOT=aloha by default, or pass ROBOT=g1)
-make finetune MIDTRAIN_CKPT=outputs/experiments/master_midtrain/halo_vla_epoch3.pt ROBOT=aloha
+make finetune MIDTRAIN_CKPT=outputs/experiments/nimbus_midtrain/halo_vla_best.pt ROBOT=aloha
 
 # Apple Silicon (MPS)
 uv run --no-sync hale-wam-train \
-  --config configs/master/finetune.yaml \
+  --config configs/nimbus/midtrain.yaml \
   --hf_robot aloha \
   --llm_dtype bfloat16 \
   --batch_size 1 \
   --grad_accum_steps 8 \
-  --init_from outputs/experiments/master_midtrain/halo_vla_epoch3.pt
+  --init_from outputs/experiments/nimbus_midtrain/halo_vla_best.pt
 
 # Or run Stages 1 -> 2 -> 3 sequentially with defaults:
-make master
+make nimbus
 ```
 
-### Stage 4 — Post-training (MuJoCo RL + `LiquidAI/LFM3-VL-2B` VLM Reward)
+### Stage 4 — Post-training (MuJoCo RL + Pluggable VLM Reward)
 
 Runs VLM judge fidelity probe → direct PPO/GRPO → default GIF visualization (`bc_warm_start: false`, no BC warm-start in RL):
 
 ```bash
 make vlm-ppo-small    # Fast 80-step VLM-PPO (configs/rl/vlm_ppo_small.yaml)
 make vlm-grpo-small   # Fast 80-step VLM-GRPO (configs/rl/vlm_grpo_small.yaml)
-make posttrain        # Full 30-iteration master VLM-PPO (configs/rl/vlm_ppo_master.yaml)
+make posttrain        # Full 40-iteration nimbus VLM-PPO (configs/nimbus/ppo.yaml or configs/rl/vlm_ppo_nimbus.yaml)
 ```
 
-Every epoch and RL run writes TensorBoard logs (`tb/`) plus `quadrant.gif`, `rollout_model_view.gif`, and `rollout_task.gif` by default.
+Every epoch and RL run writes TensorBoard logs (`tb/`), GPU utilization & gap tables (`train.log` + `gpu_utilization.json`), plus `quadrant.gif`, `rollout_model_view.gif`, and `rollout_task.gif` by default.
 
 ### Monitoring, Inference Profiling & Hugging Face Hub
 
 ```bash
 # TensorBoard
-uv run --no-sync tensorboard --logdir outputs/experiments/master_pretrain/tb
+uv run --no-sync tensorboard --logdir outputs/experiments/nimbus_pretrain/tb
 uv run --no-sync tensorboard --logdir outputs/vlm_ppo_small/tb
 
 # Inference-only latency & FLOPs profiling (excludes training-only world-model/consistency heads)
-uv run --no-sync hale-wam-profile --config configs/master/pretrain.yaml --inference-only --batch-size 1 --device mps
+uv run --no-sync hale-wam-profile --config configs/nimbus/pretrain.yaml --inference-only --batch-size 1 --device mps
 
 # Publish stage checkpoints, resolved configs, and GIFs to Hugging Face Hub
 uv run --no-sync hale-wam-publish checkpoints --repo-id naveenkumarbasaanitha/hale-wam-tpvformer

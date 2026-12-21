@@ -17,20 +17,14 @@ model:
     targets:
     - rgb
     - depth
-    - normal
-    - optical_flow
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
     geometry_loss_weight: 1.0
     depth_loss_weight: 1.0
-    normal_loss_weight: 1.0
     consistency_loss_weight: 0.1
     depth_multiscale_weight: 0.5
-    normal_multiscale_weight: 0.5
     multiscale_levels: 4
     num_depth_hypotheses: 1
-    optical_flow_loss_weight: 1.0
-    optical_flow_smoothness_weight: 0.1
   consistency:
     choice: depth_action
     weight: 1.0

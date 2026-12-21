@@ -12,7 +12,15 @@ class FlowActionHeadMixin:
     """
 
     # Training: conditional flow matching on action chunks.
-    def compute_flow_loss(self, action_hiddens, target_actions, action_mask_seq, return_estimate=False):
+    def compute_flow_loss(
+        self,
+        action_hiddens,
+        target_actions,
+        action_mask_seq,
+        return_estimate=False,
+        action_dim_mask=None,
+        current_state=None,
+    ):
         """Flow-matching loss for the actions at the ``<halo_action>`` positions.
 
         The head learns the velocity that carries Gaussian noise ``x_0`` to the true chunk
@@ -50,6 +58,9 @@ class FlowActionHeadMixin:
         else:
             pad = torch.zeros(B, T_need - T_avail, act_dim, device=device)
             targets = torch.cat([target_actions, pad], dim=1)
+        if getattr(self.config, "delta_actions_enabled", False) and current_state is not None:
+            ref = current_state[:, -1:, :act_dim].to(device=device, dtype=targets.dtype)
+            targets = targets - ref
         # Flatten to one row per action token.
         x_1 = targets.view(B, n_act, flat_dim).view(B * n_act, flat_dim)
 
@@ -65,40 +76,68 @@ class FlowActionHeadMixin:
                     .reshape(B * n_act, chunk)
                     .unsqueeze(-1)
                     .expand(-1, -1, act_dim)
-                    .reshape(B * n_act, flat_dim)
         )
+        if action_dim_mask is not None:
+            dm = action_dim_mask.to(device=device, dtype=x_1.dtype)
+            if dm.ndim == 2:
+                # [B, act_dim] -> [B * n_act, 1, act_dim]
+                dm = dm[:, :act_dim].unsqueeze(1).expand(B, n_act, act_dim).reshape(B * n_act, 1, act_dim)
+            else:
+                dm = dm[:, :act_dim].view(1, 1, act_dim)
+            loss_mask = loss_mask * dm
+        loss_mask = loss_mask.reshape(B * n_act, flat_dim)
 
         # 3. Each action token is an independent training sample with its own condition.
-        cond = action_hiddens.view(B * n_act, D)
+        cond = action_hiddens.view(B * n_act, D)  # [N, D]
+        n_rows = B * n_act
+        k_strata = 4
 
-        # 4. Draw a random time per sample: t = 0 is pure noise, t = 1 is the true action.
-        t = torch.rand(B * n_act, device=device)
+        # 4. Stratified flow times across [0, 1) (4 strata per action token) cut gradient variance.
+        strata = torch.arange(k_strata, device=device, dtype=x_1.dtype).unsqueeze(1)  # [K, 1]
+        t_k = (strata + torch.rand(k_strata, n_rows, device=device, dtype=x_1.dtype)) / float(k_strata)  # [K, N]
+        t = t_k.reshape(k_strata * n_rows)  # [K*N]
 
-        # 5. Draw the starting noise.
-        x_0 = torch.randn_like(x_1)
+        # 5. Tile targets, masks, and condition once across all K strata (zero extra VLM/DiT passes).
+        x_1_rep = x_1.repeat(k_strata, 1)  # [K*N, flat_dim]
+        loss_mask_rep = loss_mask.repeat(k_strata, 1)  # [K*N, flat_dim]
+        cond_rep = cond.repeat(k_strata, 1)  # [K*N, D]
+        # Mask initial noise so untrained padded embodiment slots stay strictly zero.
+        x_0 = torch.randn_like(x_1_rep) * loss_mask_rep  # [K*N, flat_dim]
 
         # 6. Point on the straight path between noise and data.
-        t_expand = t.unsqueeze(-1)                     # [B*n_act, 1]
-        x_t = (1.0 - t_expand) * x_0 + t_expand * x_1  # [B*n_act, flat_dim]
+        t_expand = t.unsqueeze(-1)  # [K*N, 1]
+        x_t = (1.0 - t_expand) * x_0 + t_expand * x_1_rep  # [K*N, flat_dim]
 
-        # 7. Predict the velocity at that point.
-        v_pred = self.flow_matching_action_decoder.predict_velocity(x_t, t, cond)       # [B*n_act, flat_dim]
-
-        # 8. The true velocity of a straight path is constant: end minus start.
-        v_target = x_1 - x_0
-
-        # 9. Mean-squared error over real timesteps only.
-        denom = loss_mask.sum().clamp(min=1.0)
-        loss = ((v_pred - v_target).pow(2) * loss_mask).sum() / denom
+        # 7. Mean-squared error over real timesteps only (clean x_1 MSE for "data", else velocity MSE).
+        denom = loss_mask_rep.sum().clamp(min=1.0)
+        if getattr(self.flow_matching_action_decoder, "prediction", "velocity") == "data":
+            x_1_pred = self.flow_matching_action_decoder(x_t, t, cond_rep)  # [K*N, flat_dim]
+            loss = ((x_1_pred - x_1_rep).pow(2) * loss_mask_rep).sum() / denom
+            estimate_flat = x_1_pred  # [K*N, flat_dim]
+        else:
+            v_pred = self.flow_matching_action_decoder.predict_velocity(x_t, t, cond_rep)  # [K*N, flat_dim]
+            v_target = x_1_rep - x_0  # [K*N, flat_dim]
+            loss = ((v_pred - v_target).pow(2) * loss_mask_rep).sum() / denom
+            estimate_flat = x_t + (1.0 - t_expand) * v_pred  # [K*N, flat_dim]
+        smooth_w = float(getattr(self.config, "action_smoothness_weight", 0.0))
+        if smooth_w > 0.0 and chunk >= 3:
+            est_c = estimate_flat.view(k_strata * n_rows, chunk, act_dim)  # [K*N, chunk, act_dim]
+            m_c = loss_mask_rep.view(k_strata * n_rows, chunk, act_dim)  # [K*N, chunk, act_dim]
+            accel = est_c[:, 2:] - 2.0 * est_c[:, 1:-1] + est_c[:, :-2]  # [K*N, chunk-2, act_dim]
+            m_acc = m_c[:, 2:] * m_c[:, 1:-1] * m_c[:, :-2]  # [K*N, chunk-2, act_dim]
+            smooth_loss = (accel.pow(2) * m_acc).sum() / m_acc.sum().clamp(min=1.0)
+            loss = loss + smooth_w * smooth_loss
         if not return_estimate:
             return loss
-        # 10. The clean chunk this prediction implies (exact for the "data" parametrisation).
-        estimate = (x_t + (1.0 - t_expand) * v_pred).view(B, n_act, chunk, act_dim)[:, 0]
-        return loss, (estimate, t.view(B, n_act)[:, 0])
+        # 10. Return the highest-SNR stratum (k = K - 1, t in [0.75, 1.0)) for downstream losses.
+        est_hi = estimate_flat[(k_strata - 1) * n_rows :]  # [N, flat_dim]
+        t_hi = t[(k_strata - 1) * n_rows :]  # [N]
+        estimate = est_hi.view(B, n_act, chunk, act_dim)[:, 0]  # [B, chunk, act_dim]
+        return loss, (estimate, t_hi.view(B, n_act)[:, 0])
 
     # Inference: integrate the learned velocity from noise (t = 0) to an action (t = 1).
     @torch.no_grad()
-    def sample_actions(self, action_hiddens, num_steps=None):
+    def sample_actions(self, action_hiddens, num_steps=None, current_state=None, action_dim_mask=None):
         """Sample action chunks with Euler ODE integration (or SDE when ``flow_sde_enabled``)."""
         if action_hiddens is None:
             return None
@@ -115,23 +154,40 @@ class FlowActionHeadMixin:
         # 1. One condition vector per action token, as in training.
         flat_dim = self.action_chunk_size * self.action_dim
 
-        cond = action_hiddens.view(B * n_act, D)
+        cond = action_hiddens.view(B * n_act, D)  # [B*n_act, D]
+        mask_flat = None
+        if action_dim_mask is not None:
+            dm = action_dim_mask.to(device=device, dtype=cond.dtype)
+            if dm.ndim == 2:
+                dm = dm[:, : self.action_dim].unsqueeze(1).expand(B, n_act, self.action_dim).reshape(B * n_act, 1, self.action_dim)
+            else:
+                dm = dm[: self.action_dim].view(1, 1, self.action_dim)
+            mask_flat = dm.expand(B * n_act, self.action_chunk_size, self.action_dim).reshape(B * n_act, flat_dim)
 
-        # 2. Start from noise.
-        x = torch.randn(B * n_act, flat_dim, device=device)
+        # 2. Start from noise (zeroed on inactive padded embodiment slots).
+        x = torch.randn(B * n_act, flat_dim, device=device)  # [B*n_act, flat_dim]
+        if mask_flat is not None:
+            x = x * mask_flat  # [B*n_act, flat_dim]
 
         # 3. Take equal Euler steps along the predicted velocity.
         dt = 1.0 / num_steps
         for step_i in range(num_steps):
             t_val = step_i * dt
-            t = torch.full((B * n_act,), t_val, device=device)
+            t = torch.full((B * n_act,), t_val, device=device)  # [B*n_act]
 
-            v = self.flow_matching_action_decoder.predict_velocity(x, t, cond)
+            v = self.flow_matching_action_decoder.predict_velocity(x, t, cond)  # [B*n_act, flat_dim]
 
-            x = x + v * dt
+            x = x + v * dt  # [B*n_act, flat_dim]
+            if mask_flat is not None:
+                x = x * mask_flat  # [B*n_act, flat_dim]
 
         # 4. Back to [timestep, degree of freedom].
         action_preds = x.view(B, n_act, self.action_chunk_size, self.action_dim)
+        if getattr(self.config, "delta_actions_enabled", False) and current_state is not None:
+            ref = current_state[:, -1:, : self.action_dim].unsqueeze(1).to(
+                device=action_preds.device, dtype=action_preds.dtype
+            )
+            action_preds = action_preds + ref
         return action_preds
 
     def _sde_sampler(

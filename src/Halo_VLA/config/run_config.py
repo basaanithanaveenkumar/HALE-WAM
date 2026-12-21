@@ -19,6 +19,7 @@ HaleBlocks (``pip install -e '.[config]'``).
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,28 @@ class VLARunConfig(StrictModel):
             out.update(section.train_arguments())
         if "device" in self.model_fields_set and self.device is not None:
             out["device"] = self.device
+        # Derive world-model predicted frame count from physical horizon * world_model_fps when unset.
+        if (
+            self.model.world_model.choice != "none"
+            and out.get("num_predict_frames") is None
+            and self.data.prediction_horizon_seconds is not None
+            and self.data.prediction_horizon_seconds > 0
+        ):
+            per_cam = max(
+                1,
+                int(
+                    Decimal(str(self.data.prediction_horizon_seconds * self.data.world_model_fps)).quantize(
+                        Decimal("1"), rounding=ROUND_HALF_UP
+                    )
+                ),
+            )
+            if self.data.dataset == "simulation_bc":
+                n_pred_cams = max(1, len(self.data.sim_predict_cameras or self.data.sim_cameras))
+            elif self.data.dataset == "droid" and self.data.droid.cameras:
+                n_pred_cams = max(1, len(self.data.droid.cameras))
+            else:
+                n_pred_cams = 1
+            out["num_predict_frames"] = per_cam * n_pred_cams
         return out
 
     def model_overrides(self) -> dict[str, Any]:

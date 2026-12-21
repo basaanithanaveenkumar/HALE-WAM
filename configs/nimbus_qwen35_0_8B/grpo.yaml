@@ -1,0 +1,52 @@
+# Standalone Nimbus Qwen3.5-0.8B config (grpo) synced with configs/nimbus/grpo.yaml
+variant: halo_vla_nimbus_qwen35_0_8b_grpo
+algorithm: grpo
+bc_warm_start: false
+init_from: outputs/experiments/nimbus_qwen35_0_8B_midtrain/halo_vla_best.pt
+output_dir: outputs/experiments/nimbus_qwen35_0_8B_grpo
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
+task:
+  kind: hurdle_transfer
+  instruction: Grasp the orange bar with both ALOHA arms, lift it cleanly over the
+    central hurdle, recover from any mid-carry disturbance, and place it on the goal
+    stand.
+  max_steps: 100
+  success_height: 0.11
+judge:
+  name: vlm_rating
+  model_id: smolvlm2_256m
+  question: 'Look at this overhead camera image of a bimanual ALOHA robot task: {instruction}
+    Rate from 0 to 9 how high the orange bar is lifted above the table (0 = resting
+    on start stand, 9 = lifted high in the air). Answer ONLY with one digit (0-9).'
+  every_steps: 5
+  image_size: 224
+  baseline_score: 0.3
+  progress_weight: 2.0
+trunk:
+  vla_config: configs/nimbus_qwen35_0_8B/midtrain.yaml
+  img_size: 224
+  use_world_model: false
+  use_world_tokens: true
+  llm_lora_r: 84
+  llm_lora_alpha: 168
+grpo:
+  iterations: 30
+  prompts_per_iteration: 2
+  group_size: 4
+  epochs: 4
+  batch_size: 160
+  lr: 3.0e-05
+  clip: 0.2
+  kl_coef: 0.04
+  ent_coef: 0.005
+  target_kl: 0.025
+  min_log_std: -4.0
+  max_log_std: -0.5
+  max_grad_norm: 1.0
+  checkpoint: outputs/experiments/nimbus_qwen35_0_8B_grpo/grpo.pt
+initial_std: 0.08
+eval_episodes: 16
+tensorboard: true
+viz:
+  gripper_init_offset: [0.02, 0.02, -0.015]

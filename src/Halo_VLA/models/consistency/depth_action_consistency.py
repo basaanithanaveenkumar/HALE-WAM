@@ -64,6 +64,7 @@ class DepthActionConsistency(nn.Module):
         action_scaler: JointScaler | None = None,
         action_mode: str = "absolute",
         action_scale: torch.Tensor | None = None,
+        frame_action_steps: tuple[int, ...] | None = None,
     ) -> None:
         super().__init__()
         if action_mode not in ("absolute", "delta"):
@@ -78,6 +79,7 @@ class DepthActionConsistency(nn.Module):
         self.register_buffer("action_scale", scale.float(), persistent=False)
         self.kinematics, self.rigs = TorchKinematics(tree), rigs
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
+        self.frame_action_steps = tuple(frame_action_steps) if frame_action_steps is not None else None
         self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = (
             weight,
             warmup_steps,
@@ -126,6 +128,8 @@ class DepthActionConsistency(nn.Module):
         )
 
     def action_step(self, frame: int) -> int:
+        if self.frame_action_steps is not None:
+            return self.frame_action_steps[frame] if 0 <= frame < len(self.frame_action_steps) else self.chunk_size
         return (frame + 1) * self.frame_stride - 1
 
     def scale(self) -> float:

@@ -20,19 +20,10 @@ class VLAModelConfig(VLASection):
 
     OVERRIDES = {
         "latent_dim": "emb_dim",
-        "pretrained_lora": "pretrained_lora",
-        "pretrained_lora_r": "pretrained_lora_r",
-        "pretrained_lora_alpha": "pretrained_lora_alpha",
-        "pretrained_lora_dropout": "pretrained_lora_dropout",
     }
 
     #: shared internal VLA latent width connecting vision, state, action, world model, and LLM bridges
     latent_dim: int = Field(512, gt=0)
-    #: freeze pretrained non-LLM layers and fine-tune with LoRA (midtrain & RL stages)
-    pretrained_lora: bool = False
-    pretrained_lora_r: int = Field(16, gt=0)
-    pretrained_lora_alpha: int = Field(32, gt=0)
-    pretrained_lora_dropout: float = Field(0.05, ge=0.0, lt=1.0)
     #: single choice per module slot
     vision: VisionConfig = Field(default_factory=VisionConfig)
     projector: ProjectorConfig = Field(default_factory=ProjectorConfig)
@@ -45,37 +36,38 @@ class VLAModelConfig(VLASection):
 
     @model_validator(mode="after")
     def _validate_cross_choices(self) -> VLAModelConfig:
-        is_omni = self.llm.choice in ("lfm3-omni-2b", "omni")
+        vis_from_llm = self.vision.choice in ("from_llm", "none")
+        proj_from_llm = self.projector.choice in ("from_llm", "none")
+        if vis_from_llm and not proj_from_llm:
+            raise HaloVLAConfigError(
+                "model.projector.choice must be 'from_llm' (or 'none') when model.vision.choice is 'from_llm'"
+            )
+        if not vis_from_llm and proj_from_llm:
+            raise HaloVLAConfigError(
+                "model.projector.choice cannot be 'from_llm' or 'none' when a separate vision encoder is chosen"
+            )
 
-        if self.vision.choice == "none" and self.projector.choice != "none":
-            raise HaloVLAConfigError(
-                "model.projector.choice must be 'none' when model.vision.choice is 'none'"
-            )
-        if self.vision.choice != "none" and self.projector.choice == "none":
-            raise HaloVLAConfigError(
-                "model.projector.choice cannot be 'none' when a vision encoder is chosen"
-            )
+        if vis_from_llm:
+            if self.lifter.choice != "none":
+                raise HaloVLAConfigError(
+                    "native VLM mode (model.vision.choice='from_llm') does not use 3D lifting; "
+                    "set model.lifter.choice: none"
+                )
+            from hale_core.nn.llm.registry import get_llm_backbone_spec, is_registered
 
-        if is_omni:
-            if self.vision.choice != "none":
+            from Halo_VLA.models.llm_registry import register_hale_wam_llms
+
+            register_hale_wam_llms()
+            if not is_registered(self.llm.choice) or get_llm_backbone_spec(self.llm.choice).modality != "vision-language":
                 raise HaloVLAConfigError(
-                    f"model.llm.choice={self.llm.choice!r} uses its native vision tower; "
-                    "set model.vision.choice: none (and model.projector.choice: none)"
+                    f"model.vision.choice='from_llm' requires a registered native vision-language model "
+                    f"(e.g. 'visionpsy2-490m', 'smolvlm2-256m', 'qwen3.5-0.8b'), got {self.llm.choice!r}"
                 )
-            if self.lifter.choice != "none" and not self.llm.omni_allow_lifting_before_projector:
-                raise HaloVLAConfigError(
-                    f"model.llm.choice={self.llm.choice!r} forbids 3D lifting unless "
-                    "model.llm.omni_allow_lifting_before_projector: true"
-                )
-        elif self.vision.choice == "none":
-            raise HaloVLAConfigError(
-                "model.vision.choice='none' is only valid with an end-to-end Omni backbone (lfm3-omni-2b)"
-            )
 
         if self.lifter.projector is not None:
-            if self.lifter.projector.choice == "none":
+            if self.lifter.projector.choice in ("from_llm", "none"):
                 raise HaloVLAConfigError(
-                    "model.lifter.projector.choice cannot be 'none' when a 3D lifter is configured"
+                    "model.lifter.projector.choice cannot be 'from_llm' or 'none' when a 3D lifter is configured"
                 )
             if "choice" in self.projector.model_fields_set and self.projector.choice != self.lifter.projector.choice:
                 raise HaloVLAConfigError(

@@ -118,7 +118,7 @@ class QuadrantFilm:
         panel.paragraph(
             24,
             84,
-            f"Task: {task}\nJudge: {judge.get('name', 'vlm_rating')} · model: {judge.get('model_id', 'lfm3_vl_2b')}",
+            f"Task: {task}\nJudge: {judge.get('name', 'vlm_rating')} · model: {judge.get('model_id', 'smolvlm2_256m')}",
             560,
             size=15,
         )

@@ -84,9 +84,11 @@ def test_model_view_plays_history_and_future_frames_as_video():
 
     pictures = list(film.frames(every=2))
 
-    # Four shown steps plus the final one, each stepping through the five future frames.
-    assert len(pictures) == 4 * 5 + 1
-    assert all(isinstance(p, Image.Image) and p.size == (1280, 960) for p, _ in pictures)
+    # Four synchronized steps plus the final one, all stepping at the same uniform FPS.
+    assert len(pictures) == 4 + 1
+    assert all(isinstance(p, Image.Image) and p.size == (1680, 960) for p, _ in pictures)
+    durations = [ms for _, ms in pictures[:-1]]
+    assert len(set(durations)) == 1
 
 
 def test_rollout_evaluator_enables_model_view_by_default(tmp_path, monkeypatch):

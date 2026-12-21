@@ -7,6 +7,7 @@ import time
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import torch
 from loguru import logger
@@ -33,6 +34,10 @@ class EpochRunnerConfig:
     checkpoint_dir: Path
     dataset_label: str
     args: argparse.Namespace
+    calibration_cache: Any = None
+    dino_cache: Any = None
+    da3_cache: Any = None
+    gpu_monitor: Any = None
 
 
 class EpochRunner:
@@ -65,41 +70,62 @@ class EpochRunner:
         """
         cfg = self._config
         cfg.session.set_epoch(train_loader, epoch)
-        loss_totals = dict.fromkeys(("lang", "act", "vis", "total"), 0.0)
+        loss_totals = dict.fromkeys(
+            ("lang", "act", "vis", "total", "rgb", "dino", "depth", "depth_residual", "normal", "optical_flow"),
+            0.0,
+        )
         micro_step_count = 0
         epoch_start_s = time.time()
         last_batch = None
         optimizer.zero_grad()
+        mon = cfg.gpu_monitor
 
-        for batch_index, raw_batch in enumerate(train_loader, 1):
-            batch = self._move_batch_to_device(raw_batch)
+        def _phase(name: str):
+            return mon.phase(name) if mon is not None else nullcontext()
+
+        loader_iter = iter(train_loader)
+        total_batches = len(train_loader)
+        batch_index = 0
+        while True:
+            with _phase("dataloader_wait"):
+                try:
+                    raw_batch = next(loader_iter)
+                except StopIteration:
+                    break
+            batch_index += 1
+            with _phase("h2d_transfer"):
+                batch = self._move_batch_to_device(raw_batch)
             last_batch = batch
             if batch_index == 1 and epoch == 1:
                 self._records.first_sample(batch, tokenizer)
 
             is_update_step = (
-                batch_index % cfg.accumulate_steps == 0 or batch_index == len(train_loader)
+                batch_index % cfg.accumulate_steps == 0 or batch_index == total_batches
             )
-            step_output = self._run_micro_step(
-                train_step, batch, scaler, is_update_step=is_update_step
-            )
+            with _phase("forward_backward"):
+                step_output = self._run_micro_step(
+                    train_step, batch, scaler, is_update_step=is_update_step
+                )
             micro_step_count += 1
-            for name in loss_totals:
+            for name in ("lang", "act", "vis", "total"):
                 loss_totals[name] += getattr(step_output, name).item()
+            for name, val in self._records.extract_world_model_losses(getattr(step_output, "vis_sub", {})).items():
+                loss_totals[name] += val
 
             if not is_update_step:
                 continue
 
-            did_step, grad_norm = self._apply_optimizer_step(
-                model=model,
-                trainable_params=trainable_params,
-                optimizer=optimizer,
-                scheduler=scheduler,
-                scaler=scaler,
-                dual=dual,
-                step_output=step_output,
-                next_global_step=global_step + 1,
-            )
+            with _phase("optimizer_step"):
+                did_step, grad_norm = self._apply_optimizer_step(
+                    model=model,
+                    trainable_params=trainable_params,
+                    optimizer=optimizer,
+                    scheduler=scheduler,
+                    scaler=scaler,
+                    dual=dual,
+                    step_output=step_output,
+                    next_global_step=global_step + 1,
+                )
             if not did_step:
                 continue
 
@@ -112,20 +138,21 @@ class EpochRunner:
             self._records.step(
                 epoch,
                 batch_index,
-                len(train_loader),
+                total_batches,
                 global_step,
                 step_output,
                 optimizer.param_groups[0]["lr"],
                 batch["images"],
                 grad_norm=grad_norm,
             )
-            self._maybe_render_step_viz(
-                model=model,
-                batch=batch,
-                tokenizer=tokenizer,
-                global_step=global_step,
-                epoch=epoch,
-            )
+            with _phase("viz_eval_checkpoint"):
+                self._maybe_render_step_viz(
+                    model=model,
+                    batch=batch,
+                    tokenizer=tokenizer,
+                    global_step=global_step,
+                    epoch=epoch,
+                )
 
         epoch_averages = {
             name: cfg.session.mean(total / max(micro_step_count, 1))
@@ -137,6 +164,12 @@ class EpochRunner:
         return global_step, epoch_averages, last_batch
 
     def _move_batch_to_device(self, batch: dict) -> dict:
+        if self._config.calibration_cache is not None:
+            batch = self._config.calibration_cache.attach_to_batch(batch)
+        if self._config.dino_cache is not None:
+            batch = self._config.dino_cache.attach_to_batch(batch)
+        if self._config.da3_cache is not None:
+            batch = self._config.da3_cache.attach_to_batch(batch)
         device = self._config.device
         return {
             key: value.to(device, non_blocking=True) if torch.is_tensor(value) else value

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Precomputed DINOv2 Targets, Multi-Camera Tokens &amp; from_llm · HALE-WAM</title>
+  <meta name="description" content="Precomputing DINOv2 patch targets on disk (0 MB VRAM in training), deriving num_predict_frames from prediction_horizon_seconds * world_model_fps, explicit from_llm vision/projector flags, LoRA defaults, low-VRAM Muon tuning, and robotics multi-camera special tokens.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Training Efficiency &amp; Prompting · Engineering Note</p>
+    <h1>Zero-VRAM <em>DINOv2 Caching</em>, Multi-Camera Tokens &amp; Explicit <code>from_llm</code></h1>
+    <p class="dek">What wastes precious gigabytes on a 12 GB consumer GPU before your robot model even takes a step? Keeping a frozen DINOv2 teacher in memory, guessing frame counts by hand, and mixing unlabeled camera streams into one pile. Here are six targeted fixes that cut DINOv2 teacher VRAM to 0 MB, derive horizon frames automatically, and keep multi-camera prompts cleanly separated.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Training &amp; config note</span><span>5 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#dino-cache">Precomputed DINOv2 targets</a></li>
+        <li><a href="#multicam">System prompt &amp; camera tokens</a></li>
+        <li><a href="#horizon-and-muon">Derived frames, LoRA &amp; Muon VRAM</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Try training a Vision-Language-Action (VLA) world model on a single 12 GB consumer Graphics Processing Unit (GPU), and small paper cuts immediately turn into out-of-memory crashes. Keeping a frozen DINOv2 teacher loaded in Video Random Access Memory (VRAM) wastes memory on every step just to compute targets that never change.</p>
+      <p>Meanwhile, four config rough edges slowed everyone down: writing <code>vision.choice: none</code> sounded as if the model had no eyes; two separate Low-Rank Adaptation (LoRA) flags (<code>llm.use_lora</code> and <code>model.pretrained_lora</code>) confused readers; hardcoding <code>num_predict_frames: 5</code> clashed with a <code>3.0 s</code> prediction horizon; and bare <code>&lt;image&gt;</code> tokens could not tell a single head-mounted camera apart from a three-camera ALOHA (A Low-cost Open-source Hardware System for Bimanual Teleoperation) rig.</p>
+
+      <h2 id="what">What</h2>
+      <ul>
+        <li><b>Zero-VRAM DINOv2 teacher cache (<code>DinoTargetCache</code>):</b> Precomputes normalized 16-bit floating-point (<code>fp16</code>) DINOv2 patch tokens once to disk (<code>&lt;ckpt_dir&gt;/dino_cache/&lt;sha1&gt;.pt</code>) before epoch 1 and unloads the teacher, leaving <b>0 MB VRAM</b> used during training.</li>
+        <li><b>Explicit <code>from_llm</code> flags:</b> Replaced confusing <code>vision.choice: none</code> and <code>projector.choice: none</code> in native Vision-Language Model (VLM) suites (<code>configs/master/</code>, <code>configs/master_smolvlm2_256M/</code>, <code>configs/master_qwen35_0_8B/</code>) with <code>from_llm</code>, keeping independent <code>finetune</code> switches.</li>
+        <li><b>Unified LoRA defaults:</b> Enabled Large Language Model (LLM) LoRA (<code>r=16, alpha=32</code>) across all three native VLM <code>pretrain.yaml</code> configs and deleted the redundant <code>model.pretrained_lora*</code> flags from <code>VLAModelConfig</code>, <code>HaloVLMConfig</code>, <code>HaloVLM</code>, and all master YAMLs.</li>
+        <li><b>Horizon-derived frame counts:</b> Deleted hardcoded <code>num_predict_frames: 5</code>; <code>VLARunConfig.train_arguments()</code> now computes <code>round_half_up(prediction_horizon_seconds * world_model_fps) * n_pred_cams</code> (<code>3.0 × 2.0 = 6</code> frames per predicted camera).</li>
+        <li><b>Low-VRAM Muon auxiliary tuning:</b> Added <code>aux_fused: true</code> and <code>aux_foreach: false</code> to trim peak memory spikes in the auxiliary AdamW optimizer step.</li>
+        <li><b>Configurable <code>system_prompt</code> &amp; camera markers:</b> Added <code>data.system_prompt</code> plus camera boundary tokens appended strictly <i>after</i> <code>&lt;act_k&gt;</code> so <code>FIRST_ACTION_TOKEN_ID == 49156</code> stays contiguous.</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/dino_and_multicam.svg" alt="Diagram showing DinoTargetCache precomputing fp16 tokens to disk and releasing VRAM before training, alongside robotics camera boundary tokens and derived frame count." loading="lazy">
+        <figcaption><b>What to notice:</b> DINOv2 runs once before epoch 1 to cache <code>fp16</code> patch targets on disk and immediately frees all GPU memory (<code>0 MB</code> during training). Camera boundary markers are registered after <code>&lt;act_k&gt;</code> so discrete Robotics Transformer 2 (RT-2) action token IDs stay contiguous on cosmo2.</figcaption>
+      </figure>
+
+      <h2 id="dino-cache">Precomputed DINOv2 targets (<code>DinoTargetCache</code>)</h2>
+      <p>Why recompute frozen teacher features thousands of times when a video clip never changes? Think of a frozen DINOv2 teacher like a textbook answer key: once you copy the answers onto disk, you can close the heavy book before the exam starts.</p>
+      <p>Mirroring <code>SessionCalibrationCache</code> for GeoCalib, <code>DinoTargetCache</code> lives at <code>src/Halo_VLA/models/visual_prediction/dino_target_cache.py</code>. Before epoch 1 begins, <code>lean_trainer.py</code> pulls any <code>dino_encoder</code> off <code>RGBFramePredictor</code>, sets <code>vp.dino_encoder = None</code>, writes each clip's normalized patch tokens atomically as <code>fp16</code> under a Secure Hash Algorithm 1 (SHA-1) clip key, and calls <code>release()</code>.</p>
+      <p>During training, <code>EpochRunner._move_batch_to_device</code> loads <code>batch["future_dino_targets"]</code> whenever matching <code>dino_key</code> entries exist in the cache. That means <code>MeanFlow.loss_pair()</code> gets the exact same teacher targets with zero online teacher VRAM.</p>
+
+      <h2 id="multicam">System prompt &amp; robotics camera boundary tokens</h2>
+      <p>Suppose Stage 1 trains on one egocentric head camera, and Stage 2 switches to an ALOHA robot with one overhead camera and two wrist cameras. If every frame enters the prompt as an unlabeled <code>&lt;image&gt;</code> token, the language model has to guess which camera took which picture.</p>
+      <p><code>PromptTemplate.format_camera_tokens(cameras, frames_per_camera, image_token)</code> wraps each camera's tokens in explicit boundary markers: <code>&lt;ego_cam_start&gt;/&lt;ego_cam_end&gt;</code>, <code>&lt;overhead_cam_start&gt;/&lt;overhead_cam_end&gt;</code>, <code>&lt;wrist_cam_left_start&gt;/&lt;wrist_cam_left_end&gt;</code>, and <code>&lt;wrist_cam_right_start&gt;/&lt;wrist_cam_right_end&gt;</code>. Single-camera pretraining emits <code>&lt;ego_cam_start&gt; &lt;image&gt; &lt;image&gt; &lt;image&gt; &lt;ego_cam_end&gt;</code>, while three-camera midtraining emits separate labeled blocks—sharing one model and tokenizer without touching projection heads.</p>
+      <p>One subtle detail mattered here: we appended those boundary tokens strictly <i>after</i> the discrete <code>&lt;act_k&gt;</code> tokens so <code>FIRST_ACTION_TOKEN_ID == 49156</code> stays contiguous.</p>
+
+      <h2 id="horizon-and-muon">Horizon-derived frames, LoRA defaults &amp; Muon VRAM</h2>
+      <p>How much cleaner is deriving frame counts from physical seconds? Setting <code>data.prediction_horizon_seconds: 3.0</code> and <code>data.world_model_fps: 2.0</code> automatically sets <code>num_predict_frames = 6</code> per predicted camera—no stale integer left behind when someone changes the clock.</p>
+      <p>Also note that <code>depth_action_consistency</code> checks the continuous Flow Matching action chunk returned by <code>model.compute_flow_loss(..., return_estimate=True)</code>; it does not read discrete RT-2 <code>&lt;act_*&gt;</code> tokens.</p>
+      <p>Finally, why tune Muon's auxiliary optimizer if Muon itself is already lean? <code>torch.optim.Muon</code> stores just one momentum buffer in <code>bfloat16</code>, whereas the auxiliary AdamW optimizer updates embeddings and Language Modeling (LM) heads; setting <code>aux_fused: true</code> (fused Compute Unified Device Architecture (CUDA) AdamW) and <code>aux_foreach: false</code> avoids large multi-tensor temporary buffers during each step.</p>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>First-run disk warmup:</b> When a dataset does not implement <code>iter_dino_future_frames()</code>, or on the very first uncached pass over a massive streaming dataset, precomputing every clip adds upfront wall-clock time before step 1.</li>
+        <li><b>Legacy aliases:</b> Older configs using <code>vision.choice: none</code> and <code>projector.choice: none</code> still work as aliases for backward compatibility, though <code>from_llm</code> is the canonical spelling.</li>
+        <li><b>CUDA requirement for fused AdamW:</b> The low-VRAM <code>fused=True</code> AdamW path activates only when all auxiliary parameters sit on CUDA as floating-point tensors; CPU runs fall back to standard AdamW with <code>foreach=aux_foreach</code>.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

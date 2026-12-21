@@ -16,8 +16,9 @@ def assemble_world_targets(
     future_geometry: torch.Tensor | None = None,
     geometry_valid: torch.Tensor | None = None,
     future_optical_flow: torch.Tensor | None = None,
+    future_depth_residual: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor | None]:
-    """Stack enabled modalities (RGB, surface geometry, optical flow) along the channel axis.
+    """Stack enabled modalities (RGB, depth, depth_residual, normal, optical_flow) along channel axis.
 
     Args:
         targets_spec: configured target modalities and channel layout.
@@ -26,6 +27,8 @@ def assemble_world_targets(
         future_geometry: optional ``[B, F, 4|6, H, W]`` teacher log-depth and normals.
         geometry_valid: optional ``[B, F, 1, H, W]`` validity mask for geometry/flow.
         future_optical_flow: optional ``[B, F, 2, H, W]`` target optical flow.
+        future_depth_residual: optional ``[B, F, 1, H, W]`` precomputed log-depth residual
+            ``enc_depth(t+k) - enc_depth(t)``.
 
     Returns:
         ``(stacked_targets [B, num_frames, C, H, W], geometry_valid_or_none)``.
@@ -36,18 +39,29 @@ def assemble_world_targets(
     """
     parts = [future_rgb[:, :num_frames]] if targets_spec.has_rgb else []
 
-    if targets_spec.surface_geometry_channels:
+    if targets_spec.has_depth:
         if future_geometry is None or geometry_valid is None:
             raise ModelInputError(
                 f"this world model predicts {list(targets_spec.spatial_surface_targets)}; "
                 "the batch has no future_geometry"
             )
-        surface_channels = [
-            channel
-            for name in targets_spec.spatial_surface_targets
-            for channel in ([0] if name == "depth" else [1, 2, 3])
-        ]
-        parts.append(future_geometry[:, :num_frames, surface_channels])
+        parts.append(future_geometry[:, :num_frames, 0:1])
+
+    if targets_spec.has_depth_residual:
+        if future_depth_residual is not None:
+            parts.append(future_depth_residual[:, :num_frames, :1])
+        elif future_geometry is not None and future_geometry.size(2) >= 7:
+            parts.append(future_geometry[:, :num_frames, 6:7])
+        else:
+            parts.append(torch.zeros_like(future_rgb[:, :num_frames, :1]))
+
+    if targets_spec.has_normal:
+        if future_geometry is None or geometry_valid is None:
+            raise ModelInputError(
+                f"this world model predicts {list(targets_spec.spatial_surface_targets)}; "
+                "the batch has no future_geometry"
+            )
+        parts.append(future_geometry[:, :num_frames, 1:4])
 
     if targets_spec.has_optical_flow:
         if future_optical_flow is not None:

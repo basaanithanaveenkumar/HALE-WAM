@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (19)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (23)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -100,6 +100,14 @@
           <p>One sequence routing vision, language, actions, and imagined frames.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./precomputed-dino-multicam-tokens-and-from-llm/">
+            <img src="./precomputed-dino-multicam-tokens-and-from-llm/figures/dino_and_multicam.svg" alt="Precomputed DINOv2 disk cache releasing VRAM and multi-camera boundary tokens" loading="lazy">
+            <div class="body">
+              <small>Training &amp; Prompting · 5 min</small>
+              <b>Zero-VRAM DINOv2 caching, multi-camera tokens &amp; from_llm</b>
+              Precomputed fp16 DINOv2 targets, horizon-derived frames, LoRA defaults, fused Muon aux AdamW, and camera markers.
+            </div>
+          </a>
           <a class="post" href="./teaching-a-policy-to-imagine/">
             <img src="../assets/hale_wam_droid.webp" alt="HALE-WAM causal trunk predicting text, actions, and future frames" loading="lazy">
             <div class="body">
@@ -144,6 +152,14 @@
           <p>Plug-and-play compact encoders, 8 spatial lifters, MeanFlow, and VITA latent flows.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./nimbus-repa-meanflow-and-gpu-smoke/">
+            <img src="./nimbus-repa-meanflow-and-gpu-smoke/figures/hale_wam_architecture.png" alt="HALE-WAM (Nimbus) architecture overview showing REPA-aligned MeanFlow DiT, decoupled 3x3 pixel heads, and -1.0s to +3.0s horizons" loading="lazy">
+            <div class="body">
+              <small>World Model &amp; Smoke · 8 min</small>
+              <b>Nimbus: REPA-aligned MeanFlow, horizon fixes &amp; RTX 3060 GPU gap smoke tests</b>
+              Fixing x_dino and spatial_highway inference bugs, decoupled 3x3 pixel heads, -1.0s to +3.0s horizons, LeRobot plots, and NVML GPU gap tables.
+            </div>
+          </a>
           <a class="post" href="./dino-latent-meanflow-and-ema/">
             <img src="./dino-latent-meanflow-and-ema/figures/dino_latent_meanflow_dit.jpg" alt="Joint DINOv2 patch-token MeanFlow and ModelEMA dual best checkpoints" loading="lazy">
             <div class="body">
@@ -256,6 +272,22 @@
           <p>Zero-disk Hub streaming across robots and LIBERO suites, plus stabilized PPO and VLM rewards.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./apache-vlm-masters-and-hand-validity/">
+            <img src="./apache-vlm-masters-and-hand-validity/figures/apache_vlm_masters.svg" alt="Four Apache-2.0 master suites and observation.hands.valid distribution" loading="lazy">
+            <div class="body">
+              <small>Apache-2.0 Masters · 6 min</small>
+              <b>Clean-license masters: VisionPsy2-490M, SmolVLM2-256M, Qwen3.5-0.8B</b>
+              Lift-free native VLM suites, independent ViT &amp; projector finetuning flags, LFM archived to branch, and per-hand validity masking.
+            </div>
+          </a>
+          <a class="post" href="./unified-time-horizons-and-egocentric-10k/">
+            <img src="./unified-time-horizons-and-egocentric-10k/figures/unified_horizons.svg" alt="Unified physical time horizons across 15 fps egocentric and 10 Hz ALOHA datasets" loading="lazy">
+            <div class="body">
+              <small>Horizons &amp; Data · 8 min</small>
+              <b>One physical clock: unified horizons &amp; egocentric-10k</b>
+              Shared 3 s prediction / 1 s history / 1 s stride across pretrain &amp; midtrain, native intrinsics, 3-state history, and 3× lower DiT JVP VRAM.
+            </div>
+          </a>
           <a class="post" href="./streaming-robot-datasets/">
             <img src="./streaming-robot-datasets/figures/streaming_repos_overview.webp" alt="Per-robot Hugging Face streaming split architecture" loading="lazy">
             <div class="body">

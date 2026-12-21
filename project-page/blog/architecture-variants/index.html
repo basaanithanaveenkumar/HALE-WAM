@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Track 01 · Architecture Showcase</p>
     <h1>Visualizing Every <em>HALE-WAM</em> Architecture End-to-End</h1>
-    <p class="dek">One shared 5-phase forward pass—Observe, Decode, Write, Imagine, Act—across every supported backbone, lifting pipeline, depth-action consistency loop, Mixture of Transformers, and Dual-System VLA.</p>
+    <p class="dek">How do seven different robot architectures—from 2-D projectors to 3-D tri-planes, Mixture of Transformers, and Dual-System VLAs—fit inside one shared forward pass? Our original visualizer collapsed all of them into a single generic box. Here is how a config-driven diagram renderer draws every variant over real MuJoCo ALOHA episodes across five clear phases: Observe, Decode, Write, Imagine, and Act.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Engineering note</span><span>6 min read</span></p>
   </div>
 
@@ -46,52 +46,57 @@
     <article class="prose">
       <section id="why">
         <h2>Why</h2>
-        <p>The original HALE-WAM diagram animation showed only one configuration: the built-in causal Mixture-of-Experts (MoE) transformer fed by a 2-D vision encoder. Since then, HALE-WAM added plug-and-play pretrained LLMs with LoRA (Low-Rank Adaptation), 3-D TPVFormer (Tri-Perspective View) lifting with three orthogonal plane projectors, an end-to-end <code>LFM3-Omni-2B</code> path with and without pre-projector lifting, geometric depth-action consistency, Mixture of Transformers (MoT), and a Dual-System VLA wrapper. Without updating the visualizer, all of those appeared identically as a generic box.</p>
+        <p>Why did our architecture diagrams stop matching our codebase? Because the original HALE-WAM animation was hardcoded to a single setup: a built-in causal Mixture-of-Experts (MoE) transformer fed by a flat 2-D vision encoder.</p>
+        <p>Since then, HALE-WAM added pretrained Large Language Models (LLMs) with Low-Rank Adaptation (LoRA), 3-D Tri-Perspective View Transformer (TPVFormer) lifting, an end-to-end <code>LFM3-Omni-2B</code> path, geometric depth-action consistency, Mixture of Transformers (MoT), and a Dual-System Vision-Language-Action (VLA) wrapper. Without reading the actual YAML configuration, the visualizer drew every one of those designs as the same static box.</p>
       </section>
 
       <section id="what">
         <h2>What was built</h2>
-        <p><code>DecoderInfo</code>, <code>EncoderColumn</code>, <code>DecoderBlock</code>, <code>HeadColumn</code>, <code>Wiring</code>, and <code>TimelineBar</code> now read the exact model configuration (`HaloVLMConfig`) and draw every architectural bridge distinctly at <code>1840x1236</code> lossless/Q92 animated WebP resolution. A new <code>ArchitectureEpisodeBuilder</code> lets <code>hale-wam-showcase --config &lt;yaml&gt; --webp</code> render any YAML variant over a real scripted MuJoCo ALOHA <code>TransferTask</code> episode (including rendered metric depth buffers when consistency is active).</p>
-        <p class="note">Honest attribution: only the original Causal MoE diagram on DROID comes from an 8,000-step checkpoint. The new variant animations below are config-driven architecture walkthroughs over scripted MuJoCo ALOHA RGB and metric depth rollouts so no accuracy is implied or fabricated.</p>
+        <p>We rewired the diagram components—<code>DecoderInfo</code>, <code>EncoderColumn</code>, <code>DecoderBlock</code>, <code>HeadColumn</code>, <code>Wiring</code>, and <code>TimelineBar</code>—to inspect <code>HaloVLMConfig</code> directly and render each architectural bridge at <code>1840x1236</code> animated WebP resolution.</p>
+        <p>A new <code>ArchitectureEpisodeBuilder</code> lets <code>hale-wam-showcase --config &lt;yaml&gt; --webp</code> render any YAML variant over a real scripted MuJoCo ALOHA <code>TransferTask</code> episode, including Red-Green-Blue (RGB) frames and rendered metric depth buffers whenever consistency is enabled.</p>
+        <p class="note"><b>Honest attribution:</b> Only the original Causal MoE diagram on DROID comes from an 8,000-step trained checkpoint. The seven variant animations below are config-driven architecture walkthroughs over scripted MuJoCo ALOHA RGB and metric depth rollouts—they illustrate data flow, not benchmark task accuracy.</p>
       </section>
 
       <section id="without-omni">
         <h2>Without Omni: Plain 2-D MLP vs. 3-D TPVFormer Tri-Planes</h2>
-        <p>In modular non-Omni configurations, a fast vision backbone (<code>FastViT-T8</code>) can either map directly through one Multi-Layer Perceptron (MLP) projector, or first lift patch features into orthogonal <code>xy</code>, <code>xz</code>, and <code>yz</code> tri-planes projected through three separate trainable projectors into <code>LiquidAI/LFM3-1.7B</code> (LoRA) alongside universal <code>&lt;act_*&gt;</code> tokens.</p>
+        <p>In modular non-Omni setups, a fast vision backbone (<code>FastViT-T8</code>) can follow two very different paths into the language model. The simpler path pushes 2-D image patches straight through one Multi-Layer Perceptron (MLP) projector; the 3-D path first lifts patches into three orthogonal spatial planes (<code>xy</code>, <code>xz</code>, and <code>yz</code> tri-planes) and maps them through three separate trainable projectors.</p>
+        <p>Both paths feed into <code>LiquidAI/LFM3-1.7B</code> (adapted with LoRA) alongside universal discrete action tokens (<code>&lt;act_*&gt;</code>).</p>
         <figure>
           <img src="../../assets/hale_wam_without_omni_tpv.webp" alt="HALE-WAM Without Omni TPVFormer 3-D animation" loading="lazy">
-          <figcaption><strong>Without Omni · TPVFormer 3-D (<code>configs/master/base.yaml</code>):</strong> FastViT-T8 lifts into orthogonal tri-planes before LoRA LFM3 decoding.</figcaption>
+          <figcaption><strong>Without Omni · TPVFormer 3-D (<code>configs/master/base.yaml</code>):</strong> FastViT-T8 lifts patches into orthogonal <code>xy</code>/<code>xz</code>/<code>yz</code> tri-planes before LoRA LFM3 decoding.</figcaption>
         </figure>
         <figure>
           <img src="../../assets/hale_wam_without_omni_2d.webp" alt="HALE-WAM Without Omni 2-D MLP animation" loading="lazy">
-          <figcaption><strong>Without Omni · 2-D MLP (<code>configs/examples/lfm3_fastvit_t8.yaml</code>):</strong> Direct 2-D patch projection into LFM3-1.7B without spatial lifting.</figcaption>
+          <figcaption><strong>Without Omni · 2-D MLP (<code>configs/examples/lfm3_fastvit_t8.yaml</code>):</strong> Direct 2-D patch projection into LFM3-1.7B without 3-D spatial lifting.</figcaption>
         </figure>
       </section>
 
       <section id="omni">
         <h2>With Omni: Native Path vs. Pre-Projector 3-D Lifting</h2>
-        <p><code>LiquidAI/LFM3-Omni-2B</code> ships its own aligned vision tower and multimodal projector, so lifting defaults to <code>none</code>. Enabling <code>omni_allow_lifting_before_projector: true</code> inserts a <code>BEVFormer</code> 3-D lifter strictly before the native projector.</p>
+        <p>What changes when the language model already ships its own vision tower and multimodal projector, as in <code>LiquidAI/LFM3-Omni-2B</code>? Because those weights are pre-aligned, 3-D lifting defaults to <code>none</code>.</p>
+        <p>If you still want explicit 3-D structure, setting <code>omni_allow_lifting_before_projector: true</code> inserts a Bird's-Eye View Transformer (<code>BEVFormer</code>) 3-D lifter strictly before the native projector.</p>
         <figure>
           <img src="../../assets/hale_wam_omni.webp" alt="HALE-WAM With Omni Native animation" loading="lazy">
-          <figcaption><strong>With Omni · Native (<code>configs/examples/omni.yaml</code>):</strong> Unified vision tower and native multimodal projector with 3-D lifting off.</figcaption>
+          <figcaption><strong>With Omni · Native (<code>configs/examples/omni.yaml</code>):</strong> Unified vision tower and native multimodal projector with 3-D lifting turned off.</figcaption>
         </figure>
         <figure>
           <img src="../../assets/hale_wam_omni_lift.webp" alt="HALE-WAM With Omni + Pre-Projector Lift animation" loading="lazy">
-          <figcaption><strong>With Omni + Pre-Projector Lift (<code>configs/examples/omni_lift.yaml</code>):</strong> Explicit <code>BEVFormer</code> 3-D lifting prior to the Omni projector.</figcaption>
+          <figcaption><strong>With Omni + Pre-Projector Lift (<code>configs/examples/omni_lift.yaml</code>):</strong> Explicit <code>BEVFormer</code> 3-D lifting inserted prior to the Omni projector.</figcaption>
         </figure>
       </section>
 
       <section id="consistency">
         <h2>With Depth-Action Consistency</h2>
-        <p>When geometry supervision is active, the MeanFlow Diffusion Transformer (DiT) predicts RGB plus metric depth and surface normals. A green Special Euclidean SE(3) forward-kinematics (FK) depth-warp consistency block connects the DiT world model and the flow-matching action head so predicted robot motion must agree with predicted future depth.</p>
+        <p>When geometry supervision is active, the MeanFlow Diffusion Transformer (DiT) predicts future RGB images alongside metric depth and surface normals. A green Special Euclidean SE(3) forward-kinematics (FK) depth-warp bridge links the DiT world model directly to the flow-matching action head so predicted joint targets must agree with predicted future depth.</p>
         <figure>
           <img src="../../assets/hale_wam_depth_consistency.webp" alt="HALE-WAM Depth-Action Consistency animation" loading="lazy">
-          <figcaption><strong>Depth-Action Consistency (<code>configs/master/base.yaml</code>):</strong> Highlighted green FK warp bridge linking MeanFlow RGB+Depth+Normals predictions directly to the flow-matching action chunk.</figcaption>
+          <figcaption><strong>Depth-Action Consistency (<code>configs/master/base.yaml</code>):</strong> Green FK warp bridge linking MeanFlow RGB+Depth+Normals predictions directly to the flow-matching action chunk.</figcaption>
         </figure>
       </section>
 
       <section id="mot-dual">
         <h2>Mixture of Transformers (MoT) &amp; Dual-System VLA</h2>
+        <p>Two final variants change how tokens route through the transformer. <b>Mixture of Transformers (MoT)</b> keeps dedicated parameter weights for <code>context</code>, <code>world</code>, and <code>action</code> tokens while letting them share one causal self-attention layer; <b>Dual-System VLA</b> splits timing entirely, letting a slower System 2 Vision-Language Model hand an <code>&lt;ACT&gt;</code> latent to a fast asynchronous System 1 Flow Policy.</p>
         <figure>
           <img src="../../assets/hale_wam_mot.webp" alt="HALE-WAM Mixture of Transformers animation" loading="lazy">
           <figcaption><strong>Mixture of Transformers (<code>configs/examples/mot.yaml</code>):</strong> Dedicated <code>context</code>, <code>world</code>, and <code>action</code> experts sharing one causal self-attention layer.</figcaption>
@@ -101,6 +106,11 @@
           <figcaption><strong>Dual-System VLA (<code>configs/dual_system/basic.yaml</code>):</strong> Slow System 2 VLM hands off an <code>&lt;ACT&gt;</code> latent to a fast asynchronous System 1 Flow Policy.</figcaption>
         </figure>
         <pre><code>uv run --no-sync hale-wam-showcase --config configs/master/base.yaml --moments 1 --output outputs/showcase/master --webp</code></pre>
+        <h3>Honest limits</h3>
+        <ul>
+          <li><b>Walkthroughs, not trained evaluations:</b> All seven variant animations above are generated from config inspection over scripted MuJoCo ALOHA episodes rather than trained checkpoints, so they validate architectural wiring rather than task success rates.</li>
+          <li><b>Archive note:</b> LFM-based YAML examples shown in the Omni and 2-D/TPV diagrams live on the <code>archive/lfm-models</code> branch, while main defaults to Apache-2.0 backbones.</li>
+        </ul>
       </section>
     </article>
   </div>

@@ -11,7 +11,7 @@ from loguru import logger
 
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
 from Halo_VLA.dataloader.eo_dataset import build_eo_dataloader
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.inference import load_model
 from Halo_VLA.visualization.showcase.architecture_episode_builder import ArchitectureEpisodeBuilder
@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
                 state_high=episode.state_high,
             )
     else:
-        device = torch.device(args.device) if args.device else get_device()
+        device = resolve_device(args.device)
         model, config = load_model(args.checkpoint, device)
         note = args.note or f"checkpoint {Path(args.checkpoint).stem}"
         build = _droid_episode if args.dataset == "droid" else _eo_episode

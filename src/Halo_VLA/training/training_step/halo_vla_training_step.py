@@ -5,6 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from loguru import logger
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
 
@@ -108,9 +109,19 @@ class HaloVLATrainingStep(nn.Module):
             act, action_estimate = batch["actions"].new_zeros(()), None
         elif self.consistency is not None:  # also keep the clean action chunk the head implies
             act, action_estimate = model.compute_flow_loss(
-                action_hiddens, batch["actions"], batch["action_mask"], return_estimate=True)
+                action_hiddens,
+                batch["actions"],
+                batch["action_mask"],
+                return_estimate=True,
+                action_dim_mask=batch.get("action_dim_mask"),
+            )
         else:
-            act = model.compute_flow_loss(action_hiddens, batch["actions"], batch["action_mask"])
+            act = model.compute_flow_loss(
+                action_hiddens,
+                batch["actions"],
+                batch["action_mask"],
+                action_dim_mask=batch.get("action_dim_mask"),
+            )
         
         # Check for NaN in action loss
         if not torch.isfinite(act):
@@ -129,6 +140,9 @@ class HaloVLATrainingStep(nn.Module):
             temporal_weight=self.temporal_weight,
             future_optical_flow=batch.get("future_optical_flow"),
             future_ego_motion=batch.get("future_ego_motion"),
+            future_dino_targets=batch.get("future_dino_targets"),
+            future_depth_residual=batch.get("future_depth_residual"),
+            action_hiddens=action_hiddens,
         )
         
         # Check for NaN in visual loss
@@ -168,6 +182,12 @@ class HaloVLATrainingStep(nn.Module):
         index = vis_sub["estimate_rows"]  # into batch * frames
         rows = torch.stack([index // frames, (index % frames) // per_camera, (index % frames) % per_camera], dim=1)
         estimate, flow_time = action_estimate
+        expected_j = int(self.consistency.action_std.numel())
+        if estimate.size(-1) != expected_j:
+            from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
+
+            s, _ = EmbodimentSlots.slice_for("aloha", int(estimate.size(-1)))
+            estimate = estimate[:, :, s : s + expected_j]
         batch_size = batch["images"].size(0)
         height, width = batch["future_geometry"].shape[-2:]
         depth_true = decode_depth(batch["future_geometry"][:, :, :1]) * batch["future_valid"]  # [B, C * p, 1, H, W]

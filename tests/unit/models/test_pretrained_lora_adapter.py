@@ -60,15 +60,13 @@ def test_warm_start_loader_maps_full_weights_into_lora_base() -> None:
         )
 
 
-def test_master_configs_full_pretrain_and_lora_midtrain_with_after_training_viz() -> None:
-    pre = load_vla_config("configs/master/pretrain.yaml")
-    assert pre.model.llm.use_lora is False
-    assert pre.model.llm.freeze_llm is False
-    assert pre.model.pretrained_lora is False
+def test_master_configs_lora_pretrain_and_midtrain_with_after_training_viz() -> None:
+    pre = load_vla_config("configs/nimbus/pretrain.yaml")
+    assert pre.model.llm.finetune == "lora"
+    assert not hasattr(pre.model, "pretrained_lora")
     assert pre.viz.every_epoch is False and pre.viz.after_training is True
 
-    mid = load_vla_config("configs/master/midtrain.yaml")
-    assert mid.model.llm.use_lora is True
-    assert mid.model.llm.freeze_llm is True
-    assert mid.model.pretrained_lora is True
+    mid = load_vla_config("configs/nimbus/midtrain.yaml")
+    assert mid.model.llm.finetune == "lora"
+    assert not hasattr(mid.model, "pretrained_lora")
     assert mid.viz.every_epoch is False and mid.viz.after_training is True

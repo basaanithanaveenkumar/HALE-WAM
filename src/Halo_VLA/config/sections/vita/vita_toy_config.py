@@ -14,7 +14,7 @@ class VitaToyConfig(StrictModel):
 
     name: str = "vita_toy"
     seed: int = 0
-    device: str = "cpu"
+    device: str = "auto"
     horizon: int = 32
     image_size: int = 32
     eval_samples: int = 2000

@@ -58,19 +58,19 @@ def test_resolve_lora_target_modules_presets_and_strings() -> None:
 
 
 def test_llm_config_accepts_lora_target_all_and_rejects_conflicting_fields() -> None:
-    cfg = LLMConfig.model_validate({"choice": "lfm3-1.7b-base", "use_lora": True, "lora_target": "all"})
+    cfg = LLMConfig.model_validate({"choice": "slm4all-v1", "use_lora": True, "lora_target": "all"})
     assert cfg.lora_target == "all"
     assert cfg.model_overrides()["llm_lora_target"] == "all"
 
     cfg_csv = LLMConfig.model_validate(
-        {"choice": "lfm3-1.7b-base", "use_lora": True, "lora_target": "q_proj,v_proj"}
+        {"choice": "slm4all-v1", "use_lora": True, "lora_target": "q_proj,v_proj"}
     )
     assert cfg_csv.model_overrides()["llm_lora_target"] == "q_proj,v_proj"
 
     with pytest.raises((HaloVLAConfigError, ValidationError)):
         LLMConfig.model_validate(
             {
-                "choice": "lfm3-1.7b-base",
+                "choice": "slm4all-v1",
                 "use_lora": True,
                 "lora_target": "all",
                 "lora_target_modules": ["q_proj"],
@@ -78,4 +78,4 @@ def test_llm_config_accepts_lora_target_all_and_rejects_conflicting_fields() -> 
         )
 
     with pytest.raises((HaloVLAConfigError, ValidationError)):
-        LLMConfig.model_validate({"choice": "lfm3-1.7b-base", "use_lora": False, "lora_target": "all"})
+        LLMConfig.model_validate({"choice": "slm4all-v1", "use_lora": False, "lora_target": "all"})

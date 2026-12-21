@@ -1,7 +1,7 @@
 """
 Universal special token registry for Halo-VLA.
 
-Works across any tokenizer (LFM3, Qwen, SmolLM, Gemma, Cosmo2) so structural VLA tokens
+Works across any tokenizer (Qwen, SmolLM, Gemma, Cosmo2) so structural VLA tokens
 (``<image>``, ``<halo_action>``, ``<state>``, ``<halo_world_video>``) and discrete action
 tokens (``<act_0>`` .. ``<act_{bins-1}>``) always share one universal registration path.
 """
@@ -44,11 +44,35 @@ def get_all_custom_tokens() -> list[str]:
     ]
 
 
+def get_camera_special_tokens() -> list[str]:
+    """Return robotics camera start/end boundary tokens in stable order."""
+    cam_map: dict[str, list[str]] = SPECIAL_TOKENS.get("camera_tokens", {})
+    out: list[str] = []
+    for pair in cam_map.values():
+        out.extend(pair)
+    return out
+
+
+def camera_boundary_tokens(camera_name: str) -> tuple[str, str]:
+    """Return ``(start_token, end_token)`` for ``camera_name`` (fallback: derived tags)."""
+    cam_map: dict[str, list[str]] = SPECIAL_TOKENS.get("camera_tokens", {})
+    pair = cam_map.get(camera_name)
+    if pair and len(pair) == 2:
+        return pair[0], pair[1]
+    safe = camera_name.strip().lower().replace(" ", "_").replace("-", "_")
+    return f"<{safe}_start>", f"<{safe}_end>"
+
+
 def get_universal_special_tokens(action_token_bins: int = 64) -> list[str]:
-    """Return structural VLA tokens plus discrete ``<act_k>`` tokens for any tokenizer."""
+    """Return structural VLA tokens, discrete ``<act_k>`` tokens, and camera boundary tokens.
+
+    Camera boundary tokens are intentionally appended **after** ``<act_k>`` so
+    ``FIRST_ACTION_TOKEN_ID == 49156`` stays contiguous on cosmo2.
+    """
     tokens = list(get_all_custom_tokens())
     if action_token_bins > 0:
         tokens.extend(f"<act_{k}>" for k in range(action_token_bins))
+    tokens.extend(get_camera_special_tokens())
     return tokens
 
 

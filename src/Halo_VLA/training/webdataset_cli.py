@@ -44,7 +44,7 @@ class WebDatasetCliOptions:
         group.add_argument("--webdataset_overwrite", action="store_true", help="Re-convert existing shards")
         group.add_argument("--webdataset_hf_cache", default=True, action=argparse.BooleanOptionalAction,
                            help="Check/push WebDataset shards to Hugging Face public dataset cache")
-        group.add_argument("--webdataset_hf_repo", default="basaanithanaveenkumar/hale-wam-wds-cache",
+        group.add_argument("--webdataset_hf_repo", default="naveenkumarbasaanitha/hale-wam-wds-cache",
                            help="Public Hugging Face dataset repo for WebDataset shard caching")
 
     @staticmethod
@@ -81,6 +81,10 @@ class WebDatasetCliOptions:
                      **parse_model_options(getattr(args, "model_option", None))}
         if overrides.get("img_size") is not None:
             spec["img_size"] = overrides["img_size"]
+        for name in ("prediction_horizon_seconds", "history_horizon_seconds", "stride_horizon_seconds"):
+            value = getattr(args, name, None)
+            if value is not None:
+                spec[name] = value
         return hashlib.sha256(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()
 
     @classmethod

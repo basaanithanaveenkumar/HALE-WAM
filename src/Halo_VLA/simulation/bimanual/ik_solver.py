@@ -14,10 +14,17 @@ class IKSolver:
     #: tool orientation per side: the left gripper points along +x, the right one along -x
     ORIENTATION = {"left": np.eye(3), "right": np.diag([-1.0, -1.0, 1.0])}
 
-    def __init__(self, model: mujoco.MjModel, iterations: int = 200, damping: float = 1e-4) -> None:
+    def __init__(
+        self,
+        model: mujoco.MjModel,
+        iterations: int = 200,
+        damping: float = 1e-2,
+        max_step: float = 0.25,
+    ) -> None:
         self.model = model
         self.iterations = iterations
         self.damping = damping
+        self.max_step = max_step
 
     def solve(
         self, data: mujoco.MjData, arm: Arm, target: np.ndarray, start: np.ndarray
@@ -46,6 +53,9 @@ class IKSolver:
             mujoco.mj_jacSite(model, data, jac_pos, jac_rot, arm.site)
             jac = np.vstack([jac_pos[:, arm.vadr], jac_rot[:, arm.vadr]])  # [6, 6]
             step = jac.T @ np.linalg.solve(jac @ jac.T + self.damping * np.eye(6), error)  # [6]
+            step_norm = float(np.linalg.norm(step))
+            if self.max_step > 0.0 and step_norm > self.max_step:
+                step = step * (self.max_step / step_norm)
             q = np.clip(q + step, arm.limits[:, 0], arm.limits[:, 1])
         data.qpos[arm.qadr] = q
         mujoco.mj_kinematics(model, data)

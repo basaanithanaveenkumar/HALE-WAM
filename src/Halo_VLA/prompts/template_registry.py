@@ -22,7 +22,7 @@ _CHATML_KW = dict(
     stop_words=("<|im_end|>",),
 )
 
-for _name in ("chatml", "lfm3", "qwen", "default"):
+for _name in ("chatml", "qwen", "default"):
     _register_template(PromptTemplate(name=_name, **_CHATML_KW))
 
 _register_template(
@@ -106,11 +106,9 @@ def resolve_template_name(template: str | None, llm_backbone: str | None = None)
         return template
 
     backbone = (llm_backbone or "").lower()
-    if backbone.startswith("lfm3") or backbone == "omni":
-        return "lfm3"
-    if backbone.startswith(("qwen", "cosmos", "lfm2", "sa2va")):
+    if backbone.startswith(("qwen", "visionpsy", "cosmos", "sa2va")):
         return "qwen"
-    if backbone.startswith(("minicpm5", "ouro", "slm4all")):
+    if backbone.startswith(("minicpm5", "ouro", "slm4all", "smolvlm")):
         return "chatml"
     if "llama" in backbone:
         return "llama3"

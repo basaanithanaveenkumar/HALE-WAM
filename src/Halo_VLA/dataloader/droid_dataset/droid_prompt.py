@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Tuple
-
 import torch
 
 from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
@@ -46,21 +44,42 @@ class DroidPromptMixin:
             self.action_vocab.add_to(self.tokenizer)
         self.pad_token_id = self.tokenizer.pad_token_id
 
-    def _build_text(self, task: str, num_images: int, action_text: str = "") -> Tuple[str, str]:
+    def _build_text(
+        self,
+        task: str,
+        num_images: int,
+        action_text: str = "",
+        num_states: int = 1,
+        cameras: tuple[str, ...] | None = None,
+        prompt_style: str = "droid",
+    ) -> tuple[str, str]:
         """
         Build the (user, assistant) string pair for one sample.
 
-        One ``<image>`` token per context frame, one ``<state>`` token,
-        one ``<halo_world_video>`` per future frame, one ``<action>`` token, then
-        ``action_text`` (the ground-truth action tokens, when they are used).
+        One ``<image>`` token per context frame (camera-tagged when ``cameras`` has >1 views),
+        ``num_states`` ``<state>`` tokens, one ``<halo_world_video>`` per future frame,
+        one ``<action>`` token, then ``action_text`` (the ground-truth action tokens, when used).
         """
-        img_tags = " ".join([self._image_tok] * num_images)
-        user_body = (
-            f"{img_tags} {self._state_tok} Task: {task}\n"
-            "Predict the robot motion and describe the next action."
-        )
+        if cameras and len(cameras) > 1:
+            tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
+            per_cam = max(1, num_images // len(cameras))
+            img_tags = tpl.format_camera_tokens(cameras, per_cam, self._image_tok)
+        else:
+            img_tags = " ".join([self._image_tok] * num_images)
+        state_tags = " ".join([self._state_tok] * max(1, num_states))
         # one query per predicted frame, of every camera
         wv_tokens = self._world_video_tok * self.cfg.num_predict_frames * len(getattr(self.cfg, "cameras", None) or [None])
+        if prompt_style == "simulation_bc":
+            user_body = (
+                f"{img_tags} {state_tags} Task: {task}\n"
+                "Predict the future geometry, camera motion, visual rollout, and next action."
+            )
+            assistant_body = f"Step plan: Execute bimanual trajectory.\n{wv_tokens}{self._action_tok}{action_text}"
+            return user_body, assistant_body
+        user_body = (
+            f"{img_tags} {state_tags} Task: {task}\n"
+            "Predict the robot motion and describe the next action."
+        )
         assistant_body = (
             f"Executing: {task}\n"
             f"{wv_tokens}{self._action_tok}{action_text}"
@@ -68,8 +87,8 @@ class DroidPromptMixin:
         return user_body, assistant_body
 
     def _tokenise(
-        self, user_body: str, assistant_body: str
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        self, user_body: str, assistant_body: str, *, system_prompt: str | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         from Halo_VLA.config import HaloVLMConfig
         model_cfg = HaloVLMConfig()
         tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
@@ -77,6 +96,6 @@ class DroidPromptMixin:
             self.tokenizer,
             user_body=user_body,
             assistant_body=assistant_body,
-            system_prompt=model_cfg.system_prompt,
+            system_prompt=system_prompt if system_prompt is not None else model_cfg.system_prompt,
             max_seq_len=self.cfg.max_seq_len,
         )

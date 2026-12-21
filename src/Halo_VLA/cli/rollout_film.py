@@ -7,6 +7,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from Halo_VLA.device import resolve_device
 from Halo_VLA.inference.model_loader import load_model
 from Halo_VLA.inference.rollout import SIM_BACKENDS, ChunkPolicy, RolloutEvaluator
 from Halo_VLA.visualization.rollout import (
@@ -34,13 +35,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--menagerie_dir", default="outputs/data/mujoco_menagerie")
     p.add_argument("--out", required=True)
     p.add_argument("--attempts", type=int, default=20, help="scenes tried per task")
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", default="auto")
     args = p.parse_args(argv)
 
+    device = resolve_device(args.device)
     backend = SIM_BACKENDS.get(args.robot)(args.sim_dir, args.menagerie_dir)
-    model, _ = load_model(args.checkpoint, args.device)
+    model, _ = load_model(args.checkpoint, device)
     meta = Path(args.data_root) / "meta"
-    policy = ChunkPolicy(model, meta / "joint_stats.json", device=args.device)
+    policy = ChunkPolicy(model, meta / "joint_stats.json", device=device)
     recorder = EpisodeRecorder(backend, policy)
     writer = FilmWriter(gif_width=960)
     out = Path(args.out)

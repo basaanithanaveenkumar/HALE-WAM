@@ -6,6 +6,9 @@ data:
   num_workers: 4
   max_seq_len: 400
   max_samples: 700
+  prediction_horizon_seconds: 3.0
+  history_horizon_seconds: 1.0
+  stride_horizon_seconds: 1.0
   sim_cameras:
   - overhead_cam
   - wrist_cam_left
@@ -41,5 +44,5 @@ data:
     convert_workers: 0
     shuffle_buffer: 1000
     overwrite: false
-    hf_cache: true
-    hf_repo_id: basaanithanaveenkumar/hale-wam-wds-cache
+    hf_cache: false
+    hf_repo_id: naveenkumarbasaanitha/hale-wam-wds-cache

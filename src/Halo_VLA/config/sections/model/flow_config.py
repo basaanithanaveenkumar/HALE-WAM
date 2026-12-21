@@ -38,6 +38,8 @@ class FlowConfig(VLASection):
         "sde_sigma": "flow_sde_sigma",
         "sde_schedule": "flow_sde_schedule",
         "num_trajectories": "flow_num_trajectories",
+        "delta_actions_enabled": "delta_actions_enabled",
+        "smoothness_weight": "action_smoothness_weight",
     }
 
     #: ACT transformer width inside velocity network
@@ -63,6 +65,10 @@ class FlowConfig(VLASection):
     sde_schedule: Literal["constant", "cosine", "linear_decay"] = "cosine"
     #: parallel trajectory samples generated per observation
     num_trajectories: int = Field(1, ge=1)
+    #: opt-in: predict delta actions a_{t+k} - s_t (disabled by default)
+    delta_actions_enabled: bool = False
+    #: opt-in: 2nd-order chunk smoothness loss weight (disabled by default)
+    smoothness_weight: float = Field(0.0, ge=0.0)
 
     @model_validator(mode="after")
     def _validate_sde(self) -> FlowConfig:

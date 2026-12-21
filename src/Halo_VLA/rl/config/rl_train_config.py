@@ -13,7 +13,7 @@ class TrainConfig(StrictModel):
 
     total_steps: int = Field(1_000_000, gt=0)
     seed: int = 0
-    device: str = "cpu"
+    device: str = "auto"
     #: small networks run fastest on one CPU thread
     torch_threads: int = Field(1, gt=0)
     #: ``linear`` lowers every learning rate to 0 at ``total_steps``

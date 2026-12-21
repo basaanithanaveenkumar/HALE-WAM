@@ -38,6 +38,7 @@ def test_dit_and_meanflow_joint_dino_loss_and_sample() -> None:
         dit_max_resolution=32,
         dit_num_sample_steps=2,
         world_model_targets=("depth", "dino"),
+        dit_dino_alignment="joint_flow",
         dino_pretrained=False,
         dino_loss_weight=1.0,
         meanflow_ratio=0.5,
@@ -98,7 +99,7 @@ def test_model_ema_and_dual_best_checkpoints() -> None:
 
 
 def test_master_configs_enable_dino_and_ema() -> None:
-    for path in ("configs/master/pretrain.yaml", "configs/master/midtrain.yaml"):
+    for path in ("configs/nimbus/pretrain.yaml", "configs/nimbus/midtrain.yaml"):
         cfg = load_vla_config(path)
         assert "dino" in cfg.model.world_model.targets
         assert cfg.train.ema_decay == 0.999

@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Language Backbones · LFM3 &amp; Universal Tokens</p>
     <h1><em>LFM3-1.7B</em> with LoRA &amp; Universal Action Tokens</h1>
-    <p class="dek">Hardcoding discrete action bin IDs at offset 49156 breaks the moment you swap in a pretrained language model with a 65k or 151k tokenizer. We made LiquidAI/LFM3-1.7B-Base and LFM3-1.7B the default VLA backbones, replaced fixed offsets with universal dynamic token registration, and constrained training to 327.82M trainable parameters with LoRA.</p>
+    <p class="dek">What happens when you swap a tiny from-scratch robot language model for a real 1.7-billion-parameter backbone? Hardcoded action token IDs silently collide with real English subwords, and naive 16-bit training crashes on step two. Here is how universal dynamic token registration and rank-16 LoRA solved both while updating only 327.82M parameters.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>9 min read</span></p>
   </div>
 
@@ -44,23 +44,39 @@
     </aside>
 
     <article class="prose">
-      <h2 id="intro">Introduction</h2>
-      <p>Early prototypes of HALE-WAM defaulted to an 8-layer from-scratch causal transformer with Cosmo2's vocabulary of <code>49,152</code> tokens. Because that layout baked token IDs directly into constants—placing <code>&lt;act_0&gt;</code> at index <code>49,156</code>—any pretrained backbone with a different vocabulary size silently collided with real subwords during RT-2 action-token decoding.</p>
-      <p>Starting with <code>configs/base.yaml</code> and <code>configs/master/</code>, we promoted <code>LiquidAI/LFM3-1.7B-Base</code> (pretraining default) and <code>LiquidAI/LFM3-1.7B</code> (midtraining and finetuning default) to first-class VLA backbones, adapting them via rank-16 LoRA and a dynamic tokenizer contract shared across LFM3, Qwen, Gemma, and built-in decoders.</p>
+      <section id="intro">
+        <h2 id="why">Why</h2>
+        <p>What breaks the moment you upgrade a robot policy's language backbone? Early prototypes of HALE-WAM started with an 8-layer transformer trained from scratch using Cosmo2's vocabulary of <code>49,152</code> tokens. Because that layout baked action token numbers directly into constants—hardcoding <code>&lt;act_0&gt;</code> at index <code>49,156</code>—swapping in any pretrained language model with a 65k or 151k vocabulary caused robot actions to collide silently with ordinary words.</p>
+        <p>Here is why that mattered. A Vision-Language-Action (VLA) model needs to read rich human instructions and also output robot motions without forgetting language. Training a small language brain from scratch wastes data, while plugging in a strong pretrained Large Language Model (LLM) broke our action decoder.</p>
+
+        <h2 id="what">What</h2>
+        <ul>
+          <li><b>Pretrained LFM3 defaults:</b> Promoted <code>LiquidAI/LFM3-1.7B-Base</code> (pretraining default in <code>configs/base.yaml</code> and <code>configs/master/</code>) and <code>LiquidAI/LFM3-1.7B</code> (midtraining and finetuning default) to first-class backbones.</li>
+          <li><b>Universal dynamic tokens:</b> Replaced hardcoded index offsets with <code>register_universal_special_tokens()</code> in <code>src/Halo_VLA/config/tokens.py</code>, safely appending <code>256</code> action bins at the end of any tokenizer.</li>
+          <li><b>Compact trainable budget:</b> Wrapped all 9 projection layers with rank-16 Low-Rank Adaptation (LoRA), training <b>327.82M</b> of <b>1,887.36M</b> total parameters (~17–18%) while keeping <code>1,559.5M</code> pretrained weights frozen.</li>
+          <li><b>Stable streaming sanity run:</b> Four streaming steps of <code>configs/robots/aloha_pretrain.yaml</code> in <code>bfloat16</code> on Apple Silicon Metal Performance Shaders (MPS) dropped language loss from <code>6.08</code> to <code>3.76</code> with finite world-model losses.</li>
+        </ul>
+      </section>
 
       <h2 id="tokens">Universal special &amp; action tokens</h2>
-      <p>Before LoRA wraps the language model, <code>register_universal_special_tokens()</code> (<code>src/Halo_VLA/config/tokens.py</code>) appends every missing structural token (<code>&lt;image&gt;</code>, <code>&lt;halo_action&gt;</code>, <code>&lt;state&gt;</code>, <code>&lt;halo_world_video&gt;</code>) followed immediately by the discrete action bins (<code>&lt;act_0&gt;..&lt;act_{bins-1}&gt;</code>, defaulting to <code>256</code> bins). The tokenizer then returns the true runtime IDs back to <code>HaloVLMConfig</code> via <code>sync_config_token_ids()</code>, setting <code>action_token_first_id</code> dynamically instead of guessing an offset.</p>
-      <p>Because newly appended embeddings start randomly initialized, <code>lora_train_embeddings: true</code> unlocks both the input token table and LM head so gradient updates align the discrete <code>&lt;act_k&gt;</code> bins and query tokens alongside the LoRA weights.</p>
+      <p>Think of a tokenizer as a numbered dictionary where every word or subword gets an integer ID. In the Robotics Transformer 2 (RT-2) style, a robot also turns continuous arm positions into <code>256</code> discrete buckets—like <code>&lt;act_0&gt;</code> through <code>&lt;act_255&gt;</code>—so the language model can predict actions the exact same way it predicts the next word.</p>
+      <p>Why did hardcoded offsets fail? If Model A has <code>49,152</code> words and Model B has <code>65,536</code> words, slot <code>49,156</code> in Model B is already taken by a real word! So every time the robot tried to emit an action bucket, it accidentally spoke a random subword instead.</p>
+      <p>Before LoRA wraps the language model, <code>register_universal_special_tokens()</code> (<code>src/Halo_VLA/config/tokens.py</code>) solves this cleanly across LFM3, Qwen, Gemma, and built-in decoders. It appends every missing structural marker (<code>&lt;image&gt;</code>, <code>&lt;halo_action&gt;</code>, <code>&lt;state&gt;</code>, <code>&lt;halo_world_video&gt;</code>) followed immediately by the discrete action bins (<code>&lt;act_0&gt;..&lt;act_{bins-1}&gt;</code>, defaulting to <code>256</code> bins). Then <code>sync_config_token_ids()</code> asks the tokenizer for the true runtime IDs and updates <code>action_token_first_id</code> in <code>HaloVLMConfig</code> automatically.</p>
+      <p>Wait—there is a catch with brand-new tokens. Newly appended rows in the embedding table start out as random numbers, so freezing the token table would leave the robot blind to its own action tokens. Setting <code>lora_train_embeddings: true</code> unlocks both the input embedding table and the final Language Modeling (LM) output head so gradients align the new <code>&lt;act_k&gt;</code> bins and query tokens alongside the LoRA weights.</p>
 
       <h2 id="lora">Adapting LFM3's tri-hybrid layers</h2>
-      <p>LFM3-1.7B alternates gated short convolutions (<code>in_proj</code>, <code>out_proj</code>), sliding-window attention, global full attention (<code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code>), and SwiGLU MLPs (<code>w1</code>, <code>w2</code>, <code>w3</code>). Targeting all 9 projection matrices in <code>src/Halo_VLA/models/llm_registry.py</code> keeps cross-layer adaptation uniform while leaving the underlying 1.56B pretrained weights frozen.</p>
+      <p>What makes LFM3-1.7B different from a plain transformer? Instead of repeating the exact same attention block in every layer, LFM3 alternates three kinds of building blocks: gated short convolutions (<code>in_proj</code>, <code>out_proj</code>), sliding-window and global full attention (<code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code>), and SwiGLU Multi-Layer Perceptrons (MLPs) (<code>w1</code>, <code>w2</code>, <code>w3</code>).</p>
+      <p>How do we teach this 1.56-billion-parameter backbone about robotics without blowing up memory? We use rank-16 LoRA: instead of updating huge weight matrices directly, LoRA freezes the original weights and attaches a tiny pair of skinny trainable matrices (rank <code>16</code>) beside each projection.</p>
+      <p>By targeting all 9 projection matrices in <code>src/Halo_VLA/models/llm_registry.py</code>, every layer adapts uniformly to vision, state, and action tokens while the <code>1,559.5M</code> pretrained parameters stay locked in place.</p>
 
       <figure class="fig wide">
         <img src="figures/lfm3_lora_and_smoke.webp" alt="LFM3 parameter breakdown (327.8M trainable vs 1559.5M frozen) and 4-step ALOHA bfloat16 streaming sanity losses" loading="lazy">
-        <figcaption><b>Left:</b> Parameter split across two smoke runs: rank-16 LoRA, trainable embeddings, projector, spatial lifter, and DiT world model make up ~17–18% of total parameters. <b>Right:</b> Four streaming steps of <code>configs/robots/aloha_pretrain.yaml</code> on Apple MPS in <code>bfloat16</code> (Language loss falls from <code>6.08</code> to <code>3.76</code> with finite world-model losses). Note: raw <code>float16</code> on MPS suffers AdamW <code>eps=1e-8</code> underflow on step 2, making <code>bfloat16</code> necessary.</figcaption>
+        <figcaption><b>What to notice:</b> <b>Left:</b> Across two smoke runs, rank-16 LoRA, trainable embeddings, projector, spatial lifter, and Diffusion Transformer (DiT) world model together account for only ~17–18% of total parameters, leaving the core language knowledge frozen. <b>Right:</b> Four streaming steps of <code>configs/robots/aloha_pretrain.yaml</code> on Apple MPS in <code>bfloat16</code> show language loss dropping cleanly from <code>6.08</code> to <code>3.76</code> while world-model losses stay finite.</figcaption>
       </figure>
 
       <h2 id="measured">Measured parameter budget &amp; streaming trace</h2>
+      <p>Here is what broke during early hardware testing. When we ran Apple Silicon MPS in standard 16-bit <code>float16</code>, training failed on step 2! The culprit was the AdamW optimizer's tiny numerical safety constant (<code>eps=1e-8</code>), which underflowed to zero inside <code>float16</code>'s narrow exponent range.</p>
+      <p>How did we fix it? Switching to <code>bfloat16</code> (Brain Floating Point 16, which keeps the full exponent range of 32-bit floats) eliminated the step-2 underflow immediately. The table below records the exact parameter counts and loss breakdown across two tested vision-and-lifting configurations.</p>
       <table>
         <thead>
           <tr><th>Configuration</th><th>Trainable Params</th><th>Total Params</th><th>Step Loss Breakdown</th><th>Notes</th></tr>
@@ -73,13 +89,14 @@
 
       <h2 id="recipe">Recipe details</h2>
       <ul>
-        <li><b>Default master stages:</b> <code>make pretrain</code> starts with <code>lfm3-1.7b-base</code> (flow actions), and <code>make midtrain</code> / <code>make finetune</code> move to <code>lfm3-1.7b</code> with <code>action.decoding: both</code> so universal discrete action tokens and flow matching co-train.</li>
-        <li><b>Precision rule:</b> Always keep <code>llm.dtype: bfloat16</code> on Apple MPS or Ampere+ GPUs to avoid <code>float16</code> AdamW epsilon underflow.</li>
-        <li><b>Fast offline tests:</b> Smoke tests inheriting <code>configs/smoke/overfit.yaml</code> override <code>llm.backbone: null</code> to remain fast without downloading 3.4 GB weights.</li>
+        <li><b>Default master stages:</b> <code>make pretrain</code> starts with <code>lfm3-1.7b-base</code> (flow-matching actions), and <code>make midtrain</code> / <code>make finetune</code> move to <code>lfm3-1.7b</code> with <code>action.decoding: both</code> so discrete action tokens and continuous flow matching co-train.</li>
+        <li><b>Precision rule:</b> Always keep <code>llm.dtype: bfloat16</code> on Apple MPS or NVIDIA Ampere+ GPUs to avoid <code>float16</code> AdamW epsilon underflow.</li>
+        <li><b>Fast offline tests:</b> Smoke tests inheriting <code>configs/smoke/overfit.yaml</code> override <code>llm.backbone: null</code> so unit tests stay fast without downloading 3.4 GB weights.</li>
       </ul>
 
-      <h2 id="closing">Closing thoughts</h2>
-      <p>Dynamic special-token registration turns swapping base language models from a brittle tokenizer rewrite into a single config key change. Pairing LFM3-1.7B(-Base) with rank-16 LoRA and trainable token embeddings updates less than 18% of weights while feeding identical hidden representations to discrete action tokens, continuous flow heads, and future-frame DiT predictors.</p>
+      <h2 id="closing">Closing thoughts &amp; honest limits</h2>
+      <p>Dynamic special-token registration turns swapping base language models from a brittle tokenizer rewrite into a single config key change. Pairing LFM3-1.7B(-Base) with rank-16 LoRA and trainable token embeddings updates less than 18% of weights while feeding the same hidden states to discrete action tokens, continuous flow heads, and future-frame DiT predictors.</p>
+      <p><b>Honest limits:</b> Unlocking the full embedding table and LM head adds trainable parameters on top of LoRA, and downloading <code>LiquidAI/LFM3-1.7B</code> weights (~3.4 GB) plus running <code>bfloat16</code> requires Apple Silicon or Ampere+ GPU support—older <code>float16</code>-only GPUs cannot rely on this recipe without adjusting optimizer precision.</p>
     </article>
   </div>
 

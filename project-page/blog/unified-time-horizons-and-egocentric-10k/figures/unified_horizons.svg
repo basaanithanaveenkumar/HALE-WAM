@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">Unified physical time horizons across Stage 1 Egocentric (15 fps) and Stage 2 MuJoCo ALOHA (10 Hz)</title>
+  <desc id="desc">Timeline comparing history (1.0 s, 3 frames + 3 states), prediction (3.0 s, 5 future frames + 16 action steps), sliding stride (1.0 s), and dataset intrinsics skipping GeoCalib.</desc>
+  <defs>
+    <style>
+      .bg { fill: #fdf6f3; }
+      .card { fill: #ffffff; stroke: #ead5cf; stroke-width: 1.5; rx: 14; }
+      .h1 { font: 700 20px "Bricolage Grotesque", system-ui, sans-serif; fill: #5e1123; }
+      .h2 { font: 700 14px "Geist", system-ui, sans-serif; fill: #701329; }
+      .lbl { font: 600 11.5px "Geist", system-ui, sans-serif; fill: #5b3b42; }
+      .mono { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #701329; }
+      .muted { font: 400 11.5px "Geist", system-ui, sans-serif; fill: #7d5b61; }
+      .axis { stroke: #c9a79f; stroke-width: 2; }
+      .hist { fill: #f6e2dc; stroke: #b81d2c; stroke-width: 1.5; }
+      .pred { fill: #fceee9; stroke: #8d1b32; stroke-width: 1.5; stroke-dasharray: 5 3; }
+      .frame-in { fill: #b81d2c; }
+      .frame-fut { fill: #3b5998; }
+      .act-dot { fill: #d97706; }
+      .pill-ok { fill: #e6f4ea; stroke: #2e7d32; stroke-width: 1.2; }
+      .pill-fb { fill: #fff3e0; stroke: #d97706; stroke-width: 1.2; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="960" height="460" rx="18"/>
+  <text class="h1" x="34" y="42">One Physical Clock for Pretraining &amp; Midtraining</text>
+  <text class="muted" x="34" y="64">history_horizon_seconds = 1.0 s  ·  prediction_horizon_seconds = 3.0 s  ·  stride_horizon_seconds = 1.0 s</text>
+
+  <!-- Stage 1 card -->
+  <rect class="card" x="28" y="82" width="904" height="122" rx="14"/>
+  <text class="h2" x="48" y="108">Stage 1 · Egocentric Human Video (arete-robotics/egocentric-10k-actions · 15 fps)</text>
+  <rect class="hist" x="64" y="122" width="160" height="46" rx="8"/>
+  <rect class="pred" x="224" y="122" width="480" height="46" rx="8"/>
+  <line class="axis" x1="64" y1="145" x2="880" y2="145"/>
+
+  <!-- 3 input frames + states -->
+  <circle class="frame-in" cx="64" cy="145" r="7"/>
+  <circle class="frame-in" cx="144" cy="145" r="7"/>
+  <circle class="frame-in" cx="224" cy="145" r="8"/>
+  <text class="mono" x="48" y="186">-1.0 s (-15f)</text>
+  <text class="mono" x="126" y="186">-0.5 s (-8f)</text>
+  <text class="mono" x="205" y="186">0.0 s (t)</text>
+
+  <!-- 5 future frames -->
+  <circle class="frame-fut" cx="320" cy="136" r="6"/>
+  <circle class="frame-fut" cx="416" cy="136" r="6"/>
+  <circle class="frame-fut" cx="512" cy="136" r="6"/>
+  <circle class="frame-fut" cx="608" cy="136" r="6"/>
+  <circle class="frame-fut" cx="704" cy="136" r="6"/>
+  <text class="mono" x="302" y="186">+0.6s</text>
+  <text class="mono" x="398" y="186">+1.2s</text>
+  <text class="mono" x="494" y="186">+1.8s</text>
+  <text class="mono" x="590" y="186">+2.4s</text>
+  <text class="mono" x="686" y="186">+3.0s</text>
+
+  <!-- 16 action ticks -->
+  <g transform="translate(224,154)">
+    <rect class="act-dot" x="0" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="30" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="60" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="90" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="120" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="150" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="180" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="210" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="240" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="270" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="300" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="330" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="360" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="390" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="420" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="450" y="0" width="6" height="8" rx="1"/>
+  </g>
+  <text class="lbl" x="724" y="139">5 future RGB frames</text>
+  <text class="lbl" x="724" y="159">16 actions (Δt = 0.1875 s)</text>
+  <text class="muted" x="724" y="181">10 s clip → 8 windows</text>
+
+  <!-- Stage 2 card -->
+  <rect class="card" x="28" y="218" width="904" height="122" rx="14"/>
+  <text class="h2" x="48" y="244">Stage 2 · MuJoCo ALOHA Behavior Cloning (simulation_bc · 10 Hz)</text>
+  <rect class="hist" x="64" y="258" width="160" height="46" rx="8"/>
+  <rect class="pred" x="224" y="258" width="480" height="46" rx="8"/>
+  <line class="axis" x1="64" y1="281" x2="880" y2="281"/>
+
+  <circle class="frame-in" cx="64" cy="281" r="7"/>
+  <circle class="frame-in" cx="144" cy="281" r="7"/>
+  <circle class="frame-in" cx="224" cy="281" r="8"/>
+  <text class="mono" x="48" y="322">-1.0 s (-10s)</text>
+  <text class="mono" x="126" y="322">-0.5 s (-5s)</text>
+  <text class="mono" x="205" y="322">0.0 s (t)</text>
+
+  <circle class="frame-fut" cx="320" cy="272" r="6"/>
+  <circle class="frame-fut" cx="416" cy="272" r="6"/>
+  <circle class="frame-fut" cx="512" cy="272" r="6"/>
+  <circle class="frame-fut" cx="608" cy="272" r="6"/>
+  <circle class="frame-fut" cx="704" cy="272" r="6"/>
+  <text class="mono" x="302" y="322">+6 steps</text>
+  <text class="mono" x="394" y="322">+12 steps</text>
+  <text class="mono" x="490" y="322">+18 steps</text>
+  <text class="mono" x="586" y="322">+24 steps</text>
+  <text class="mono" x="682" y="322">+30 steps</text>
+
+  <g transform="translate(224,290)">
+    <rect class="act-dot" x="0" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="30" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="60" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="90" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="120" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="150" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="180" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="210" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="240" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="270" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="300" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="330" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="360" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="390" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="420" y="0" width="6" height="8" rx="1"/>
+    <rect class="act-dot" x="450" y="0" width="6" height="8" rx="1"/>
+  </g>
+  <text class="lbl" x="724" y="275">3 cams × 3 hist = 9 &lt;image&gt;</text>
+  <text class="lbl" x="724" y="295">3 &lt;state&gt; (camera-shared)</text>
+  <text class="muted" x="724" y="317">FK steps: (2, 5, 9, 12, 15)</text>
+
+  <!-- Bottom strip: Intrinsics & VRAM -->
+  <rect class="pill-ok" x="28" y="358" width="442" height="76" rx="12"/>
+  <text class="h2" x="48" y="384">Native observation.intrinsics (egocentric-10k-actions)</text>
+  <text class="lbl" x="48" y="405">Rescale 640×360 → 224×224 · Skip GeoCalib completely</text>
+  <text class="muted" x="48" y="423">0 GeoCalib runs · 0 s startup precalibration · 0 MB VRAM</text>
+
+  <rect class="pill-fb" x="490" y="358" width="442" height="76" rx="12"/>
+  <text class="h2" x="510" y="384">Memory &amp; Optimizer Upgrades (11.6 GB RTX 3060)</text>
+  <text class="lbl" x="510" y="405">Contiguous SDPA inside DiTBlock JVP: 3,565 MB → 1,189 MB</text>
+  <text class="muted" x="510" y="423">Default Muon 2D + aux AdamW · SessionCache fallback if no K</text>
+</svg>

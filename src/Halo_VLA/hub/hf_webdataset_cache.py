@@ -13,9 +13,15 @@ class HFWebDatasetCache:
     and uploads newly converted shards back to the Hub so subsequent runs skip regeneration.
     """
 
-    def __init__(self, repo_id: str, api: Any | None = None) -> None:
+    def __init__(
+        self,
+        repo_id: str,
+        api: Any | None = None,
+        max_upload_gb: float | None = 5.0,
+    ) -> None:
         self.repo_id = repo_id
         self._api = api
+        self.max_upload_gb = max_upload_gb
 
     def _get_api(self) -> Any:
         if self._api is None:
@@ -38,7 +44,14 @@ class HFWebDatasetCache:
             api = self._get_api()
             files = api.list_repo_files(repo_id=self.repo_id, repo_type="dataset")
         except Exception as exc:
-            logger.warning("HF WebDataset cache lookup skipped ({}): {}", self.repo_id, exc)
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 404 or type(exc).__name__ in {"RepositoryNotFoundError", "EntryNotFoundError"}:
+                logger.info(
+                    "HF WebDataset cache repo {} not found yet; generating shards locally",
+                    self.repo_id,
+                )
+            else:
+                logger.warning("HF WebDataset cache lookup skipped ({}): {}", self.repo_id, exc)
             return False
 
         prefix = f"{subpath}/"
@@ -66,6 +79,18 @@ class HFWebDatasetCache:
         shard_dir = Path(root) / subpath
         if not self._has_local_shards(shard_dir):
             return False
+        if self.max_upload_gb is not None:
+            total_bytes = sum(p.stat().st_size for p in shard_dir.rglob("*") if p.is_file())
+            total_gb = total_bytes / (1024 ** 3)
+            if total_gb > self.max_upload_gb:
+                logger.info(
+                    "HF WebDataset cache upload skipped for {} ({:.2f} GB > {:.2f} GB limit); "
+                    "use `hf upload-large-folder` if you want to cache it remotely",
+                    shard_dir,
+                    total_gb,
+                    self.max_upload_gb,
+                )
+                return False
         try:
             api = self._get_api()
             api.create_repo(self.repo_id, repo_type="dataset", exist_ok=True, private=False)

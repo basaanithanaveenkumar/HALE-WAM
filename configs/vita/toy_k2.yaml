@@ -3,7 +3,7 @@
 #   hale-wam-vita-toy --config configs/vita/toy_k2.yaml
 name: toy_with_fla_k2
 seed: 0
-device: cpu
+device: auto
 horizon: 32
 image_size: 32
 eval_samples: 2000

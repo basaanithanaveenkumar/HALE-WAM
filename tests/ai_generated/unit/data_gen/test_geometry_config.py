@@ -49,9 +49,9 @@ def test_geometry_on_data_without_labels_is_refused():
 
 def test_master_configs_validate_geometry_and_have_no_language_dream():
     base = args_for("base.yaml")
-    master = args_for("master/base.yaml")
-    pre = args_for("master/pretrain.yaml")
-    mid = args_for("master/midtrain.yaml")
+    master = args_for("nimbus_tpv/base.yaml")
+    pre = args_for("nimbus_tpv/pretrain.yaml")
+    mid = args_for("nimbus_tpv/midtrain.yaml")
 
     assert not hasattr(base, "language_dream_enabled")
     assert base.num_predict_frames == 8

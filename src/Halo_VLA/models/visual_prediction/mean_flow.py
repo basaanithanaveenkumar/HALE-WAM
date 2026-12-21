@@ -61,20 +61,22 @@ class MeanFlow:
     def __init__(
         self,
         ratio: float = 0.25,
-        time_mean: float = 0.0,
-        time_std: float = 1.6,
+        time_mean: float = -0.4,
+        time_std: float = 1.0,
         adaptive_power: float = 0.5,
         adaptive_eps: float = 1e-3,
+        warmup_steps: int = 0,
     ) -> None:
         if not 0.0 <= ratio <= 1.0:
             raise HaloVLAConfigError(f"meanflow_ratio must be in [0, 1], got {ratio}")
-        if time_std <= 0 or adaptive_eps <= 0 or adaptive_power < 0:
-            raise HaloVLAConfigError("meanflow needs time_std > 0, adaptive_eps > 0 and adaptive_power >= 0")
+        if time_std <= 0 or adaptive_eps <= 0 or adaptive_power < 0 or warmup_steps < 0:
+            raise HaloVLAConfigError("meanflow needs time_std > 0, adaptive_eps > 0, adaptive_power >= 0, warmup_steps >= 0")
         self.ratio = ratio
         self.time_mean = time_mean
         self.time_std = time_std
         self.adaptive_power = adaptive_power
         self.adaptive_eps = adaptive_eps
+        self.warmup_steps = int(warmup_steps)
 
     @classmethod
     def from_config(cls, config: Any) -> MeanFlow:
@@ -85,15 +87,41 @@ class MeanFlow:
             time_std=config.meanflow_time_std,
             adaptive_power=config.meanflow_adaptive_power,
             adaptive_eps=config.meanflow_adaptive_eps,
+            warmup_steps=int(getattr(config, "meanflow_warmup_steps", 0)),
         )
 
-    def sample_times(self, batch: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+    def effective_ratio(self, step: int | None = None) -> float:
+        """Linearly ramp interval fraction from 0 to ``self.ratio`` over ``warmup_steps``."""
+        if self.warmup_steps <= 0 or step is None:
+            return self.ratio
+        scale = min(1.0, max(0.0, float(step) / float(self.warmup_steps)))
+        return self.ratio * scale
+
+    @staticmethod
+    def draw_initial_noise(
+        shape: tuple[int, ...],
+        device: torch.device,
+        dtype: torch.dtype = torch.float32,
+        *,
+        x_prior: torch.Tensor | None = None,
+        prior_std: float = 1.0,
+    ) -> torch.Tensor:
+        """Draw ``x_0 = x_prior + prior_std * eps`` (or standard ``eps`` when ``x_prior is None``)."""
+        eps = torch.randn(shape, device=device, dtype=dtype)
+        if x_prior is None:
+            return eps
+        return x_prior.to(device=device, dtype=dtype) + float(prior_std) * eps
+
+    def sample_times(
+        self, batch: int, device: torch.device, *, ratio_override: float | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Interval ends ``r <= t``, both ``[B]`` in ``(0, 1)``."""
         # 1. Two logit-normal draws per sample: a sigmoid of a shifted, scaled normal.
         draws = torch.randn(batch, 2, device=device) * self.time_std + self.time_mean  # [B, 2]
         times = torch.sigmoid(draws)  # [B, 2]
         # 2. Choose which samples train an interval; the others train a single instant.
-        interval = torch.rand(batch, device=device) < self.ratio  # [B]
+        ratio = self.ratio if ratio_override is None else float(ratio_override)
+        interval = torch.rand(batch, device=device) < ratio  # [B]
         # 3. An interval runs from the smaller draw to the larger one. An instant uses one draw
         #    on its own, so its time keeps the plain logit-normal distribution.
         r = torch.where(interval, times.min(dim=1).values, times[:, 0])  # [B]
@@ -134,7 +162,14 @@ class MeanFlow:
         return (v + length * du_dr).detach()  # [B, ...]
 
     def loss(
-        self, velocity_fn: VelocityFn, x1: torch.Tensor, channel_weights: torch.Tensor | None = None
+        self,
+        velocity_fn: VelocityFn,
+        x1: torch.Tensor,
+        channel_weights: torch.Tensor | None = None,
+        *,
+        x_prior: torch.Tensor | None = None,
+        prior_std: float = 1.0,
+        step: int | None = None,
     ) -> dict[str, torch.Tensor]:
         """MeanFlow training loss for a batch of data.
 
@@ -143,15 +178,20 @@ class MeanFlow:
             x1: ``[B, C, ...]`` data.
             channel_weights: ``[C]`` weight of each channel's squared error (mean 1 keeps the
                 scale of the plain loss); ``None`` weighs all channels equally.
+            x_prior: optional spatial bridge prior ``mu_prior``; when set, ``x0 = x_prior + prior_std * eps``.
+            prior_std: noise scale around ``x_prior``.
+            step: optional training step used to ramp ``meanflow_ratio`` during warmup.
 
         Returns:
             ``loss`` (what to back-propagate), ``mse`` (unweighted, for logging), and the
             ``prediction`` with its ``z_r``, ``r`` and ``t`` for further losses.
         """
         batch = x1.shape[0]
-        # 1. Noise, interval, and the point on the straight path at the interval start.
-        x0 = torch.randn_like(x1)  # [B, ...]
-        r, t = self.sample_times(batch, x1.device)  # [B], [B]
+        # 1. Noise (or Gaussian-perturbed bridge prior), interval, and z_r on the straight path.
+        x0 = self.draw_initial_noise(
+            tuple(x1.shape), x1.device, x1.dtype, x_prior=x_prior, prior_std=prior_std
+        )  # [B, ...]
+        r, t = self.sample_times(batch, x1.device, ratio_override=self.effective_ratio(step))  # [B], [B]
         start = r.view(-1, *[1] * (x1.dim() - 1))  # [B, 1, ...]
         z_r = (1.0 - start) * x0 + start * x1  # [B, ...]
         v = x1 - x0  # [B, ...]
@@ -159,15 +199,24 @@ class MeanFlow:
         prediction = velocity_fn(z_r, r, t)  # [B, ...]
         target = self.target(velocity_fn, z_r, r, t, v)  # [B, ...]
         # 3. Squared error per sample.
-        squared = (prediction.float() - target.float()).pow(2)  # [B, C, ...]
-        if channel_weights is not None:
-            squared = squared * channel_weights.view(1, -1, *[1] * (squared.dim() - 2)).to(squared.device)
+        raw_sq = (prediction.float() - target.float()).pow(2)  # [B, C, ...]
+        per_channel_mse = (
+            raw_sq.flatten(2).mean(dim=2).mean(dim=0).detach()
+            if raw_sq.dim() >= 3
+            else raw_sq.mean(dim=0).detach()
+        )
+        squared = (
+            raw_sq * channel_weights.view(1, -1, *[1] * (raw_sq.dim() - 2)).to(raw_sq.device)
+            if channel_weights is not None
+            else raw_sq
+        )
         error = squared.flatten(1).mean(dim=1)  # [B]
         # 4. Optionally down-weight the samples with large errors. The weight takes no gradient.
         weight = (error.detach() + self.adaptive_eps).pow(-self.adaptive_power)  # [B]
         return {
             "loss": (weight * error).mean(),
             "mse": error.mean().detach(),
+            "per_channel_mse": per_channel_mse,
             "prediction": prediction,
             "z_r": z_r,
             "r": r,
@@ -238,12 +287,18 @@ class MeanFlow:
         x1_dino: torch.Tensor,
         channel_weights: torch.Tensor | None = None,
         dino_weight: float = 1.0,
+        *,
+        x_prior: torch.Tensor | None = None,
+        prior_std: float = 1.0,
+        step: int | None = None,
     ) -> dict[str, torch.Tensor]:
         """Joint MeanFlow training loss over spatial ``x1_spatial`` and DINOv2 ``x1_dino``."""
         batch = x1_spatial.shape[0]
-        x0_s = torch.randn_like(x1_spatial)
+        x0_s = self.draw_initial_noise(
+            tuple(x1_spatial.shape), x1_spatial.device, x1_spatial.dtype, x_prior=x_prior, prior_std=prior_std
+        )
         x0_d = torch.randn_like(x1_dino)
-        r, t = self.sample_times(batch, x1_spatial.device)
+        r, t = self.sample_times(batch, x1_spatial.device, ratio_override=self.effective_ratio(step))
         start_s = r.view(-1, *[1] * (x1_spatial.dim() - 1))
         start_d = r.view(-1, *[1] * (x1_dino.dim() - 1))
         z_r_s = (1.0 - start_s) * x0_s + start_s * x1_spatial
@@ -252,16 +307,26 @@ class MeanFlow:
         v_d = x1_dino - x0_d
         pred_s, pred_d = velocity_fn(z_r_s, z_r_d, r, t)
         tgt_s, tgt_d = self.target_pair(velocity_fn, z_r_s, z_r_d, r, t, v_s, v_d)
-        sq_s = (pred_s.float() - tgt_s.float()).pow(2)
-        if channel_weights is not None:
-            sq_s = sq_s * channel_weights.view(1, -1, *[1] * (sq_s.dim() - 2)).to(sq_s.device)
+        raw_sq_s = (pred_s.float() - tgt_s.float()).pow(2)
+        per_channel_mse = (
+            raw_sq_s.flatten(2).mean(dim=2).mean(dim=0).detach()
+            if raw_sq_s.dim() >= 3
+            else raw_sq_s.mean(dim=0).detach()
+        )
+        sq_s = (
+            raw_sq_s * channel_weights.view(1, -1, *[1] * (raw_sq_s.dim() - 2)).to(raw_sq_s.device)
+            if channel_weights is not None
+            else raw_sq_s
+        )
         err_s = sq_s.flatten(1).mean(dim=1)
         err_d = (pred_d.float() - tgt_d.float()).pow(2).flatten(1).mean(dim=1)
-        error = err_s + float(dino_weight) * err_d
-        weight = (error.detach() + self.adaptive_eps).pow(-self.adaptive_power)
+        # Separate adaptive weights per modality prevent DINO variance from suppressing RGB/depth gradients.
+        w_s = (err_s.detach() + self.adaptive_eps).pow(-self.adaptive_power)
+        w_d = (err_d.detach() + self.adaptive_eps).pow(-self.adaptive_power)
         return {
-            "loss": (weight * error).mean(),
+            "loss": (w_s * err_s + float(dino_weight) * w_d * err_d).mean(),
             "mse": err_s.mean().detach(),
+            "per_channel_mse": per_channel_mse,
             "dino_mse": err_d.mean().detach(),
             "prediction": pred_s,
             "prediction_dino": pred_d,
@@ -269,6 +334,30 @@ class MeanFlow:
             "r": r,
             "t": t,
         }
+
+    @staticmethod
+    @torch.no_grad()
+    def trajectory_pair(
+        velocity_fn: PairVelocityFn,
+        noise_spatial: torch.Tensor,
+        noise_dino: torch.Tensor,
+        steps: int,
+    ) -> list[tuple[float, torch.Tensor]]:
+        """Jointly integrate ``(noise_spatial, noise_dino)`` and keep every spatial intermediate."""
+        if steps < 1:
+            raise HaloVLAConfigError(f"sampling needs at least 1 step, got {steps}")
+        times = torch.linspace(0.0, 1.0, steps + 1, device=noise_spatial.device)
+        xs, xd = noise_spatial, noise_dino
+        path = [(0.0, xs)]
+        for k in range(steps):
+            r = times[k].expand(xs.shape[0])
+            t = times[k + 1].expand(xs.shape[0])
+            dt = times[k + 1] - times[k]
+            vs, vd = velocity_fn(xs, xd, r, t)
+            xs = xs + dt * vs
+            xd = xd + dt * vd
+            path.append((float(times[k + 1]), xs))
+        return path
 
     @staticmethod
     @torch.no_grad()

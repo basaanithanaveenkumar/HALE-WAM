@@ -15,7 +15,7 @@ from loguru import logger
 from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS
 from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 
 _INSTALL_HINT = (
@@ -48,7 +48,7 @@ class MoGeTeacher(GeometryTeacher):
             "MoGe-2 weights are CC-BY-NC-SA-4.0: non-commercial use only; the default teacher is da3"
         )
         self.batch_size = batch_size
-        self.device = torch.device(device) if device else get_device()
+        self.device = resolve_device(device)
         self.model = MoGeModel.from_pretrained(self._weights(model_id)).to(self.device).eval()
 
     @staticmethod

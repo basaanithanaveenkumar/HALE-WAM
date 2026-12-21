@@ -70,7 +70,7 @@ class GRPOTrainer:
         for _ in range(cfg.epochs):
             if stop_epochs:
                 break
-            for batch in torch.randperm(len(obs)).split(cfg.batch_size):
+            for batch in torch.randperm(len(obs), device=obs.device).split(cfg.batch_size):
                 dist = self.actor.distribution(obs[batch])
                 with torch.no_grad():
                     ref_dist = self.ref_actor.distribution(obs[batch])
@@ -106,6 +106,7 @@ class GRPOTrainer:
 
     def _batch(self, episodes: list[Episode]) -> tuple[torch.Tensor, ...]:
         """Broadcast group-relative episode return advantages across timesteps."""
+        device = next(self.actor.parameters()).device
         g_size = self.config.group_size
         ep_returns = np.array([float(ep.reward.sum()) for ep in episodes], dtype=np.float32)
         advantages: list[np.ndarray] = []
@@ -118,7 +119,7 @@ class GRPOTrainer:
                 advantages.append(adv)
 
         def join(parts: list[np.ndarray]) -> torch.Tensor:
-            return torch.as_tensor(np.concatenate(parts), dtype=torch.float32)
+            return torch.as_tensor(np.concatenate(parts), dtype=torch.float32, device=device)
 
         return (
             join([e.obs for e in episodes]),

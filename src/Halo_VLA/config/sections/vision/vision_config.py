@@ -51,7 +51,7 @@ class VisionConfig(VLASection):
         "pretrained": "vision_pretrained",
     }
 
-    #: vision tower: halo_vit (from scratch) | fastvit_t8 | fastvit_sa12 | siglip | dinov2_* | none (Omni)
+    #: vision tower: halo_vit (from scratch) | fastvit_t8 | fastvit_sa12 | siglip | dinov2_* | from_llm (native VLM)
     choice: str = "halo_vit"
     #: input image resolution (HxW)
     image_size: int = Field(224, gt=0)
@@ -59,25 +59,33 @@ class VisionConfig(VLASection):
     model_id: str | None = None
     #: load pretrained weights (false for offline tests)
     pretrained: bool = True
-    #: null: frozen for pretrained towers, trained for halo_vit
+    #: null: frozen for pretrained/native towers, trained for halo_vit
     freeze_encoder: bool | None = None
+    #: true to finetune the ViT encoder, false to freeze it (null = use freeze_encoder / default)
+    finetune: bool | None = None
     #: settings used only when choice=halo_vit
     halo_vit: ViTConfig = Field(default_factory=ViTConfig)
 
     @model_validator(mode="after")
     def _validate_choice(self) -> VisionConfig:
-        valid = {"none", "halo_vit", *PRETRAINED_VISION_CHOICES}
+        valid = {"from_llm", "none", "halo_vit", *PRETRAINED_VISION_CHOICES}
         if self.choice not in valid:
             raise HaloVLAConfigError(
                 f"unknown vision choice {self.choice!r}; choose one of {sorted(valid)}"
             )
-        if self.choice == "none":
-            self._require_allowed_fields("model.vision", self.choice, set())
+        if self.finetune is not None and self.freeze_encoder is not None and self.finetune == self.freeze_encoder:
+            raise HaloVLAConfigError(
+                "conflicting vision flags: set either model.vision.finetune or model.vision.freeze_encoder, not contradictory values"
+            )
+        if self.choice in ("from_llm", "none"):
+            self._require_allowed_fields("model.vision", self.choice, {"finetune", "freeze_encoder"})
         elif self.choice == "halo_vit":
-            self._require_allowed_fields("model.vision", self.choice, {"image_size", "freeze_encoder", "halo_vit"})
+            self._require_allowed_fields(
+                "model.vision", self.choice, {"image_size", "finetune", "freeze_encoder", "halo_vit"}
+            )
         else:
             self._require_allowed_fields(
-                "model.vision", self.choice, {"image_size", "model_id", "pretrained", "freeze_encoder"}
+                "model.vision", self.choice, {"image_size", "model_id", "pretrained", "finetune", "freeze_encoder"}
             )
             if self.choice == "timm" and not self.model_id:
                 raise HaloVLAConfigError("model.vision choice='timm' requires model.vision.model_id")
@@ -85,6 +93,13 @@ class VisionConfig(VLASection):
 
     def train_arguments(self) -> dict[str, Any]:
         out = super().train_arguments()
-        if "choice" in self.model_fields_set and self.choice != "none":
-            out["vision_encoder"] = "vit" if self.choice == "halo_vit" else self.choice
+        if "choice" in self.model_fields_set:
+            if self.choice == "halo_vit":
+                out["vision_encoder"] = "vit"
+            elif self.choice in ("from_llm", "none"):
+                out["vision_encoder"] = "from_llm"
+            else:
+                out["vision_encoder"] = self.choice
+        if self.finetune is not None:
+            out["vision_freeze"] = not self.finetune
         return out

@@ -59,10 +59,11 @@ def main(argv: list[str] | None = None) -> None:
 
     if "speed" in args.parts:
         comparison = SpeedComparison(config, episode)
+        resolved_devices = list(dict.fromkeys(get_device(d) for d in config.devices))
         save(
             folder,
             "speed",
-            {d: comparison.measure(torch.device(get_device(d))) for d in config.devices},
+            {d: comparison.measure(torch.device(d)) for d in resolved_devices},
         )
 
     if "vita" in args.parts:
@@ -74,8 +75,8 @@ def main(argv: list[str] | None = None) -> None:
         model, _ = load_model(baseline.checkpoint, device)
         head = comparison.load_head(model, device, folder)
         timings = {}
-        for name in config.devices:
-            timings[name] = comparison.speed(model, head, torch.device(get_device(name)))
+        for name in dict.fromkeys(get_device(d) for d in config.devices):
+            timings[name] = comparison.speed(model, head, torch.device(name))
         save(folder, "vita_speed", timings)
 
     if "controls" in args.parts:

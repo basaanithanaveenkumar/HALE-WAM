@@ -1,0 +1,198 @@
+# Standalone Nimbus Qwen3.5-0.8B config (midtrain) synced with configs/nimbus/midtrain.yaml
+variant: halo_vla_nimbus_qwen35_0_8b_midtrain
+device: null
+model:
+  latent_dim: 512
+  vision:
+    choice: from_llm
+    finetune: false
+  projector:
+    choice: from_llm
+    finetune: true
+  lifter:
+    choice: none
+  llm:
+    choice: qwen3.5-0.8b
+    dtype: bfloat16
+    finetune: lora
+    lora_r: 97
+    lora_alpha: 194
+    lora_dropout: 0.05
+    lora_target: all
+    lora_train_embeddings: false
+    gradient_checkpointing: true
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 70
+    state_dim: 70
+    chunk_size: 16
+    state_hidden_dims:
+    - 256
+    - 512
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 576
+      time_embed_dim: 128
+      num_layers: 8
+      num_heads: 9
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: data
+      sde_enabled: true
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 4
+    rt2_tokens:
+      token_bins: 64
+  world_model:
+    choice: meanflow_dit
+    targets:
+    - rgb
+    - depth
+    - dino
+    rgb_flow_weight: 0.5
+    dino_loss_weight: 2.0
+    context_window: 3
+    ego_motion_enabled: true
+    ego_motion_loss_weight: 0.5
+    geometry_loss_weight: 2.0
+    depth_loss_weight: 2.0
+    depth_temporal_weight: 0.5
+    consistency_loss_weight: 0.1
+    depth_multiscale_weight: 0.5
+    multiscale_levels: 4
+    num_depth_hypotheses: 1
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      patch_size: 8
+      hidden_size: 1024
+      depth: 6
+      num_heads: 16
+      mlp_ratio: 4.0
+      num_sample_steps: 4
+      meanflow_ratio: 0.25
+      meanflow_time_mean: -0.4
+      meanflow_time_std: 1.0
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+      meanflow_warmup_steps: 200
+      spatial_highway_channels: 3
+  consistency:
+    choice: depth_action
+    weight: 1.0
+    warmup_steps: 600
+    ramp_steps: 600
+    detach_depth: true
+    tolerance_cm: 1.5
+    delta_cm: 1.0
+    dynamic_threshold_cm: 3.0
+    visibility_tolerance_cm: 2.0
+  dual_system:
+    choice: none
+train:
+  epochs: 8
+  batch_size: 1
+  lr: 8.0e-05
+  finetune_lr: 6.0e-05
+  weight_decay: 0.05
+  optimizer:
+    choice: muon
+    momentum: 0.98
+    nesterov: true
+    ns_steps: 5
+    beta1: 0.95
+    beta2: 0.98
+    aux_fused: true
+    aux_foreach: false
+    grokfast_enabled: true
+    grokfast_alpha: 0.98
+    grokfast_lamb: 2.0
+  ema_decay: 0.999
+  grad_clip: 1.0
+  grad_accum_steps: 8
+  action_loss_weight: 2.0
+  precision: bf16
+  resume: null
+  init_from: outputs/experiments/nimbus_qwen35_0_8B_pretrain_mix/halo_vla_best.pt
+  checkpoint:
+    dir: outputs/experiments/nimbus_qwen35_0_8B_midtrain
+    every_n_steps: 100
+    keep_last: 1
+  nproc: 0
+data:
+  dataset: simulation_bc
+  subset: interleave-temporal
+  template: auto
+  num_workers: 6
+  max_seq_len: 400
+  max_samples: 4000
+  prediction_horizon_seconds: 3.0
+  history_horizon_seconds: 1.0
+  stride_horizon_seconds: 1.0
+  world_model_fps: 2.0
+  system_prompt: You are a robotic VLA assistant. Given camera-tagged images and states,
+    describe observations or predict the action trajectory.
+  sim_cameras:
+  - overhead_cam
+  - wrist_cam_left
+  - wrist_cam_right
+  sim_predict_cameras:
+  - overhead_cam
+  sim_task: multi_task
+  sim_num_tasks: 100
+  hf_stream:
+    robot: aloha
+    repo_id: null
+    stage: midtrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 5
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: true
+    root: data/webdataset/midtrain
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+    hf_cache: false
+    hf_repo_id: naveenkumarbasaanitha/hale-wam-wds-cache
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 100
+  tensorboard_dir: outputs/experiments/nimbus_qwen35_0_8B_midtrain/tb
+  tb_run_name: ''
+  tb_image_every: 0
+  tb_tpv_diagnostics: false
+viz:
+  every_n_steps: 0
+  every_epoch: false
+  after_training: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  generate_text: true
+  max_videos: 4
+  pace: 1.0
+  diffusion_steps: null
+  gripper_init_offset: [0.03, 0.0, 0.0]

@@ -4,6 +4,7 @@ import torch
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 
 
 class VisualPredictionMixin:
@@ -26,6 +27,9 @@ class VisualPredictionMixin:
         temporal_weight: float = 0.05,
         future_optical_flow: torch.Tensor | None = None,
         future_ego_motion: torch.Tensor | None = None,
+        future_dino_targets: torch.Tensor | None = None,
+        future_depth_residual: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, dict]:
         """
         Train the DiT video-prediction head to predict frames beyond the observed context.
@@ -67,6 +71,7 @@ class VisualPredictionMixin:
             future_context_emb = encoded_fut.view(B, p_predict - 1, tokens_per_frame, -1)
 
         # 4. MeanFlow loss plus the image-space / geometry / flow / ego-motion losses.
+        present_frame = last_observed_frame(images, image_mask)
         out = vp.compute_loss(
             future_targets, visual_context_emb,
             num_frames=p_predict,
@@ -78,6 +83,10 @@ class VisualPredictionMixin:
             geometry_valid=None if future_valid is None else future_valid[:, :p_predict],
             future_optical_flow=future_optical_flow,
             future_ego_motion=future_ego_motion,
+            future_dino_targets=None if future_dino_targets is None else future_dino_targets[:, :p_predict],
+            future_depth_residual=None if future_depth_residual is None else future_depth_residual[:, :p_predict],
+            present_frame=present_frame,
+            action_hiddens=action_hiddens,
         )
         return out["loss_rgb_total"], out
 
@@ -90,6 +99,7 @@ class VisualPredictionMixin:
         world_video_query_hiddens: torch.Tensor | None = None,
         num_ode_steps: int | None = None,
         image_mask: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """
         Sample future RGB frames from the DiT head autoregressively.
@@ -126,6 +136,7 @@ class VisualPredictionMixin:
         # Roll out autoregressively, encoding each generated frame into the sliding window.
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
+        present_frame = last_observed_frame(past_rgb, image_mask)
         samples = vp.predict_future_frames(
             H, W, visual_context_emb,
             num_frames=num_frames,
@@ -136,6 +147,8 @@ class VisualPredictionMixin:
                 if vp.targets.has_rgb
                 else None
             ),
+            present_frame=present_frame,
+            action_hiddens=action_hiddens,
         )
         preds_rgb = samples[:, :, : vp.rgb_channels] if vp.targets.has_rgb else None
         preds_geometry = samples[:, :, vp.rgb_channels :]
@@ -174,6 +187,7 @@ class VisualPredictionMixin:
         world_video_query_hiddens: torch.Tensor | None = None,
         num_ode_steps: int | None = None,
         image_mask: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """Predict ``n_hypotheses`` stochastic future depth/flow/ego-motion rollouts ``[B, N, num_frames, ...]``.
 
@@ -190,6 +204,7 @@ class VisualPredictionMixin:
         H, W = past_rgb.shape[-2], past_rgb.shape[-1]
         vp = self.meanflow_visual_predictor
         n_hyp = int(n_hypotheses if n_hypotheses is not None else getattr(self.config, "world_model_num_depth_hypotheses", 1))
+        present_frame = last_observed_frame(past_rgb, image_mask)
         raw = vp.predict_n_future_frames(
             H,
             W,
@@ -198,6 +213,8 @@ class VisualPredictionMixin:
             num_frames=num_frames,
             num_steps=num_ode_steps,
             world_video_query_hiddens=world_video_query_hiddens,
+            present_frame=present_frame,
+            action_hiddens=action_hiddens,
         )
         frames = raw["frames"]  # [B, N, F, C, H, W]
         out: dict[str, torch.Tensor] = {}

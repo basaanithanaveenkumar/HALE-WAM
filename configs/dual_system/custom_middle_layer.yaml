@@ -20,8 +20,7 @@ model:
   llm:
     choice: qwen3.5-2b-base
     dtype: bfloat16
-    use_lora: true
-    freeze_llm: true
+    finetune: lora
     lora_r: 16
     lora_alpha: 32
     lora_dropout: 0.05
@@ -77,6 +76,7 @@ train:
   epochs: 5
   batch_size: 1
   lr: 0.0001
+  finetune_lr: 7.5e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 32

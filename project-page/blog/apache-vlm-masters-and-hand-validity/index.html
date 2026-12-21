@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apache-2.0 Native VLM Masters &amp; Hand Validity Masking · HALE-WAM</title>
+  <meta name="description" content="Archiving LFM models on a separate branch, adding lift-free Apache-2.0 native VLM master suites (VisionPsy2-490M, SmolVLM2-256M, Qwen3.5-0.8B) with independent ViT &amp; projector finetune flags, and masking missing hands in egocentric-10k-actions.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Apache-2.0 Backbones &amp; Data Quality · Engineering Note</p>
+    <h1>Clean-License Masters: <em>VisionPsy2-490M, SmolVLM2-256M, Qwen3.5-0.8B &amp; Hand Validity</em></h1>
+    <p class="dek">Can a 490M-parameter Apache-2.0 Vision-Language Model (VLM) backbone replace non-commercial defaults—and what happens when 52% of frames in your human hand dataset are missing at least one hand? To keep the main branch strictly Apache-2.0, we archived LFM models onto <code>archive/lfm-models</code>, added three lift-free native VLM suites with independent Vision Transformer (ViT) and projector finetune switches, and masked zero-filled hand dropouts in <code>arete-robotics/egocentric-10k-actions</code>.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Architecture &amp; data note</span><span>6 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why: license clarity &amp; missing-hand dropouts</a></li>
+        <li><a href="#what">What: 4 Apache-2.0 suites + hand validity</a></li>
+        <li><a href="#worked-example">Worked example: phantom hand interpolation</a></li>
+        <li><a href="#native-vlm">NativeVLMDecoder &amp; ViT/projector flags</a></li>
+        <li><a href="#measured">Measured dataset &amp; suite numbers</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why: non-commercial weights and zero-filled hands</h2>
+      <p>Two practical blockers surfaced right as we prepared to scale Stage 1 pretraining—one legal and one geometric.</p>
+      <ul>
+        <li><b>Non-commercial backbone license:</b> LiquidAI's Liquid Foundation Model (LFM3 / LFM2.5) weights use the non-commercial LFM Open License, which prevents permissive Apache-2.0 downstream use on the main branch.</li>
+        <li><b>Zero-filled missing hands:</b> Inspecting <code>arete-robotics/egocentric-10k-actions</code> (<code>data/chunk-000/file-000.parquet</code>, 94,479 frames) revealed that <b>6.4%</b> of frames have <i>neither</i> hand visible (<code>observation.hands.valid == [0, 0]</code>) and <b>45.6%</b> have only one hand visible. Whenever tracking loses a hand, the dataset writes zeros into its 10-dimensional (10-D) pose—so naive linear interpolation pulls target actions straight toward <code>(0, 0, 0)</code> inside the camera lens.</li>
+      </ul>
+
+      <h2 id="what">What: LFM archived, 4 standalone Apache-2.0 suites, and per-hand masking</h2>
+      <p>We kept our training recipes intact and replaced both the default backbones and the action sampler behavior:</p>
+      <ul>
+        <li><b>Archived LFM on <code>archive/lfm-models</code>:</b> Removed LFM registrations, <code>lfm3_omni_decoder.py</code>, and LFM-only YAML configs from <code>main</code>, and updated <code>LLMConfig</code> to reject <code>lfm*</code> choices with a pointer to the archive branch.</li>
+        <li><b>Four standalone Apache-2.0 master suites</b> (zero <code>inherits:</code>): <code>configs/master/</code> (<code>qvac/VisionPsy2-490M</code>, lift-free), <code>configs/master_smolvlm2_256M/</code> (<code>HuggingFaceTB/SmolVLM2-256M-Video-Instruct</code>, lift-free), <code>configs/master_qwen35_0_8B/</code> (<code>Qwen/Qwen3.5-0.8B</code>, lift-free), and <code>configs/master_tpv/</code> (renamed from the previous Tri-Perspective View Transformer (TPVFormer) + <code>PE-Spatial</code> + <code>SLM4ALL-v1</code> suite).</li>
+        <li><b>Independent Vision Transformer (ViT) and projector flags:</b> Added <code>model.vision.finetune</code> (<code>--finetune_vision</code>) and <code>model.projector.finetune</code> (<code>--finetune_projector</code>) so either component can be frozen or trained independently across native VLMs and <code>master_tpv</code>.</li>
+        <li><b>Per-hand validity masking:</b> <code>HorizonWindowSampler.interpolate_actions</code> now reads <code>observation.hands.valid</code> (<code>[L, 2]</code>) for 20-D bimanual hand actions, setting <code>action_mask = 0</code> on <code>[0, 0]</code> steps and skipping 126-D <code>kp2d</code>/<code>kp3d</code> columns.</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/apache_vlm_masters.svg" alt="Four standalone Apache-2.0 master config suites plus stacked bar chart showing observation.hands.valid across 94,479 frames." loading="lazy">
+        <figcaption><b>What to notice:</b> The three new native VLM suites disable 3-D lifting (<code>lifter.choice: none</code>) and expose independent <code>vision.finetune</code> and <code>projector.finetune</code> flags, while <code>configs/master_tpv/</code> keeps TPVFormer lifting. Across 94,479 frames of <code>egocentric-10k-actions</code>, only 48.0% show both hands, so per-hand masking stops the model from learning phantom poses during dropouts.</figcaption>
+      </figure>
+
+      <h2 id="worked-example">Worked example: why interpolating valid poses with zero dropouts hurts</h2>
+      <p>Consider what happens in a single 67-millisecond gap when tracking drops out. At frame <code>10</code>, the left hand is visible at <code>(0.25, -0.20, 0.65) m</code> (<code>valid = 1</code>); at frame <code>11</code>, tracking loses the hand and the dataset stores <code>(0.0, 0.0, 0.0)</code> (<code>valid = 0</code>).</p>
+      <p>If you sample halfway between them at <code>pos = 10.5</code> with plain linear interpolation, the target becomes <code>(0.125, -0.10, 0.325) m</code>. That single dropout teaches the policy to lunge 35 cm straight into the camera lens in 67 milliseconds.</p>
+      <p>With per-hand validity masking, we interpolate each 10-D hand slice independently (<code>[0:10]</code> left, <code>[10:20]</code> right):</p>
+      <ul>
+        <li><b>Both endpoints valid:</b> Interpolate linearly as usual.</li>
+        <li><b>One endpoint valid:</b> Hold the valid hand pose across the closer half instead of blending toward zero.</li>
+        <li><b>Neither endpoint valid:</b> Set <code>action_mask[k] = 0</code> at that step so the action loss ignores the missing frame completely.</li>
+      </ul>
+
+      <h2 id="native-vlm">NativeVLMDecoder &amp; independent ViT/projector flags</h2>
+      <p><code>NativeVLMDecoder</code> wraps Hugging Face <code>AutoModelForImageTextToText</code> checkpoints from both the <b>Qwen3.5</b> family (<code>Qwen/Qwen3.5-0.8B</code> and its pruned 490M sibling <code>qvac/VisionPsy2-490M</code>) and the <b>SmolVLM2</b> family (<code>HuggingFaceTB/SmolVLM2-256M-Video-Instruct</code>). Inside Qwen3.5, the vision-to-language projector (<code>core.visual.merger</code>) lives inside the vision tower (<code>core.visual</code>).</p>
+      <p>Because of that nesting, we always apply <code>vit.requires_grad_(finetune_vision)</code> <i>before</i> <code>projector.requires_grad_(finetune_projector)</code>, ensuring all four freeze/unfreeze combinations work as intended. Visual tokens are then mapped back through <code>from_llm</code> into HALE-WAM's shared <code>emb_dim = 512</code> space so the MeanFlow Diffusion Transformer (DiT) world model runs unchanged across both hidden widths (<code>576</code> and <code>1024</code>).</p>
+
+      <h2 id="measured">Measured numbers</h2>
+      <table class="tbl">
+        <thead>
+          <tr><th>Suite / Metric</th><th>Detail</th><th>Token / Dim</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>configs/master/</code></td><td><code>qvac/VisionPsy2-490M</code> (Apache-2.0, lift-free)</td><td>49 tok/img · <code>H=1024</code></td></tr>
+          <tr><td><code>configs/master_smolvlm2_256M/</code></td><td><code>SmolVLM2-256M-Video-Instruct</code> (Apache-2.0, lift-free)</td><td>64 tok/img · <code>H=576</code></td></tr>
+          <tr><td><code>configs/master_qwen35_0_8B/</code></td><td><code>Qwen/Qwen3.5-0.8B</code> (Apache-2.0, lift-free)</td><td>49 tok/img · <code>H=1024</code></td></tr>
+          <tr><td><code>configs/master_tpv/</code></td><td><code>PE-Spatial</code> + TPVFormer + <code>SLM4ALL-v1</code> (Apache-2.0)</td><td>12×12×4 tri-planes</td></tr>
+          <tr><td><code>egocentric-10k-actions</code> hand validity</td><td>Both: 48.0% · One: 45.6% · Neither: 6.4%</td><td>94,479 frames sampled</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>Dataset annotation license:</b> While all four model suites are Apache-2.0, the action labels in the full <code>arete-robotics/egocentric-10k-actions</code> dataset remain CC BY-NC 4.0 (Creative Commons Attribution-NonCommercial); its videos are Apache-2.0, and the 211-episode <code>-sample</code> repo is fully Apache-2.0.</li>
+        <li><b>Half-valid single-hand steps:</b> When one hand is missing while the other is visible, the step remains active (<code>action_mask = 1</code>) and the missing hand's 10-D slice stays zeroed; per-channel loss masking for half-valid steps is left as future work.</li>
+      </ul>
+    </article>
+  </div>
+
+  <footer class="report-foot">HALE-WAM blog · <a href="../">all posts</a> · <a href="../../">project page</a> · <a href="../../report/">technical report</a></footer>
+</body>
+</html>

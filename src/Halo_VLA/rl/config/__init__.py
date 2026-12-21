@@ -10,6 +10,7 @@ from Halo_VLA.rl.config.pretrain_config import PretrainConfig
 from Halo_VLA.rl.config.rl_config import RLConfig
 from Halo_VLA.rl.config.rl_config_reader import RLConfigReader
 from Halo_VLA.rl.config.rl_train_config import TrainConfig
+from Halo_VLA.rl.config.rl_viz_config import RlVizConfig
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
 
@@ -23,6 +24,7 @@ __all__ = [
     "PretrainConfig",
     "RLConfig",
     "RLConfigReader",
+    "RlVizConfig",
     "TrainConfig",
     "TrunkConfig",
     "VlmPpoConfig",

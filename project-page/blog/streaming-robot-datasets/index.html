@@ -27,7 +27,7 @@
   <div class="cover">
     <p class="kicker">Data Infrastructure · Per-Robot Streaming</p>
     <h1>Zero-Copy <em>Streaming Datasets</em> per Robot</h1>
-    <p class="dek">Bundling 14-DoF bimanual ALOHA, 29-DoF humanoid Unitree G1, and 7-DoF Franka DROID trajectories inside external MP4 archives forced multi-gigabyte local clones and broken schema mixing. We rebuilt each embodiment into its own public Hugging Face Parquet streaming dataset with deterministic pretrain, midtrain, and finetune splits.</p>
+    <p class="dek">Why does stuffing three different robots and giant <code>.mp4</code> archives into one dataset stall every training run before step 1? We rebuilt 14-DoF bimanual ALOHA, 29-DoF humanoid Unitree G1, and 7-DoF Franka DROID into three isolated, image-embedded Hugging Face Parquet streams—and split episodes deterministically so training starts in seconds with zero local disk clones.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Technical note</span><span>8 min read</span></p>
   </div>
 
@@ -43,16 +43,24 @@
     </aside>
 
     <article class="prose">
-      <h2 id="intro">Introduction</h2>
-      <p>Storing robot datasets as local trees of compressed <code>.mp4</code> videos alongside separate Parquet kinematics tables introduces two practical friction points. First, training workers cannot stream rows directly over HTTP with <code>datasets.load_dataset(..., streaming=True)</code> because decoding a frame requires random-seeking an external video file. Second, putting multiple robots inside one combined dataset conflates incompatible action spaces—7 joints on Franka DROID, 14 joints on bimanual ALOHA, and 29 joints on a Unitree G1 humanoid.</p>
-      <p>In <code>RobotStreamingBuilder</code> (<code>src/Halo_VLA/data_gen/streaming_builder.py</code>) and <code>StreamingRobotDataset</code> (<code>src/Halo_VLA/dataloader/hf_streaming/</code>), we eliminated both issues by publishing one standalone public Hub dataset per robot with embedded <code>224×224</code> JPEG frames and clean stage splits.</p>
+      <h2 id="intro">Why one shared robot archive breaks—and what we built</h2>
+      <p>Storing robot datasets as local folders of compressed <code>.mp4</code> videos alongside separate kinematic tables creates two immediate roadblocks. First, workers cannot stream rows directly over HTTP with <code>datasets.load_dataset(..., streaming=True)</code> because decoding a video frame forces random-seeking inside an external video file.</p>
+      <p>Why else did the old layout hurt? Packing multiple robot embodiments into one repository mixes completely incompatible action spaces—7 joints on a Franka DROID arm, 14 joints on a bimanual ALOHA rig, and 29 joints on a Unitree G1 humanoid—while forcing gigabytes of local downloads.</p>
+      <p><strong>What was built</strong> inside <code>RobotStreamingBuilder</code> (<code>src/Halo_VLA/data_gen/streaming_builder.py</code>) and <code>StreamingRobotDataset</code> (<code>src/Halo_VLA/dataloader/hf_streaming/</code>):</p>
+      <ul>
+        <li><strong>Three standalone public Parquet repositories:</strong> <code>hale-wam-aloha</code> (<code>14</code> Degrees of Freedom (DoF), <code>140</code> episodes, <code>10</code> shards), <code>hale-wam-g1</code> (<code>29</code> DoF, <code>90</code> episodes, <code>7</code> shards), and <code>hale-wam-droid</code> (<code>7</code> DoF, <code>1</code> episode, <code>3</code> shards).</li>
+        <li><strong>Self-contained rows with embedded images:</strong> Every row packs its <code>224×224</code> Joint Photographic Experts Group (JPEG) frame bytes directly inside Apache Parquet, eliminating external video seeks.</li>
+        <li><strong>Leak-free stage splits:</strong> Episodes are partitioned monotonically into <b>60% pretrain / 25% midtrain / 15% finetune</b> shards so adjacent timesteps never cross from training into evaluation.</li>
+      </ul>
 
       <h2 id="schema">Parquet shards &amp; deterministic splits</h2>
-      <p>Each Parquet row contains frame JPEG bytes, joint state vector, joint action vector, task string, pre-quantized discrete action bin indices, and episode/frame indices. <code>RobotStreamingBuilder</code> partitions full episodes monotonically—never leaking adjacent timesteps from one episode across splits—using a fixed <b>60% pretrain / 25% midtrain / 15% finetune</b> allocation stored directly under <code>data/{stage}-*.parquet</code> (and exposed as named splits in Hub YAML metadata so <code>load_dataset(repo_id, split=stage, streaming=True)</code> streams the exact split with zero local caching).</p>
+      <p>What actually lives inside each row? Alongside the embedded <code>224×224</code> JPEG frame, each Parquet row stores the robot's joint state vector, joint action vector, task string, pre-quantized discrete action bin indices, and episode/frame indices.</p>
+      <p>How do we guarantee zero data leakage between training stages? <code>RobotStreamingBuilder</code> splits <em>whole episodes</em> monotonically—never slicing one episode across two stages—using the fixed <b>60% pretrain / 25% midtrain / 15% finetune</b> ratio under <code>data/{stage}-*.parquet</code>.</p>
+      <p>Those splits are exposed directly in Hub YAML metadata. Calling <code>load_dataset(repo_id, split=stage, streaming=True)</code> streams only the requested stage over HTTP with zero local caching.</p>
 
       <figure class="fig wide">
         <img src="figures/streaming_repos_overview.webp" alt="Published HF streaming repo episode splits (ALOHA 140 eps, G1 90 eps, DROID 1 ep) and joint DoF comparison" loading="lazy">
-        <figcaption><b>Left:</b> Episode counts partitioned across <code>pretrain</code>, <code>midtrain</code>, and <code>finetune</code> splits for ALOHA and Unitree G1 (single-episode DROID stays shared across splits). <b>Right:</b> Action dimensionality and Parquet shard counts across the three public repositories.</figcaption>
+        <figcaption><b>How each embodiment splits across stages:</b> Left: episode counts partitioned across <code>pretrain</code>, <code>midtrain</code>, and <code>finetune</code> splits for ALOHA (<code>140</code> episodes) and Unitree G1 (<code>90</code> episodes), while the single-episode DROID repo stays shared. Right: action dimensionality (DoF) and Parquet shard counts across all three public Hub repositories.</figcaption>
       </figure>
 
       <h2 id="repos">Published robot repositories</h2>
@@ -68,14 +76,16 @@
       </table>
 
       <h2 id="pipeline">Master pretrain, midtrain &amp; finetune flow</h2>
-      <p><code>StreamingRobotDataset</code> buffers one episode at a time in memory, extracts historical frames (<code>num_frames</code>) and future targets (<code>num_predict_frames</code>), slices the <code>action_horizon=16</code> chunk, and yields collated dicts indistinguishable from local disk dataloaders—meaning Vision lifting, LoRA, universal discrete tokens (<code>decoding: both</code>), and MeanFlow DiT train identically on a laptop or multi-GPU node.</p>
+      <p>Streaming rows one frame at a time is not enough for a robot policy that needs past context and future actions. <code>StreamingRobotDataset</code> buffers one episode at a time in memory, extracts historical frames (<code>num_frames</code>) and future prediction targets (<code>num_predict_frames</code>), and slices the <code>action_horizon=16</code> chunk.</p>
+      <p>Why does that interface matter? The collated dictionaries it yields match local disk dataloaders key-for-key, so 3-D vision lifting, Low-Rank Adaptation (LoRA), universal discrete tokens (<code>decoding: both</code>), and the MeanFlow Diffusion Transformer (DiT) train identically on a laptop or a multi-GPU node.</p>
       <ul>
-        <li><b>Run all stages from the Master Config:</b> <code>make pretrain</code>, <code>make midtrain</code>, and <code>make finetune</code> (passing <code>ROBOT=g1</code> to switch embodiments cleanly).</li>
-        <li><b>Archive ingest:</b> <code>RobotStreamingBuilder.extract_archives()</code> supports both <code>.zip</code> and <code>.tar*</code> exports for future dataset additions.</li>
+        <li><b>Run all stages from the Master Config:</b> <code>make pretrain</code>, <code>make midtrain</code>, and <code>make finetune</code> (pass <code>ROBOT=g1</code> to switch embodiments cleanly).</li>
+        <li><b>Archive ingest:</b> <code>RobotStreamingBuilder.extract_archives()</code> unpacks both <code>.zip</code> and <code>.tar*</code> exports when adding new datasets.</li>
       </ul>
 
-      <h2 id="closing">Closing thoughts</h2>
-      <p>Isolating each embodiment into an image-embedded streaming Parquet repository removes gigabytes of local disk state and keeps action dimensionality consistent within every run. As an honest trade-off, PyTorch <code>IterableDataset</code> streams cannot perform random-access <code>val_fraction &gt; 0</code> splits on the fly, so validation uses the dedicated <code>finetune</code>/held-out split or local map-style datasets when metric depth consistency from <code>hale-wam-sim-replay</code> is needed.</p>
+      <h2 id="closing">Honest limits &amp; closing thoughts</h2>
+      <p>Isolating each embodiment into an image-embedded Parquet stream removes gigabytes of local disk state and keeps action dimensions consistent inside every run.</p>
+      <p>Here is the honest trade-off: because PyTorch <code>IterableDataset</code> streams read sequentially, they cannot compute random-access <code>val_fraction &gt; 0</code> splits on the fly. Validation instead reads the dedicated <code>finetune</code>/held-out split—or falls back to local map-style datasets whenever metric depth consistency from <code>hale-wam-sim-replay</code> is required.</p>
     </article>
   </div>
 

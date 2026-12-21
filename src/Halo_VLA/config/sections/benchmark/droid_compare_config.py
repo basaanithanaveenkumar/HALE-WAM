@@ -15,8 +15,8 @@ class DroidCompareConfig(StrictModel):
     runs: list[ComparedRun] = Field(min_length=1)
     data_root: str
     output_dir: str = "outputs/droid_compare"
-    devices: list[str] = Field(default_factory=lambda: ["mps", "cpu"])
-    score_device: str = "mps"
+    devices: list[str] = Field(default_factory=lambda: ["gpu", "cpu"])
+    score_device: str = "auto"
     action_steps: list[int] = Field(default_factory=lambda: [24, 10, 4, 1])
     frame_steps: list[int] = Field(default_factory=lambda: [4, 1])
     batch_sizes: list[int] = Field(default_factory=lambda: [1, 4, 16])

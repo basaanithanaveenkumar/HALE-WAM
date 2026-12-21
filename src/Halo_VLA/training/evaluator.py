@@ -16,6 +16,7 @@ from Halo_VLA.metrics import (
     ActionMSEMetric,
     TrajectorySmoothnessMetric,
 )
+from Halo_VLA.training.training_logger import TrainingLogger
 from Halo_VLA.training.training_step import HaloVLATrainingStep
 
 
@@ -75,6 +76,8 @@ class VLAEvaluator:
                     out = step(batch)
                 for name in ("total", "lang", "act", "vis"):
                     sums[f"loss_{name}"] += float(getattr(out, name))
+                for name, val in TrainingLogger.extract_world_model_losses(getattr(out, "vis_sub", {})).items():
+                    sums[f"world_model/{name}"] += val
                 batches += 1
                 if not metrics:
                     metrics.extend(self._make_metrics(int(batch["actions"].shape[-1])))

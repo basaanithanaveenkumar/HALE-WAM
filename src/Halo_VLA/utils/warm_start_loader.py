@@ -11,6 +11,7 @@ from torch import nn
 
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
 from Halo_VLA.utils.warm_start_report import WarmStartReport
 
 
@@ -52,7 +53,7 @@ class WarmStartLoader:
     ) -> torch.Tensor | None:
         if src_targets is None or dst_targets is None:
             return None
-        shared = [name for name in src_targets.names if name in dst_targets.names]
+        shared = [name for name in src_targets.spatial_names if name in dst_targets.spatial_names]
         if not shared:
             return None
 
@@ -106,59 +107,69 @@ class WarmStartLoader:
         """Load matching weights (and partial DiT RGB/modality channels) from ``path`` into ``model``."""
         payload = CheckpointLoader.load(path, map_location="cpu")
         raw_state = cls._extract_state(payload)
-        saved_targets = cls._resolve_targets(payload.get("config") if isinstance(payload, dict) else None)
+        saved_config = payload.get("config") if isinstance(payload, dict) else None
+        saved_targets = cls._resolve_targets(saved_config)
         target_targets = cls._resolve_targets(config or getattr(model, "config", None))
 
-        model_state = model.state_dict()
-        filtered: dict[str, torch.Tensor] = {}
-        loaded = 0
-        partial = 0
-        mismatched = 0
-        unexpected_keys: list[str] = []
+        peft_handle = LoRACheckpoint.unload_peft(model)
+        try:
+            model_state = model.state_dict()
+            filtered: dict[str, torch.Tensor] = {}
+            loaded = 0
+            partial = 0
+            mismatched = 0
+            unexpected_keys: list[str] = []
 
-        for key, tensor in raw_state.items():
-            dst_key = key
-            if dst_key not in model_state and "." in dst_key:
-                head, tail = dst_key.rsplit(".", 1)
-                candidate = f"{head}.base.{tail}"
-                if candidate in model_state:
-                    dst_key = candidate
-            if dst_key not in model_state:
-                unexpected_keys.append(key)
-                continue
-            dst_tensor = model_state[dst_key]
-            # Even when total channel counts tie (e.g. 3-ch RGB vs 3-ch depth+optical_flow),
-            # remap per-modality DiT boundaries whenever targets changed across stages.
-            is_dit_boundary = key.endswith((
-                "dit_rgb.patch_embed.weight",
-                "dit_rgb.unpatch_embed.weight",
-                "dit_rgb.unpatch_embed.bias",
-            ))
-            if (
-                is_dit_boundary
-                and saved_targets is not None
-                and target_targets is not None
-                and saved_targets.names != target_targets.names
-            ):
-                patched = cls._transfer_dit_channels(key, tensor, dst_tensor, saved_targets, target_targets)
+            for key, tensor in raw_state.items():
+                if LoRACheckpoint.is_lora_key(key):
+                    continue
+                dst_key = LoRACheckpoint.normalize_key(key)
+                if dst_key not in model_state and "." in dst_key:
+                    head, tail = dst_key.rsplit(".", 1)
+                    candidate = f"{head}.base.{tail}"
+                    if candidate in model_state:
+                        dst_key = candidate
+                if dst_key not in model_state:
+                    unexpected_keys.append(key)
+                    continue
+                dst_tensor = model_state[dst_key]
+                # Even when total channel counts tie (e.g. 3-ch RGB vs 3-ch depth+optical_flow),
+                # remap per-modality DiT boundaries whenever targets changed across stages.
+                is_dit_boundary = dst_key.endswith((
+                    "dit_rgb.patch_embed.weight",
+                    "dit_rgb.unpatch_embed.weight",
+                    "dit_rgb.unpatch_embed.bias",
+                ))
+                if (
+                    is_dit_boundary
+                    and saved_targets is not None
+                    and target_targets is not None
+                    and saved_targets.names != target_targets.names
+                ):
+                    patched = cls._transfer_dit_channels(dst_key, tensor, dst_tensor, saved_targets, target_targets)
+                    if patched is not None:
+                        filtered[dst_key] = patched
+                        partial += 1
+                    else:
+                        mismatched += 1
+                    continue
+                if tensor.shape == dst_tensor.shape:
+                    filtered[dst_key] = tensor
+                    loaded += 1
+                    continue
+                patched = cls._transfer_dit_channels(dst_key, tensor, dst_tensor, saved_targets, target_targets)
                 if patched is not None:
                     filtered[dst_key] = patched
                     partial += 1
                 else:
                     mismatched += 1
-                continue
-            if tensor.shape == dst_tensor.shape:
-                filtered[dst_key] = tensor
-                loaded += 1
-                continue
-            patched = cls._transfer_dit_channels(key, tensor, dst_tensor, saved_targets, target_targets)
-            if patched is not None:
-                filtered[dst_key] = patched
-                partial += 1
-            else:
-                mismatched += 1
 
-        missing, _ = model.load_state_dict(filtered, strict=False)
+            missing, _ = model.load_state_dict(filtered, strict=False)
+            LoRACheckpoint.merge_previous_lora(model, path, raw_state, saved_config)
+        finally:
+            if peft_handle is not None:
+                LoRACheckpoint.rewrap_peft(model, peft_handle, config or getattr(model, "config", None))
+
         report = WarmStartReport(
             loaded=loaded,
             transferred_partial=partial,

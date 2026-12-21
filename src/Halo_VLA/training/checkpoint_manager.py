@@ -11,6 +11,7 @@ from torch import nn
 
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
+from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
 
 
 class CheckpointManager:
@@ -67,7 +68,7 @@ class CheckpointManager:
         payload = {
             "epoch": epoch,
             "global_step": global_step,
-            "model_state_dict": network.state_dict(),  # unwrapped module: no DDP prefix
+            "model_state_dict": LoRACheckpoint.extract_base_state_dict(network),
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
             "scaler_state_dict": scaler.state_dict(),
@@ -77,10 +78,12 @@ class CheckpointManager:
             payload["metric"] = float(metric)
 
         best_path = self.directory / self.BEST_NAME
+        saved_any = False
         if metric is not None and float(metric) < self.best_metric:
             self.best_metric = float(metric)
             payload["best_metric"] = self.best_metric
             self._write_atomic(best_path, payload)
+            saved_any = True
             logger.info(
                 "Saved new best checkpoint -> {} (loss={:.4f}, epoch={})",
                 best_path,
@@ -90,7 +93,9 @@ class CheckpointManager:
             if ema is not None:
                 best_ema_path = self.directory / self.BEST_EMA_NAME
                 ema_payload = dict(payload)
-                ema_payload["model_state_dict"] = ema.ema_state_dict(network)
+                ema_payload["model_state_dict"] = LoRACheckpoint.filter_base_state_dict(
+                    ema.ema_state_dict(network)
+                )
                 ema_payload["ema_state_dict"] = ema.state_dict()
                 self._write_atomic(best_ema_path, ema_payload)
                 logger.info(
@@ -101,15 +106,20 @@ class CheckpointManager:
                 )
 
         if self.keep_last == 1 and metric is not None:
+            if saved_any:
+                LoRACheckpoint.save_adapter(network, self.directory)
             for old in self.directory.glob(f"{self.PREFIX}*.pt"):
                 old.unlink()
                 logger.info("Removed superseded epoch checkpoint {}", old)
             return best_path
 
         if not write_epoch_ckpt:
+            if saved_any:
+                LoRACheckpoint.save_adapter(network, self.directory)
             return best_path if best_path.is_file() else self.directory / f"{self.PREFIX}{epoch}.pt"
 
         path = self._write_atomic(self.directory / f"{self.PREFIX}{epoch}.pt", payload)
+        LoRACheckpoint.save_adapter(network, self.directory)
         logger.info("Saved checkpoint -> {}", path)
         self._prune()
         return path
@@ -151,7 +161,26 @@ class CheckpointManager:
                 f"{path} was trained with flow_prediction={saved.flow_prediction}, this run uses "
                 f"{config.flow_prediction}; add --model_option flow_prediction={saved.flow_prediction}"
             )
-        network.load_state_dict(checkpoint["model_state_dict"])
+        raw_state = checkpoint["model_state_dict"]
+        model_state = network.state_dict()
+        norm_to_model: dict[str, str] = {}
+        for mkey in model_state:
+            norm_to_model.setdefault(LoRACheckpoint.normalize_key(mkey), mkey)
+        filtered: dict[str, torch.Tensor] = {}
+        has_embedded_lora = False
+        for key, tensor in raw_state.items():
+            if LoRACheckpoint.is_lora_key(key):
+                has_embedded_lora = True
+                if key in model_state and model_state[key].shape == tensor.shape:
+                    filtered[key] = tensor
+                continue
+            dst_key = key if key in model_state else norm_to_model.get(LoRACheckpoint.normalize_key(key))
+            if dst_key is not None and model_state[dst_key].shape == tensor.shape:
+                filtered[dst_key] = tensor
+        network.load_state_dict(filtered, strict=False)
+        if not LoRACheckpoint.load_adapter_inplace(network, path) and not has_embedded_lora:
+            if LoRACheckpoint.find_peft_module(network) is not None:
+                logger.warning("No separate lora/ adapter folder found beside {} on resume", path)
         # 2. Optimizer, schedule and loss scale.
         try:
             optimizer.load_state_dict(checkpoint["optimizer_state_dict"])

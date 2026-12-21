@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus: REPA-Aligned MeanFlow, Horizon Fixes &amp; GPU Gap Smoke Tests · HALE-WAM</title>
+  <meta name="description" content="Fixing train-vs-inference bugs in MeanFlow DiT, dropping redundant geometry channels in favor of REPA + decoupled 3x3 pixel heads + spatial bridge priors, aligning -1.0s to +3.0s horizons across pretrain and visualizations, and profiling RTX 3060 GPU gaps.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">World Model &amp; Telemetry · Nimbus Overhaul</p>
+    <h1>Can a 123M <em>MeanFlow World Model</em> Train Cleanly on One 12 GB GPU?</h1>
+    <p class="dek">How fixing two silent train-vs-inference bugs, pruning three redundant geometry channels, adding Representation Alignment (REPA) with decoupled 3×3 pixel heads, aligning real-time horizons (-1.0 s to +3.0 s), and profiling every GPU idle gap transformed the Nimbus suite.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Nimbus overhaul</span><span>8 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#train-vs-eval">Two silent train-vs-eval bugs</a></li>
+        <li><a href="#dit-upgrades">REPA, bridge priors &amp; decoupled heads</a></li>
+        <li><a href="#horizons">One clock (-1.0 s → +3.0 s)</a></li>
+        <li><a href="#gpu-smoke">RTX 3060 smoke &amp; GPU gap tables</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>What happens when a robot world model learns on three cameras and predicts six future frames — yet its plots show blurry grey noise, squished depth strips, or the wrong gripper trajectories?</p>
+      <p>Usually we blame the optimizer or dataset size. In HALE-WAM's case, the model wasn't underfit — the training graph and the plotting loop disagreed on three basic contracts.</p>
+      <p>Why does that matter? Because a silent bug between training and visualization wastes hours of GPU compute chasing architecture fixes for problems that live in data plumbing and inference wiring.</p>
+
+      <h2 id="what">What</h2>
+      <p>We consolidated the full suite under the new <b>Nimbus</b> recipes (<code>configs/nimbus/</code>, <code>configs/nimbus_qwen35_0_8B/</code>, and 1-episode smoke suites <code>configs/nimbus_smoke/</code> + <code>configs/nimbus_qwen35_0_8B_smoke/</code>):</p>
+      <ul>
+        <li><b>Train-vs-inference parity fixed:</b> Joint <code>x_dino</code> sampling stays active even after disk caching unloads the frozen DINOv2 encoder (using <code>has_dino</code> instead of <code>dino_encoder is not None</code>), and the <code>spatial_highway</code> always anchors on the clean observed frame <code>I(t)</code> instead of passing <code>None</code> or feeding noisy recursive predictions.</li>
+        <li><b>Clean MeanFlow loss geometry:</b> Fixed the <code>r &lt; t</code> temporal overshoot by gating inter-frame differences on instantaneous samples (<code>r == t</code>), weighted auxiliary edge/geometry losses by the Signal-to-Noise Ratio (SNR) schedule <code>w(r) = r²</code>, set Classifier-Free Guidance (CFG) dropout to <code>0.0</code>, biased logit-normal times toward noise (<code>mean=-0.4, std=1.0</code>), and added a 200-step Flow-Matching warmup before turning on Jacobian-Vector Product (JVP) intervals.</li>
+        <li><b>Leaner targets &amp; richer DiT decoder:</b> Dropped redundant <code>depth_residual</code>, <code>normal</code>, and noisy CPU <code>optical_flow</code> channels across all YAML configs — keeping clean <b>RGB + Metric Depth</b> paired with <b>Representation Alignment (REPA)</b>, <code>ModalityPixelHead</code> 3×3 spatial decoders, <code>LatentSpatialPrior</code> Gaussian bridges, mid-stack spatial+action cross-attention, and 1-D temporal self-attention inside the <code>123.38M</code> Diffusion Transformer (DiT) budget.</li>
+        <li><b>Unified -1.0 s → +3.0 s clock &amp; LeRobot telemetry:</b> Fixed <code>AirbotMMK2Dataset</code>, <code>world_model.context_window: 3</code>, <code>EpochVisualizer</code>, <code>BatchQuadrantFilm</code>, and <code>ModelViewFilm</code> so pretrain, midtrain, and every GIF share the exact 3-frame history (<code>[-1.0 s, -0.5 s, 0.0 s]</code>), 6 future frames (<code>+0.5 s .. +3.0 s</code>), and 16-step LeRobot-style joint curve plot.</li>
+        <li><b>RTX 3060 GPU gap profiler verified:</b> Added thread-safe NVML monitoring (<code>GpuUtilizationMonitor</code>) that pinpoints where GPU utilization drops below 20% — revealing that uncached epoch GIF rendering accounts for <b>84.8%–89.3%</b> of 1-episode smoke runtime while training steps run at <b>63.6%–79.4%</b> compute utilization within <code>10.21–10.62 GiB</code> Video Random Access Memory (VRAM).</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/hale_wam_architecture.png" alt="HALE-WAM (Nimbus) architecture diagram showing VisionPsy2-490M / Qwen3.5-0.8B VLM, 70-D EmbodimentSlots, FlowActionDecoder, and the REPA-aligned MeanFlow DiT predicting RGB and Metric Depth." loading="lazy">
+        <figcaption><b>What to notice:</b> Clean <code>I(t)</code> flows directly through the present-frame spatial highway into the MeanFlow DiT alongside a Gaussian spatial bridge prior from the Vision-Language Model (VLM) projector, while decoupled 3×3 pixel heads output sharp RGB and Metric Depth without gradient interference.</figcaption>
+      </figure>
+
+      <h2 id="train-vs-eval">Two silent train-vs-eval bugs</h2>
+      <p>Consider what happens inside the MeanFlow DiT when you precompute frozen self-supervised vision features (DINOv2) to disk before Epoch 1.</p>
+      <p>To save GPU memory, the trainer sets <code>dino_encoder = None</code> once features are saved. During training, cached batches still supply 384-dimensional DINOv2 targets, so the DiT learns with its DINO stream turned on. At plotting time, however, the sampler checked <code>if self.dino_encoder is not None:</code> — evaluated to <code>False</code>, and fed <code>x_dino=None</code> into every rollout frame.</p>
+      <p>The spatial highway had the mirror bug. Training anchors all future predictions on the clean frame <code>I(t)</code>, whereas the rollout sampler either dropped <code>present_frame=None</code> or fed its own noisy predicted frame from <code>t+1</code> back as <code>I(t)</code> while keeping the text-vision context frozen at <code>t</code>.</p>
+      <p>We fixed both contracts so inference and visualization strictly mirror training, and locked both invariants behind deterministic unit tests.</p>
+
+      <h2 id="dit-upgrades">REPA, bridge priors &amp; decoupled heads</h2>
+      <p>Why force a single noise-to-pixel linear layer to synthesize sharp textured furniture and piecewise-smooth metric depth simultaneously? Competing gradients blur both.</p>
+      <p>Nimbus splits the DiT upgrades cleanly into pure neural blocks in <code>Halo_VLA.nn</code> so forward-mode differentiation (<code>torch.func.jvp</code>) stays fast and differentiable:</p>
+      <ul>
+        <li><b>REPA (<code>RepaProjector</code>):</b> Instead of diffusing high-dimensional 384-channel DINOv2 tokens alongside pixels, intermediate block-3 DiT hidden states project into DINOv2 space and match offline teacher patches by cosine similarity — zero inference cost, zero noisy latent concatenation.</li>
+        <li><b>Decoupled 3×3 heads (<code>ModalityPixelHead</code>):</b> After unpatchifying, lightweight depthwise-separable 3×3 convolutions branch separately for <code>rgb</code> and <code>depth</code>, smoothing 8×8 patch seams at initialization with an identity zero-init residual.</li>
+        <li><b>Gaussian bridge prior (<code>LatentSpatialPrior</code>):</b> Starts MeanFlow from a smooth VLM-predicted spatial mean plus calibrated noise (<code>x₀ = μ_prior + σ·ε</code>) identically in both loss and sampling, shortening transport distance.</li>
+        <li><b>Mid-stack context &amp; 1-D temporal blocks:</b> Cross-attends all unpooled VLM spatial tokens and <code>&lt;halo_action&gt;</code> embeddings at mid-depth, and links patches across all 6 future frames via 1-D temporal self-attention.</li>
+      </ul>
+
+      <h2 id="horizons">One clock (-1.0 s → +3.0 s) across data and plots</h2>
+      <p>Previously, setting <code>history_horizon_seconds: 1.0</code> and <code>prediction_horizon_seconds: 3.0</code> updated egocentric pretraining — while <code>AirbotMMK2Dataset</code> still used frame counts, <code>world_model.context_window: 2</code> quietly discarded the oldest frame at <code>-1.0 s</code>, and visualization headers multiplied indices by a hardcoded constant (<code>* 5 steps</code>) and truncated frame 6 out of 6 to 5 frames.</p>
+      <p>Every stage in Nimbus now binds to <code>HorizonWindowSampler</code> and propagates real seconds (<code>-1.0 s → +3.0 s</code>) all the way into <code>BatchQuadrantFilm</code>, <code>LeRobotActionChunkPlot</code>, and <code>ModelViewFilm</code>.</p>
+
+      <div class="comparison">
+        <figure class="card demo">
+          <img src="figures/nimbus_midtrain_quadrant.gif" alt="Nimbus smoke midtrain Epoch 3 quadrant GIF showing 3 cameras over -1.0s to 0.0s, 6 future RGB+Depth frames over +0.5s to +3.0s, and LeRobot action telemetry." loading="lazy">
+          <figcaption><b>Midtrain smoke (ALOHA 70-D, 1 episode):</b> All 3 cameras over <code>-1.0s → 0.0s</code>, full-width RGB + Metric Depth + ground truth over all 6 frames (<code>+0.50s .. +3.00s</code>), and LeRobot joint telemetry across 16 interpolated steps.</figcaption>
+        </figure>
+        <figure class="card demo">
+          <img src="figures/nimbus_pretrain_quadrant.gif" alt="Nimbus smoke pretrain Epoch 3 quadrant GIF on egocentric-10k-actions showing -1.0s to +3.0s action and future video horizons." loading="lazy">
+          <figcaption><b>Pretrain smoke (<code>egocentric-10k-actions</code>, 1 episode):</b> Same <code>-1.0s → +3.0s</code> horizon rendered directly on real streaming human hand demonstrations (20-D hand End-Effector (EE) slot + camera tokens).</figcaption>
+        </figure>
+      </div>
+
+      <h2 id="gpu-smoke">RTX 3060 smoke &amp; GPU gap tables</h2>
+      <p>Can you audit where a 12 GB training run actually spends time before committing to a multi-day run? Before writing code for optimization, you need measurements.</p>
+      <p>Every <code>nimbus_smoke</code> config runs 1 episode and 1 task with <code>GpuUtilizationMonitor</code> polling the NVIDIA Management Library (NVML) across dataloader waits, host-to-device (H2D) copies, forward/backward passes, optimizer updates, and visualization checkpoints:</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Smoke Run (RTX 3060 12 GiB)</th><th scope="col">Total Wall Time</th><th scope="col">Fwd+Bwd / Opt Avg GPU%</th><th scope="col">Overall Avg GPU%</th><th scope="col">Viz/Eval Share &amp; Longest Gap</th><th scope="col">Loss Trajectory &amp; Peak VRAM</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><code>nimbus_smoke/midtrain</code> (3 epochs, ALOHA 3-cam)</th>
+            <td>249.21 s</td>
+            <td>63.6% / 71.8%</td>
+            <td>48.1% (30.9% &lt;20%)</td>
+            <td>89.3% wall · longest gap 12.98 s</td>
+            <td><code>61.04 → 57.31 → 56.75</code> · <strong>10.21 GiB</strong></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>nimbus_smoke/pretrain</code> (3 epochs, <code>egocentric-10k-actions</code>)</th>
+            <td>203.72 s</td>
+            <td>71.4% / 79.4%</td>
+            <td>32.3% (48.9% &lt;20%)</td>
+            <td>84.8% wall · longest gap 11.08 s</td>
+            <td><code>37.75 → 35.90 → 35.26</code> · <strong>10.62 GiB</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>The diagnosis is immediate: forward/backward and Muon updates saturate compute cleanly with zero optimizer drops (0 drops in midtrain, 1 short 0.40 s drop in pretrain). Nearly all idle time sits inside synchronous per-epoch GIF rendering and CPU MuJoCo stepping — confirming why production configs keep <code>viz.every_epoch: false</code> and render after training (or asynchronously).</p>
+
+      <h2 id="gripper-offset-eval">Closed-loop check: shifted initial gripper rollouts</h2>
+      <p><strong>Why:</strong> A policy that memorizes one training episode can look crisp when replayed from the exact demonstration start pose, yet miss the bar the moment either arm begins a few centimetres off-centre.</p>
+      <p><strong>What:</strong> Both VLA and RL visualization schemas now expose <code>viz.gripper_init_offset: [dx, dy, dz]</code> (in metres, mirrored as <code>(-dx, dy, dz)</code> on the left arm and <code>(+dx, dy, dz)</code> on the right arm via <code>IKSolver</code> after reset). Midtrain comparison rollouts start <strong>3 cm apart per gripper</strong> (<code>[0.03, 0.0, 0.0]</code>), while RL A/B evaluation rollouts start from a distinct 3-D point (<code>[0.02, 0.02, -0.015]</code>). Expert demonstration generation and on-policy RL training episodes keep the standard reset so the offset measures true closed-loop recovery.</p>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>3 epochs / 18 micro-steps do not converge a DiT pixel generator:</b> On 1 episode over 3 epochs, Generated RGB and Depth frames remain initial noise because MeanFlow JVP hasn't even exited its 200-step warmup — the smoke test validates shape parity, gradient flow, loss decrease, VRAM headroom, and telemetry labels rather than visual realism.</li>
+        <li><b>Single-node 12 GB headroom is tight:</b> Peak VRAM hits <code>10.21–10.62 GiB</code> with <code>VisionPsy2-490M</code> in <code>bfloat16</code>; scaling to <code>Qwen3.5-0.8B</code> (<code>configs/nimbus_qwen35_0_8B/</code>) with matched LoRA ranks (<code>r=124 → 97 → 84</code>) is validated at the config and unit level and may require disabling EMA shadow parameters or offloading during precomputation on 12 GB cards.</li>
+        <li><b>2-D spatial highway still uses clean <code>I(t)</code>:</b> Multi-frame temporal cross-attention helps consistency across 6 predicted frames, while long-horizon camera viewpoint shifts still rely on VLM spatial tokens rather than an explicit 3-D voxel grid in the lift-free Nimbus branch.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

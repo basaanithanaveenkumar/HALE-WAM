@@ -54,7 +54,7 @@ algorithm:
 train:
   total_steps: 1000000
   seed: 0
-  device: cpu
+  device: auto
   torch_threads: 1
   lr_schedule: constant
   log_every: 1

@@ -9,13 +9,13 @@ import torch
 from Halo_VLA.exceptions import HaloVLAConfigError
 
 #: channels per spatial target, in the fixed order they are stacked
-CHANNELS = {"rgb": 3, "depth": 1, "normal": 3, "optical_flow": 2}
+CHANNELS = {"rgb": 3, "depth": 1, "depth_residual": 1, "normal": 3, "optical_flow": 2}
 #: patch-level latent targets (predicted as [N, P, D] inside MeanFlow DiT)
 LATENT_TARGETS = {"dino": 384}
 ALL_TARGETS = set(CHANNELS) | set(LATENT_TARGETS)
 #: where each geometry/motion target sits in a teacher label ``[4|6, H, W]``
-#: (log-depth [0], normal xyz [1,2,3], optical flow [4,5])
-LABEL_CHANNELS = {"depth": [0], "normal": [1, 2, 3], "optical_flow": [4, 5]}
+#: (log-depth [0], normal xyz [1,2,3], optical flow [4,5], depth_residual [6])
+LABEL_CHANNELS = {"depth": [0], "depth_residual": [6], "normal": [1, 2, 3], "optical_flow": [4, 5]}
 
 
 class WorldModelTargets:
@@ -48,6 +48,10 @@ class WorldModelTargets:
         return "depth" in self.names
 
     @property
+    def has_depth_residual(self) -> bool:
+        return "depth_residual" in self.names
+
+    @property
     def has_normal(self) -> bool:
         return "normal" in self.names
 
@@ -74,16 +78,20 @@ class WorldModelTargets:
         return tuple(name for name in self.spatial_names if name in ("depth", "normal"))
 
     @property
+    def surface_geometry_channels(self) -> int:
+        return sum(CHANNELS[name] for name in self.spatial_surface_targets)
+
+    @property
+    def depth_residual_channels(self) -> int:
+        return CHANNELS["depth_residual"] if self.has_depth_residual else 0
+
+    @property
     def channels(self) -> int:
         return sum(CHANNELS[name] for name in self.spatial_names)
 
     @property
     def rgb_channels(self) -> int:
         return CHANNELS["rgb"] if self.has_rgb else 0
-
-    @property
-    def surface_geometry_channels(self) -> int:
-        return sum(CHANNELS[name] for name in self.spatial_surface_targets)
 
     @property
     def optical_flow_channels(self) -> int:

@@ -16,6 +16,7 @@ _BUILTIN_CHOICES: frozenset[str] = frozenset({"halo_decoder", "halo_mot"})
 _PRETRAINED_BASE_FIELDS: frozenset[str] = frozenset({
     "model_id",
     "dtype",
+    "finetune",
     "use_lora",
     "freeze_llm",
     "gradient_checkpointing",
@@ -50,11 +51,10 @@ class LLMConfig(VLASection):
         "lora_target": "llm_lora_target",
         "lora_target_modules": "llm_lora_target_modules",
         "trust_remote_code": "llm_trust_remote_code",
-        "omni_allow_lifting_before_projector": "omni_allow_lifting_before_projector",
     }
 
-    #: decoder choice: halo_decoder | halo_mot | lfm3-1.7b-base | lfm3-1.7b | lfm3-omni-2b | qwen3.5-* | ...
-    choice: str = "lfm3-1.7b-base"
+    #: decoder choice: halo_decoder | halo_mot | visionpsy2-490m | smolvlm2-256m | qwen3.5-0.8b | slm4all-v1 | ...
+    choice: str = "slm4all-v1"
     #: from-scratch transformer & MoE settings (only for halo_decoder / halo_mot)
     halo_decoder: HaloDecoderConfig = Field(default_factory=HaloDecoderConfig)
 
@@ -64,9 +64,11 @@ class LLMConfig(VLASection):
     checkpoint: str | None = None
     #: LLM weight/compute precision
     dtype: Literal["float32", "float16", "bfloat16"] = "bfloat16"
-    #: adaptation mode: use_lora > freeze_llm > full
-    use_lora: bool = True
-    freeze_llm: bool = True
+    #: adaptation mode: lora | full | frozen (replaces contradicting use_lora / freeze_llm flags)
+    finetune: Literal["lora", "full", "frozen"] = "lora"
+    #: legacy optional aliases (cannot be combined with finetune or both set true)
+    use_lora: bool | None = None
+    freeze_llm: bool | None = None
     #: LoRA rank, scaling alpha, dropout, LLaMA-Factory lora_target ("all" / "q_proj,v_proj" / presets),
     #: explicit target_modules list, and embedding training (only when use_lora=true)
     lora_r: int = Field(16, ge=1)
@@ -79,13 +81,16 @@ class LLMConfig(VLASection):
     gradient_checkpointing: bool = False
     #: attention backend (use eager for Gemma)
     attn_implementation: str | None = "sdpa"
-    #: allow HF custom modeling code (null = auto for lfm3-*)
+    #: allow HF custom modeling code (null = auto for custom models)
     trust_remote_code: bool | None = None
-    #: run 3D lifting before Omni's native projector (only for lfm3-omni-2b)
-    omni_allow_lifting_before_projector: bool = False
 
     @model_validator(mode="after")
     def _validate_choice(self) -> LLMConfig:
+        if self.choice.lower().startswith("lfm"):
+            raise HaloVLAConfigError(
+                f"LLM choice {self.choice!r} is archived on branch 'archive/lfm-models' due to license restrictions; "
+                "use an Apache-2.0 backbone such as 'visionpsy2-490m', 'smolvlm2-256m', 'qwen3.5-0.8b', or 'slm4all-v1'"
+            )
         if self.choice in _BUILTIN_CHOICES:
             self._require_allowed_fields("model.llm", self.choice, {"halo_decoder"})
             return self
@@ -102,13 +107,28 @@ class LLMConfig(VLASection):
         elif not self.model_id:
             raise HaloVLAConfigError("model.llm choice='custom' requires model.llm.model_id")
 
+        if self.use_lora is True and self.freeze_llm is True:
+            raise HaloVLAConfigError(
+                "contradicting model.llm flags: use_lora=true and freeze_llm=true cannot both be true; "
+                "use model.llm.finetune: 'lora' | 'full' | 'frozen'"
+            )
+        if "finetune" in self.model_fields_set and (self.use_lora is not None or self.freeze_llm is not None):
+            raise HaloVLAConfigError(
+                "specify either model.llm.finetune or legacy use_lora/freeze_llm, not both"
+            )
+        if "finetune" not in self.model_fields_set:
+            if self.use_lora is True:
+                self.finetune = "lora"
+            elif self.freeze_llm is True:
+                self.finetune = "frozen"
+            elif self.use_lora is False:
+                self.finetune = "full"
+
         allowed = set(_PRETRAINED_BASE_FIELDS)
-        if self.use_lora:
+        if self.finetune == "lora":
             allowed |= _LORA_FIELDS
         if self.choice.startswith("hale-"):
             allowed.add("checkpoint")
-        if self.choice in ("lfm3-omni-2b", "omni"):
-            allowed.add("omni_allow_lifting_before_projector")
         self._require_allowed_fields("model.llm", self.choice, allowed)
         if self.lora_target is not None and self.lora_target_modules is not None:
             raise HaloVLAConfigError(
@@ -116,17 +136,13 @@ class LLMConfig(VLASection):
             )
         return self
 
-    @property
-    def finetune(self) -> str:
-        return "lora" if self.use_lora else ("frozen" if self.freeze_llm else "full")
-
     def train_arguments(self) -> dict[str, Any]:
         out = super().train_arguments()
         given = self.model_fields_set
         if "choice" in given:
             out["llm_backbone"] = None if self.choice in _BUILTIN_CHOICES else self.choice
         if self.choice not in _BUILTIN_CHOICES:
-            if given & {"use_lora", "freeze_llm"}:
+            if given & {"finetune", "use_lora", "freeze_llm"}:
                 out["llm_finetune"] = self.finetune
             if "lora_train_embeddings" in given:
                 out["llm_freeze_embeddings"] = not self.lora_train_embeddings

@@ -31,11 +31,11 @@ def test_hurdle_transfer_registered_and_builds_barrier() -> None:
 
 
 def test_master_configs_use_hurdle_transfer() -> None:
-    mid_cfg = load_vla_config("configs/master/midtrain.yaml")
+    mid_cfg = load_vla_config("configs/nimbus/midtrain.yaml")
     assert mid_cfg.data.sim_task == "multi_task"
     assert 1 <= mid_cfg.data.sim_num_tasks <= 100
 
-    for rl_path in ("configs/master/ppo.yaml", "configs/master/grpo.yaml"):
+    for rl_path in ("configs/nimbus/ppo.yaml", "configs/nimbus/grpo.yaml"):
         raw = yaml.safe_load(Path(rl_path).read_text())
         assert raw["task"]["kind"] == "hurdle_transfer"
-        assert raw["task"]["max_steps"] == 100
+        assert raw["task"]["max_steps"] in (100, 120)

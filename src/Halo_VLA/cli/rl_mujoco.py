@@ -12,6 +12,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import sys
+
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("MUJOCO_GL", "egl")
 
 import numpy as np
 from loguru import logger

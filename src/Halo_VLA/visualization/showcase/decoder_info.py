@@ -69,7 +69,7 @@ class DecoderInfo:
             kind = "single"
 
         lifting = str(getattr(config, "lifting_type", "none") or "none")
-        omni_lift = bool(uses_omni and getattr(config, "omni_allow_lifting_before_projector", False) and lifting != "none")
+        omni_lift = False
         triplanes = bool(not uses_omni and lifting == "tpvformer" and getattr(config, "lifting_output_triplanes", True))
 
         dual_cfg = resolve_dual_system_config(dual_name, dual_opts) if kind == "dual_system" else None
@@ -109,9 +109,7 @@ class DecoderInfo:
     def vision_card_lines(self) -> tuple[str, ...]:
         """Short 2- or 3-line label shown on the top encoder card."""
         if self.kind == "omni":
-            if self.omni_pre_projector_lift:
-                return ("Omni vision", f"+ {self.lifting_type} lift", "-> native proj")
-            return ("Omni vision", "native projector", "no 3-D lifting")
+            return ("Native VLM vision", "native projector", "no 3-D lifting")
         enc = self.vision_encoder.replace("_", "-")
         if self.is_triplane:
             return (enc, "TPVFormer lift", "3x plane proj")
@@ -124,12 +122,11 @@ class DecoderInfo:
     def banner_subtitle(self) -> str:
         """Header subtitle under the main HALE-WAM banner."""
         if self.kind == "omni":
-            lift = f"pre-projector {self.lifting_type} + " if self.omni_pre_projector_lift else "native multimodal (no lifting), "
-            return f"world-action model: LFM3-Omni-2B ({lift}MeanFlow DiT, Flow)"
+            return f"world-action model: {self.name or 'native VLM'} (no lifting, MeanFlow DiT, Flow)"
         if self.kind == "dual_system":
             return f"dual-system VLA: System 2 VLM -> <ACT> -> System 1 ({self.dual_system_preset})"
         if self.depth_action_consistency:
-            return "world-action model: TPVFormer + LFM3 LoRA + depth-action FK consistency"
+            return "world-action model: TPVFormer + LLM LoRA + depth-action FK consistency"
         if self.is_triplane:
             return "world-action model: 3-D TPVFormer tri-planes + modular LLM + heads"
         if self.kind == "mot":
@@ -143,7 +140,7 @@ class DecoderInfo:
             "single": "MULTIMODAL TRANSFORMER",
             "mot": "MIXTURE OF TRANSFORMERS",
             "llm": "PRETRAINED LLM + LoRA" if self.llm_finetune == "lora" else "MULTIMODAL LLM",
-            "omni": "OMNI BACKBONE + LoRA" if self.llm_finetune == "lora" else "LFM3-OMNI BACKBONE",
+            "omni": "NATIVE VLM + LoRA" if self.llm_finetune == "lora" else "NATIVE VLM BACKBONE",
             "dual_system": "SYSTEM 2 (SLOW VLM)",
         }[self.kind]
 
@@ -153,8 +150,7 @@ class DecoderInfo:
         if self.kind == "mot":
             return f"{self.layers} layers  ·  3 experts, 1 causal attention"
         if self.kind == "omni":
-            mode = "BEV->proj" if self.omni_pre_projector_lift else "native proj, no lift"
-            return f"{self.name or 'lfm3-omni-2b'}  ·  {mode}"
+            return f"{self.name or 'native-vlm'}  ·  native proj, no lift"
         if self.kind == "dual_system":
             return f"preset: {self.dual_system_preset}  ·  <ACT> latent"
         if self.kind == "llm":

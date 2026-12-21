@@ -22,12 +22,13 @@ class _CharTokenizer:
 
 
 def test_registered_templates_and_auto_resolution() -> None:
-    for name in ("chatml", "lfm3", "qwen", "llama3", "gemma", "mistral", "alpaca", "vicuna", "plain"):
+    for name in ("chatml", "qwen", "llama3", "gemma", "mistral", "alpaca", "vicuna", "plain"):
         assert name in PROMPT_TEMPLATES
 
-    assert resolve_template_name("auto", "lfm3-1.7b-base") == "lfm3"
-    assert resolve_template_name("auto", "lfm3-omni-2b") == "lfm3"
-    assert resolve_template_name("auto", "qwen3.5-4b-base") == "qwen"
+    assert resolve_template_name("auto", "visionpsy2-490m") == "qwen"
+    assert resolve_template_name("auto", "qwen3.5-0.8b") == "qwen"
+    assert resolve_template_name("auto", "smolvlm2-256m") == "chatml"
+    assert resolve_template_name("auto", "slm4all-v1") == "chatml"
     assert resolve_template_name("auto", "gemma4-e2b") == "gemma"
     assert resolve_template_name("auto", "ministral3-8b-instruct") == "mistral"
     assert resolve_template_name("auto", None) == "chatml"

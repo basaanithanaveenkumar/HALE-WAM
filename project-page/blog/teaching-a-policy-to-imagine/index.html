@@ -28,7 +28,7 @@
   <div class="cover">
     <p class="kicker">Blog · World-action models · for anyone new to deep learning</p>
     <h1>Teaching a robot policy to <em>imagine</em></h1>
-    <p class="dek">One backbone, four kinds of token, three heads: how HALE-WAM reads the scene, acts on it and draws what happens next, and the tricks that kept the imagined frames from collapsing into blur.</p>
+    <p class="dek">Can one neural network look at a kitchen scene, decide how to move the arm, and draw what the camera will see next—without its imagined future collapsing into grey blur? Here is how one 176-million-parameter causal transformer, four query tokens, and three output heads pull it off together.</p>
     <p class="byline"><span><b>B A NaveenKumar</b></span><span>Independent researcher</span><span>Architecture</span><span>About 9 minutes</span></p>
   </div>
 
@@ -49,24 +49,25 @@
 
     <article>
       <h2 id="why">Why</h2>
-      <p class="lead-in">A robot that follows instructions has to do three jobs that look nothing alike: <strong>read</strong> the scene and the request, <strong>act</strong> by choosing the next motion, and, if we want to check it understands the world, <strong>imagine</strong> what the scene will look like next. The usual answer is three separate models, so each learns its own private idea of the scene and none can correct the others.</p>
+      <p class="lead-in">How do you know whether a robot actually understands the task before you let its steel arm swing? Normally you build separate models to read the scene, choose motor commands, and predict video—so each network invents its own private story of the world and none can check the others.</p>
+      <p>Putting all three jobs inside one shared trunk forces the model's actions and its visual predictions to agree on the same physics.</p>
 
       <h2 id="what">What</h2>
       <ul>
-        <li>A <strong>176 million parameter</strong> model where one causal transformer serves all three outputs.</li>
-        <li>It writes a reply, samples a <strong>16-step action chunk</strong> with flow matching, and predicts <strong>five future frames</strong> with a Diffusion Transformer.</li>
-        <li>On one DROID episode, overfit for 8,000 steps, the language, action and video losses all fall together (<strong>0.0008 / 0.0448 / 0.3544</strong>) and the imagined frames get the event right: the lamp is dark after the chain is pulled.</li>
+        <li>A <strong>176 million parameter</strong> model where a single causal transformer (an eight-layer Mixture-of-Experts decoder) feeds all three outputs.</li>
+        <li>From one forward pass it writes a text reply, samples a <strong>16-step action chunk</strong> via 24-step flow matching, and imagines <strong>five future frames</strong> (<code>224×224</code> pixels) with a Diffusion Transformer (DiT).</li>
+        <li>Overfit on one DROID episode for <strong>8,000 steps</strong>, language, action, and video losses all drop together (<strong>0.0008 / 0.0448 / 0.3544</strong>), and the imagined fifth frame shows the lamp turning dark right after the chain is pulled.</li>
       </ul>
-      <p class="note">This post describes the flow-matching version of the world model. It has since moved to MeanFlow sampling, which predicts the <em>average</em> velocity over a step and needs far fewer steps.</p>
+      <p class="note">This post walks through the original flow-matching world model. Later posts upgrade the sampler to MeanFlow (4 steps instead of many) and switch the world target from Red-Green-Blue (RGB) pixels to sharp 3-D geometry.</p>
 
       <h2 id="imagine"><span class="num">1</span>Perceive, reason, act, imagine</h2>
-      <p>A normal vision-language-action model (VLA) stops at "act". HALE-WAM adds "imagine" for two reasons.</p>
-      <p><strong>Inspectability.</strong> If the model says "pull the chain to turn off the light" and its imagined next frame shows the lamp going dark, you can see that the plan makes sense, without running it on hardware.</p>
-      <p><strong>Dense supervision.</strong> A video frame is 150,528 numbers; a 16-step action chunk is 112. Frames carry far more signal, and they are available even when action labels are noisy or missing.</p>
+      <p>A standard Vision-Language-Action (VLA) model stops after choosing an action. Why teach HALE-WAM to imagine future frames on top of acting?</p>
+      <p><strong>Inspectability before execution.</strong> If the model writes "pull the chain to turn off the light" and its fifth imagined frame shows the lamp going dark, you can verify its plan on screen before touching real hardware.</p>
+      <p><strong>Denser learning signal.</strong> A single <code>224×224</code> RGB frame holds <code>150,528</code> numbers, whereas a 16-step 7-joint action chunk holds only <code>112</code>. Future frames pack over a thousand times more visual feedback, and exist even in videos without clean motor labels.</p>
 
       <h2 id="backbone"><span class="num">2</span>One backbone, four kinds of token, three heads</h2>
-      <p>Everything goes through a single eight-layer causal transformer. Its feed-forward layers are a mixture of experts in the DeepSeek style: two shared experts that every token uses, plus six routed experts of which a router picks two per token.</p>
-      <p>The trick that lets one trunk serve three jobs is <strong>query tokens</strong>. Four special tokens mark where something should be read out. A token only ever reads the tokens before it, so a query placed near the end sees the whole scene and the instruction.</p>
+      <p>Everything enters one eight-layer causal transformer—meaning each token in the sequence can only read tokens placed before it. Its feed-forward blocks use a DeepSeek-style Mixture of Experts (MoE): two shared experts that process every token, plus six specialist routed experts from which a learned router picks two per token.</p>
+      <p>How does one sequence feed three completely different heads? We insert special <strong>query tokens</strong> at fixed spots so the hidden state at each query summarizes everything before it.</p>
 
       <figure class="fig">
         <div class="card">
@@ -110,7 +111,7 @@
             </g>
           </svg>
         </div>
-        <figcaption>One decoder, three readouts. Notice that the frame queries come before the action query, so the action can use what the model has worked out about the future; the frames never see the action.</figcaption>
+        <figcaption>One causal MoE decoder, three readouts. Because the five future-frame queries sit ahead of the action query, the action head can attend to what the backbone has already inferred about the future—while imagined frames cannot peek at the final action.</figcaption>
       </figure>
 
       <table>
@@ -124,41 +125,41 @@
       </table>
 
       <h2 id="acting"><span class="num">3</span>Acting with flow matching</h2>
-      <p>Instead of regressing one action, the action head learns a <strong>velocity field</strong> that carries Gaussian noise to the action chunk along a straight line.</p>
-      <p>In training the line is drawn as <code>x_t = (1 − t) · noise + t · action</code>, and the network is asked for the velocity <code>action − noise</code>. At run time it starts from noise and takes 24 Euler steps along the predicted velocity, conditioned on one vector: the decoder state at the action query.</p>
-      <p>Why not just regress the chunk? Because a robot can need "go left <em>or</em> right around the obstacle", and averaging two valid answers gives one invalid one, straight into the obstacle. A velocity field can keep both modes apart.</p>
+      <p>Suppose a mug sits in the middle of a table and the robot can reach around either the left side or the right side. If a network predicts one average action with plain regression, it blends "go left" and "go right" into "plow straight into the mug".</p>
+      <p>How does <strong>flow matching</strong> avoid that trap? Instead of guessing the final action in one shot, the head learns a velocity field that pushes random Gaussian noise smoothly into a valid 16-step action chunk along a straight line.</p>
+      <p>During training we draw a point partway along the path, <code>x_t = (1 − t) · noise + t · action</code>, and train the network to output the constant velocity <code>action − noise</code>. At run time it starts from fresh noise and takes 24 Euler steps along the predicted velocity, steered by the hidden vector at <code>&lt;halo_action&gt;</code>—keeping separate left and right solutions intact.</p>
 
       <h2 id="imagining"><span class="num">4</span>Imagining with a DiT</h2>
-      <p>The world model is a Diffusion Transformer, a denoiser built from transformer blocks, trained with the same flow-matching objective directly on 224 × 224 pixels (8-pixel patches, so 784 tokens).</p>
-      <p>The hard part is not the denoiser. It is <strong>conditioning</strong>: if every future frame shares a similar conditioning vector, they collapse into the same blurry image. HALE-WAM stacks four signals into each frame's conditioning vector.</p>
+      <p>The world model is a Diffusion Transformer (DiT)—a denoising network built out of transformer attention blocks—trained with the exact same straight-line flow objective on <code>224 × 224</code> pixels sliced into 8-pixel patches (<code>784</code> tokens per frame).</p>
+      <p>Here is the catch: if all five future frame queries look too similar, the denoiser collapses and outputs the same muddy image five times. To keep every future frame sharp and distinct, HALE-WAM packs four signals into each frame's conditioning vector:</p>
       <ol>
-        <li><strong>A query</strong> from the decoder, cross-attending to the visual context. It carries the semantics of what should happen.</li>
-        <li><strong>A sinusoidal frame index</strong>, so frame 3 can never be confused with frame 1.</li>
-        <li><strong>A pixel encoding of the last observed frame</strong>, a cheap version of the context-frame conditioning in Stable Video Diffusion. It anchors colours and layout.</li>
-        <li><strong>Classifier-free guidance dropout</strong>: 10% of the time the whole vector is replaced by a learned null token, so at inference you can push the prediction toward the condition.</li>
+        <li><strong>A semantic query</strong> from the decoder at <code>&lt;halo_world_video&gt;</code>, carrying what should happen next.</li>
+        <li><strong>A sinusoidal frame index</strong> so frame 3 can never be mistaken for frame 1.</li>
+        <li><strong>A pixel encoding of the last real frame</strong>, anchoring colours, furniture, and lighting.</li>
+        <li><strong>Classifier-free guidance dropout</strong>: 10% of the time the entire conditioning vector is swapped for a learned null token so inference can amplify conditioning strength.</li>
       </ol>
-      <p>Inside the DiT the context does not just get added to the timestep embedding. It <strong>gates</strong> it: <code>σ(W·c) ⊙ emb(t) + W′·c</code>. Without the gate, the timestep signal tends to swamp the conditioning.</p>
+      <p>Watch one subtle detail inside the DiT: the conditioning vector <code>c</code> does not just get added to the diffusion timestep embedding <code>emb(t)</code>. It <strong>gates</strong> it via <code>σ(W·c) ⊙ emb(t) + W′·c</code>—because without that sigmoid gate, the timestep signal drowns out the scene condition.</p>
 
       <h2 id="blur"><span class="num">5</span>Fighting blur</h2>
-      <p>Pixel-space velocity error is an average over plausible futures, and averages are blurry. Because the flow is a straight line, the model's clean-frame estimate has a closed form, <code>x̂₁ = x_t + (1 − t) · v</code>, so image losses can be applied to it:</p>
+      <p>Predicting pixel velocities alone still encourages blur, because averaging slightly shifted objects lowers mean-squared error. Fortunately, because a straight-line flow gives us an instant closed-form guess of the clean frame at any step—<code>x̂₁ = x_t + (1 − t) · v</code>—we can score that clean image directly with three anti-blur terms:</p>
       <ul>
-        <li>a <strong>VGG perceptual loss</strong> on relu1_2 and relu2_2 features,</li>
-        <li><strong>SSIM</strong> (structural similarity) with an 11×11 Gaussian window,</li>
-        <li><strong>temporal smoothness</strong> between consecutive frames' velocity fields.</li>
+        <li>a <strong>VGG perceptual loss</strong> comparing <code>relu1_2</code> and <code>relu2_2</code> features from a pretrained Visual Geometry Group (VGG) vision network,</li>
+        <li><strong>SSIM</strong> (Structural Similarity Index Measure) over an <code>11×11</code> Gaussian window to preserve local contrast and edges,</li>
+        <li><strong>temporal smoothness</strong> between consecutive frames' velocity fields so motion flows cleanly.</li>
       </ul>
-      <p>Sampling used Heun's method, a predictor–corrector step that halves the truncation error for the same number of model calls. It must never query the model at exactly <code>t = 1</code>; that was one of six bugs written up in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/world_model.md">the world-model notes</a>.</p>
+      <p>Sampling uses Heun's method, a predictor–corrector integrator that cuts numerical error in half for the same number of steps. One hard lesson: never evaluate the model at exactly <code>t = 1</code>—one of six bugs documented in <a href="https://github.com/basaanithanaveenkumar/HALE-WAM/blob/main/docs/world_model.md">the world-model notes</a>.</p>
 
-      <h2 id="today"><span class="num">6</span>What it looks like today</h2>
-      <p>At training step 24,000 on the AIRoA MoMa data, the language head reproduces the target response and the imagined fifth frame gets the event right: the lamp is dark after the chain is pulled.</p>
-      <p>It also shows what is still missing. The frame is over-contrasted and carries 8×8 patch artefacts, and the action curves follow the overall range but not every high-frequency dimension. This is one qualitative sample, not a benchmark.</p>
-      <p>The <a href="../../report/">technical report</a> walks through the same model with every measured number and its limits.</p>
+      <h2 id="today"><span class="num">6</span>What it looks like—and honest limits</h2>
+      <p>At training step 24,000 on the AIRoA MoMa dataset, the language head reproduces the target reply and the fifth imagined frame gets the causal event right: the lamp goes dark after the chain is pulled. On the single DROID episode overfit for 8,000 steps, all three losses converge together (<code>0.0008</code> language, <code>0.0448</code> action, <code>0.3544</code> video).</p>
+      <p>What is still missing? Look closely at the qualitative sample: the imagined frame is over-contrasted with visible <code>8×8</code> patch borders, and the predicted action curves track the broad trajectory rather than every high-frequency wiggle.</p>
+      <p>Just as important, this is a single-episode overfitting check and one qualitative sample—not a held-out multi-episode benchmark. The <a href="../../report/">technical report</a> records every measured number and limit in full.</p>
 
       <h2 id="next"><span class="num">7</span>What is next</h2>
       <ul>
-        <li>Move the DiT into a latent space, for sharper frames at lower cost.</li>
-        <li>Add temporal attention across predicted frames.</li>
-        <li>Add depth and optical-flow heads; the config fields are already there, and the <a href="../sharp-geometry/">geometry post</a> covers the depth part.</li>
-        <li>Quantitative evaluation: action error on held-out episodes, PSNR / SSIM / LPIPS against horizon, and ablations of each conditioning signal.</li>
+        <li>Move the DiT out of raw pixels into a compact latent space for sharper frames at lower compute.</li>
+        <li>Add cross-frame temporal attention inside the DiT across the five predicted frames.</li>
+        <li>Predict depth and optical-flow targets instead of raw RGB texture; see the <a href="../sharp-geometry/">sharp geometry post</a> for the depth pipeline.</li>
+        <li>Run quantitative evaluations on held-out episodes: action error, Peak Signal-to-Noise Ratio (PSNR), SSIM, and Learned Perceptual Image Patch Similarity (LPIPS) across horizon steps, plus ablations of each conditioning signal.</li>
       </ul>
 
       <p>Code, report and diagrams: <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">github.com/basaanithanaveenkumar/HALE-WAM</a>.</p>

@@ -1,5 +1,5 @@
-"""Omni multimodal backbone wrappers."""
+"""Native end-to-end multimodal VLM wrappers."""
 
-from .lfm3_omni_decoder import Lfm3OmniDecoder
+from .native_vlm_decoder import NativeVLMDecoder
 
-__all__ = ["Lfm3OmniDecoder"]
+__all__ = ["NativeVLMDecoder"]

@@ -1,4 +1,4 @@
-"""Rolls the frame predictor forward and keeps every MeanFlow step, for the animation."""
+"""Runs the frame predictor forward and keeps MeanFlow steps for visualization."""
 
 from __future__ import annotations
 
@@ -6,6 +6,90 @@ import torch
 import torch.nn.functional as F
 
 from Halo_VLA.data_gen.geometry_encoding import depth_to_display
+
+
+def _uses_joint_dino(predictor) -> bool:
+    """True when the predictor runs joint DINOv2 flow matching (not REPA-only or no-DINO)."""
+    if hasattr(predictor, "uses_joint_dino_flow"):
+        return bool(predictor.uses_joint_dino_flow)
+    return getattr(predictor, "dino_encoder", None) is not None
+
+
+def _build_prior(
+    predictor, condition_tokens: torch.Tensor, num_frames: int, height: int, width: int
+) -> torch.Tensor | None:
+    if hasattr(predictor, "build_spatial_prior"):
+        return predictor.build_spatial_prior(condition_tokens, num_frames, height, width)
+    return None
+
+
+def _sample_batched_trajectories(
+    predictor,
+    context_embedding: torch.Tensor,
+    context_frame: torch.Tensor,
+    num_frames: int,
+    num_steps: int | None = None,
+    queries: torch.Tensor | None = None,
+    action_hiddens: torch.Tensor | None = None,
+) -> list[torch.Tensor]:
+    """Sample all ``f_count`` future frames together so ``TemporalDiTBlock`` attends across time."""
+    steps = num_steps or predictor.config.dit_num_sample_steps
+    bsz, _, height, width = context_frame.shape
+    f_count = min(max(1, int(num_frames)), predictor.num_predict_frames)
+    condition = predictor._create_all_frame_contexts(context_embedding, f_count, queries)
+    ctx_tokens = (
+        predictor._build_spatial_action_tokens(
+            context_embedding, f_count, action_hiddens=action_hiddens
+        )
+        if hasattr(predictor, "_build_spatial_action_tokens")
+        else None
+    )
+    has_highway = getattr(predictor.dit_rgb, "spatial_highway_embed", None) is not None
+    highway_flat = (
+        context_frame[:, None]
+        .expand(-1, f_count, -1, -1, -1)
+        .reshape(bsz * f_count, context_frame.size(1), height, width)
+        if has_highway
+        else None
+    )
+    x_prior = _build_prior(predictor, context_embedding, f_count, height, width)
+    channels = predictor.rgb_channels + predictor.geometry_channels
+    noise = predictor.mean_flow.draw_initial_noise(
+        (bsz * f_count, channels, height, width),
+        context_frame.device,
+        context_frame.dtype,
+        x_prior=x_prior,
+        prior_std=float(getattr(predictor, "prior_std", 1.0)),
+    )
+    if _uses_joint_dino(predictor):
+        p = predictor.dit_rgb.patch_size
+        p_count = (height // p) * (width // p)
+        dino_noise = torch.randn(
+            bsz * f_count, p_count, predictor.targets.dino_dim, device=context_frame.device, dtype=context_frame.dtype
+        )
+        path = predictor.mean_flow.trajectory_pair(
+            predictor.pair_velocity_fn(
+                condition,
+                highway_frames=highway_flat,
+                context_tokens=ctx_tokens,
+                num_frames=f_count,
+            ),
+            noise,
+            dino_noise,
+            steps,
+        )
+    else:
+        path = predictor.mean_flow.trajectory(
+            predictor.velocity_fn(
+                condition,
+                highway_frames=highway_flat,
+                context_tokens=ctx_tokens,
+                num_frames=f_count,
+            ),
+            noise,
+            steps,
+        )
+    return [state.view(bsz, f_count, channels, height, width) for _, state in path]
 
 
 @torch.no_grad()
@@ -17,45 +101,66 @@ def sample_frames_with_steps(
     num_steps: int | None = None,
     queries: torch.Tensor | None = None,
     show_depth: bool = False,
+    action_hiddens: torch.Tensor | None = None,
 ) -> list[torch.Tensor]:
-    """The same roll-out as ``HaloVLM.predict_visual_future``, keeping every intermediate picture.
+    """Roll out future frames keeping every intermediate MeanFlow step.
 
-    Args:
-        predictor: the model's ``meanflow_visual_predictor``.
-        context_embedding: visual context from the model's forward pass, ``[B, D]``.
-        context_frame: the newest observed frame, ``[B, 3, H, W]``; each prediction anchors the next.
-        num_frames: frames to predict.
-        num_steps: MeanFlow steps per frame; the model's setting when ``None``.
-        queries: ``<halo_world_video>`` states, ``[B, n, D]``.
-        show_depth: when ``True`` and the world model predicts ``depth`` alongside ``rgb``,
-            composite RGB (left) and colour-coded predicted depth (right) into the output frame.
-
-    Returns:
-        ``num_steps + 1`` tensors ``[B, num_frames, 3, H, W]``: the noise, then after each step.
-        A model that predicts RGB is drawn in RGB (or RGB|Depth when ``show_depth=True``); one that
-        predicts only geometry is drawn as a colour-coded depth map (or its normals, without depth),
-        normalised like the frames.
+    Note: ``highway_frames`` remains fixed to the observed ``context_frame`` (frame ``t``) across
+    all predicted frames, matching training in :meth:`RGBFramePredictor.compute_loss`.
     """
-    steps = num_steps or predictor.config.dit_num_sample_steps
-    previous = context_frame  # [B, 3, H, W]
-    paths = []
-    for index in range(min(num_frames, predictor.num_predict_frames)):
-        # 1. Condition on the decoder's query for this frame, the frame number and the previous frame.
-        query = None
-        if queries is not None and index < queries.size(1):
-            query = queries[:, index : index + 1]
-        condition = predictor._create_all_frame_contexts(
-            context_embedding, 1, query, frame_offset=index
-        )  # [B, D]
-        # 2. MeanFlow from noise, keeping the picture after every step.
-        #    The noise has every predicted channel; what is drawn depends on the targets.
-        channels = predictor.rgb_channels + predictor.geometry_channels
-        noise = torch.randn(previous.size(0), channels, *previous.shape[-2:], device=previous.device, dtype=previous.dtype)
-        path = predictor.mean_flow.trajectory(predictor.velocity_fn(condition), noise, steps)
-        paths.append([(r, _picture(predictor, state, show_depth=show_depth)) for r, state in path])
-        if predictor.targets.has_rgb:
-            previous = path[-1][1][:, : predictor.rgb_channels]  # [B, 3, H, W] raw predicted RGB anchors next frame
-    return [torch.stack([path[step][1] for path in paths], dim=1).cpu() for step in range(steps + 1)]
+    states = _sample_batched_trajectories(
+        predictor,
+        context_embedding,
+        context_frame,
+        num_frames,
+        num_steps=num_steps,
+        queries=queries,
+        action_hiddens=action_hiddens,
+    )
+    return [
+        torch.stack([_picture(predictor, st[:, f], show_depth=show_depth).cpu() for f in range(st.size(1))], dim=1)
+        for st in states
+    ]
+
+
+@torch.no_grad()
+def sample_frames_and_depth_with_steps(
+    predictor,
+    context_embedding: torch.Tensor,
+    context_frame: torch.Tensor,
+    num_frames: int,
+    num_steps: int | None = None,
+    queries: torch.Tensor | None = None,
+    action_hiddens: torch.Tensor | None = None,
+) -> tuple[list[torch.Tensor], list[torch.Tensor] | None]:
+    """Return separate RGB step paths and colour-coded depth step paths (never squashed together)."""
+    states = _sample_batched_trajectories(
+        predictor,
+        context_embedding,
+        context_frame,
+        num_frames,
+        num_steps=num_steps,
+        queries=queries,
+        action_hiddens=action_hiddens,
+    )
+    targets = predictor.targets
+    mean, std = predictor.config.img_mean, predictor.config.img_std
+    rgb_out = [
+        torch.stack([_picture(predictor, st[:, f], show_depth=False).cpu() for f in range(st.size(1))], dim=1)
+        for st in states
+    ]
+    depth_out = (
+        [
+            torch.stack(
+                [depth_to_display(st[:, f, targets.slice("depth")], mean, std).cpu() for f in range(st.size(1))],
+                dim=1,
+            )
+            for st in states
+        ]
+        if targets.has_depth
+        else None
+    )
+    return rgb_out, depth_out
 
 
 def _picture(predictor, state: torch.Tensor, *, show_depth: bool = False) -> torch.Tensor:
@@ -66,13 +171,37 @@ def _picture(predictor, state: torch.Tensor, *, show_depth: bool = False) -> tor
         rgb = state[:, : predictor.rgb_channels]
         if show_depth and targets.has_depth:
             depth_vis = depth_to_display(state[:, targets.slice("depth")], mean, std).to(rgb.dtype)
-            # Composite RGB (left) + depth world-model prediction (right) back to [B, 3, H, W].
             combined = torch.cat([rgb, depth_vis], dim=3)
             return F.interpolate(combined, size=rgb.shape[-2:], mode="bilinear", align_corners=False)
         return rgb
     if "depth" in targets.names:
         return depth_to_display(state[:, targets.slice("depth")], mean, std)
-    normal = F.normalize(state[:, targets.slice("normal")], dim=1)  # [-1, 1] -> colours
+    normal = F.normalize(state[:, targets.slice("normal")], dim=1)
     mean_t = torch.tensor(mean, device=state.device)[None, :, None, None]
     std_t = torch.tensor(std, device=state.device)[None, :, None, None]
     return ((normal + 1) / 2 - mean_t) / std_t
+
+
+@torch.no_grad()
+def sample_frames_and_depth(
+    predictor,
+    context_embedding: torch.Tensor,
+    context_frame: torch.Tensor,
+    num_frames: int,
+    num_steps: int | None = None,
+    queries: torch.Tensor | None = None,
+    action_hiddens: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor | None]:
+    """Sample future RGB ``[B, F, 3, H, W]`` and separate colour-coded depth (or ``None``)."""
+    rgb_steps, depth_steps = sample_frames_and_depth_with_steps(
+        predictor,
+        context_embedding,
+        context_frame,
+        num_frames,
+        num_steps=num_steps,
+        queries=queries,
+        action_hiddens=action_hiddens,
+    )
+    rgb_out = rgb_steps[-1]
+    depth_out = depth_steps[-1] if depth_steps is not None else None
+    return rgb_out, depth_out

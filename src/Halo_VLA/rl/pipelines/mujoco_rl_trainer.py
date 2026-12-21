@@ -12,6 +12,7 @@ from loguru import logger
 
 import Halo_VLA.rl.algorithms  # noqa: F401  (registers every algorithm)
 import Halo_VLA.simulation.mujoco  # noqa: F401  (registers every backend)
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.on_policy_algorithm import OnPolicyAlgorithm
 from Halo_VLA.rl.config.rl_config import RLConfig
@@ -46,7 +47,7 @@ class Trainer:
         torch.manual_seed(train.seed)
         np.random.seed(train.seed)
         torch.set_num_threads(train.torch_threads)
-        self.device = torch.device(train.device)
+        self.device = resolve_device(train.device)
 
         # 1. Algorithm class and its validated settings.
         kind = config.algorithm.get("type")

@@ -6,6 +6,8 @@ import dataclasses
 import json
 from typing import Any
 
+import yaml
+
 from Halo_VLA.config.model_config import HaloVLMConfig
 from Halo_VLA.exceptions import HaloVLAConfigError
 
@@ -64,7 +66,7 @@ _OVERRIDE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Vision / Lifting", ("img_size", "vision_", "lifting_", "proj_", "qformer_", "gated_xattn_", "omni_")),
     ("LLM / Backbone", ("emb_dim", "pos_encoding", "rope_", "max_position_", "gradient_checkpointing", "use_mo", "dec_", "moe_", "llm_")),
     ("Action / Flow", ("state_", "action_", "flow_")),
-    ("World Model / DiT", ("enable_visual_dit", "dit_", "meanflow_", "ego_motion_", "depth_", "normal_", "optical_flow_", "world_model_", "consistency_", "rgb_", "geometry_")),
+    ("World Model / DiT", ("enable_visual_dit", "dit_", "meanflow_", "ego_motion_", "depth_", "normal_", "optical_flow_", "world_model_", "consistency_", "rgb_", "geometry_", "dino_")),
 )
 
 
@@ -75,18 +77,24 @@ def _group_for_key(key: str) -> str:
     return "Other"
 
 
-def format_model_overrides_summary(overrides: dict[str, Any]) -> str:
-    """Format model config overrides as grouped, human-readable lines."""
-    grouped: dict[str, list[tuple[str, Any]]] = {}
-    for key in sorted(overrides):
-        grouped.setdefault(_group_for_key(key), []).append((key, overrides[key]))
+def _yaml_safe(value: Any) -> Any:
+    if isinstance(value, tuple):
+        return [_yaml_safe(v) for v in value]
+    if isinstance(value, list):
+        return [_yaml_safe(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _yaml_safe(v) for k, v in value.items()}
+    return value
 
-    lines: list[str] = []
+
+def format_model_overrides_summary(overrides: dict[str, Any]) -> str:
+    """Format model config overrides as grouped YAML."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for key in sorted(overrides):
+        grouped.setdefault(_group_for_key(key), {})[key] = _yaml_safe(overrides[key])
+
     ordered_names = [name for name, _ in _OVERRIDE_GROUPS] + ["Other"]
-    for name in ordered_names:
-        items = grouped.get(name)
-        if not items:
-            continue
-        pairs = ", ".join(f"{k}={v!r}" for k, v in items)
-        lines.append(f"  [{name}] {pairs}")
-    return "\n".join(lines)
+    ordered = {name: grouped[name] for name in ordered_names if name in grouped}
+    if not ordered:
+        return "{}"
+    return yaml.safe_dump(ordered, sort_keys=False, default_flow_style=False).rstrip()

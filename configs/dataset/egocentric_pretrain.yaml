@@ -6,9 +6,12 @@ data:
   num_workers: 4
   max_seq_len: 512
   max_samples: 500
+  prediction_horizon_seconds: 3.0
+  history_horizon_seconds: 1.0
+  stride_horizon_seconds: 1.0
   hf_stream:
     robot: aloha
-    repo_id: arete-robotics/egocentric-10k-actions-sample
+    repo_id: arete-robotics/egocentric-10k-actions
     stage: pretrain
     egocentric_config: default
     libero_suite: all

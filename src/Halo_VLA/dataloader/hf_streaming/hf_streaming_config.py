@@ -47,9 +47,13 @@ class HFStreamingConfig:
     num_sample_frames: int = 3
     num_predict_frames: int = 9
     frame_stride: int = 5
+    prediction_horizon_seconds: float | None = None
+    history_horizon_seconds: float | None = None
+    stride_horizon_seconds: float | None = None
     action_horizon: int = 16
     all_moments: bool = True
     max_samples: int | None = 2000
+    max_episodes: int | None = None
     shuffle_buffer: int = 256
     seed: int = 42
     prefetch_factor: int = 2
@@ -63,8 +67,9 @@ class HFStreamingConfig:
     camera_source: str = "none"
     geocalib_weights: str = "pinhole"
 
-    tokenizer_name: str = "LiquidAI/LFM3-1.7B"
+    tokenizer_name: str = "HuggingFaceTB/SmolVLM2-256M-Video-Instruct"
     prompt_template: str = "auto"
+    system_prompt: str | None = None
     llm_backbone: str | None = None
     img_mean: tuple[float, ...] = (0.485, 0.456, 0.406)
     img_std: tuple[float, ...] = (0.229, 0.224, 0.225)

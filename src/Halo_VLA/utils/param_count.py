@@ -33,6 +33,19 @@ def log_module_parameters(
 
     stats: dict[str, dict[str, int]] = {}
     for name, child in model.named_children():
+        breakdown_fn = getattr(child, "parameter_breakdown", None)
+        if callable(breakdown_fn):
+            for sub_name, total, trainable in breakdown_fn():
+                frozen = total - trainable
+                stats[sub_name] = {"total": total, "trainable": trainable, "non_trainable": frozen}
+                log.info(
+                    "  {:<28s} {:>10.2f}M {:>10.2f}M {:>12.2f}M",
+                    sub_name,
+                    total / 1e6,
+                    trainable / 1e6,
+                    frozen / 1e6,
+                )
+            continue
         total = count_parameters(child, trainable_only=False)
         trainable = count_parameters(child, trainable_only=True)
         frozen = total - trainable

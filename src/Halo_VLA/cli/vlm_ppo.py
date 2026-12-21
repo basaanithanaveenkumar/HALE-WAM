@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
+import sys
+
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("MUJOCO_GL", "egl")
 
 from hale_core.config import load_registered_config
 from loguru import logger
@@ -35,33 +40,48 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def run(stage: str, config: VlmPpoConfig, all_plots: bool = False) -> None:
     """Run one stage, or all of them in order."""
+    from contextlib import nullcontext
+
     pipeline = VlmPpoPipeline(config)
     out = pipeline.output
-    if stage == "pretrain" or (stage == "all" and getattr(config, "bc_warm_start", False)):
-        pipeline.pretrain()
-    if stage in ("probe", "all"):
-        pipeline.probe()
-    if stage in ("train", "all"):
-        pipeline.train()
-    if stage in ("visualize", "all"):
-        written = [QuadrantFilm().render(out, out / "quadrant.gif")]
-        written.extend(
-            EpochVisualizer().render_vlm_ppo_rollouts(
-                out,
-                config,
-                model_name=f"HALE-WAM {getattr(config, 'algorithm', 'ppo').upper()}",
-            )
-        )
-        if all_plots:
-            written.extend(
-                [
-                    RewardFilm().render(out, out / "reward_film.gif"),
-                    TrainingPlot().render({config.judge.name: out}, out / "training.png"),
-                ]
-            )
-            if (out / "fidelity.json").is_file():
-                written.append(FidelityPlot().render(out, out / "fidelity.png"))
-        logger.info("wrote {}", ", ".join(map(str, written)))
+    mon = pipeline.gpu_monitor
+    if mon is not None:
+        mon.start()
+    try:
+        if stage == "pretrain" or (stage == "all" and getattr(config, "bc_warm_start", False)):
+            pipeline.pretrain()
+        if stage in ("probe", "all"):
+            pipeline.probe()
+        if stage in ("train", "all"):
+            pipeline.train()
+            if stage == "all":
+                pipeline.release_models()
+        if stage in ("visualize", "all"):
+            with (mon.phase("rl_visualize") if mon is not None else nullcontext()):
+                written = [QuadrantFilm().render(out, out / "quadrant.gif")]
+                written.extend(
+                    EpochVisualizer().render_vlm_ppo_rollouts(
+                        out,
+                        config,
+                        model_name=f"HALE-WAM {getattr(config, 'algorithm', 'ppo').upper()}",
+                    )
+                )
+                if all_plots:
+                    written.extend(
+                        [
+                            RewardFilm().render(out, out / "reward_film.gif"),
+                            TrainingPlot().render({config.judge.name: out}, out / "training.png"),
+                        ]
+                    )
+                    if (out / "fidelity.json").is_file():
+                        written.append(FidelityPlot().render(out, out / "fidelity.png"))
+            logger.info("wrote {}", ", ".join(map(str, written)))
+    finally:
+        if mon is not None:
+            mon.stop()
+            mon.save_json(out / "gpu_utilization.json")
+            if stage in ("visualize", "probe") and stage != "all":
+                mon.log_summary(logger_fn=logger, title=config.variant)
 
 
 def main(argv: list[str] | None = None) -> None:

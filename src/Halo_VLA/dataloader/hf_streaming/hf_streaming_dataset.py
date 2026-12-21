@@ -13,7 +13,7 @@ from loguru import logger
 from PIL import Image
 from torch.utils.data import IterableDataset, get_worker_info
 
-from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.config.tokens import get_all_custom_tokens, get_camera_special_tokens, get_token
 from Halo_VLA.dataloader.eo_dataset import build_image_transform
 from Halo_VLA.exceptions import DatasetNotFoundError
 from Halo_VLA.prompts import get_prompt_template
@@ -51,7 +51,8 @@ class StreamingRobotDataset(IterableDataset):
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
-        extra = [t for t in get_all_custom_tokens() if t not in self.tokenizer.get_vocab()]
+        vocab = self.tokenizer.get_vocab()
+        extra = [t for t in [*get_all_custom_tokens(), *get_camera_special_tokens()] if t not in vocab]
         if extra:
             self.tokenizer.add_special_tokens({"additional_special_tokens": extra})
 
@@ -107,7 +108,11 @@ class StreamingRobotDataset(IterableDataset):
     def _tokenise(self, user_body: str, assistant_body: str) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         from Halo_VLA.config import HaloVLMConfig
 
-        sys_prompt = HaloVLMConfig.system_prompt if hasattr(HaloVLMConfig, "system_prompt") else "You are a helpful robot assistant."
+        sys_prompt = (
+            self.cfg.system_prompt
+            if self.cfg.system_prompt is not None
+            else (HaloVLMConfig.system_prompt if hasattr(HaloVLMConfig, "system_prompt") else "You are a helpful robot assistant.")
+        )
         return self.prompt_template.encode_supervised(
             self.tokenizer,
             user_body=user_body,

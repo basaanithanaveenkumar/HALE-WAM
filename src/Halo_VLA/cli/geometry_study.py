@@ -16,7 +16,7 @@ from loguru import logger
 
 from Halo_VLA.cli.step_compare import parse_steps
 from Halo_VLA.dataloader.droid_dataset import build_droid_dataloader
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 from Halo_VLA.exceptions import HaloVLAConfigError
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.inference import load_model
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
     """Score the baseline and every geometry checkpoint, print a table and save the numbers."""
     args = parse_args(argv)
     steps = parse_steps(args.steps, 1 + 10**6)[0]
-    device = torch.device(args.device) if args.device else get_device()
+    device = resolve_device(args.device)
     base_model, base_config = load_model(args.baseline_ckpt, device)
     loader = build_droid_dataloader(
         args.droid_data_root, batch_size=1, img_size=base_config.img_size, action_dim=base_config.action_dim,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import warnings
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -11,7 +12,7 @@ from loguru import logger
 
 from Halo_VLA.camera.camera_calibration import CameraCalibration
 from Halo_VLA.camera.gravity_aligned_frame import GravityAlignedFrame
-from Halo_VLA.device import get_device
+from Halo_VLA.device import resolve_device
 
 _INSTALL_HINT = (
     "GeoCalib is a submodule: git submodule update --init ext_pkgs/GeoCalib && "
@@ -51,16 +52,46 @@ class GeoCalibEstimator:
         model: an already built GeoCalib-like object (tests); loaded from the package when ``None``.
     """
 
+    _WEIGHT_URLS = {
+        "pinhole": "https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-pinhole.tar",
+        "distorted": "https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-distorted.tar",
+    }
+
+    @classmethod
+    def ensure_weights_cached(cls, weights: str = "pinhole") -> None:
+        """Download GeoCalib weights once in the parent process so workers do not race."""
+        url = cls._WEIGHT_URLS.get(weights)
+        if url is None:
+            return
+        model_dir = Path(torch.hub.get_dir()) / "geocalib"
+        cached = model_dir / f"{weights}.tar"
+        if cached.is_file():
+            return
+        model_dir.mkdir(parents=True, exist_ok=True)
+        torch.hub.download_url_to_file(url, str(cached), progress=True)
+
     def __init__(self, weights: str = "pinhole", device: str | None = None, model=None) -> None:
-        self.device = torch.device(get_device(device))
-        if model is None:
+        self.device = resolve_device(device)
+        loaded_from_pkg = model is None
+        if loaded_from_pkg:
             try:
                 GeoCalib = _load_geocalib()
             except ImportError as exc:
                 raise MissingDependencyError("geocalib", _INSTALL_HINT) from exc
             model = GeoCalib(weights=weights)
+        try:
+            self.model = model.to(self.device)
+        except RuntimeError as exc:
+            if self.device.type == "cuda" and "forked subprocess" in str(exc):
+                logger.warning(
+                    "CUDA cannot be re-initialized in a forked subprocess; falling back to CPU for GeoCalib"
+                )
+                self.device = torch.device("cpu")
+                self.model = model.to(self.device)
+            else:
+                raise
+        if loaded_from_pkg:
             logger.info("loaded GeoCalib ({}) on {}", weights, self.device)
-        self.model = model.to(self.device)
 
     @torch.no_grad()
     def estimate_session(self, frames: np.ndarray, out_size: int) -> CameraCalibration:

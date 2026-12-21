@@ -20,4 +20,4 @@ class WebDatasetSection(VLASection):
     shuffle_buffer: int = 1000
     overwrite: bool = False
     hf_cache: bool = True
-    hf_repo_id: str | None = "basaanithanaveenkumar/hale-wam-wds-cache"
+    hf_repo_id: str | None = "naveenkumarbasaanitha/hale-wam-wds-cache"
