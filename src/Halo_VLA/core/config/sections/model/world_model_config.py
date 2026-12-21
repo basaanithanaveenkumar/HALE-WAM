@@ -102,6 +102,10 @@ class WorldModelConfig(VLASection):
             return self
         if not self.targets:
             raise HaloVLAConfigError("model.world_model.targets must be non-empty when choice='meanflow_dit'")
+        if self.dit.decoder_type == "dino_latent_decoder" and "dino" not in self.targets:
+            raise HaloVLAConfigError(
+                "model.world_model.dit.decoder_type='dino_latent_decoder' requires 'dino' in model.world_model.targets"
+            )
 
         allowed: set[str] = {
             "targets",

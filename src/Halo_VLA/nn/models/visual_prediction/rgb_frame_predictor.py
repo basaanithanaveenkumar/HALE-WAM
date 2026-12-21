@@ -26,7 +26,11 @@ from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
 from Halo_VLA.losses.objectives.multi_scale_derivative_loss import MultiScaleDerivativeLoss
 from Halo_VLA.losses.objectives.optical_flow_loss import OpticalFlowLoss
 from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
-from Halo_VLA.nn.blocks.heads import EgoMotionHead, LatentSpatialPrior
+from Halo_VLA.nn.blocks.heads import (
+    DinoLatentPixelDecoder,
+    EgoMotionHead,
+    LatentSpatialPrior,
+)
 from Halo_VLA.nn.models.backbones import DiT
 from Halo_VLA.nn.models.visual_prediction.dino_target_encoder import DinoTargetEncoder
 from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import (
@@ -65,6 +69,8 @@ class RGBFramePredictor(nn.Module):
         self.context_window = max(1, int(getattr(config, "world_model_context_window", 2)))
         self.mean_flow = MeanFlow.from_config(config)
         self.dino_alignment = str(getattr(config, "dit_dino_alignment", "repa"))
+        self.decoder_type = str(getattr(config, "dit_decoder_type", "patch_linear"))
+        self.uses_dino_latent_dit = self.decoder_type == "dino_latent_decoder"
         self.cfg_dropout_prob = float(getattr(config, "dit_cfg_dropout_prob", 0.0))
         self.prior_bridge = bool(getattr(config, "world_model_prior_bridge", True))
         self.prior_std = float(getattr(config, "world_model_prior_std", 1.0))
@@ -78,15 +84,39 @@ class RGBFramePredictor(nn.Module):
             name: (self.targets.slice(name).start, self.targets.slice(name).stop)
             for name in self.targets.spatial_names
         }
-        self.dit_rgb = DiT(
-            make_dit_config(
+        self.dino_pixel_decoder: DinoLatentPixelDecoder | None = None
+        if self.uses_dino_latent_dit:
+            dino_dim = max(1, int(self.targets.dino_dim))
+            dit_cfg = make_dit_config(
                 config,
-                self.targets.channels,
-                self.targets.channels,
-                dino_dim=self.targets.dino_dim,
-                modality_slices=modality_slices,
+                dino_dim,
+                dino_dim,
+                dino_dim=0,
+                modality_slices={},
             )
-        )
+            dit_cfg.dit_patch_size = 1
+            dit_cfg.dit_max_resolution = 16
+            dit_cfg.dit_spatial_highway_channels = 0
+            dit_cfg.dit_decoder_type = "patch_linear"
+            dit_cfg.dit_modality_decoders = False
+            self.dit_rgb = DiT(dit_cfg)
+            self.dino_pixel_decoder = DinoLatentPixelDecoder(
+                dino_dim,
+                self.targets.channels,
+                modality_slices=modality_slices,
+                highway_channels=int(getattr(config, "dit_spatial_highway_channels", 3)),
+                highway_gate_init=float(getattr(config, "dit_spatial_highway_gate_init", 0.1)),
+            )
+        else:
+            self.dit_rgb = DiT(
+                make_dit_config(
+                    config,
+                    self.targets.channels,
+                    self.targets.channels,
+                    dino_dim=self.targets.dino_dim,
+                    modality_slices=modality_slices,
+                )
+            )
         self.dino_loss_weight = float(getattr(config, "dino_loss_weight", 1.0))
         self.dino_precompute = bool(getattr(config, "dino_precompute", False))
         self.dino_encoder: DinoTargetEncoder | None = (
@@ -419,6 +449,82 @@ class RGBFramePredictor(nn.Module):
         std = frames.new_tensor(self.config.img_std).view(1, -1, 1, 1)
         return (frames * std + mean).clamp(0, 1)
 
+    def _compute_dino_latent_loss(
+        self,
+        dino_targets: torch.Tensor,
+        targets_flat: torch.Tensor,
+        frame_conditions: torch.Tensor,
+        context_tokens: torch.Tensor | None,
+        highway_flat: torch.Tensor | None,
+        geometry_valid: torch.Tensor | None,
+        *,
+        frame_count: int,
+        height: int,
+        width: int,
+        ssim_weight: float,
+        device: torch.device,
+    ) -> tuple[torch.Tensor, dict[str, Any]]:
+        """Run MeanFlow DiT in DINOv2 latent space and decode pixels via DinoLatentPixelDecoder."""
+        bf, p_count, dino_dim = dino_targets.shape
+        side = max(1, int(round(p_count ** 0.5)))
+        dino_grid = dino_targets.transpose(1, 2).reshape(bf, dino_dim, side, side)  # (B*F, dino_dim, S, S)
+
+        flow_out = self.mean_flow.loss(
+            self.velocity_fn(
+                frame_conditions,
+                context_tokens=context_tokens,
+                num_frames=frame_count,
+            ),
+            dino_grid,
+        )
+        # Reconstruct single-step clean DINOv2 latent estimate and decode to pixels/depth.
+        est_dino = flow_out["z_r"] + (1.0 - flow_out["r"].view(-1, 1, 1, 1)) * flow_out["predicted_velocity"]  # (B*F, dino_dim, S, S)
+        assert self.dino_pixel_decoder is not None
+        pred_pixels = self.dino_pixel_decoder(
+            est_dino, height=height, width=width, present_frame=highway_flat
+        )  # (B*F, C, H, W)
+
+        rgb_l1 = torch.tensor(0.0, device=device)
+        edge_loss = torch.tensor(0.0, device=device)
+        ssim_loss = torch.tensor(0.0, device=device)
+        if self.targets.has_rgb:
+            rgb_pred = pred_pixels[:, : self.rgb_channels].float()  # (B*F, 3, H, W)
+            rgb_tgt = targets_flat[:, : self.rgb_channels].float()  # (B*F, 3, H, W)
+            rgb_l1 = F.l1_loss(rgb_pred, rgb_tgt)
+            mask_all = torch.ones(bf, dtype=torch.bool, device=device)
+            edge_loss, ssim_loss = self._compute_image_space_losses(
+                pred_pixels, targets_flat, mask_all, ssim_weight=ssim_weight, device=device
+            )
+
+        depth_loss = torch.tensor(0.0, device=device)
+        if self.targets.has_depth:
+            d_slice = self.targets.slice("depth")
+            d_pred = pred_pixels[:, d_slice].float()  # (B*F, 1, H, W)
+            d_tgt = targets_flat[:, d_slice].float()  # (B*F, 1, H, W)
+            if geometry_valid is not None:
+                v_flat = geometry_valid.reshape(bf, 1, height, width).float()
+                depth_loss = ((d_pred - d_tgt).abs() * v_flat).sum() / v_flat.sum().clamp(min=1.0)
+            else:
+                depth_loss = F.l1_loss(d_pred, d_tgt)
+
+        total = (
+            self.dino_loss_weight * flow_out["loss"]
+            + rgb_l1
+            + RGB_EDGE_LOSS_WEIGHT * edge_loss
+            + ssim_weight * ssim_loss
+            + self.geometry_loss_weight * depth_loss
+        )
+        metrics: dict[str, Any] = {
+            "loss_rgb_flow": rgb_l1,
+            "loss_dino": flow_out["loss"],
+            "loss_rgb_edge": edge_loss,
+            "loss_rgb_ssim": ssim_loss,
+            "loss_rgb_temporal": torch.tensor(0.0, device=device),
+            "loss_depth": depth_loss,
+            "loss_rgb_total": total,
+        }
+        return total, metrics
+
     def _compute_image_space_losses(
         self,
         clean_estimate: torch.Tensor | None,
@@ -615,6 +721,21 @@ class RGBFramePredictor(nn.Module):
                 rows = height // self.dit_rgb.patch_size
                 cols = width // self.dit_rgb.patch_size
                 dino_targets = self.dino_encoder(rgb_pixels, rows, cols)
+
+        if self.uses_dino_latent_dit and dino_targets is not None:
+            return self._compute_dino_latent_loss(
+                dino_targets,
+                targets_flat,
+                frame_conditions,
+                context_tokens,
+                highway_flat,
+                geometry_valid,
+                frame_count=frame_count,
+                height=height,
+                width=width,
+                ssim_weight=ssim_weight,
+                device=device,
+            )
 
         repa_capture: dict[str, torch.Tensor] = {}
         if self.uses_joint_dino_flow and dino_targets is not None:
