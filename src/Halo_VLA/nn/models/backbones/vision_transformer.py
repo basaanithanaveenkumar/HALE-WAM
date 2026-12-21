@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from Halo_VLA.nn.layers.embeddings.patch_embedding import PatchEmb
 from Halo_VLA.nn.blocks import TransformerBlock
+from Halo_VLA.nn.layers.embeddings.patch_embedding import PatchEmb
 
 
 class VisTransformer(nn.Module):

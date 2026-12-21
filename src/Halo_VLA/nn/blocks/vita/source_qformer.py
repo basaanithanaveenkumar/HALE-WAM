@@ -6,8 +6,8 @@ import torch
 from torch import nn
 
 from Halo_VLA.core.exceptions import ModelInputError
-from Halo_VLA.nn.layers.vita.qk_norm_attention import QKNormAttention
 from Halo_VLA.nn.blocks.vita.source_block import SourceBlock
+from Halo_VLA.nn.layers.vita.qk_norm_attention import QKNormAttention
 
 
 class SourceQFormer(nn.Module):

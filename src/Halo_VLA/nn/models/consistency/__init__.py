@@ -3,7 +3,9 @@ predicts must describe the same movement (docs/depth_action_consistency.md)."""
 
 from Halo_VLA.nn.models.consistency.depth_action_consistency import DepthActionConsistency
 from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
-from Halo_VLA.nn.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
+from Halo_VLA.nn.models.consistency.multi_hypothesis_consistency import (
+    MultiHypothesisDepthConsistency,
+)
 from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency
 
 __all__ = [

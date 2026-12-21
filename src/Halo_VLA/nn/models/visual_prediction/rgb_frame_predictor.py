@@ -12,29 +12,29 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from typing import Any, Optional
+from typing import Any
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from Halo_VLA.losses.composite.visual_prediction_loss import (
+    _ssim_loss,
+    make_dit_config,
+)
+from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
+from Halo_VLA.losses.objectives.multi_scale_derivative_loss import MultiScaleDerivativeLoss
+from Halo_VLA.losses.objectives.optical_flow_loss import OpticalFlowLoss
+from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
+from Halo_VLA.nn.blocks.heads import EgoMotionHead, LatentSpatialPrior
+from Halo_VLA.nn.models.backbones import DiT
 from Halo_VLA.nn.models.visual_prediction.dino_target_encoder import DinoTargetEncoder
 from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
     build_sliding_context_windows,
 )
-from Halo_VLA.losses.objectives.geometry_loss import GeometryLoss
-from Halo_VLA.losses.composite.visual_prediction_loss import (
-    _ssim_loss,
-    make_dit_config,
-)
 from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow, PairVelocityFn, VelocityFn
-from Halo_VLA.losses.objectives.multi_scale_derivative_loss import MultiScaleDerivativeLoss
-from Halo_VLA.losses.objectives.optical_flow_loss import OpticalFlowLoss
-from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
 from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.models.backbones import DiT
-from Halo_VLA.nn.blocks.heads import EgoMotionHead, LatentSpatialPrior
 
 RGB_EDGE_LOSS_WEIGHT = 0.1
 MIN_AUX_SNR_R = 0.25
@@ -187,7 +187,7 @@ class RGBFramePredictor(nn.Module):
         batch_size: int,
         num_frames: int,
         frame_offset: int,
-        world_video_query_hiddens: Optional[torch.Tensor],
+        world_video_query_hiddens: torch.Tensor | None,
     ) -> torch.Tensor:
         """Select per-frame conditioning queries ``[B, num_frames, D]``."""
         if world_video_query_hiddens is None:
@@ -218,10 +218,10 @@ class RGBFramePredictor(nn.Module):
         self,
         text_emb: torch.Tensor,
         num_frames: int,
-        world_video_query_hiddens: Optional[torch.Tensor] = None,
+        world_video_query_hiddens: torch.Tensor | None = None,
         frame_offset: int = 0,
-        per_frame_contexts: Optional[torch.Tensor] = None,
-        cfg_drop_mask: Optional[torch.Tensor] = None,
+        per_frame_contexts: torch.Tensor | None = None,
+        cfg_drop_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Build conditioning vectors ``[B * num_frames, emb_dim]`` in one batched call."""
         batch_size = text_emb.size(0)
@@ -268,8 +268,8 @@ class RGBFramePredictor(nn.Module):
         text_emb: torch.Tensor,
         num_frames: int,
         *,
-        per_frame_contexts: Optional[torch.Tensor] = None,
-        action_hiddens: Optional[torch.Tensor] = None,
+        per_frame_contexts: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Assemble unpooled spatial + action tokens ``[B * num_frames, L_ctx, emb_dim]``."""
         batch_size = text_emb.size(0)
@@ -301,8 +301,8 @@ class RGBFramePredictor(nn.Module):
         height: int,
         width: int,
         *,
-        per_frame_contexts: Optional[torch.Tensor] = None,
-    ) -> Optional[torch.Tensor]:
+        per_frame_contexts: torch.Tensor | None = None,
+    ) -> torch.Tensor | None:
         """Predict spatial bridge prior mean ``[B * num_frames, C, H, W]`` or ``None``."""
         if self.prior_head is None:
             return None
@@ -520,19 +520,19 @@ class RGBFramePredictor(nn.Module):
         future_rgb: torch.Tensor,
         text_emb: torch.Tensor,
         num_frames: int = 4,
-        world_video_query_hiddens: Optional[torch.Tensor] = None,
+        world_video_query_hiddens: torch.Tensor | None = None,
         ssim_weight: float = 0.1,
         temporal_weight: float = 0.05,
-        future_context_emb: Optional[torch.Tensor] = None,
+        future_context_emb: torch.Tensor | None = None,
         cfg_dropout_prob: float | None = None,
-        future_geometry: Optional[torch.Tensor] = None,
-        geometry_valid: Optional[torch.Tensor] = None,
-        future_optical_flow: Optional[torch.Tensor] = None,
-        future_ego_motion: Optional[torch.Tensor] = None,
-        future_dino_targets: Optional[torch.Tensor] = None,
-        future_depth_residual: Optional[torch.Tensor] = None,
-        present_frame: Optional[torch.Tensor] = None,
-        action_hiddens: Optional[torch.Tensor] = None,
+        future_geometry: torch.Tensor | None = None,
+        geometry_valid: torch.Tensor | None = None,
+        future_optical_flow: torch.Tensor | None = None,
+        future_ego_motion: torch.Tensor | None = None,
+        future_dino_targets: torch.Tensor | None = None,
+        future_depth_residual: torch.Tensor | None = None,
+        present_frame: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """Compute MeanFlow, REPA, SNR-weighted image/geometry, temporal, and ego-motion losses."""
         metrics: dict[str, torch.Tensor] = {}
@@ -797,12 +797,12 @@ class RGBFramePredictor(nn.Module):
         text_emb: torch.Tensor,
         num_frames: int = 4,
         num_steps: int | None = None,
-        world_video_query_hiddens: Optional[torch.Tensor] = None,
+        world_video_query_hiddens: torch.Tensor | None = None,
         frame_offset: int = 0,
         guidance_scale: float = 1.0,
-        frame_encoder: Optional[Callable[[torch.Tensor], torch.Tensor]] = None,
-        present_frame: Optional[torch.Tensor] = None,
-        action_hiddens: Optional[torch.Tensor] = None,
+        frame_encoder: Callable[[torch.Tensor], torch.Tensor] | None = None,
+        present_frame: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Generate future frames autoregressively with a sliding window of ``context_window`` frames."""
         frame_count = min(num_frames, self.num_predict_frames)
@@ -961,11 +961,11 @@ class RGBFramePredictor(nn.Module):
         n_hypotheses: int = 1,
         num_frames: int = 4,
         num_steps: int | None = None,
-        world_video_query_hiddens: Optional[torch.Tensor] = None,
+        world_video_query_hiddens: torch.Tensor | None = None,
         frame_offset: int = 0,
         guidance_scale: float = 1.0,
-        present_frame: Optional[torch.Tensor] = None,
-        action_hiddens: Optional[torch.Tensor] = None,
+        present_frame: torch.Tensor | None = None,
+        action_hiddens: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """Sample ``n_hypotheses`` stochastic world-model futures ``[B, N, F, C, H, W]``."""
         frame_count = min(num_frames, self.num_predict_frames)

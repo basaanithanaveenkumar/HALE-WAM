@@ -8,7 +8,9 @@ from hale_core.registry import NamedRegistry
 from torch import nn
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.blocks.projectors.gated_cross_attention_projector import GatedCrossAttentionProjector
+from Halo_VLA.nn.blocks.projectors.gated_cross_attention_projector import (
+    GatedCrossAttentionProjector,
+)
 from Halo_VLA.nn.blocks.projectors.image_projector import ImageProjector
 from Halo_VLA.nn.blocks.projectors.pixel_unshuffle_projector import PixelUnshuffleProjector
 from Halo_VLA.nn.blocks.projectors.qformer import QFormer

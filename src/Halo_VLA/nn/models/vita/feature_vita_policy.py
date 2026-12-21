@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 from Halo_VLA.nn.blocks.vita import (
     ActionEncoder,
     LatentFlow,
@@ -12,6 +11,7 @@ from Halo_VLA.nn.blocks.vita import (
     TemporalActionDecoder,
     VelocityNetwork,
 )
+from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 
 
 class FeatureVitaPolicy(VitaPolicy):

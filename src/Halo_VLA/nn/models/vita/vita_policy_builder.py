@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from Halo_VLA.core.config.sections.vita import VitaToyConfig
 from Halo_VLA.data.datasets.toy_dots import DotReachTask
-from Halo_VLA.nn.models.vita.toy_text_encoder import ToyTextEncoder
-from Halo_VLA.nn.models.vita.toy_vision_encoder import ToyVisionEncoder
-from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 from Halo_VLA.nn.blocks.vita import (
     ActionEncoder,
     LatentFlow,
@@ -14,6 +11,9 @@ from Halo_VLA.nn.blocks.vita import (
     TemporalActionDecoder,
     VelocityNetwork,
 )
+from Halo_VLA.nn.models.vita.toy_text_encoder import ToyTextEncoder
+from Halo_VLA.nn.models.vita.toy_vision_encoder import ToyVisionEncoder
+from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 
 
 class VitaPolicyBuilder:

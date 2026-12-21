@@ -8,11 +8,11 @@ from dataclasses import asdict
 import torch
 from loguru import logger
 
-from Halo_VLA.evaluation.benchmark.droid_episode import DroidEpisode
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
+from Halo_VLA.evaluation.benchmark.droid_episode import DroidEpisode
+from Halo_VLA.evaluation.benchmark.model_timer import ModelTimer
 from Halo_VLA.evaluation.model_loader import load_model
 from Halo_VLA.metrics.performance.latency_meter import LatencyMeter
-from Halo_VLA.evaluation.benchmark.model_timer import ModelTimer
 
 
 class SpeedComparison:

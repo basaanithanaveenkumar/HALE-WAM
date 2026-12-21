@@ -4,9 +4,18 @@ from loguru import logger
 
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.exceptions import ModelStateError
+
+# Flow matching action decoder replaces MLP ActionDecoder
+from Halo_VLA.nn.blocks.heads import FlowActionDecoder, LMHead, StateEncoder
+from Halo_VLA.nn.blocks.lifting import SpatialLifter
+from Halo_VLA.nn.blocks.projectors import build_image_projector
+from Halo_VLA.nn.layers.mot.expert_assignment import ExpertAssignment
+from Halo_VLA.nn.layers.positional import build_positional_encoding
+from Halo_VLA.nn.models.backbones import DecoderTransformer
 from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.nn.models.halo_vla.visual_prediction_mixin import VisualPredictionMixin
 from Halo_VLA.nn.models.language_decoder import PretrainedLanguageDecoder
+from Halo_VLA.nn.models.mot.mot_transformer import MoTTransformer
 from Halo_VLA.nn.models.omni import NativeVLMDecoder
 from Halo_VLA.nn.models.vision_encoders import (
     build_vision_encoder,
@@ -15,15 +24,6 @@ from Halo_VLA.nn.models.vision_encoders import (
 )
 from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
 from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import _frame_pos_embedding
-from Halo_VLA.nn.models.backbones import DecoderTransformer
-
-# Flow matching action decoder replaces MLP ActionDecoder
-from Halo_VLA.nn.blocks.heads import FlowActionDecoder, LMHead, StateEncoder
-from Halo_VLA.nn.blocks.lifting import SpatialLifter
-from Halo_VLA.nn.layers.mot.expert_assignment import ExpertAssignment
-from Halo_VLA.nn.models.mot.mot_transformer import MoTTransformer
-from Halo_VLA.nn.layers.positional import build_positional_encoding
-from Halo_VLA.nn.blocks.projectors import build_image_projector
 
 
 def pool_past_frame_embeddings_for_visual_dit(

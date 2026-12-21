@@ -2,6 +2,9 @@
 
 from Halo_VLA.losses.composite.visual_prediction_loss import F_func_temporal, make_dit_config
 from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor, VisualDiTPredictor
+from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import (
+    RGBFramePredictor,
+    VisualDiTPredictor,
+)
 
 __all__ = ["F_func_temporal", "MeanFlow", "RGBFramePredictor", "VisualDiTPredictor", "make_dit_config"]

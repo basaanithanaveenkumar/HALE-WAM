@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from Halo_VLA.evaluation.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.core.config.sections.vita import VitaModelConfig
-from Halo_VLA.nn.models.vita.feature_vita_policy import FeatureVitaPolicy
+from Halo_VLA.evaluation.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.nn.blocks.vita import (
     ActionEncoder,
     LatentFlow,
@@ -12,6 +11,7 @@ from Halo_VLA.nn.blocks.vita import (
     TemporalActionDecoder,
     VelocityNetwork,
 )
+from Halo_VLA.nn.models.vita.feature_vita_policy import FeatureVitaPolicy
 
 
 class FeatureVitaBuilder:

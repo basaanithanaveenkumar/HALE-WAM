@@ -5,9 +5,9 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
-from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics
 from Halo_VLA.nn.blocks.heads.ego_motion_head import EgoMotionHead
+from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics
+from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
 
 
 class MultiHypothesisDepthConsistency(nn.Module):
