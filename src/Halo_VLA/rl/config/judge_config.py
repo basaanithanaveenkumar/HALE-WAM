@@ -14,15 +14,19 @@ class JudgeConfig(StrictModel):
     model_id: str = "smolvlm2_256m"
     #: ``{instruction}`` is replaced by the task instruction
     question: str = (
-        "You are judging a side-view MuJoCo camera image of a bimanual ALOHA robot arm task: "
-        "{instruction} Inspect the orange bar position relative to the grey support post and both grippers. "
-        "Rate progress with one digit 0-9: "
-        "0 = orange bar resting on or fallen off the grey post, or grippers idle/far away; "
-        "3 = both grippers positioned around the bar ends preparing to lift; "
-        "5 = bar clearly lifted 1-4 cm above the grey post; "
-        "7 = bar held steady 5-9 cm above the grey post; "
-        "9 = both grippers holding the orange bar >10 cm high in mid-air above the post. "
-        "Answer ONLY with one digit (0-9)."
+        "You score a robot manipulation camera frame. Task: {instruction}\n"
+        "Return the highest stage (0-9) clearly true right now:\n"
+        "0 no approach\n"
+        "1 approaching the object, or object dropped\n"
+        "2 gripper aligned for grasp\n"
+        "3 grasp closed, object still supported\n"
+        "4 object just off the support\n"
+        "5 object clearly lifted\n"
+        "6 moving toward the goal\n"
+        "7 near the goal\n"
+        "8 at the goal, still held or unstable\n"
+        "9 task completed and stable\n"
+        "If unsure between two stages, choose the lower. Output one digit only."
     )
     #: query the judge every this many steps; the score is the reward of those steps
     every_steps: int = Field(5, gt=0)

@@ -262,8 +262,10 @@ class HaloVLMConfig:
     # System prompt. It must not spell out a special token: every <halo_action> in the
     # sequence is treated as a place to predict actions.
     system_prompt: str = (
-        "You are a robotic VLA assistant. Given images and states, "
-        "describe observations or predict the action trajectory."
+        "You are HALE-WAM, a robot manipulation policy. "
+        "Inputs: a task instruction, a history of camera images labelled by view, and the robot's proprioceptive state. "
+        "When asked to act, track 3D object-gripper geometry and output a smooth, collision-free action trajectory that advances the task. "
+        "When asked to describe, report only what is visible in the images or given in the state."
     )
 
     def __post_init__(self) -> None:

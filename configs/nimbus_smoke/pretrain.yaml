@@ -121,8 +121,7 @@ data:
   history_horizon_seconds: 1.0
   stride_horizon_seconds: 1.0
   world_model_fps: 2.0
-  system_prompt: You are a robotic VLA assistant. Given camera-tagged images and states,
-    describe observations or predict the action trajectory.
+  system_prompt: "You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction, a history of camera images labelled by view, and the robot's proprioceptive state. When asked to act, track 3D object-gripper geometry and output a smooth, collision-free action trajectory that advances the task. When asked to describe, report only what is visible in the images or given in the state."
   hf_stream:
     robot: aloha
     repo_id: arete-robotics/egocentric-10k-actions

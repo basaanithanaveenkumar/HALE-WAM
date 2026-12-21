@@ -28,7 +28,7 @@ model:
     lora_alpha: 240
     lora_dropout: 0.05
     lora_target: all
-    lora_train_embeddings: false  # keep embed_tokens frozen so LLM trainable share is ~10.0%
+    lora_train_embeddings: true  # keep embed_tokens frozen so LLM trainable share is ~10.0%
     gradient_checkpointing: true
     attn_implementation: sdpa
   action:

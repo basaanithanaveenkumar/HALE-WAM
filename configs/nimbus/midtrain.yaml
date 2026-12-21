@@ -20,7 +20,7 @@ model:
     lora_alpha: 188
     lora_dropout: 0.05
     lora_target: all
-    lora_train_embeddings: false
+    lora_train_embeddings: true
     gradient_checkpointing: true
     attn_implementation: sdpa
   action:
@@ -50,7 +50,7 @@ model:
   world_model:
     choice: meanflow_dit
     targets: [rgb, depth, dino]
-    rgb_flow_weight: 0.5
+    rgb_flow_weight: 1.0
     dino_loss_weight: 2.0
     context_window: 3
     ego_motion_enabled: true
@@ -58,12 +58,12 @@ model:
     geometry_loss_weight: 2.0
     depth_loss_weight: 2.0
     depth_temporal_weight: 0.5
-    consistency_loss_weight: 0.1
-    depth_multiscale_weight: 0.5
+    consistency_loss_weight: 0.7
+    depth_multiscale_weight: 0.8
     multiscale_levels: 4
     num_depth_hypotheses: 1
-    ssim_weight: 0.4
-    temporal_weight: 0.05
+    ssim_weight: 0.8
+    temporal_weight: 0.5
     dit:
       patch_size: 8
       hidden_size: 1024
@@ -131,7 +131,7 @@ data:
   history_horizon_seconds: 1.0
   stride_horizon_seconds: 1.0
   world_model_fps: 2.0
-  system_prompt: "You are a robotic VLA assistant. Given camera-tagged images and states, describe observations or predict the action trajectory."
+  system_prompt: "You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction, a history of camera images labelled by view, and the robot's proprioceptive state. When asked to act, track 3D object-gripper geometry and output a smooth, collision-free action trajectory that advances the task. When asked to describe, report only what is visible in the images or given in the state."
   sim_cameras:
   - overhead_cam
   - wrist_cam_left
@@ -139,7 +139,7 @@ data:
   sim_predict_cameras:
   - overhead_cam
   sim_task: multi_task
-  sim_num_tasks: 100
+  sim_num_tasks: 10
   hf_stream:
     robot: aloha
     repo_id: null

@@ -122,7 +122,7 @@ data:
   history_horizon_seconds: 1.0    # 3 input frames per camera + 3 input states span [-1.0 s, 0.0 s]
   stride_horizon_seconds: 1.0     # slide across each episode with a 1.0 s step
   world_model_fps: 2.0            # derives num_predict_frames = 3.0 * 2.0 = 6 future frames per predicted camera
-  system_prompt: "You are a robotic VLA assistant. Given camera-tagged images and states, describe observations or predict the action trajectory."
+  system_prompt: "You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction, a history of camera images labelled by view, and the robot's proprioceptive state. When asked to act, track 3D object-gripper geometry and output a smooth, collision-free action trajectory that advances the task. When asked to describe, report only what is visible in the images or given in the state."
   sim_cameras:
   - overhead_cam
   - wrist_cam_left
