@@ -13,7 +13,7 @@ from loguru import logger
 
 from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
 from Halo_VLA.metrics.performance.profile_component_builder import ProfileComponentBuilder
-from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 
 def _build_from_config(args: argparse.Namespace, device: torch.device):
@@ -53,9 +53,13 @@ def _build_from_config(args: argparse.Namespace, device: torch.device):
 def run_profile(args: argparse.Namespace) -> None:
     device = torch.device(args.device)
 
-    print(
-        f"\n[profile] HALE-WAM  component={args.component}  config={args.config or 'stub'}  "
-        f"inference_only={getattr(args, 'inference_only', False)}  device={device}  batch={args.batch_size}"
+    logger.info(
+        "[profile] HALE-WAM  component={}  config={}  inference_only={}  device={}  batch={}",
+        args.component,
+        args.config or "stub",
+        getattr(args, "inference_only", False),
+        device,
+        args.batch_size,
     )
 
     if getattr(args, "config", None):
@@ -94,7 +98,7 @@ def run_profile(args: argparse.Namespace) -> None:
         elif device.type == "cuda":
             torch.cuda.synchronize()
         e2e_ms = (time.perf_counter() - t0) * 1000.0
-    print(f"\n[latency] Inference-only end-to-end forward: {e2e_ms:.2f} ms (batch={args.batch_size})")
+    logger.info("[latency] Inference-only end-to-end forward: {:.2f} ms (batch={})", e2e_ms, args.batch_size)
 
     profiler = ModelProfiler(
         model,
@@ -107,11 +111,10 @@ def run_profile(args: argparse.Namespace) -> None:
         _forward()
 
     report = profiler.report()
-    print("\n" + report.summary_table(top_k=args.top, sort_by=args.sort))
+    logger.info("\n{}", report.summary_table(top_k=args.top, sort_by=args.sort))
 
     if args.torch_profiler:
-        print("\n-- torch.profiler key averages --")
-        print(report.torch_key_averages())
+        logger.info("-- torch.profiler key averages --\n{}", report.torch_key_averages())
 
     if args.json:
         import json

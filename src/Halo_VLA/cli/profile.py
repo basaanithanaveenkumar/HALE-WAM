@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 from Halo_VLA.core.device import get_device
-from Halo_VLA.metrics.performance import PROFILE_COMPONENTS
+from Halo_VLA.metrics.performance.profile_component_builder import PROFILE_COMPONENTS
 from Halo_VLA.cli.run_profile import run_profile
 
 

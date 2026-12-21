@@ -33,8 +33,7 @@ def main(argv: list[str] | None = None) -> None:
         strip.paste(frame, (number * width, 0))
     strip.save(args.output)
 
-    # The words are the command's output, so they go to stdout.
-    print(f"Dreamed words : {dream.text}")
+    logger.info("Dreamed words : {}", dream.text)
     logger.info("saved {} dreamed pictures to {}", len(dream.frames), args.output)
 
 

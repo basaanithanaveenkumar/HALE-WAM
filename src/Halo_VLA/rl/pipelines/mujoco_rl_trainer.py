@@ -28,7 +28,7 @@ from Halo_VLA.rl.rollout.episode_collector import EpisodeCollector
 from Halo_VLA.rl.rollout.step_collector import StepCollector
 from Halo_VLA.simulation.mujoco.env_pool import EnvPool
 from Halo_VLA.simulation.mujoco.registry import ENV_BACKENDS
-from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 #: episodes averaged in the logged training return
 RETURN_WINDOW = 20

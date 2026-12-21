@@ -22,7 +22,7 @@ from Halo_VLA.rl.rollout.rollout_pool import RolloutPool
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 from Halo_VLA.simulation.bimanual.datagen.demo_generator import DemoGenerator
-from Halo_VLA.utils import log_module_parameters
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 

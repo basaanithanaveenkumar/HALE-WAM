@@ -32,7 +32,8 @@ from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
 from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
-from Halo_VLA.utils import GpuUtilizationMonitor, log_module_parameters
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 
 class VlmPpoPipeline:

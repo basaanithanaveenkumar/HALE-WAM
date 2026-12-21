@@ -38,19 +38,19 @@ def interactive(args):
         llm_backbone=getattr(config, "llm_backbone", None),
     )
 
-    # Interactive REPL: the banner and the replies are the command's output, so they go to stdout.
-    print("\n=== Halo-VLA Interactive Inference ===")
-    print(f"  Checkpoint : {args.checkpoint}")
-    print(f"  Images     : {len(img_paths)}")
-    print(f"  Device     : {device}")
-    print("  Type 'quit' or 'exit' to stop.\n")
+    from loguru import logger
+
+    logger.info("=== Halo-VLA Interactive Inference ===")
+    logger.info("  Checkpoint : {}", args.checkpoint)
+    logger.info("  Images     : {}", len(img_paths))
+    logger.info("  Device     : {}", device)
+    logger.info("  Type 'quit' or 'exit' to stop.")
 
     # 4. Read a question, generate a reply, repeat.
     while True:
         try:
             user_input = input("User > ").strip()
         except (EOFError, KeyboardInterrupt):
-            print()
             break
 
         if user_input.lower() in ("quit", "exit", "q"):
@@ -92,11 +92,9 @@ def interactive(args):
         elapsed = time.time() - t0
 
         response = tokenizer.decode(gen_ids, skip_special_tokens=True)
-        print(f"Assistant > {response}")
-        print(f"  [{len(gen_ids)} tokens, {elapsed:.2f}s]")
+        logger.info("Assistant > {}", response)
+        logger.info("  [{} tokens, {:.2f}s]", len(gen_ids), elapsed)
 
         if action_preds is not None:
-            print(f"  Action predictions shape: {action_preds.shape}")
-            print(f"  Action[0]: {action_preds[0, 0].cpu().numpy()}")
-
-        print()
+            logger.info("  Action predictions shape: {}", action_preds.shape)
+            logger.info("  Action[0]: {}", action_preds[0, 0].cpu().numpy())

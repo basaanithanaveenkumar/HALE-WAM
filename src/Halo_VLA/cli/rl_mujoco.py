@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
     """Run one command and print its result as JSON."""
     args = parse_args(argv)
     if args.command == "tasks":
-        print("\n".join(TaskCatalog.gymnasium_ids() + TaskCatalog.hale_sim_ids()))
+        logger.info("\n{}", "\n".join(TaskCatalog.gymnasium_ids() + TaskCatalog.hale_sim_ids()))
         return
 
     if args.command == "eval":
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> None:
             result = evaluator.evaluate(lambda _: rng.uniform(-1.0, 1.0, size))
             evaluator.close()
     logger.success("{}: {}", args.command, result)
-    print(json.dumps(result))
+    logger.info("{}", json.dumps(result))
 
 
 if __name__ == "__main__":
