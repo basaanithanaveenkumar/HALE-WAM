@@ -191,6 +191,6 @@ def test_geometry_metrics_and_count_parameters() -> None:
     model = nn.Sequential(nn.Linear(4, 3), nn.Linear(3, 2).requires_grad_(False))
     model.register_buffer("buf", torch.ones(10, dtype=torch.float32))
     counts = count_parameters(model)
-    assert counts == {"total": 23, "trainable": 15, "non_trainable": 8}
-    assert all(isinstance(v, int) and not isinstance(v, bool) for v in counts.values())
-    assert count_parameters(nn.Identity()) == {"total": 0, "trainable": 0, "non_trainable": 0}
+    assert isinstance(counts, int) and not isinstance(counts, bool)
+    assert counts == 15
+    assert count_parameters(nn.Identity()) == 0
