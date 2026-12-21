@@ -140,7 +140,7 @@ class VlmPpoPipeline:
         """Load a pre-existing checkpoint (Stage 1-3 ``init_from`` or ``pretrain.checkpoint``) if present."""
         trunk, actor = self.new_policy()
         if self.config.init_from:
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             WarmStartLoader.warm_start_optional(
                 trunk.vlm, self.config.init_from, config=trunk.model_config
@@ -257,8 +257,8 @@ class VlmPpoPipeline:
 
             ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
             PolicyCheckpoint.save(ckpt_out, actor, critic)
-            from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-            from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
+            from Halo_VLA.training.checkpoint_loader import CheckpointLoader
+            from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
 
             self.output.mkdir(parents=True, exist_ok=True)
             base_sd = LoRACheckpoint.extract_base_state_dict(trunk.vlm)

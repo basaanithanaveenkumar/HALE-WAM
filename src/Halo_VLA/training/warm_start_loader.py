@@ -10,9 +10,9 @@ from loguru import logger
 from torch import nn
 
 from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
-from Halo_VLA.utils.warm_start_report import WarmStartReport
+from Halo_VLA.training.checkpoint_loader import CheckpointLoader
+from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
+from Halo_VLA.training.warm_start_report import WarmStartReport
 
 
 class WarmStartLoader:

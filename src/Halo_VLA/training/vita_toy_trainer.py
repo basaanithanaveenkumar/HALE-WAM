@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from loguru import logger
 
-from Halo_VLA.data.datasets.toy_dots import DotReachTask
 from Halo_VLA.core.exceptions import ModelStateError
+from Halo_VLA.data.datasets.toy_dots import DotReachTask
 from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicy
 
 

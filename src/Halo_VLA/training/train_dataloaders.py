@@ -9,6 +9,7 @@ from typing import Any
 from hale_core.registry import NamedRegistry
 from torch.utils.data import DataLoader
 
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.data.datasets.airoa_moma_dataset import build_airoa_moma_dataloader
 from Halo_VLA.data.datasets.droid_dataset import build_droid_dataloader
 from Halo_VLA.data.datasets.eo_dataset import build_eo_dataloader
@@ -21,7 +22,6 @@ from Halo_VLA.data.datasets.hf_streaming.airbot_mmk2_dataset import build_airbot
 from Halo_VLA.data.datasets.hf_streaming.pretrain_mix_dataset import build_pretrain_mix_dataloader
 from Halo_VLA.data.datasets.language_dataset import build_language_dataloader
 from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: ``--dataset`` -> builder ``(args, img_size, tokenizer) -> DataLoader``.
 TRAIN_DATALOADERS = NamedRegistry("training dataset")

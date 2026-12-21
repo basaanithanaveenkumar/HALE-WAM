@@ -1224,8 +1224,8 @@ class EpochVisualizer:
             from Halo_VLA.nn.models.halo_vla import HaloVLM
             from Halo_VLA.training.model_factory import ModelFactory
             from Halo_VLA.training.train_arg_parser import parse_args
-            from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.checkpoint_loader import CheckpointLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             args = parse_args(["--config", str(vla_cfg_path)])
             model_cfg = ModelFactory(args).config()
@@ -1287,7 +1287,7 @@ class EpochVisualizer:
         trunk = HaleTrunk(trunk_cfg, state_dim, instruction=instruction)
         ckpt_candidate = out_path / "halo_vla_best.pt"
         if ckpt_candidate.is_file():
-            from Halo_VLA.utils.warm_start_loader import WarmStartLoader
+            from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
             WarmStartLoader.warm_start_optional(trunk.vlm, ckpt_candidate, config=trunk.model_config)
         tok = getattr(getattr(trunk.vlm, "language", None), "tokenizer", None)

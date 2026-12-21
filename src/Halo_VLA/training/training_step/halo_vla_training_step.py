@@ -85,7 +85,7 @@ class HaloVLATrainingStep(nn.Module):
         calibration = None
         if "intrinsics" in batch and "cam_to_ego" in batch:
             calibration = {"intrinsics": batch["intrinsics"], "cam_to_ego": batch["cam_to_ego"]}
-        
+
         # Forward pass with NaN sanitization
         logits, action_hiddens, visual_context_emb, world_video_query_hiddens = model(
             images=images,
@@ -95,12 +95,12 @@ class HaloVLATrainingStep(nn.Module):
             image_mask=batch.get("image_mask"),
             calibration=calibration,
         )
-        
+
         # Check for NaN in logits and intermediate outputs
         if not torch.isfinite(logits).all():
             logger.warning("NaN detected in model logits, replacing with zeros")
             logits = torch.nan_to_num(logits, nan=0.0, posinf=0.0, neginf=0.0)
-        
+
         # Everything before the text (the image patches): read from the shapes, so any prefix
         # (connector query counts, pretrained encoders' token counts) is handled.
         num_prepended = logits.size(1) - input_ids.size(1)
@@ -122,12 +122,12 @@ class HaloVLATrainingStep(nn.Module):
                 batch["action_mask"],
                 action_dim_mask=batch.get("action_dim_mask"),
             )
-        
+
         # Check for NaN in action loss
         if not torch.isfinite(act):
             logger.warning("NaN detected in action loss, replacing with zeros")
             act = torch.nan_to_num(act, nan=0.0, posinf=0.0, neginf=0.0)
-        
+
         vis, vis_sub = model.compute_visual_prediction_loss(
             images,
             batch.get("image_mask"),
@@ -144,12 +144,12 @@ class HaloVLATrainingStep(nn.Module):
             future_depth_residual=batch.get("future_depth_residual"),
             action_hiddens=action_hiddens,
         )
-        
+
         # Check for NaN in visual loss
         if not torch.isfinite(vis):
             logger.warning("NaN detected in visual loss, replacing with zeros")
             vis = torch.nan_to_num(vis, nan=0.0, posinf=0.0, neginf=0.0)
-        
+
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
         if self.consistency is not None:
             weighted, details = self._consistency(batch, vis_sub, action_estimate)

@@ -6,12 +6,13 @@ import os
 from dataclasses import dataclass
 
 import torch
-from Halo_VLA.core.device import dist_backend, resolve_device
 import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, IterableDataset
 from torch.utils.data.distributed import DistributedSampler
+
+from Halo_VLA.core.device import dist_backend, resolve_device
 
 
 @dataclass
