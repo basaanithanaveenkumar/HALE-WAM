@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from hale_core.registry import NamedRegistry
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.moe.router import Router
 
 #: router name -> class with the ``(emb_dim, num_exprts, best_k)`` constructor.

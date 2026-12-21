@@ -14,7 +14,7 @@ from loguru import logger
 
 from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 from .hf_streaming_config import HFStreamingConfig
 from .hf_streaming_dataset import StreamingRobotDataset

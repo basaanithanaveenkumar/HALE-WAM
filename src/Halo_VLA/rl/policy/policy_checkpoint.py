@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.exceptions import CheckpointNotFoundError
+from Halo_VLA.core.exceptions import CheckpointNotFoundError
 from Halo_VLA.rl.policy.actor import Actor
 from Halo_VLA.rl.policy.critic import Critic
 

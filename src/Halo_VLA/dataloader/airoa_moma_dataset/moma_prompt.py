@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-from Halo_VLA.config.tokens import get_all_custom_tokens
-from Halo_VLA.prompts import get_prompt_template
+from Halo_VLA.core.config.tokens import get_all_custom_tokens
+from Halo_VLA.core.prompts import get_prompt_template
 
 
 class MomaPromptMixin:
@@ -38,7 +38,7 @@ class MomaPromptMixin:
                 {"additional_special_tokens": additional_special}
             )
 
-        from Halo_VLA.config.tokens import get_token
+        from Halo_VLA.core.config.tokens import get_token
 
         self._image_tok = get_token("image_token")
         self._action_tok = get_token("action_token")
@@ -70,7 +70,7 @@ class MomaPromptMixin:
         return user_body, assistant_body
 
     def _tokenise_turns(self, user_body: str, assistant_body: str):
-        from Halo_VLA.config import HaloVLMConfig
+        from Halo_VLA.core.config import HaloVLMConfig
 
         model_cfg = HaloVLMConfig()
         tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)

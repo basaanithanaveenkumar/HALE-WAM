@@ -8,7 +8,7 @@ from typing import Optional
 import torch
 from torch import Tensor
 
-from ..base import RoboticsMetricBase
+from Halo_VLA.core.base_metric import RoboticsMetricBase
 from .common import _apply_mask
 
 

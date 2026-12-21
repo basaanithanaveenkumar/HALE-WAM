@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 from .language_dataset_config import LanguageDatasetConfig
 from .language_window import LanguageWindow

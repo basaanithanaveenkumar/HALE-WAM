@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.sections.vision.vision_config import VisionConfig
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.sections.vision.vision_config import VisionConfig
 from Halo_VLA.models.vision_encoders import (
     DEFAULT_PE_ENCODERS,
     VISION_ENCODERS,

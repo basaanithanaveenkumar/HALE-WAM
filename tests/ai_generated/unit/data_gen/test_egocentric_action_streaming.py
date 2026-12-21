@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 
-from Halo_VLA.config.tokens import get_token
+from Halo_VLA.core.config.tokens import get_token
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
 from Halo_VLA.dataloader.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig

@@ -7,7 +7,7 @@ from typing import Any
 from loguru import logger
 from torch.utils.data import Dataset
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 from .language_dataset_config import LanguageDatasetConfig
 from .language_sample_builder import LanguageSampleBuilder

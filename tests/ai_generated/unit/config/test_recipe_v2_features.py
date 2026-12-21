@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
 from Halo_VLA.models.consistency import DepthActionConsistency
@@ -121,7 +121,7 @@ def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(m
 
     # Inject minimal tokenizer binding without HF Hub network calls.
     def _setup(self, tokenizer) -> None:
-        from Halo_VLA.prompts import get_prompt_template
+        from Halo_VLA.core.prompts import get_prompt_template
 
         self.tokenizer = tok
         self.pad_token_id = 0

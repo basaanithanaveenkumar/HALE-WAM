@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from Halo_VLA.config.tokens import get_universal_special_tokens
+from Halo_VLA.core.config.tokens import get_universal_special_tokens
 from Halo_VLA.models.llm_registry import register_hale_wam_llms
 from Halo_VLA.models.lora_targets import resolve_lora_target_modules
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.positional.positional_encoding import PositionalEncoding
 from Halo_VLA.nn.positional.registry import POSITIONAL_ENCODINGS
 

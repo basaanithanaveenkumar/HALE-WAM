@@ -7,7 +7,7 @@ from collections.abc import Callable
 import torch
 from loguru import logger
 
-from Halo_VLA.device import resolve_device
+from Halo_VLA.core.device import resolve_device
 from Halo_VLA.rl.config.bc_config import BCConfig
 from Halo_VLA.rl.policy.actor import Actor
 from Halo_VLA.rl.policy.critic import Critic

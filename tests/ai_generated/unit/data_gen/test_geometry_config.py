@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.training.train_arg_parser import parse_args
 from Halo_VLA.training.train_dataloaders import _check_geometry_labels, _geometry_targets
 

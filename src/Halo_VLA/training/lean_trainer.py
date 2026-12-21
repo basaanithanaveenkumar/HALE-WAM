@@ -29,7 +29,7 @@ from Halo_VLA.training.training_logger import TrainingLogger
 from Halo_VLA.training.training_step import HaloVLATrainingStep
 from Halo_VLA.training.validation_split import split_validation
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
-from Halo_VLA.utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
 from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
@@ -208,7 +208,7 @@ def train_lean(args: argparse.Namespace) -> None:
         log_sink_id = logger.add(log_path, level="INFO", mode="a", encoding="utf-8")
         logger.info("Persisting loguru training logs -> {}", log_path)
     if args.config and session.is_main:
-        from Halo_VLA.config.run_config import save_resolved_config
+        from Halo_VLA.core.config.run_config import save_resolved_config
 
         save_resolved_config(
             args.config,

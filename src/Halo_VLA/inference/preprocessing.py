@@ -13,7 +13,7 @@ from Halo_VLA.dataloader.eo_dataset.eo_dataset import build_image_transform
 def get_tokenizer(max_seq_len: int = 512):
     """Return the same tokenizer used during training."""
     from transformers import AutoTokenizer
-    from Halo_VLA.config.tokens import get_all_custom_tokens
+    from Halo_VLA.core.config.tokens import get_all_custom_tokens
 
     # 1. Load the base tokenizer. 2. Add a pad token and the VLA's special tokens.
     tok = AutoTokenizer.from_pretrained(

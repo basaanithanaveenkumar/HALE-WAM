@@ -12,10 +12,10 @@ from torch.utils.data import DataLoader, IterableDataset
 
 from Halo_VLA.camera import GeoCalibEstimator
 from Halo_VLA.cli.profile import parse_args as parse_profile_args
-from Halo_VLA.config.sections.benchmark import DroidCompareConfig
-from Halo_VLA.config.sections.vita import VitaToyConfig
+from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
+from Halo_VLA.core.config.sections.vita import VitaToyConfig
 from Halo_VLA.dataloader.hf_streaming import _dataloader_perf_kwargs
-from Halo_VLA.device import resolve_device
+from Halo_VLA.core.device import resolve_device
 from Halo_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
 from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
 from Halo_VLA.rl.bc.bc_trainer import BCTrainer

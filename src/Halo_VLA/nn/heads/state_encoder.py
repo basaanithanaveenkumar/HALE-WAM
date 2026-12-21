@@ -16,7 +16,7 @@ from typing import Sequence
 import torch
 from torch import nn
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 
 
 class StateEncoder(nn.Module):

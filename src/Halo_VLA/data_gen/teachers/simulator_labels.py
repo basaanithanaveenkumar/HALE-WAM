@@ -7,7 +7,7 @@ import numpy as np
 from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS
 from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 
 @GEOMETRY_TEACHERS.register_module(name="sim")

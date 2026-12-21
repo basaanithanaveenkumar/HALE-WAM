@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.core.exceptions import ModelInputError
 from Halo_VLA.nn.positional.positional_encoding import PositionalEncoding
 from Halo_VLA.nn.positional.registry import POSITIONAL_ENCODINGS
 

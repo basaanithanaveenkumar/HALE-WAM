@@ -6,7 +6,7 @@ from collections.abc import Iterable
 
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: channels per spatial target, in the fixed order they are stacked
 CHANNELS = {"rgb": 3, "depth": 1, "depth_residual": 1, "normal": 3, "optical_flow": 2}

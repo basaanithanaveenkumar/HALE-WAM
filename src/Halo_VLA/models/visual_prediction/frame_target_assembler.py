@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.core.exceptions import ModelInputError
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 
 

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from Halo_VLA.action_tokens import ActionTokenizer, RoundTripReport
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 
 def test_round_trip_is_within_half_a_bin_inside_the_bounds():

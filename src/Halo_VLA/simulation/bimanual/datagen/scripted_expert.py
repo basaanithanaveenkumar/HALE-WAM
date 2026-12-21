@@ -5,7 +5,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.ik_solver import IKSolver
 

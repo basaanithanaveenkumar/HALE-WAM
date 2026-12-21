@@ -12,8 +12,8 @@ from loguru import logger
 
 import Halo_VLA.rl.algorithms  # noqa: F401  (registers every algorithm)
 import Halo_VLA.simulation.mujoco  # noqa: F401  (registers every backend)
-from Halo_VLA.device import resolve_device
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.on_policy_algorithm import OnPolicyAlgorithm
 from Halo_VLA.rl.config.rl_config import RLConfig
 from Halo_VLA.rl.normalization.observation_normalizer import ObservationNormalizer

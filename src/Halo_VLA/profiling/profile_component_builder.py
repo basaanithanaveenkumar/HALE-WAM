@@ -78,7 +78,7 @@ def _build_vla(b: ProfileComponentBuilder):
 @PROFILE_COMPONENTS.register_module(name="vla_inference")
 def _build_vla_inference(b: ProfileComponentBuilder):
     """Profile small real HaloVLM inference path without training losses or consistency."""
-    from Halo_VLA.config import HaloVLMConfig
+    from Halo_VLA.core.config import HaloVLMConfig
     from Halo_VLA.models.halo_vla import HaloVLM
     from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper
 

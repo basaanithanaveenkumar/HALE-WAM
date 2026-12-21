@@ -15,8 +15,8 @@ from loguru import logger
 from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS
 from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.device import resolve_device
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.device import resolve_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 _INSTALL_HINT = (
     "MoGe is a submodule: git submodule update --init ext_pkgs/MoGe ext_pkgs/utils3d && "

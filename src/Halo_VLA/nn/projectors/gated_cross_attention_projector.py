@@ -10,7 +10,7 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.attention import GatedCrossAttentionBlock
 
 

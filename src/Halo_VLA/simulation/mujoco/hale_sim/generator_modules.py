@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: the generator's scenes use MuJoCo 4 features; older versions fail to compile them
 MINIMUM_MUJOCO_MAJOR = 4

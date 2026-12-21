@@ -9,7 +9,7 @@ from Halo_VLA.dataloader.language_dataset import (
     LanguageDatasetConfig,
     LanguageSampleBuilder,
 )
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.inference.dream import Dream
 from Halo_VLA.inference.generation import generate
 from Halo_VLA.inference.model_loader import load_model

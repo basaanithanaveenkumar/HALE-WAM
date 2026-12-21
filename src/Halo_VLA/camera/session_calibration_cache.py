@@ -10,7 +10,7 @@ from loguru import logger
 
 from Halo_VLA.camera.camera_calibration import CameraCalibration
 from Halo_VLA.camera.geocalib_estimator import GeoCalibEstimator
-from Halo_VLA.device import empty_cache, resolve_device
+from Halo_VLA.core.device import empty_cache, resolve_device
 
 
 class SessionCalibrationCache:

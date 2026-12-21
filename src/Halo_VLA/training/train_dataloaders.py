@@ -21,7 +21,7 @@ from Halo_VLA.dataloader.hf_streaming.airbot_mmk2_dataset import build_airbot_mm
 from Halo_VLA.dataloader.hf_streaming.pretrain_mix_dataset import build_pretrain_mix_dataloader
 from Halo_VLA.dataloader.language_dataset import build_language_dataloader
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: ``--dataset`` -> builder ``(args, img_size, tokenizer) -> DataLoader``.
 TRAIN_DATALOADERS = NamedRegistry("training dataset")

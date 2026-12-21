@@ -8,7 +8,7 @@ import torch
 from hale_core.config import load_registered_config
 from PIL import Image
 
-from Halo_VLA.config.tokens import get_token_id
+from Halo_VLA.core.config.tokens import get_token_id
 from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401  (registers the schema)
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk

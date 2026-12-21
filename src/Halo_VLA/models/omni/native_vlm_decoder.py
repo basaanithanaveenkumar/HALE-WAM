@@ -9,8 +9,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from loguru import logger
 
-from Halo_VLA.config.tokens import sync_config_token_ids
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config.tokens import sync_config_token_ids
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
 from Halo_VLA.models.lora_targets import resolve_lora_target_modules
 

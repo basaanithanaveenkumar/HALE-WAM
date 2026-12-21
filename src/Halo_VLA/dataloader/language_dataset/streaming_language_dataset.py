@@ -9,7 +9,7 @@ import torch.distributed as dist
 from loguru import logger
 from torch.utils.data import IterableDataset, get_worker_info
 
-from Halo_VLA.exceptions import DatasetNotFoundError, HaloVLAConfigError
+from Halo_VLA.core.exceptions import DatasetNotFoundError, HaloVLAConfigError
 
 from .language_dataset_config import LanguageDatasetConfig
 from .language_sample_builder import LanguageSampleBuilder

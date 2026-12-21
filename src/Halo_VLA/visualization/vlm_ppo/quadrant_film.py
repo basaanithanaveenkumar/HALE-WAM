@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from Halo_VLA.exceptions import DatasetNotFoundError  # noqa: E402
+from Halo_VLA.core.exceptions import DatasetNotFoundError  # noqa: E402
 from Halo_VLA.visualization.rollout.model_view_film import BOXES, HEIGHT, WIDTH  # noqa: E402
 from Halo_VLA.visualization.rollout.panel import Panel  # noqa: E402
 from Halo_VLA.visualization.showcase import palette as color  # noqa: E402

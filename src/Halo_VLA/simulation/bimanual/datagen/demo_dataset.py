@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 
 @dataclass

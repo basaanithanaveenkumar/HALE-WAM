@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 
 from Halo_VLA.camera import GeoCalibEstimator
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
 from Halo_VLA.models.halo_vla import HaloVLM

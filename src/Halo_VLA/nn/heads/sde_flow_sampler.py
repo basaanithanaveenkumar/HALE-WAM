@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 SDE_SCHEDULES = ("constant", "cosine", "linear_decay")
 

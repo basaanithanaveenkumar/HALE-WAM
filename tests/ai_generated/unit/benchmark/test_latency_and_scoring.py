@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from Halo_VLA.benchmark import EpisodeFeatures, EpisodeScorer, LatencyMeter
-from Halo_VLA.exceptions import EvaluationError
+from Halo_VLA.core.exceptions import EvaluationError
 
 
 def test_operations_are_interleaved_and_warmup_is_not_counted():

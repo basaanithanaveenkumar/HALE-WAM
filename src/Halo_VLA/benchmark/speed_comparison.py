@@ -11,7 +11,7 @@ from loguru import logger
 from Halo_VLA.benchmark.droid_episode import DroidEpisode
 from Halo_VLA.benchmark.latency_meter import LatencyMeter
 from Halo_VLA.benchmark.model_timer import ModelTimer
-from Halo_VLA.config.sections.benchmark import DroidCompareConfig
+from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.inference.model_loader import load_model
 
 

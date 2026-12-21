@@ -13,10 +13,10 @@ from loguru import logger
 from PIL import Image
 from torch.utils.data import IterableDataset, get_worker_info
 
-from Halo_VLA.config.tokens import get_all_custom_tokens, get_camera_special_tokens, get_token
+from Halo_VLA.core.config.tokens import get_all_custom_tokens, get_camera_special_tokens, get_token
 from Halo_VLA.dataloader.eo_dataset import build_image_transform
-from Halo_VLA.exceptions import DatasetNotFoundError
-from Halo_VLA.prompts import get_prompt_template
+from Halo_VLA.core.exceptions import DatasetNotFoundError
+from Halo_VLA.core.prompts import get_prompt_template
 
 from .hf_streaming_config import HFStreamingConfig
 
@@ -106,7 +106,7 @@ class StreamingRobotDataset(IterableDataset):
         return user_body, assistant_body
 
     def _tokenise(self, user_body: str, assistant_body: str) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        from Halo_VLA.config import HaloVLMConfig
+        from Halo_VLA.core.config import HaloVLMConfig
 
         sys_prompt = (
             self.cfg.system_prompt

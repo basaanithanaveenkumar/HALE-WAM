@@ -9,8 +9,8 @@ import torch
 from loguru import logger
 from torch.utils.data import Dataset
 
-from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
-from Halo_VLA.prompts import get_prompt_template
+from Halo_VLA.core.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.core.prompts import get_prompt_template
 
 from .eo_dataset_config import EODatasetConfig
 
@@ -379,7 +379,7 @@ class EODataset(Dataset):
         images_left = max_images
 
         # Build prompt turns and delegate formatting & -100 span masking to PromptTemplate.
-        from Halo_VLA.config import HaloVLMConfig
+        from Halo_VLA.core.config import HaloVLMConfig
 
         model_cfg = HaloVLMConfig()
         turns: List[Tuple[str, str]] = []

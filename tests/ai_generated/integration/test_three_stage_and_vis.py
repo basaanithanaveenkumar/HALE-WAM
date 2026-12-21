@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.dataloader.simulation_bc_dataset import build_simulation_bc_dataloader
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.profiling.inference_vla_wrapper import InferenceHaloVLMWrapper

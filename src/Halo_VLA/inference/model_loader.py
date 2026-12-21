@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 from loguru import logger
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
 

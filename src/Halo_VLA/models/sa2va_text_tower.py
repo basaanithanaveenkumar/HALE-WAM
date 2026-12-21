@@ -9,7 +9,7 @@ from typing import Any
 import torch
 from loguru import logger
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 
 def _load_sa2va_language_state_dict(repo: str) -> dict[str, torch.Tensor]:

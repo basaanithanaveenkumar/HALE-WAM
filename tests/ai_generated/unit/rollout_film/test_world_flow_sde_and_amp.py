@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.kinematics import CameraRig, KinematicTree

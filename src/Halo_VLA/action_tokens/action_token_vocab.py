@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.config.tokens import get_vocab_size
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config.tokens import get_vocab_size
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: Default first id when using the built-in cosmo2 tokenizer layout.
 FIRST_ACTION_TOKEN_ID = get_vocab_size()

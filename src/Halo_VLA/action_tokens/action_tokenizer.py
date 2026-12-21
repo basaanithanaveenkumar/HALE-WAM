@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: a value range narrower than this (a joint that never moves) is widened to it
 MINIMUM_SPAN = 1e-6

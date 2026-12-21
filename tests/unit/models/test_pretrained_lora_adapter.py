@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.models.halo_vla.lora_linear import LoRALinear
 from Halo_VLA.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
 from Halo_VLA.utils.warm_start_loader import WarmStartLoader

@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 
 class FrameStore:

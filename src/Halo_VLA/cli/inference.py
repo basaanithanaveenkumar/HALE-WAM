@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from Halo_VLA.device import get_device
+from Halo_VLA.core.device import get_device
 from Halo_VLA.inference.dataset_evaluation import evaluate_dataset
 from Halo_VLA.inference.interactive import interactive
 

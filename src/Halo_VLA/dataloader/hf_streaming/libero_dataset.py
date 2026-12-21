@@ -13,7 +13,7 @@ from loguru import logger
 from PIL import Image
 from torch.utils.data import get_worker_info
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 from .hf_streaming_config import LIBERO_SUITE_REPOS, HFStreamingConfig
 from .hf_streaming_dataset import StreamingRobotDataset

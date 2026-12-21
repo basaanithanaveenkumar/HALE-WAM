@@ -9,8 +9,8 @@ from pathlib import Path
 from hale_core.config import load_registered_config
 from loguru import logger
 
-from Halo_VLA.device import get_device, resolve_device
-from Halo_VLA.exceptions import HaloVLAError
+from Halo_VLA.core.device import get_device, resolve_device
+from Halo_VLA.core.exceptions import HaloVLAError
 from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
 from Halo_VLA.rl.bc.bc_trainer import BCTrainer
 from Halo_VLA.rl.config import BimanualConfig

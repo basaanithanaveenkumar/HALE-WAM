@@ -6,7 +6,7 @@ from typing import Optional
 
 from torch import Tensor
 
-from ..base import RoboticsMetricBase
+from Halo_VLA.core.base_metric import RoboticsMetricBase
 
 
 class TrajectorySmoothnessMetric(RoboticsMetricBase):

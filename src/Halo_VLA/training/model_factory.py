@@ -8,15 +8,15 @@ import torch
 from loguru import logger
 from torch import nn
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.overrides import (
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.overrides import (
     apply_model_overrides,
     format_model_overrides_summary,
     parse_model_options,
 )
 from Halo_VLA.dual_system import DualSystemVLA, resolve_dual_system_config
 from Halo_VLA.dual_system.config import parse_overrides
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.utils import log_module_parameters
 

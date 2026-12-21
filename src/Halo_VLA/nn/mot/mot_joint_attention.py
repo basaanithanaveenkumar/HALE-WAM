@@ -6,7 +6,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.attention.attention_mask import build_attention_mask
 from Halo_VLA.nn.mot.per_expert import PerExpert
 from Halo_VLA.nn.positional import PositionalEncoding

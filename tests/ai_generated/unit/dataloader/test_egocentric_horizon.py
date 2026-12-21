@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.dataloader.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
@@ -57,7 +57,7 @@ def _egocentric_dataset(
     ds._state_tok = "<state>"
     ds._world_video_tok = "<wv>"
     ds._action_tok = "<act>"
-    from Halo_VLA.prompts import get_prompt_template
+    from Halo_VLA.core.prompts import get_prompt_template
 
     ds.prompt_template = get_prompt_template("chatml")
     ds.pad_token_id = 0
@@ -220,7 +220,7 @@ def test_simulation_bc_horizon_alignment_and_consistency(monkeypatch) -> None:
     seen_users: list[str] = []
 
     def _setup(self, tokenizer) -> None:
-        from Halo_VLA.prompts import get_prompt_template
+        from Halo_VLA.core.prompts import get_prompt_template
 
         self.tokenizer = tok
         self.pad_token_id = 0

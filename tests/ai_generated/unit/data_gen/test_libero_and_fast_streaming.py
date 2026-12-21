@@ -202,7 +202,7 @@ def test_libero_finetune_yaml_loads() -> None:
 
     from hale_core.config import load_registered_config
 
-    import Halo_VLA.config.run_config  # noqa: F401
+    import Halo_VLA.core.config.run_config  # noqa: F401
 
     cfg = load_registered_config(Path("configs/robots/libero_finetune.yaml"), schema="vla")
     assert cfg.data.dataset == "libero"

@@ -14,7 +14,7 @@ from Halo_VLA.data_gen.geometry.depth_normal_estimator import DepthNormalEstimat
 from Halo_VLA.data_gen.geometry_cache import GeometryCache
 from Halo_VLA.data_gen.sim_replay.frame_recorder import FrameRecorder
 from Halo_VLA.data_gen.sim_replay.replay_robot import ReplayRobot
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 from Halo_VLA.models.kinematics import CameraRig, KinematicTree, TorchKinematics
 
 #: recorded and replayed joint states must agree this closely (radians / metres)

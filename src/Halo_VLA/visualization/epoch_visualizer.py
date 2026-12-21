@@ -15,7 +15,7 @@ from Halo_VLA.data_gen.geometry_encoding import MAX_DEPTH_M, MIN_DEPTH_M, depth_
 from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
 from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.device import empty_cache, resolve_device
+from Halo_VLA.core.device import empty_cache, resolve_device
 from Halo_VLA.inference.rollout.hand_pose import HandPose
 from Halo_VLA.models.visual_prediction.observed_frame import last_observed_frame
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
@@ -170,7 +170,7 @@ class EpochVisualizer:
                 ctx_states = [raw_state]
             st = self._encode_aloha_state(ctx_states, model, device)
 
-            from Halo_VLA.prompts import get_prompt_template
+            from Halo_VLA.core.prompts import get_prompt_template
 
             cfg = getattr(model, "config", None)
             img_tok = getattr(cfg, "image_token", "<image>")

@@ -9,9 +9,9 @@ import yaml
 
 from hale_core.config import load_registered_config
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.overrides import apply_model_overrides
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.overrides import apply_model_overrides
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.rl.config import VlmPpoConfig
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
@@ -28,6 +28,7 @@ _VLA_YAMLS = sorted(
     if "rl" not in p.parts
     and "rl_mujoco" not in p.parts
     and "vita" not in p.parts
+    and "logging" not in p.parts
     and p.name not in ("droid_compare.yaml", "ppo.yaml", "grpo.yaml")
 )
 
@@ -55,3 +56,15 @@ def test_vlm_ppo_yaml_loads_strictly(yaml_path: Path) -> None:
     cfg = load_registered_config(yaml_path, schema="vlm_ppo")
     assert isinstance(cfg, VlmPpoConfig)
     assert cfg.bc_warm_start is False
+
+
+@pytest.mark.parametrize(
+    "yaml_path",
+    sorted(p for p in _ALL_YAMLS if "logging" in p.parts),
+    ids=lambda p: str(p.relative_to(_CONFIG_ROOT)),
+)
+def test_logging_yaml_loads_strictly(yaml_path: Path) -> None:
+    from Halo_VLA.logging_utils.logging_config import LoggingConfig, load_logging_config
+
+    cfg = load_logging_config(yaml_path)
+    assert isinstance(cfg, LoggingConfig)

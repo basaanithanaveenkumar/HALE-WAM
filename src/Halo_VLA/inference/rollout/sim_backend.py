@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from hale_core.registry import NamedRegistry
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: robot name -> :class:`SimBackend` subclass.
 SIM_BACKENDS = NamedRegistry("simulator backend")

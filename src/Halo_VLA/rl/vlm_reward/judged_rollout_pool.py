@@ -9,7 +9,7 @@ from contextlib import nullcontext
 import numpy as np
 import torch
 
-from Halo_VLA.device import empty_cache
+from Halo_VLA.core.device import empty_cache
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 from Halo_VLA.rl.policy.image_resizer import ImageResizer
 from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode

@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 from loguru import logger
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.training.model_factory import ModelFactory
 from Halo_VLA.training.train_arg_parser import parse_args as parse_train_args
 from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo

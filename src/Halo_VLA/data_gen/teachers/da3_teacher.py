@@ -10,7 +10,7 @@ from Halo_VLA.data_gen.teachers import GEOMETRY_TEACHERS
 from Halo_VLA.data_gen.teachers.da3_network import DA3Network
 from Halo_VLA.data_gen.teachers.geometry_labels import GeometryLabels
 from Halo_VLA.data_gen.teachers.geometry_teacher import GeometryTeacher
-from Halo_VLA.device import resolve_device
+from Halo_VLA.core.device import resolve_device
 
 #: DA3's metric model predicts depth for a focal length of 300 pixels; real depth scales with focal
 METRIC_FOCAL = 300.0

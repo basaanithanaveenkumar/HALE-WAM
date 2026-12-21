@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from Halo_VLA.cli.step_compare import main, parse_steps
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKPOINT = ROOT / "outputs/experiments/droid_with_mot/halo_vla_epoch250.pt"

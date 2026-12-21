@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
-from Halo_VLA.exceptions import DatasetNotFoundError, HaloVLAConfigError
+from Halo_VLA.core.exceptions import DatasetNotFoundError, HaloVLAConfigError
 from loguru import logger
 from torch.utils.data import Dataset
 

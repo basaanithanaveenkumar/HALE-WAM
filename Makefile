@@ -30,7 +30,7 @@ install-scripts:
 	uv pip install --python .venv/bin/python -e . --no-deps
 
 trace:
-	$(UV_RUN) python -m Halo_VLA.config.trace $(CONFIG)
+	$(UV_RUN) python -m Halo_VLA.cli.trace $(CONFIG)
 
 pretrain:
 	$(UV_RUN) hale-wam-train --config configs/$(TIER)/pretrain.yaml --llm_dtype $(LLM_DTYPE)

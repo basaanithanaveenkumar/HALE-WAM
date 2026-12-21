@@ -12,7 +12,7 @@ from loguru import logger
 
 from Halo_VLA.camera.camera_calibration import CameraCalibration
 from Halo_VLA.camera.gravity_aligned_frame import GravityAlignedFrame
-from Halo_VLA.device import resolve_device
+from Halo_VLA.core.device import resolve_device
 
 _INSTALL_HINT = (
     "GeoCalib is a submodule: git submodule update --init ext_pkgs/GeoCalib && "

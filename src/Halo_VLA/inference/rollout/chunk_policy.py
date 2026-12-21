@@ -14,7 +14,7 @@ from Halo_VLA.dataloader.droid_dataset.droid_prompt import DroidPromptMixin
 from Halo_VLA.dataloader.droid_dataset.frame_store import FrameStore
 from Halo_VLA.dataloader.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.dataloader.eo_dataset import eo_collate_fn
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.inference.action_token_decoder import ActionTokenDecoder
 
 

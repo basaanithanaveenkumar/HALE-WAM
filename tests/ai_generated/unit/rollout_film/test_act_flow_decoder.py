@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.sections.model.flow_config import FlowConfig
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.sections.model.flow_config import FlowConfig
 from Halo_VLA.nn.backbones.dit import DiT
 from Halo_VLA.nn.blocks.act_flow_block import ACTFlowBlock
 from Halo_VLA.nn.heads import FlowActionDecoder

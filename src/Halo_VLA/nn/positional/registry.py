@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from hale_core.registry import NamedRegistry
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: name -> class; every class takes keyword arguments and ignores the ones it does not use.
 POSITIONAL_ENCODINGS = NamedRegistry("positional encoding")

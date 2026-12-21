@@ -10,7 +10,7 @@ import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from Halo_VLA.config import HaloVLMConfig
+from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
 from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 from Halo_VLA.nn.backbones.dit import DiT

@@ -6,8 +6,8 @@ import torch
 
 from Halo_VLA.action_tokens import ActionTokenVocab
 from Halo_VLA.action_tokens.action_token_vocab import FIRST_ACTION_TOKEN_ID
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.inference.action_token_decoder import ActionTokenDecoder
 
 

@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import torch
 
-from Halo_VLA.config.model_config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.exceptions import ModelInputError
+from Halo_VLA.core.config.model_config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.core.exceptions import ModelInputError
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
@@ -214,7 +214,7 @@ def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
 
 
 def test_pixel_unshuffle_projector_merges_square_grids_and_preserves_depth_planes() -> None:
-    from Halo_VLA.config.sections.vision.projector_config import ProjectorConfig
+    from Halo_VLA.core.config.sections.vision.projector_config import ProjectorConfig
     from Halo_VLA.nn.projectors import PixelUnshuffleProjector
 
     cfg = ProjectorConfig(choice="pixel_unshuffle")
@@ -331,7 +331,7 @@ def test_tier_configs_inherit_model_dataset_training_while_master_stays_standalo
     from pathlib import Path
     import yaml
     from hale_core.config.load import load_yaml_tree
-    from Halo_VLA.config.trace import _inheritance_chain
+    from Halo_VLA.cli.trace import _inheritance_chain
 
     for master_yaml in sorted(Path("configs/nimbus").glob("*.yaml")):
         raw = yaml.safe_load(master_yaml.read_text())

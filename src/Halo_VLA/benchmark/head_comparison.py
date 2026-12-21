@@ -12,8 +12,8 @@ from Halo_VLA.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.benchmark.episode_scorer import EpisodeScorer
 from Halo_VLA.benchmark.feature_extractor import FeatureExtractor
 from Halo_VLA.benchmark.latency_meter import LatencyMeter
-from Halo_VLA.config.sections.benchmark import DroidCompareConfig
-from Halo_VLA.exceptions import CheckpointNotFoundError
+from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
+from Halo_VLA.core.exceptions import CheckpointNotFoundError
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.vita.feature_vita_builder import FeatureVitaBuilder
 from Halo_VLA.models.vita.feature_vita_policy import FeatureVitaPolicy

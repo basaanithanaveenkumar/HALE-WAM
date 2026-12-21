@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.nn.vita.temporal_residual_block import TemporalResidualBlock
 from Halo_VLA.nn.vita.temporal_upsample_block import TemporalUpsampleBlock
 

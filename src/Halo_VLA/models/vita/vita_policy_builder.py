@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from Halo_VLA.config.sections.vita import VitaToyConfig
+from Halo_VLA.core.config.sections.vita import VitaToyConfig
 from Halo_VLA.dataloader.toy_dots import DotReachTask
 from Halo_VLA.models.vita.toy_text_encoder import ToyTextEncoder
 from Halo_VLA.models.vita.toy_vision_encoder import ToyVisionEncoder

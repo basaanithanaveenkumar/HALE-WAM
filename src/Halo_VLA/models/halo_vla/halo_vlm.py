@@ -2,8 +2,8 @@ import torch
 import torch.nn as nn
 from loguru import logger
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.models.halo_vla.visual_prediction_mixin import VisualPredictionMixin
 from Halo_VLA.models.language_decoder import PretrainedLanguageDecoder

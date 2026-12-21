@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from hale_core.config.load import load_registered_config
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.flow_actor import FlowActor
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk

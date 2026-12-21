@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 
 import torch
-from Halo_VLA.device import dist_backend, resolve_device
+from Halo_VLA.core.device import dist_backend, resolve_device
 import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel

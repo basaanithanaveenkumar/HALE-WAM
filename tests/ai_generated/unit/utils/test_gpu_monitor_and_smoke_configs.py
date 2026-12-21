@@ -11,10 +11,10 @@ from hale_core.config.load import load_registered_config
 from loguru import logger
 
 import Halo_VLA.rl.config.vlm_ppo_config  # noqa: F401
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.dataloader.hf_streaming.hf_streaming_config import HFStreamingConfig
 from Halo_VLA.dataloader.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
 
 
 def test_gpu_utilization_monitor_detects_gaps_logs_table_and_exports_json(tmp_path: Path) -> None:

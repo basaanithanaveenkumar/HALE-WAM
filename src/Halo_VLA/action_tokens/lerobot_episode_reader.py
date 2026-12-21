@@ -9,7 +9,7 @@ import numpy as np
 import pyarrow.parquet as pq
 from loguru import logger
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 
 
 class LeRobotEpisodeReader:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from loguru import logger
 
-from Halo_VLA.exceptions import ModelStateError
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert

@@ -281,7 +281,7 @@ def test_viz_gripper_init_offset_configs_for_midtrain_and_rl() -> None:
     from hale_core.config.load import load_registered_config
 
     import Halo_VLA.rl.config.vlm_ppo_config  # noqa: F401
-    from Halo_VLA.config.run_config import load_vla_config
+    from Halo_VLA.core.config.run_config import load_vla_config
 
     mid_cfg = load_vla_config("configs/nimbus_smoke/midtrain.yaml")
     assert tuple(mid_cfg.viz.gripper_init_offset) == (0.03, 0.0, 0.0)

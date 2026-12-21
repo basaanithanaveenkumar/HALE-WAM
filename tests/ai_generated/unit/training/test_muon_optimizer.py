@@ -8,9 +8,9 @@ from hale_core.registry import OPTIMIZERS
 from torch import nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
-from Halo_VLA.config.run_config import load_vla_config
-from Halo_VLA.config.sections.train import VLATrainConfig
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.config.run_config import load_vla_config
+from Halo_VLA.core.config.sections.train import VLATrainConfig
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.training.optimizers import (
     MuonWithAuxAdamW,
     OptimizerFactory,

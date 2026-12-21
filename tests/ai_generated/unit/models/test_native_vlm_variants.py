@@ -13,10 +13,10 @@ from hale_core.config import load_registered_config
 from pydantic import ValidationError
 from transformers import AutoConfig, AutoModelForImageTextToText
 
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.config.run_config import load_vla_config
+from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.dataloader.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.llm_registry import register_hale_wam_llms
 from Halo_VLA.models.omni import NativeVLMDecoder
@@ -106,7 +106,7 @@ def test_lfm_archive_branch_exists_and_lfm_choices_rejected() -> None:
     out = subprocess.check_output(["git", "branch", "--list", "archive/lfm-models"], cwd=ROOT, text=True)
     assert "archive/lfm-models" in out
 
-    from Halo_VLA.config.sections.model.llm_config import LLMConfig
+    from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
 
     for bad in ("lfm3-1.7b-base", "lfm3-omni-2b", "lfm2.5-350m"):
         with pytest.raises((HaloVLAConfigError, ValidationError), match="archive/lfm-models"):
@@ -387,13 +387,13 @@ def test_muon_aux_fused_foreach_plumbs_on_cpu() -> None:
 
 
 def test_camera_boundary_tokens_preserve_action_ids_and_format_prompts() -> None:
-    from Halo_VLA.config.tokens import (
+    from Halo_VLA.core.config.tokens import (
         get_all_custom_tokens,
         get_camera_special_tokens,
         get_universal_special_tokens,
         get_vocab_size,
     )
-    from Halo_VLA.prompts import get_prompt_template
+    from Halo_VLA.core.prompts import get_prompt_template
 
     assert get_vocab_size() == 49156
     universal = get_universal_special_tokens(action_token_bins=64)
@@ -432,14 +432,14 @@ def test_hale_trunk_resolves_derived_num_predict_frames() -> None:
 
 
 def test_llm_config_rejects_contradicting_lora_and_freeze_flags() -> None:
-    from Halo_VLA.config.sections.model.llm_config import LLMConfig
+    from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
 
     with pytest.raises((HaloVLAConfigError, ValidationError), match="contradicting"):
         LLMConfig.model_validate({"choice": "visionpsy2-490m", "use_lora": True, "freeze_llm": True})
 
 
 def test_model_overrides_summary_is_valid_yaml() -> None:
-    from Halo_VLA.config.overrides import format_model_overrides_summary
+    from Halo_VLA.core.config.overrides import format_model_overrides_summary
 
     rendered = format_model_overrides_summary(
         {"emb_dim": 512, "flow_hidden_dim": 576, "state_hidden_dims": (256, 512), "dino_loss_weight": 1.0}

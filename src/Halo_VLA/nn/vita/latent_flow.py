@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: ``velocity(latent [B, Z], timestep [B]) -> [B, Z]``
 Velocity = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]

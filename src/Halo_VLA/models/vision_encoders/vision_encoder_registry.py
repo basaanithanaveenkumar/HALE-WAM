@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 from hale_core.registry import NamedRegistry
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 from .hf_vision_encoder import HFVisionEncoder, tokens_to_spatial_grid
 from .timm_vision_encoder import TimmVisionEncoder

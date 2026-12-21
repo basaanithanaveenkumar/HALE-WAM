@@ -7,7 +7,7 @@ import argparse
 from loguru import logger
 from PIL import Image
 
-from Halo_VLA.device import get_device
+from Halo_VLA.core.device import get_device
 from Halo_VLA.inference.language_dreamer import LanguageDreamer
 
 

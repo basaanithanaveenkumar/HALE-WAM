@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from Halo_VLA.device import get_device
+from Halo_VLA.core.device import get_device
 from Halo_VLA.dual_system import PRESETS as DUAL_PRESETS
 from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
 
@@ -423,7 +423,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     known, _ = p.parse_known_args(argv)
     if known.config:
-        from Halo_VLA.config.run_config import (
+        from Halo_VLA.core.config.run_config import (
             load_vla_config,  # lazy: needs HaleBlocks (pydantic schemas)
         )
 

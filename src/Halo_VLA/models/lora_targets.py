@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import torch.nn as nn
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 
 #: Excluded output heads when discovering all linear layers (managed by ``lora_train_embeddings``).
 _EXCLUDED_LINEAR_LEAVES: frozenset[str] = frozenset({"lm_head", "embed_tokens", "wte", "shared"})

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.exceptions import HaloVLAConfigError, ModelInputError
+from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
 from Halo_VLA.models.vita.vita_policy import VitaPolicy
 
 

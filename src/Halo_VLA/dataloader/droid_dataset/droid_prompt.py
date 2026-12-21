@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.config.tokens import get_all_custom_tokens, get_token
-from Halo_VLA.prompts import get_prompt_template
+from Halo_VLA.core.config.tokens import get_all_custom_tokens, get_token
+from Halo_VLA.core.prompts import get_prompt_template
 
 
 class DroidPromptMixin:
@@ -89,7 +89,7 @@ class DroidPromptMixin:
     def _tokenise(
         self, user_body: str, assistant_body: str, *, system_prompt: str | None = None
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        from Halo_VLA.config import HaloVLMConfig
+        from Halo_VLA.core.config import HaloVLMConfig
         model_cfg = HaloVLMConfig()
         tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
         return tpl.encode_supervised(

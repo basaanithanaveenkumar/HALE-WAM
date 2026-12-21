@@ -9,7 +9,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).parents[1] / "unit" / "consistency"))
 from tiny_robot import build  # noqa: E402
 
-from Halo_VLA.config import HaloVLMConfig  # noqa: E402
+from Halo_VLA.core.config import HaloVLMConfig  # noqa: E402
 from Halo_VLA.models.consistency import DepthActionConsistency  # noqa: E402
 from Halo_VLA.models.halo_vla import HaloVLM  # noqa: E402
 from Halo_VLA.models.kinematics import CameraRig  # noqa: E402

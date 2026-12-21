@@ -9,7 +9,7 @@ import torch
 from loguru import logger
 from torch import nn
 
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.utils.checkpoint_loader import CheckpointLoader
 from Halo_VLA.utils.lora_checkpoint import LoRACheckpoint
 

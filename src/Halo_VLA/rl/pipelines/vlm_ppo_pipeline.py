@@ -11,8 +11,8 @@ import numpy as np
 import torch
 from loguru import logger
 
-from Halo_VLA.device import get_device
-from Halo_VLA.exceptions import HaloVLAConfigError
+from Halo_VLA.core.device import get_device
+from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
 from Halo_VLA.rl.bc.demo_collector import DemoCollector
@@ -338,7 +338,7 @@ class VlmPpoPipeline:
         """Free GPU memory held by the cached reward judge after RL training finishes."""
         import gc
 
-        from Halo_VLA.device import empty_cache
+        from Halo_VLA.core.device import empty_cache
 
         if "judge" in self.__dict__:
             self.__dict__.pop("judge", None)

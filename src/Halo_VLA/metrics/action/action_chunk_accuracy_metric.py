@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from torch import Tensor
 
-from ..base import RoboticsMetricBase
+from Halo_VLA.core.base_metric import RoboticsMetricBase
 
 
 class ActionChunkAccuracyMetric(RoboticsMetricBase):

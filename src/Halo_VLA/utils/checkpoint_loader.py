@@ -11,10 +11,10 @@ from typing import Any
 import torch
 from loguru import logger
 
-import Halo_VLA.config
-import Halo_VLA.config.model_config
-from Halo_VLA.exceptions import CheckpointNotFoundError
-from Halo_VLA.utils.legacy_state_names import rename_legacy_keys
+import Halo_VLA.core.config
+import Halo_VLA.core.config.model_config
+from Halo_VLA.core.exceptions import CheckpointNotFoundError
+from Halo_VLA.core.legacy_state_names import rename_legacy_keys
 
 
 class CheckpointLoader:
@@ -26,7 +26,12 @@ class CheckpointLoader:
     """
 
     #: old module name -> module that now provides it.
-    LEGACY_MODULES = {"config": Halo_VLA.config, "config.model_config": Halo_VLA.config.model_config}
+    LEGACY_MODULES = {
+        "config": Halo_VLA.core.config,
+        "config.model_config": Halo_VLA.core.config.model_config,
+        "Halo_VLA.config": Halo_VLA.core.config,
+        "Halo_VLA.config.model_config": Halo_VLA.core.config.model_config,
+    }
 
     @classmethod
     def load(cls, path: str | Path, map_location: Any = "cpu", weights_only: bool = True) -> dict[str, Any]:
@@ -43,8 +48,12 @@ class CheckpointLoader:
         """
         if not Path(path).is_file():
             raise CheckpointNotFoundError(f"Checkpoint not found: {path}")
-        config_class = Halo_VLA.config.model_config.HaloVLMConfig
-        allowed = [config_class, (config_class, "config.model_config.HaloVLMConfig")]
+        config_class = Halo_VLA.core.config.model_config.HaloVLMConfig
+        allowed = [
+            config_class,
+            (config_class, "config.model_config.HaloVLMConfig"),
+            (config_class, "Halo_VLA.config.model_config.HaloVLMConfig"),
+        ]
         with cls._legacy_modules(), torch.serialization.safe_globals(allowed):
             checkpoint = torch.load(path, map_location=map_location, weights_only=weights_only)
         cls._restore_old_defaults(checkpoint)

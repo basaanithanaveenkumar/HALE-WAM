@@ -5,7 +5,7 @@ from __future__ import annotations
 from transformers import AutoTokenizer
 
 from Halo_VLA.action_tokens.action_token_vocab import ActionTokenVocab
-from Halo_VLA.config.tokens import get_universal_special_tokens, register_universal_special_tokens
+from Halo_VLA.core.config.tokens import get_universal_special_tokens, register_universal_special_tokens
 
 
 def test_universal_tokens_contiguous_on_cosmo2() -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.exceptions import DatasetNotFoundError
+from Halo_VLA.core.exceptions import DatasetNotFoundError
 from Halo_VLA.training.train_arg_parser import parse_args
 from Halo_VLA.training.train_dataloaders import build_train_dataloader
 

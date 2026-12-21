@@ -9,8 +9,8 @@ import numpy as np
 import torch
 
 from Halo_VLA.benchmark.latency_stats import LatencyStats
-from Halo_VLA.device import synchronize
-from Halo_VLA.exceptions import EvaluationError
+from Halo_VLA.core.device import synchronize
+from Halo_VLA.core.exceptions import EvaluationError
 
 
 class LatencyMeter:
