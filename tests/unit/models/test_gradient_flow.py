@@ -98,29 +98,37 @@ def test_gradient_flow_reaches_all_input_layers() -> None:
     _assert_live_grad(model.vit_vision_encoder.patch_emb.proj.weight, "vit_vision_encoder.patch_emb")
 
     # 2. Verify world-model branch independently from DiT heads back to raw inputs.
-    # Take one warmup optimizer step so zero-initialized DiT output/adaLN gates open cleanly.
+    # DiT uses two-level AdaLN-Zero init: step 1 opens zero-init final_layer,
+    # step 2 opens zero-init block adaLN_modulation gates so blocks[0] gets live grad on step 3.
     warmup_opt = torch.optim.AdamW(model.parameters(), lr=1e-2)
     vp = model.meanflow_visual_predictor
     assert vp is not None
     future_frames = torch.randn(1, 2, 3, 32, 32)
     future_geometry = torch.randn(1, 2, 4, 32, 32)
     geometry_valid = torch.ones(1, 2, 1, 32, 32)
-    wm_out = vp.compute_loss(
-        future_frames,
-        vis_ctx,
-        present_frame=images[:, -1],
-        future_geometry=future_geometry,
-        geometry_valid=geometry_valid,
-        world_video_query_hiddens=queries,
-        action_hiddens=act_h,
-    )
-    wm_loss = wm_out["loss_rgb_total"] + wm_out.get("loss_geometry", 0.0)
-    assert torch.isfinite(wm_loss)
-    warmup_opt.zero_grad(set_to_none=True)
-    wm_loss.backward()
-    warmup_opt.step()
+    for _ in range(2):
+        _, act_h_w, vis_ctx_w, queries_w = model(
+            images=images,
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            states=states,
+        )
+        wm_out = vp.compute_loss(
+            future_frames,
+            vis_ctx_w,
+            present_frame=images[:, -1],
+            future_geometry=future_geometry,
+            geometry_valid=geometry_valid,
+            world_video_query_hiddens=queries_w,
+            action_hiddens=act_h_w,
+        )
+        wm_loss = wm_out["loss_rgb_total"] + wm_out.get("loss_geometry", 0.0)
+        assert torch.isfinite(wm_loss)
+        warmup_opt.zero_grad(set_to_none=True)
+        wm_loss.backward()
+        warmup_opt.step()
 
-    # Re-run forward + backward after step 1 and confirm gradients reach raw inputs and every stem.
+    # Re-run forward + backward after 2 warmup steps and confirm gradients reach raw inputs and every stem.
     _, act_h2, vis_ctx2, queries2 = model(
         images=images,
         input_ids=input_ids,
