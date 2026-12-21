@@ -252,6 +252,8 @@ notebooks are on `backup/notebooks`.
 
 ## Package Structure & Data Flow
 
+![HALE-WAM Refactored Package Architecture](assets/hale_wam_refactored_architecture.png)
+
 `src/Halo_VLA/` is organized into modular, registry-driven packages (mapped in [`docs/refactor_map.md`](docs/refactor_map.md)):
 
 ```text
