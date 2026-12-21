@@ -6,7 +6,7 @@ import torch
 import torch.nn as nn
 from torch.nn import functional
 
-from Halo_VLA.models.consistency.residual_penalty import residual_penalty
+from Halo_VLA.losses.regularizers.residual_penalty import residual_penalty
 
 
 class MovingCameraConsistency(nn.Module):

@@ -9,7 +9,7 @@ from Halo_VLA.benchmark.episode_features import EpisodeFeatures
 from Halo_VLA.core.config.sections.vita import VitaTrainConfig
 from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.models.vita.feature_vita_policy import FeatureVitaPolicy
-from Halo_VLA.models.vita.vita_loss import VitaLoss
+from Halo_VLA.losses.objectives.vita_loss import VitaLoss
 
 
 class VitaHeadTrainer:

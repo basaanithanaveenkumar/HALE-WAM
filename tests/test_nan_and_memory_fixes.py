@@ -12,7 +12,7 @@ from Halo_VLA.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
     build_sliding_context_windows,
 )
-from Halo_VLA.models.visual_prediction.losses import _ssim_loss
+from Halo_VLA.losses.composite.visual_prediction_loss import _ssim_loss
 from Halo_VLA.models.visual_prediction.mean_flow import MeanFlow
 from Halo_VLA.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets

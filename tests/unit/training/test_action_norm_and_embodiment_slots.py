@@ -12,7 +12,7 @@ from torch import nn
 from Halo_VLA.dataloader.action_state_normalizer import ActionStateNormalizer
 from Halo_VLA.dataloader.embodiment_slots import EmbodimentSlots
 from Halo_VLA.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-from Halo_VLA.models.visual_prediction.losses import F_func_temporal
+from Halo_VLA.losses.composite.visual_prediction_loss import F_func_temporal
 
 
 def test_embodiment_slots_are_disjoint_and_legacy_safe() -> None:

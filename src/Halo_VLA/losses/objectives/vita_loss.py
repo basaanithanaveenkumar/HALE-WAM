@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import torch
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.models.vita.vita_policy import VitaPolicy
+
+if TYPE_CHECKING:
+    from Halo_VLA.models.vita.vita_policy import VitaPolicy
 
 
 class VitaLoss:

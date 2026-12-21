@@ -8,7 +8,7 @@ import torch
 
 from Halo_VLA.data_gen.geometry_encoding import decode_depth
 from Halo_VLA.models.visual_prediction.frame_target_assembler import assemble_world_targets
-from Halo_VLA.models.visual_prediction.temporal_gradient_loss import TemporalGradientMatchingLoss
+from Halo_VLA.losses.objectives.temporal_gradient_loss import TemporalGradientMatchingLoss
 from Halo_VLA.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.nn.backbones.dit import DiT
 

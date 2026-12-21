@@ -14,7 +14,7 @@ from Halo_VLA.benchmark.feature_extractor import FeatureExtractor
 from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
 from Halo_VLA.models.halo_vla import HaloVLM
 from Halo_VLA.models.vita.feature_vita_builder import FeatureVitaBuilder
-from Halo_VLA.models.vita.vita_loss import VitaLoss
+from Halo_VLA.losses.objectives.vita_loss import VitaLoss
 from Halo_VLA.training.flow_head_trainer import FlowHeadTrainer
 from Halo_VLA.training.vita_head_trainer import VitaHeadTrainer
 
