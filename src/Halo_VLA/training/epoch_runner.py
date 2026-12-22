@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import random
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -38,6 +39,20 @@ class EpochRunnerConfig:
     dino_cache: Any = None
     da3_cache: Any = None
     gpu_monitor: Any = None
+    temporal_curriculum: Any = None
+    total_epochs: int = 1
+
+
+_FUTURE_CURRICULUM_KEYS = (
+    "future_frames",
+    "future_geometry",
+    "future_valid",
+    "future_dino_targets",
+    "future_depth_residual",
+    "future_optical_flow",
+    "future_ego_motion",
+    "future_all_camera_ego_motion",
+)
 
 
 class EpochRunner:
@@ -46,6 +61,30 @@ class EpochRunner:
     def __init__(self, config: EpochRunnerConfig, records: TrainingLogger) -> None:
         self._config = config
         self._records = records
+        self._curriculum_rng = random.Random(getattr(config.args, "seed", None) or 0)
+        self._last_curriculum_phase: str | None = None
+
+    def _apply_temporal_curriculum(self, batch: dict, epoch: int, batch_index: int, total_batches: int) -> dict:
+        """Slice cached future tensors according to the active TemporalCurriculum phase."""
+        curriculum = self._config.temporal_curriculum
+        if curriculum is None or "future_frames" not in batch:
+            return batch
+        progress = ((epoch - 1) + (batch_index - 1) / max(1, total_batches)) / max(1, self._config.total_epochs)
+        phase = curriculum.phase_name_for_progress(progress)
+        if phase != self._last_curriculum_phase:
+            logger.info("TemporalCurriculum phase -> {} (epoch={}, step={}/{}, progress={:.3f})", phase, epoch, batch_index, total_batches, progress)
+            self._last_curriculum_phase = phase
+        full_frames = int(batch["future_frames"].size(1))
+        indices = curriculum.select_future_indices(progress, full_frames, rng=self._curriculum_rng)
+        if indices == list(range(full_frames)):
+            return batch
+        idx_tensor = torch.tensor(indices, device=batch["future_frames"].device, dtype=torch.long)
+        sliced = dict(batch)
+        for key in _FUTURE_CURRICULUM_KEYS:
+            value = sliced.get(key)
+            if torch.is_tensor(value) and value.dim() >= 2 and value.size(1) == full_frames:
+                sliced[key] = value.index_select(1, idx_tensor)
+        return sliced
 
     def run_epoch(
         self,
@@ -95,6 +134,7 @@ class EpochRunner:
             batch_index += 1
             with _phase("h2d_transfer"):
                 batch = self._move_batch_to_device(raw_batch)
+                batch = self._apply_temporal_curriculum(batch, epoch, batch_index, total_batches)
             last_batch = batch
             if batch_index == 1 and epoch == 1:
                 self._records.first_sample(batch, tokenizer)

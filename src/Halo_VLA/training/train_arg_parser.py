@@ -52,6 +52,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "(<= 0 disables multi-state history horizon).")
     p.add_argument("--stride_horizon_seconds", type=float, default=1.0,
                    help="Sliding-window stride in seconds between consecutive sample anchors across each episode.")
+    p.set_defaults(temporal_curriculum=None)
     p.add_argument("--prompt_template", default="auto",
                    help="Conversation prompt template (LLaMA-Factory style: auto, chatml, qwen, "
                         "llama3, gemma, mistral, alpaca, vicuna, plain).")

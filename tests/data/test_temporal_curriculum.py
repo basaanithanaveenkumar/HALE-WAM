@@ -70,3 +70,27 @@ def test_invalid_temporal_curriculum_config_raises() -> None:
         TemporalCurriculumConfig(warmup_fraction=0.7, cooldown_fraction=0.3)
     with pytest.raises(ValidationError):
         TemporalCurriculumConfig(phase1_dt_choices=[0.0, 0.5])
+
+
+def test_progress_based_schedule_and_select_future_indices() -> None:
+    """1-epoch step progress transitions across all 3 phases and selects valid frame indices."""
+    cfg = TemporalCurriculumConfig(
+        enabled=True,
+        short_horizon_frames=2,
+        warmup_fraction=0.3,
+        cooldown_fraction=0.1,
+        phase1_dt_choices=[0.5],
+        phase2_dt_choices=[0.5, 1.0],
+        eval_dt_seconds=0.5,
+    )
+    cur = TemporalCurriculum(cfg)
+    assert cur.phase_name_for_progress(0.0) == "warmup_short"
+    assert cur.select_future_indices(0.1, full_frames=6, rng=random.Random(0)) == [0, 1]
+
+    assert cur.phase_name_for_progress(0.5) == "full_variable_dt"
+    idx_p2 = cur.select_future_indices(0.5, full_frames=6, rng=random.Random(1))
+    assert idx_p2 and all(0 <= i < 6 for i in idx_p2)
+    assert idx_p2 == sorted(set(idx_p2))
+
+    assert cur.phase_name_for_progress(0.95) == "cooldown_eval_dt"
+    assert cur.select_future_indices(0.95, full_frames=6, rng=random.Random(0)) == [0, 1, 2, 3, 4, 5]

@@ -503,7 +503,7 @@ class RGBFramePredictor(nn.Module):
             dino_grid,
         )
         # Reconstruct single-step clean DINOv2 latent estimate and decode to pixels/depth.
-        est_dino = flow_out["z_r"] + (1.0 - flow_out["r"].view(-1, 1, 1, 1)) * flow_out["predicted_velocity"]  # (B*F, dino_dim, S, S)
+        est_dino = flow_out["z_r"] + (1.0 - flow_out["r"].view(-1, 1, 1, 1)) * flow_out["prediction"]  # (B*F, dino_dim, S, S)
         assert self.dino_pixel_decoder is not None
         pred_pixels = self.dino_pixel_decoder(
             est_dino, height=height, width=width, present_frame=highway_flat
@@ -694,7 +694,11 @@ class RGBFramePredictor(nn.Module):
         device = targets.device
 
         highway_flat = None
-        if present_frame is not None and self.dit_rgb.spatial_highway_embed is not None:
+        if present_frame is not None and (
+            self.dit_rgb.spatial_highway_embed is not None
+            or self.dino_pixel_decoder is not None
+            or self.motion_loss is not None
+        ):
             hw = present_frame[:, None].expand(-1, frame_count, -1, -1, -1)
             highway_flat = hw.reshape(batch_size * frame_count, hw.size(2), hw.size(3), hw.size(4))
 
@@ -853,6 +857,23 @@ class RGBFramePredictor(nn.Module):
         metrics["loss_rgb_edge"] = edge_loss
         metrics["loss_rgb_ssim"] = ssim_loss
 
+        motion_rgb_loss = torch.tensor(0.0, device=device)
+        if (
+            self.motion_loss is not None
+            and self.targets.has_rgb
+            and clean_snr is not None
+            and highway_flat is not None
+        ):
+            motion_rgb_loss = (
+                self.motion_loss(
+                    clean_snr[:, : self.rgb_channels].float(),
+                    targets_flat[snr_mask][:, : self.rgb_channels].float(),
+                    highway_flat[snr_mask][:, : self.rgb_channels].float(),
+                )
+                * snr_scale
+            )
+            metrics["loss_rgb_motion"] = motion_rgb_loss
+
         aux_metrics, geometry_total, flow_total = self._compute_auxiliary_losses(
             clean_snr,
             targets_flat,
@@ -958,6 +979,7 @@ class RGBFramePredictor(nn.Module):
             + self.dino_loss_weight * repa_loss
             + RGB_EDGE_LOSS_WEIGHT * edge_loss
             + ssim_weight * ssim_loss
+            + motion_rgb_loss
             + temporal_weight * temporal_loss
             + self.geometry_loss_weight * geometry_total
             + self.depth_residual_loss_weight * depth_res_loss
@@ -966,6 +988,11 @@ class RGBFramePredictor(nn.Module):
             + self.ego_motion_loss_weight * ego_total
         )
         return metrics
+
+    def _dino_latent_grid_side(self, height: int, width: int) -> tuple[int, int]:
+        """Return the ``(rows, cols)`` DINOv2 latent grid shape for a pixel resolution."""
+        patch = max(1, int(getattr(self.config, "dit_patch_size", 8)))
+        return max(1, height // patch), max(1, width // patch)
 
     @torch.no_grad()
     def predict_future_frames(
@@ -988,7 +1015,11 @@ class RGBFramePredictor(nn.Module):
         batch_size = text_emb.size(0)
         out_channels = self.rgb_channels + self.geometry_channels
         highway_flat = None
-        if present_frame is not None and self.dit_rgb.spatial_highway_embed is not None:
+        if present_frame is not None and (
+            self.dit_rgb.spatial_highway_embed is not None
+            or self.dino_pixel_decoder is not None
+            or self.motion_loss is not None
+        ):
             hw = present_frame[:, None].expand(-1, frame_count, -1, -1, -1)
             highway_flat = hw.reshape(batch_size * frame_count, hw.size(2), hw.size(3), hw.size(4))
 
@@ -1018,7 +1049,27 @@ class RGBFramePredictor(nn.Module):
                 x_prior=x_prior,
                 prior_std=self.prior_std,
             )
-            if self.uses_joint_dino_flow:
+            if self.uses_dino_latent_dit:
+                rows, cols = self._dino_latent_grid_side(height, width)
+                dino_noise = torch.randn(
+                    batch_size * frame_count, self.targets.dino_dim, rows, cols, device=text_emb.device
+                )
+                dino_latents = self.mean_flow.sample(
+                    self.velocity_fn(
+                        cond,
+                        cond_null,
+                        guidance_scale,
+                        context_tokens=context_tokens,
+                        num_frames=frame_count,
+                    ),
+                    dino_noise,
+                    step_count,
+                )
+                assert self.dino_pixel_decoder is not None
+                frames = self.dino_pixel_decoder(
+                    dino_latents, height=height, width=width, present_frame=highway_flat
+                )
+            elif self.uses_joint_dino_flow:
                 p_count = (height // self.dit_rgb.patch_size) * (width // self.dit_rgb.patch_size)
                 dino_noise = torch.randn(
                     batch_size * frame_count, p_count, self.targets.dino_dim, device=text_emb.device
@@ -1056,7 +1107,11 @@ class RGBFramePredictor(nn.Module):
         generated: list[torch.Tensor] = []
         highway_step = (
             present_frame
-            if present_frame is not None and self.dit_rgb.spatial_highway_embed is not None
+            if present_frame is not None
+            and (
+                self.dit_rgb.spatial_highway_embed is not None
+                or self.dino_pixel_decoder is not None
+            )
             else None
         )
         for step_idx in range(frame_count):
@@ -1091,7 +1146,27 @@ class RGBFramePredictor(nn.Module):
                 x_prior=x_prior,
                 prior_std=self.prior_std,
             )
-            if self.uses_joint_dino_flow:
+            if self.uses_dino_latent_dit:
+                rows, cols = self._dino_latent_grid_side(height, width)
+                dino_noise = torch.randn(
+                    batch_size, self.targets.dino_dim, rows, cols, device=text_emb.device
+                )
+                dino_latents = self.mean_flow.sample(
+                    self.velocity_fn(
+                        cond,
+                        cond_null,
+                        guidance_scale,
+                        context_tokens=context_tokens,
+                        num_frames=1,
+                    ),
+                    dino_noise,
+                    step_count,
+                )
+                assert self.dino_pixel_decoder is not None
+                pred = self.dino_pixel_decoder(
+                    dino_latents, height=height, width=width, present_frame=highway_step
+                )
+            elif self.uses_joint_dino_flow:
                 p_count = (height // self.dit_rgb.patch_size) * (width // self.dit_rgb.patch_size)
                 dino_noise = torch.randn(batch_size, p_count, self.targets.dino_dim, device=text_emb.device)
                 pred, _ = self.mean_flow.sample_pair(

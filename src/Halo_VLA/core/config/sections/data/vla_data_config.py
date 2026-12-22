@@ -96,3 +96,9 @@ class VLADataConfig(VLASection):
                     f"unknown data.template {self.template!r}; choose 'auto' or one of {sorted(PROMPT_TEMPLATES.module_dict)}"
                 )
         return self
+
+    def train_arguments(self) -> dict[str, object]:
+        out = super().train_arguments()
+        if self.temporal_curriculum.enabled:
+            out["temporal_curriculum"] = self.temporal_curriculum
+        return out

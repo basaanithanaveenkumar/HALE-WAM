@@ -320,21 +320,23 @@ class GroupedQueryAttention(nn.Module):
 - If section 9 is enabled, its recipes and logging tests pass.
 - Tests from section 10 pass and section 11 has no open blocker or major finding.
 Show the command output as proof, and list anything unfinished or untested.
-
 # 9. Config-driven nodes
 Start only after sections 1–8 pass. Prototype one model, show that it matches, then ask
 before migrating the rest. Until then, existing standalone self-contained `StrictModel` YAML
 configs and current output folders (`outputs/experiments/<tier>_<stage>/`) remain active,
 while section 9.7 logging applies from section 1 onwards.
-A node is one unit in the config. A node may contain other nodes.
+
+A node is one unit in the config. Block and model nodes may contain other nodes. Every node that passes data declares its inputs and
+outputs, and nothing crosses a node boundary undeclared.
 Names in the examples below are illustrative; use what fits the repo.
+Where section 9 touches compatibility, section 8 wins.
 
 ## 9.1 Config layout
 ```text
 configs/
   layers/          layer settings
   blocks/          nodes made of layers and blocks
-  models/          nodes made of blocks and layers
+  models/          nodes made of blocks (and sub-models)
   losses/          loss nodes, inputs and weights
   metrics/         metric nodes and inputs
   data/            datasets, generation, loaders
@@ -346,33 +348,103 @@ configs/
   recipes/         one file per run: the only place where everything is combined
 ```
 
-## 9.2 Registries
-LAYERS, BLOCKS, MODELS, LOSSES, METRICS, DATASETS, LOADERS, PROCESSORS,
+## 9.2 Registries and node contracts
+Registries: LAYERS, BLOCKS, MODELS, LOSSES, METRICS, DATASETS, LOADERS, PROCESSORS,
 GENERATORS, VISUALIZERS, OPTIMIZERS, SCHEDULES.
-Components that pass data declare named inputs and outputs.
 A `type` is either a registered class or a node defined in config.
 
+### Hierarchy
+| Node | Built from | Must not contain |
+| --- | --- | --- |
+| layer | nothing (a leaf: one registered class) | any node |
+| block | layers, blocks | models |
+| model | blocks, models | layers (see exception) |
+
+- Data moves up one level at a time: layers build blocks, blocks build models.
+- A registered block class follows the same rule in code and declares the same contract
+  as a block defined in YAML.
+- Exception: if wrapping an existing bare layer in a block would change checkpoint keys,
+  the model lists that node under `direct_layers: [<node_name>]`. Any other layer inside
+  a model raises `HierarchyError`.
+- Losses and metrics sit outside this hierarchy. They read model outputs and batch fields.
+
+### Ports
+Each input and output is a port:
+
+| Field | Meaning |
+| --- | --- |
+| name | input names match the `forward` parameter names |
+| shape | symbols or integers, e.g. `[B, T, D]`; `[]` is a scalar; `...` is leading dims |
+| dtype | `floating`, `int64` or `bool` (`floating` accepts fp32, bf16 and lower precision) |
+| optional | default `false`; only an optional port may be absent or `None` |
+
+- Layer, loss and metric contracts are declared on the class (`input_ports`,
+  `output_ports`). Block and model contracts defined in YAML are declared in the YAML.
+- Datasets and loaders declare the batch fields they produce, using the same port fields.
+- A symbol means one size everywhere inside a node. Across a connection, the producer's
+  and consumer's symbols must resolve to the same size.
+- Symbols that come from settings are bound to them (`D` = `model_dim`).
+- No implicit broadcasting, reshaping or casting between nodes. Add a layer that does it.
+- A node with a variable number of inputs (e.g. `weighted_sum`) declares one variadic
+  port; the config names each input.
+- Return values are mapped to output ports without changing what callers receive: a
+  tensor is the single port, a dict matches by key, a tuple follows declared port order.
+  A missing or undeclared key or item is an error.
+- Optimizers and schedules pass no data, so they have validated settings and no ports.
+
+### References
+- Inside a block or model, an input refers to `<parent_input>` or `<sibling>.<port>`.
+- A node cannot reach into another node's children.
+- `model.<port>` and `batch.<field>` are used only by losses and metrics.
+- Every declared parent input must be used, and every declared parent output connected.
+
 ## 9.3 Model node (passes tensors)
+A layer declares its contract on the class:
+```python
+@LAYERS.register("add")
+class Add(nn.Module):
+    """Element-wise sum of two tensors of identical shape."""
+
+    input_ports = (PortSpec("left", ("B", "T", "D"), "floating"),
+                   PortSpec("right", ("B", "T", "D"), "floating"))
+    output_ports = (PortSpec("output", ("B", "T", "D"), "floating"),)
+```
+Blocks, models, losses and metrics are wired in config:
 ```yaml
 blocks:
-  encoder_block:
-    inputs: [tokens]
+  patch_embedding:
+    inputs:
+      patches: {shape: [B, T, P], dtype: floating}
     nodes:
-      norm: {type: layer_norm, inputs: {tokens: tokens}}
+      embed: {type: linear_embedding, patch_dim: 48, model_dim: 64,
+              inputs: {patches: patches}}
+    outputs:
+      tokens: {from: embed.output, shape: [B, T, D], dtype: floating}
+
+  encoder_block:
+    inputs:
+      tokens: {shape: [B, T, D], dtype: floating}
+    nodes:
+      norm: {type: layer_norm, model_dim: 64, inputs: {tokens: tokens}}
       attention: {type: grouped_query_attention, model_dim: 64, num_heads: 4,
                   num_kv_heads: 2, inputs: {tokens: norm.output}}
       residual: {type: add, inputs: {left: tokens, right: attention.output}}
-    outputs: {tokens: residual.output}
+    outputs:
+      tokens: {from: residual.output, shape: [B, T, D], dtype: floating}
 
 models:
   classifier:
-    inputs: [patches]
+    inputs:
+      patches: {shape: [B, T, P], dtype: floating}
     nodes:
-      embed: {type: linear_embedding, inputs: {patches: patches}}
+      embed: {type: patch_embedding, inputs: {patches: patches}}
       encoder: {type: encoder_block, repeat: 12, share_weights: false,
-                inputs: {tokens: embed.output}}
-      head: {type: classifier_head, inputs: {tokens: encoder.tokens}}
-    outputs: {logits: head.output, encoder_tokens: encoder.tokens}
+                inputs: {tokens: embed.tokens}}
+      head: {type: classifier_head, model_dim: 64, num_classes: 10,
+             inputs: {tokens: encoder.tokens}}
+    outputs:
+      logits: {from: head.output, shape: [B, C], dtype: floating}
+      encoder_tokens: {from: encoder.tokens, shape: [B, T, D], dtype: floating}
 
 losses:
   classification: {type: cross_entropy,
@@ -388,9 +460,11 @@ metrics:
   accuracy: {type: accuracy, inputs: {logits: model.logits, labels: batch.labels}}
 ```
 - `model` means the model being trained or evaluated.
-- `repeat` chains copies, feeding each output to the input with the same name.
+- `repeat` chains copies, feeding each output to the input with the same name. Those
+  ports must match in name, shape and dtype. Other inputs go to every copy.
 - Copies have separate weights unless `share_weights: true`.
-- Losses may feed into one another (for example into `total`). When using `total`, apply each weight only once there, so omit `weight` on the individual losses.
+- Losses may feed into one another (for example into `total`). When using `total`, apply
+  each weight only once there, so omit `weight` on the individual losses.
 
 ## 9.4 Pipeline node (passes files)
 ```yaml
@@ -410,6 +484,15 @@ pipeline:
 - A disabled stage is skipped. Later stages use its existing files where needed, and fail
   with a clear message if they are missing.
 - Data loading happens inside the training and evaluation stages.
+- Each stage declares its file inputs and outputs, and checks them at start and end:
+
+| Stage | Inputs | Outputs |
+| --- | --- | --- |
+| generate | generator settings, seed | dataset, manifest |
+| preprocess | datasets | caches, manifest |
+| pretrain, midtrain, posttrain | dataset or cache manifests, `init_from` checkpoint if set | checkpoint, resolved recipe |
+| evaluate | checkpoint, evaluation data | metrics file |
+| visualize | checkpoint, visualization data | images, videos |
 
 ## 9.5 Recipes (the single place of combination)
 A recipe names what to use. Definitions stay in their own folders.
@@ -471,65 +554,57 @@ overrides:
   schedule, step and random state.
 - Save the fully resolved recipe next to each checkpoint.
 
-## 9.6 Rules
-- Validate every config against a schema. Unknown or misspelled keys fail at load time.
-- Validate before running: unknown types, missing inputs, cycles and shape mismatches.
-- YAML describes wiring only. Loops, sampling and conditionals stay in Python.
-  `repeat` is the one shorthand for stacking.
-- Errors name the node path, e.g. `classifier.encoder.0.attention`.
-- Node names and repeat indices become checkpoint keys. Provide a key-mapping script
-  for old checkpoints.
+## 9.6 Validation, errors and compatibility
+
+### When checks run
+1. **Load** (before any data or weights): schema, unknown or misspelled keys, duplicate
+   YAML keys, unknown types, hierarchy, missing or extra inputs, bad references, cycles,
+   and shape and dtype mismatches that can be resolved from config.
+2. **Build:** each class's ports and settings agree with how it is wired.
+3. **Run:** every call checks actual inputs and outputs of every node against its ports.
+
+All stages in a recipe pass load and build checks, including data → model → loss and
+metric connections, before the first stage runs.
+
+### Errors
+All inherit from `NodeError`, one class per file in `core/errors/`. Never warn and continue.
+
+| Exception | Raised when |
+| --- | --- |
+| `ConfigSchemaError` | a key is unknown, misspelled, duplicated or has a bad value |
+| `UnknownTypeError` | `type` is neither registered nor defined in config |
+| `DuplicateNameError` | a name is registered or defined twice |
+| `HierarchyError` | a node contains a level it must not |
+| `MissingInputError` | a required input is not connected or is absent at run time |
+| `UnexpectedInputError` | an input is not declared by the node |
+| `UnknownReferenceError` | a reference names a node or port that does not exist |
+| `CycleError` | nodes depend on each other in a loop |
+| `ShapeMismatchError` | rank or size differs from the port or the connected node |
+| `DTypeMismatchError` | dtype family differs from the port |
+| `OutputContractError` | returned keys or items differ from the declared outputs |
+
+Each message states the node path, port, expected value, received value and source node:
+```text
+ShapeMismatchError: classifier.encoder.0.residual, input 'right': expected [B, T, D=64]
+from attention.output, got [8, 196, 32]
+```
+Raise and do not log at the raise site; the entry point logs each exception once (9.7).
+
+### Rules that protect the other sections
+- Run-time checks read shape and dtype only, never tensor values, so they add no device
+  sync and do not change outputs, gradients or random state (section 8).
+- Attach checks with forward hooks, not wrapper modules, so checkpoint keys do not change.
+- Contracts do not change `forward` signatures or return types (section 6).
+- Name nodes after the existing submodule attributes and build them in the existing order.
+  Node names and repeat indices become checkpoint keys, and order affects seeded
+  initialization. If a key must change, ask first and provide a key-mapping script.
+- YAML describes wiring and contracts only. Loops, sampling and conditionals stay in
+  Python. `repeat` is the one shorthand for stacking.
 - Outputs must match the current code for a fixed seed and the same weights.
 
-## 9.7 Logging (loguru and TensorBoard)
-Applies from section 1 onwards. Until recipes exist, keep the current output folders
-(including tb/), and load configs/logging/ defaults without changing existing config formats.
-Recipe paths below apply once section 9 is enabled.
-Use loguru for messages and TensorBoard for numbers and media. This replaces any earlier
-instruction to use the standard `logging` module.
-
-Config: add `configs/logging/` (levels, intervals, rotation). A recipe selects one with
-`logging: <logging_config>`.
-
-Setup
-- Configure logging once, in the entry point, through `logging_utils/`. Other code only
-  imports `logger` and never adds handlers or creates TensorBoard writers.
-- Route standard `logging` records from third-party libraries into loguru.
-- Write to the console and to `<output_root>/<recipe_name>/<stage>/train.log`.
-  If checkpoints are saved elsewhere, save `train.log` in the checkpoint folder.
-- Use `enqueue=True` and file rotation. Keep rotated files.
-- Set `diagnose=False`, so tracebacks don't dump variable values. Never log secrets.
-
-Messages
-- DEBUG: detail for debugging. INFO: progress and decisions. WARNING: recoverable
-  problems. ERROR: failed operations. CRITICAL: the run cannot continue.
-- At start, log the recipe path, resolved config, git commit, uncommitted changes,
-  seed, library versions, device, parameter counts and dataset sizes.
-- At each stage, log start, end, duration, checkpoint paths and loaded or unmatched weights.
-- Include run, stage, step and rank in each training record.
-- Log each exception once, with its traceback, at the entry point, then exit non-zero.
-- No print. No per-step messages outside the configured interval.
-
-TensorBoard
-- Write to `<output_root>/<recipe_name>/<stage>/tensorboard/`.
-- Use stable tags: `train/loss/<name>`, `eval/metric/<name>`, `optim/learning_rate`,
-  `optim/grad_norm`, `performance/samples_per_second`, `system/gpu_memory`.
-- Log every loss term and the total. Log metrics, images and histograms at their own
-  configured intervals.
-- Save the resolved recipe as text and final hyperparameters with their metrics.
-- On resume, continue the step count and use `purge_step` to hide stale points.
-- Flush and close writers on success, failure and interruption.
-
-Distributed and safety
-- Only rank 0 writes TensorBoard and `train.log`. Other ranks write warnings and errors
-  to `train_rank<N>.log`.
-- Aggregate metrics across ranks before logging them.
-- Report NaN or infinite losses with the step and loss name. Keep the existing handling.
-- Logging must not change random state, gradients or results.
-
-Tests
-- Check that a short run creates the log and event files with the expected tags.
-- Check resume, failure handling and rank behaviour.
+### Tests (written as section 10 sets out)
+- One invalid config or call for each exception in the table, checking type and node path.
+- Contract checks leave outputs, gradients and `state_dict` keys unchanged.
 
 # 10. Testing by an independent agent
 Sections 10 and 11 apply to non-trivial changes, as defined under Spec-Driven Development.
