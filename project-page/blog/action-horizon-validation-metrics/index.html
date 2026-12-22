@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zero-Leakage Held-Out Action Horizon Metrics (0–1s, 0–2s, 0–3s) · HALE-WAM</title>
+  <meta name="description" content="Measuring next-action prediction error (L1 MAE and RMSE) across 0-1s, 0-2s, and 0-3s horizons on strictly episode-disjoint held-out validation episodes during pretraining.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Metrics &amp; Evaluation · Zero Data Leakage</p>
+    <h1>Measuring <em>Next-Action Error</em> Across 0–1s, 0–2s, and 0–3s Without Leakage</h1>
+    <p class="dek">How we split streaming pretraining datasets by episode ID (never by sliding window) and log masked L1 Mean Absolute Error (MAE) and Root Mean Squared Error (RMSE) to TensorBoard during training.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Action horizon metrics</span><span>4 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#leakage">Preventing data leakage</a></li>
+        <li><a href="#horizons">Cumulative horizons</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>A single training flow-matching loss tells you whether optimization is decreasing, but not how accurately the robot policy actually predicts future actions on <b>unseen episodes</b> — or whether error grows sharply past the first second.</p>
+      <p>Splitting streaming video datasets by random frame or sliding window leaks near-identical frames between train and validation, making validation curves look artificially optimistic.</p>
+
+      <h2 id="what">What</h2>
+      <p>We added <code>ActionHorizonErrorMetric</code> (registered in <code>METRICS</code> as <code>"action_horizon_error"</code>) and deterministic <code>EpisodeSplit</code> hashing, wired into <code>VLAEvaluator</code>, <code>EpochRunner</code>, <code>TrainingLogger</code>, and <code>LeanTrainer</code>. All 30 independent unit tests pass and <code>ruff check</code> is clean.</p>
+
+      <h2 id="leakage">Preventing data leakage</h2>
+      <ul>
+        <li><code>EpisodeSplit</code> hashes <code>f"{seed}:{episode_id}"</code> with SHA-256 and routes each entire episode (<code>ego:{ep_idx}</code>, <code>airbot:{ep_idx}</code>) into either <code>train</code> or <code>val</code> before any sliding window is decoded.</li>
+        <li>Mid-epoch validation runs in <code>model.eval()</code> + <code>torch.no_grad()</code> + <code>torch.random.fork_rng()</code> so evaluating on held-out episodes never mutates training RNG state.</li>
+      </ul>
+
+      <h2 id="horizons">Cumulative horizons in TensorBoard &amp; <code>train.log</code></h2>
+      <p>With both <code>action_mask</code> (padded timesteps) and <code>action_dim_mask</code> (padded embodiment dimensions, e.g. 20 active dims out of 70) applied, the evaluator logs the primary pretraining evaluation metric:</p>
+      <ul>
+        <li><code>val/next_action_prediction_error_l1_0_1s</code>, <code>val/next_action_prediction_error_rmse_0_1s</code> (also mirrored to <code>eval/metric/...</code>)</li>
+        <li><code>val/next_action_prediction_error_l1_0_2s</code>, <code>val/next_action_prediction_error_rmse_0_2s</code></li>
+        <li><code>val/next_action_prediction_error_l1_0_3s</code>, <code>val/next_action_prediction_error_rmse_0_3s</code></li>
+      </ul>
+      <p>During pretraining, <code>val/next_action_prediction_error_l1_0_3s</code> is also used as the held-out metric for best-checkpoint selection. Set <code>eval.val_fraction: 0.05</code> and <code>eval.every_n_steps: 250</code> (with <code>eval.max_batches: 32</code>) in any YAML config to enable periodic held-out logging during pretraining.</p>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li>Enabling <code>eval.val_fraction &gt; 0</code> and <code>eval.every_n_steps &gt; 0</code> adds a short periodic Euler ODE sampling pass during training; keep <code>eval.max_batches</code> small (e.g. <code>16–32</code>) on a single RTX 3060.</li>
+        <li>The currently running <code>nimbus_eff_full</code> sweep was launched before this change with <code>val_fraction: 0.0</code> and will stay untouched.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

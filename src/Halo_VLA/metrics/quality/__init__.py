@@ -2,6 +2,7 @@
 
 from Halo_VLA.core.registry import METRICS
 from Halo_VLA.metrics.quality.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
+from Halo_VLA.metrics.quality.action_horizon_error_metric import ActionHorizonErrorMetric
 from Halo_VLA.metrics.quality.action_l1_metric import ActionL1Metric
 from Halo_VLA.metrics.quality.action_mse_metric import ActionMSEMetric
 from Halo_VLA.metrics.quality.boundary_f1 import BoundaryF1
@@ -10,6 +11,8 @@ from Halo_VLA.metrics.quality.trajectory_smoothness_metric import TrajectorySmoo
 
 for _name, _cls in (
     ("action_l1", ActionL1Metric),
+    ("action_horizon_error", ActionHorizonErrorMetric),
+    ("next_action_prediction_error", ActionHorizonErrorMetric),
     ("action_mse", ActionMSEMetric),
     ("action_chunk_accuracy", ActionChunkAccuracyMetric),
     ("trajectory_smoothness", TrajectorySmoothnessMetric),
@@ -21,6 +24,7 @@ for _name, _cls in (
 
 __all__ = [
     "ActionChunkAccuracyMetric",
+    "ActionHorizonErrorMetric",
     "ActionL1Metric",
     "ActionMSEMetric",
     "BoundaryF1",

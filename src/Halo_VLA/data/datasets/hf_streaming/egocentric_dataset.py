@@ -922,6 +922,9 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             if video_prefix is None:
                 continue
             ep_idx = int(ep["episode_index"])
+            ep_split = getattr(self, "episode_split", None)
+            if ep_split is not None and not ep_split.includes(f"ego:{ep_idx}"):
+                continue
             data_chunk = int(ep.get("data/chunk_index", 0))
             data_file = int(ep.get("data/file_index", 0))
             data_rel = f"data/chunk-{data_chunk:03d}/file-{data_file:03d}.parquet"
@@ -1070,6 +1073,9 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
             if video_prefix is None:
                 continue
             ep_idx = int(ep["episode_index"])
+            ep_split = getattr(self, "episode_split", None)
+            if ep_split is not None and not ep_split.includes(f"ego:{ep_idx}"):
+                continue
             data_chunk = int(ep.get("data/chunk_index", 0))
             data_file = int(ep.get("data/file_index", 0))
             data_rel = f"data/chunk-{data_chunk:03d}/file-{data_file:03d}.parquet"

@@ -54,13 +54,39 @@ def _stage_label(args: argparse.Namespace) -> str:
 def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, session: DDPSession):
     """Build sharded training loader and optional validation loader."""
     language = getattr(model, "language", None)
-    train_loader = build_train_dataloader(
-        args, config.img_size, language.tokenizer if language else None
-    )
+    is_streaming_split = args.val_fraction > 0 and args.dataset in ("egocentric", "airbot_mmk2", "pretrain_mix")
+    val_loader = None
+    if is_streaming_split:
+        from Halo_VLA.data.datasets.episode_split import EpisodeSplit
+
+        train_split = EpisodeSplit("train", float(args.val_fraction), int(args.val_seed))
+        val_split = EpisodeSplit("val", float(args.val_fraction), int(args.val_seed))
+        saved_val_fraction = args.val_fraction
+        args.val_fraction = 0.0
+        try:
+            train_loader = build_train_dataloader(
+                args, config.img_size, language.tokenizer if language else None
+            )
+            val_loader = build_train_dataloader(
+                args, config.img_size, language.tokenizer if language else None
+            )
+        finally:
+            args.val_fraction = saved_val_fraction
+        for ds_obj in getattr(train_loader.dataset, "datasets", [train_loader.dataset]):
+            ds_obj.episode_split = train_split
+        for ds_obj in getattr(val_loader.dataset, "datasets", [val_loader.dataset]):
+            ds_obj.episode_split = val_split
+        logger.info(
+            "validation split: episode-disjoint {} (val_fraction={}, seed={})",
+            args.dataset, args.val_fraction, args.val_seed,
+        )
+    else:
+        train_loader = build_train_dataloader(
+            args, config.img_size, language.tokenizer if language else None
+        )
     dataset_label = _dataset_label(train_loader.dataset, args)
     tokenizer = train_loader.dataset.tokenizer
-    val_loader = None
-    if args.val_fraction > 0:
+    if args.val_fraction > 0 and not is_streaming_split:
         if args.dataset == "simulation_bc":
             from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
 
@@ -229,7 +255,11 @@ def train_lean(args: argparse.Namespace) -> None:
     records = TrainingLogger(args, session.is_main)
     if session.is_main and (checkpoints.directory / "run_config.yaml").is_file():
         records.log_config(checkpoints.directory / "run_config.yaml")
-    evaluator = VLAEvaluator(max_batches=args.eval_max_batches, flow_steps=args.eval_flow_steps)
+    evaluator = VLAEvaluator(
+        max_batches=args.eval_max_batches,
+        flow_steps=args.eval_flow_steps,
+        prediction_horizon_seconds=float(getattr(args, "prediction_horizon_seconds", None) or 3.0),
+    )
 
     model.train()
     saved_at_step = global_step
@@ -376,6 +406,18 @@ def train_lean(args: argparse.Namespace) -> None:
             tc_cfg.eval_dt_seconds,
         )
 
+    eval_every_steps = int(getattr(args, "eval_every_steps", 0) or 0)
+
+    def _run_mid_epoch_val(cur_step: int, cur_epoch: int) -> None:
+        if val_loader is None or not session.is_main:
+            return
+        eval_ctx = ema.apply(network) if ema is not None else nullcontext()
+        with eval_ctx:
+            val_metrics = evaluator.run(
+                step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
+            )
+        records.validation_step(cur_step, cur_epoch, val_metrics)
+
     runner = EpochRunner(
         EpochRunnerConfig(
             session=session,
@@ -393,6 +435,8 @@ def train_lean(args: argparse.Namespace) -> None:
             gpu_monitor=gpu_monitor,
             temporal_curriculum=temporal_curriculum,
             total_epochs=args.epochs,
+            eval_every_steps=eval_every_steps,
+            val_callback=_run_mid_epoch_val if (val_loader is not None and eval_every_steps > 0) else None,
         ),
         records,
     )
@@ -462,8 +506,14 @@ def train_lean(args: argparse.Namespace) -> None:
                             step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
                         )
                     records.validation(epoch, val_metrics)
-                    if isinstance(val_metrics, dict) and "total" in val_metrics:
-                        epoch_metric = float(val_metrics["total"])
+                    if isinstance(val_metrics, dict):
+                        if (
+                            args.dataset in ("egocentric", "airbot_mmk2", "pretrain_mix")
+                            and "val/next_action_prediction_error_l1_0_3s" in val_metrics
+                        ):
+                            epoch_metric = float(val_metrics["val/next_action_prediction_error_l1_0_3s"])
+                        elif "val/loss_total" in val_metrics:
+                            epoch_metric = float(val_metrics["val/loss_total"])
             session.barrier()
 
         is_checkpoint_due = (

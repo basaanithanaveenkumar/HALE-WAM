@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (25)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (27)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -152,6 +152,14 @@
           <p>Plug-and-play compact encoders, 8 spatial lifters, MeanFlow, and VITA latent flows.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./action-horizon-validation-metrics/">
+            <img src="./training-diagnostics-visualizers/figures/loss_share.webp" alt="Zero-leakage held-out action horizon validation metrics" loading="lazy">
+            <div class="body">
+              <small>Metrics &amp; Evaluation · 4 min</small>
+              <b>Next-action error across 0–1s, 0–2s, and 0–3s without leakage</b>
+              Episode-disjoint SHA-256 validation splits and masked L1/RMSE horizon metrics logged to TensorBoard.
+            </div>
+          </a>
           <a class="post" href="./training-diagnostics-visualizers/">
             <img src="./training-diagnostics-visualizers/figures/loss_share.webp" alt="Project-page-themed loss share and component curves from combined_best" loading="lazy">
             <div class="body">
@@ -288,6 +296,14 @@
           <p>Zero-disk Hub streaming across robots and LIBERO suites, plus stabilized PPO and VLM rewards.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./datasets-across-training-stages/">
+            <img src="./datasets-across-training-stages/figures/datasets_duration_and_episodes.webp" alt="Total duration and average episode duration across HALE-WAM datasets" loading="lazy">
+            <div class="body">
+              <small>Data &amp; Licenses · 5 min</small>
+              <b>Every dataset used across Stages 1–3</b>
+              Why each dataset is used, license (Apache-2.0 vs CC BY-NC 4.0), total &amp; average episode duration, FPS, and modalities.
+            </div>
+          </a>
           <a class="post" href="./apache-vlm-masters-and-hand-validity/">
             <img src="./apache-vlm-masters-and-hand-validity/figures/apache_vlm_masters.svg" alt="Four Apache-2.0 master suites and observation.hands.valid distribution" loading="lazy">
             <div class="body">

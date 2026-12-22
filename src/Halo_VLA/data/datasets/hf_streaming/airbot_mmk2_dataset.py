@@ -157,6 +157,9 @@ class AirbotMMK2Dataset(StreamingRobotDataset):
         for ep_idx in range(total_eps):
             if limit is not None and yielded >= limit:
                 return
+            ep_split = getattr(self, "episode_split", None)
+            if ep_split is not None and not ep_split.includes(f"airbot:{ep_idx}"):
+                continue
             chunk = ep_idx // int(info.get("chunks_size", 1000))
             pq_rel = f"data/chunk-{chunk:03d}/episode_{ep_idx:06d}.parquet"
             vid_rel = f"videos/chunk-{chunk:03d}/{self.PRIMARY_CAMERA}/episode_{ep_idx:06d}.mp4"

@@ -239,6 +239,20 @@ class TrainingLogger:
         if self.writer is not None:
             for name, value in metrics.items():
                 self.writer.add_scalar(name, value, epoch)
+                short = name.removeprefix("val/")
+                self.writer.add_scalar(f"eval/metric/{short}", value, epoch)
+
+    def validation_step(self, global_step: int, epoch: int, metrics: dict[str, float]) -> None:
+        """Log mid-epoch held-out validation metrics to loguru and TensorBoard at ``global_step``."""
+        if not self.is_main:
+            return
+        summary = "  ".join(f"{k.removeprefix('val/')}={v:.4f}" for k, v in metrics.items())
+        logger.info("[val step {} | epoch {}] {}", global_step, epoch, summary)
+        if self.writer is not None:
+            for name, value in metrics.items():
+                self.writer.add_scalar(name, value, global_step)
+                short = name.removeprefix("val/")
+                self.writer.add_scalar(f"eval/metric/{short}", value, global_step)
 
     def close(self) -> None:
         if self.writer is not None:

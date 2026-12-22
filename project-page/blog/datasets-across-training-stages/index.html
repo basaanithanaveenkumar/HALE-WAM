@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datasets Across Every HALE-WAM Training Stage · HALE-WAM</title>
+  <meta name="description" content="Complete catalog of datasets used across HALE-WAM pretraining, midtraining, and online RL: why each is used, license, total duration, average episode duration, FPS, and modalities.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Data &amp; Licenses · All Training Stages</p>
+    <h1>Every <em>Dataset</em> Used in HALE-WAM — Why, License, Duration &amp; Modalities</h1>
+    <p class="dek">A single transparent table covering Stage 1 Pretraining, Stage 2 Midtraining, Stage 3 Online Reinforcement Learning (RL), and auxiliary benchmark streams — with exact verified durations, episode lengths, frame rates, licenses, and sensor modalities.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Datasets &amp; stages</span><span>5 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#table">Master dataset table</a></li>
+        <li><a href="#stages">Stage-by-stage breakdown</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>No single dataset can teach a Vision-Language-Action (VLA) world model everything it needs. Real human video is cheap and visually diverse, but lacks calibrated robot kinematics. Simulated robot rollouts give exact 3-D camera poses and metric depth, but look less varied than real homes and workshops. Online Reinforcement Learning (RL) teaches recovery from mistakes, but only works once a policy is already reasonably competent.</p>
+      <p>Documenting every dataset's license, duration, episode length, and modalities in one place also keeps commercial licensing boundaries crystal clear before scaling up training.</p>
+
+      <h2 id="what">What</h2>
+      <p>Across the active <b>Nimbus</b> three-stage recipe, HALE-WAM trains on:</p>
+      <ul>
+        <li><b>Stage 1 (Pretraining, <code>pretrain_mix</code>):</b> <b>6.66 hours</b> (<code>399.5 min</code>) of real mixed human + bimanual robot video across <b>1,906 episodes</b> (<code>1,807</code> egocentric + <code>99</code> Airbot MMK2), unified onto a <code>-1.0 s → +3.0 s</code> physical clock with 70-D <code>EmbodimentSlots</code> and offline DINOv2 (<code>28×28</code>) + Depth Anything 3 (DA3) caches.</li>
+        <li><b>Stage 2 (Midtraining, <code>simulation_bc</code>):</b> Procedural multi-camera MuJoCo ALOHA Behavior Cloning (BC) demonstrations with exact metric depth, 6-DoF SE(3) camera ego-motion, and forward-kinematics (FK) depth-action consistency.</li>
+        <li><b>Stage 3 (Post-Training RL, PPO / GRPO):</b> Online MuJoCo ALOHA <code>hurdle_transfer</code> rollouts (<code>40 iterations × 12 episodes = 480 episodes</code>, <code>12.0 s</code> each ≈ <b>96.0 min</b> of online interaction) scored by the <code>SmolVLM2-256M</code> Vision-Language Model (VLM) judge.</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/datasets_duration_and_episodes.webp" alt="Two-panel horizontal bar chart showing total duration in minutes and average episode duration in seconds across HALE-WAM datasets in the project-page theme." loading="lazy">
+        <figcaption><b>What to notice:</b> <code>arete-robotics/egocentric-10k-actions</code> provides <b>9× more total video</b> than <code>Airbot_MMK2_stack_cup</code> (<code>361.9 min</code> vs <code>37.6 min</code>), while <code>Airbot_MMK2_stack_cup</code> episodes are nearly <b>2× longer</b> on average (<code>22.8 s</code> vs <code>12.0 s</code>). All numbers come directly from each dataset's cached Hugging Face <code>meta/info.json</code> or config.</figcaption>
+      </figure>
+
+      <h2 id="table">Master dataset table</h2>
+      <table>
+        <thead>
+          <tr><th>Stage</th><th>Dataset</th><th>Why Used</th><th>License</th><th>Episodes &amp; FPS</th><th>Total Duration</th><th>Avg Episode</th><th>Modalities &amp; DoF</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Stage 1</b><br>Pretrain</td>
+            <td><code>arete-robotics/egocentric-10k-actions</code></td>
+            <td>Broad human hand-object interaction &amp; visual dynamics</td>
+            <td>Videos: Apache-2.0<br>Actions/poses: <b>CC BY-NC 4.0</b> (gated)</td>
+            <td>1,807 eps<br>325,748 frames<br>@ 15 fps</td>
+            <td><b>6.03 h</b><br>(361.9 min)</td>
+            <td><b>12.0 s</b></td>
+            <td>RGB (640×360 → 224×224), language captions, native intrinsics, hand EE poses (20-D), offline DINOv2 + DA3 depth</td>
+          </tr>
+          <tr>
+            <td><b>Stage 1</b><br>Pretrain (open)</td>
+            <td><code>arete-robotics/egocentric-10k-actions-sample</code></td>
+            <td>Fully open Apache-2.0 alternative for commercial/CI tests</td>
+            <td><b>Apache-2.0</b></td>
+            <td>211 eps<br>37,030 frames<br>@ 15 fps</td>
+            <td>0.69 h<br>(41.1 min)</td>
+            <td>11.7 s</td>
+            <td>Same as full repo (RGB, captions, intrinsics, 20-D hand actions)</td>
+          </tr>
+          <tr>
+            <td><b>Stage 1</b><br>Pretrain</td>
+            <td><code>RoboCOIN/Airbot_MMK2_stack_cup</code></td>
+            <td>Real bimanual robot manipulation grounding alongside human video</td>
+            <td><b>Apache-2.0</b></td>
+            <td>99 eps<br>67,637 frames<br>@ 30 fps</td>
+            <td>0.63 h<br>(37.6 min)</td>
+            <td><b>22.8 s</b></td>
+            <td>RGB, language, proprioception &amp; actions (36-D packed into 70-D slots), offline DINOv2 + DA3 depth</td>
+          </tr>
+          <tr>
+            <td><b>Stage 2</b><br>Midtrain</td>
+            <td>MuJoCo ALOHA (<code>simulation_bc</code>)</td>
+            <td>Multi-camera calibration, exact metric depth &amp; FK depth-action consistency</td>
+            <td>MIT / Apache-2.0 (MuJoCo Menagerie assets)</td>
+            <td>Procedural<br>@ 10 Hz (<code>policy_dt=0.1s</code>)</td>
+            <td>Configurable<br>(on-the-fly)</td>
+            <td>~12.0 s<br>(120 steps)</td>
+            <td>3-cam RGB (overhead + 2 wrist), exact metric depth, 6-DoF SE(3) ego-motion, joint state/actions (14-D in 70-D slots), language</td>
+          </tr>
+          <tr>
+            <td><b>Stage 3</b><br>Post-train RL</td>
+            <td>MuJoCo ALOHA (<code>hurdle_transfer</code> online)</td>
+            <td>Closed-loop error recovery with VLM-rewarded PPO / GRPO</td>
+            <td>MIT / Apache-2.0 (MuJoCo Menagerie assets)</td>
+            <td>480 eps/run<br>(40×12)<br>@ 10 Hz</td>
+            <td>96.0 min<br>(per run)</td>
+            <td><b>12.0 s</b><br>(120 steps)</td>
+            <td>Overhead + wrist RGB, joint states, 14-D actions, 0–9 SmolVLM2-256M judge rewards</td>
+          </tr>
+          <tr>
+            <td><b>Auxiliary</b><br>Benchmarks</td>
+            <td><code>hale-wam-aloha</code> (140 eps), <code>hale-wam-g1</code> (90 eps), <code>lerobot/droid_100</code>, <code>HuggingFaceVLA/libero</code></td>
+            <td>Cross-embodiment streaming &amp; single-episode ablation checks</td>
+            <td>Apache-2.0 / MIT (per Hub repo)</td>
+            <td>1–140 eps<br>varies</td>
+            <td>Varies by suite</td>
+            <td>Varies</td>
+            <td>RGB (224×224), joint states/actions (7-D DROID, 14-D ALOHA, 29-D Unitree G1), language</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="stages">Stage-by-stage breakdown</h2>
+      <ul>
+        <li><b>Stage 1 — Pretraining (<code>pretrain_mix</code>):</b> Round-robin interleaves <code>egocentric-10k-actions</code> and <code>Airbot_MMK2_stack_cup</code> via <code>PretrainMixDataset</code> with 70-D <code>EmbodimentSlots</code> and an <code>action_dim_mask</code> so 20-D human hand actions and 36-D bimanual robot actions train the same <code>FlowActionDecoder</code> cleanly. Both reuse shared offline <code>data/cache/dino</code> (<code>28×28</code> DINOv2) and <code>data/cache/da3</code> (Depth Anything) caches.</li>
+        <li><b>Stage 2 — Midtraining (<code>simulation_bc</code>):</b> Transitions from real monocular video to calibrated 3-camera bimanual ALOHA manipulation with exact simulator depth, 6-DoF SE(3) ego-motion targets, and forward-kinematics depth-action consistency.</li>
+        <li><b>Stage 3 — Post-Training RL (PPO / GRPO):</b> Drops offline imitation and runs online MuJoCo <code>hurdle_transfer</code> rollouts directly from the Stage 2 checkpoint (<code>bc_warm_start: false</code>), guided by a 0–9 <code>SmolVLM2-256M</code> reward rubric.</li>
+      </ul>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>Commercial licensing boundary:</b> While the raw videos in <code>arete-robotics/egocentric-10k-actions</code> are Apache-2.0 (and the 211-episode sample repo is fully Apache-2.0), the full dataset's <b>action and hand-pose annotations carry CC BY-NC 4.0</b> (non-commercial). Commercial deployments must swap to Apache-2.0-only data.</li>
+        <li><b>Missing 6-DoF camera ego-motion in pretraining:</b> <code>pretrain_mix</code> does not provide ground-truth SE(3) camera poses, so ego-motion supervision is disabled in Stage 1 and enabled in Stage 2 (<code>simulation_bc</code>).</li>
+        <li><b>Short episode lengths:</b> Average clip lengths of <code>12.0 s</code>–<code>22.8 s</code> cover single-skill manipulation well, but do not yet train multi-minute long-horizon task planning.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

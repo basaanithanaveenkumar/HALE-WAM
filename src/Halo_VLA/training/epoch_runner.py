@@ -41,6 +41,8 @@ class EpochRunnerConfig:
     gpu_monitor: Any = None
     temporal_curriculum: Any = None
     total_epochs: int = 1
+    eval_every_steps: int = 0
+    val_callback: Any = None
 
 
 _FUTURE_CURRICULUM_KEYS = (
@@ -185,6 +187,13 @@ class EpochRunner:
                 batch["images"],
                 grad_norm=grad_norm,
             )
+            if (
+                cfg.val_callback is not None
+                and cfg.eval_every_steps > 0
+                and global_step % cfg.eval_every_steps == 0
+            ):
+                with _phase("viz_eval_checkpoint"):
+                    cfg.val_callback(global_step, epoch)
             with _phase("viz_eval_checkpoint"):
                 self._maybe_render_step_viz(
                     model=model,
