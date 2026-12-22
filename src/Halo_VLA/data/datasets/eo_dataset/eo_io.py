@@ -164,6 +164,7 @@ def eo_collate_fn(batch: list[dict[str, Any]]) -> dict[str, Any]:
         "future_valid",
         "future_optical_flow",
         "future_ego_motion",
+        "future_all_camera_ego_motion",
         "future_dino_targets",
         "action_dim_mask",
         "joint_states",

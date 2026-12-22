@@ -140,6 +140,7 @@ class HaloVLATrainingStep(nn.Module):
             temporal_weight=self.temporal_weight,
             future_optical_flow=batch.get("future_optical_flow"),
             future_ego_motion=batch.get("future_ego_motion"),
+            future_all_camera_ego_motion=batch.get("future_all_camera_ego_motion"),
             future_dino_targets=batch.get("future_dino_targets"),
             future_depth_residual=batch.get("future_depth_residual"),
             action_hiddens=action_hiddens,
@@ -163,6 +164,7 @@ class HaloVLATrainingStep(nn.Module):
         vis_sub.pop("estimate_rows", None)
         vis_sub.pop("estimate_frames", None)
         vis_sub.pop("ego_motion_pred", None)
+        vis_sub.pop("all_camera_ego_motion_pred", None)
         for key, value in getattr(model, "last_lifting_metrics", {}).items():
             vis_sub[key] = value
         return StepOutput(total=total, lang=lang, act=act, vis=vis, vis_sub=vis_sub,

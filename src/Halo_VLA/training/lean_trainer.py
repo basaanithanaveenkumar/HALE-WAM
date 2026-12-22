@@ -317,7 +317,12 @@ def train_lean(args: argparse.Namespace) -> None:
         from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
 
         with _phase("cache_precompute"):
-            side = config.img_size // max(1, vp.dit_rgb.patch_size)
+            dino_patch = (
+                config.dit_patch_size
+                if getattr(vp, "uses_dino_latent_dit", False)
+                else vp.dit_rgb.patch_size
+            )
+            side = config.img_size // max(1, dino_patch)
             transfer_encoder = getattr(vp, "dino_encoder", None)
             if transfer_encoder is not None:
                 vp.dino_encoder = None
@@ -357,6 +362,20 @@ def train_lean(args: argparse.Namespace) -> None:
             da3_manifest = f"{args.dataset}|{args.max_samples}|{getattr(args, 'max_episodes', None)}|{config.img_size}|{args.num_predict_frames}"
             da3_cache.precompute_dataset(train_loader.dataset, release_after=True, manifest_id=da3_manifest)
 
+    temporal_curriculum = None
+    tc_cfg = getattr(args, "temporal_curriculum", None)
+    if tc_cfg is not None and getattr(tc_cfg, "enabled", False):
+        from Halo_VLA.data.datasets.temporal_curriculum import TemporalCurriculum
+
+        temporal_curriculum = TemporalCurriculum(tc_cfg)
+        logger.info(
+            "TemporalCurriculum enabled: short_frames={} warmup={:.2f} cooldown={:.2f} eval_dt={}",
+            tc_cfg.short_horizon_frames,
+            tc_cfg.warmup_fraction,
+            tc_cfg.cooldown_fraction,
+            tc_cfg.eval_dt_seconds,
+        )
+
     runner = EpochRunner(
         EpochRunnerConfig(
             session=session,
@@ -372,6 +391,8 @@ def train_lean(args: argparse.Namespace) -> None:
             dino_cache=dino_cache,
             da3_cache=da3_cache,
             gpu_monitor=gpu_monitor,
+            temporal_curriculum=temporal_curriculum,
+            total_epochs=args.epochs,
         ),
         records,
     )

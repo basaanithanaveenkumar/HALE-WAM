@@ -1,0 +1,187 @@
+variant: halo_vla_nimbus_mix_ablation_conv_decoder
+device: null
+model:
+  latent_dim: 512
+  vision:
+    choice: from_llm
+    finetune: false
+  projector:
+    choice: from_llm
+    finetune: true
+  lifter:
+    choice: none
+  llm:
+    choice: visionpsy2-490m
+    dtype: bfloat16
+    finetune: lora
+    lora_r: 120
+    lora_alpha: 240
+    lora_dropout: 0.05
+    lora_target: all
+    lora_train_embeddings: false
+    gradient_checkpointing: true
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 70
+    state_dim: 70
+    chunk_size: 16
+    state_hidden_dims:
+    - 256
+    - 512
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 576
+      time_embed_dim: 128
+      num_layers: 8
+      num_heads: 9
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: velocity
+      sde_enabled: false
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 1
+    rt2_tokens:
+      token_bins: 64
+  world_model:
+    choice: meanflow_dit
+    targets:
+    - rgb
+    - depth
+    - dino
+    rgb_flow_weight: 0.5
+    geometry_loss_weight: 3.0
+    depth_loss_weight: 3.0
+    depth_temporal_weight: 0.5
+    depth_multiscale_weight: 0.5
+    consistency_loss_weight: 0.1
+    multiscale_levels: 4
+    num_depth_hypotheses: 1
+    dino_loss_weight: 3.0
+    context_window: 3
+    ego_motion_enabled: false
+    ssim_weight: 0.4
+    temporal_weight: 0.05
+    dit:
+      patch_size: 8
+      hidden_size: 1024
+      depth: 6
+      num_heads: 16
+      mlp_ratio: 4.0
+      num_sample_steps: 8
+      meanflow_ratio: 0.25
+      meanflow_time_mean: -0.4
+      meanflow_time_std: 1.0
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+      meanflow_warmup_steps: 200
+      spatial_highway_channels: 3
+      decoder_type: conv_decoder
+  consistency:
+    choice: none
+  dual_system:
+    choice: none
+train:
+  epochs: 1
+  batch_size: 1
+  lr: 0.0001
+  finetune_lr: 7.5e-05
+  weight_decay: 0.05
+  optimizer:
+    choice: muon
+    momentum: 0.98
+    nesterov: true
+    ns_steps: 5
+    ns_coefficients:
+    - 3.4445
+    - -4.775
+    - 2.0315
+    eps: 1.0e-07
+    adjust_lr_fn: match_rms_adamw
+    beta1: 0.95
+    beta2: 0.98
+    adam_eps: 1.0e-08
+    aux_fused: true
+    aux_foreach: false
+    grokfast_enabled: true
+    grokfast_alpha: 0.98
+    grokfast_lamb: 2.0
+  ema_decay: 0.999
+  grad_clip: 5.0
+  grad_accum_steps: 4
+  action_loss_weight: 2.0
+  precision: bf16
+  resume: null
+  checkpoint:
+    dir: outputs/experiments/nimbus_mix_ablation_conv_decoder
+    every_n_steps: 250
+    keep_last: 1
+  nproc: 0
+data:
+  dataset: pretrain_mix
+  subset: interleave-temporal
+  template: auto
+  num_workers: 6
+  max_seq_len: 512
+  max_samples: 2000
+  prediction_horizon_seconds: 3.0
+  history_horizon_seconds: 1.0
+  stride_horizon_seconds: 1.0
+  world_model_fps: 2.0
+  system_prompt: 'You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,
+    a history of camera images labelled by view, and the robot''s proprioceptive state.
+    When asked to act, track 3D object-gripper geometry and output a smooth, collision-free
+    action trajectory that advances the task. When asked to describe, report only
+    what is visible in the images or given in the state.'
+  hf_stream:
+    robot: aloha
+    repo_id: arete-robotics/egocentric-10k-actions
+    stage: pretrain
+    egocentric_config: default
+    libero_suite: all
+    include_wrist_camera: true
+  droid:
+    data_root: null
+    camera: observation.images.exterior_image_1_left
+    normalize: false
+    frame_cache_dir: null
+    all_moments: false
+  moma:
+    data_root: null
+    camera: head
+    num_frames: 3
+    frame_stride: 8
+    max_action_len: 256
+    num_workers: 0
+  webdataset:
+    enabled: false
+    root: data/webdataset
+    samples_per_shard: 256
+    convert_workers: 0
+    shuffle_buffer: 1000
+    overwrite: false
+eval:
+  val_fraction: 0.0
+  val_seed: 0
+  every_n_epochs: 1
+  max_batches: null
+  flow_steps: null
+logging:
+  log_every: 50
+  tensorboard_dir: outputs/experiments/nimbus_mix_ablation_conv_decoder/tb
+  tb_run_name: ''
+  tb_image_every: 0
+  tb_tpv_diagnostics: false
+viz:
+  every_n_steps: 0
+  every_epoch: false
+  after_training: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  generate_text: true
+  max_videos: 2
+  pace: 1.0
+  diffusion_steps: null

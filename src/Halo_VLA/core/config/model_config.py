@@ -189,6 +189,9 @@ class HaloVLMConfig:
     dit_spatial_highway_channels: int = 0  # present-frame spatial highway input channels (0=off, 3=RGB)
     dit_spatial_highway_gate_init: float = 0.1  # initial gate for present-frame spatial highway
     dit_dino_alignment: str = "repa"     # "repa" (intermediate DINOv2 cosine alignment) | "joint_flow"
+    dit_decoder_type: str = "patch_linear"  # "patch_linear" | "conv_decoder" | "dino_latent_decoder"
+    world_model_motion_loss_alpha: float = 0.0
+    world_model_motion_loss_tau: float = 0.15
     dit_modality_decoders: bool = True   # per-modality 3x3 pixel refinement heads on unpatchified DiT output
     dit_spatial_cross_attn: bool = True  # mid-stack spatial + action cross-attention in DiT
     dit_temporal_attn: bool = True       # mid-stack 1-D temporal self-attention across predicted frames
@@ -229,6 +232,9 @@ class HaloVLMConfig:
     dino_precompute: bool = False        # true: precompute DINOv2 targets on disk & release GPU encoder before training
     ego_motion_enabled: bool = False      # 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_loss_weight: float = 0.5
+    ego_motion_condition_dit: bool = False  # inject predicted 6-DoF ego-motion into DiT frame_conditions
+    ego_motion_all_cameras: bool = False    # predict 6-DoF ego-motion for all input camera variants
+    ego_motion_num_cameras: int = 3         # number of camera variants for MultiCameraEgoMotionHead
     world_model_num_depth_hypotheses: int = 1  # N candidate future depth rollouts paired with N trajectories
     depth_action_consistency_enabled: bool = True  # geometric depth-action alignment enabled by default
     depth_multiscale_weight: float = 0.5  # first and second derivatives of depth over a scale pyramid

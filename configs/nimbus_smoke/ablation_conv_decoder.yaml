@@ -1,0 +1,182 @@
+data:
+  dataset: egocentric
+  droid:
+    all_moments: false
+    camera: observation.images.exterior_image_1_left
+    data_root: null
+    frame_cache_dir: null
+    normalize: false
+  hf_stream:
+    egocentric_config: default
+    include_wrist_camera: true
+    libero_suite: all
+    repo_id: arete-robotics/egocentric-10k-actions
+    robot: aloha
+    stage: pretrain
+  history_horizon_seconds: 1.0
+  max_episodes: 1
+  max_samples: 6
+  max_seq_len: 512
+  moma:
+    camera: head
+    data_root: null
+    frame_stride: 8
+    max_action_len: 256
+    num_frames: 3
+    num_workers: 0
+  num_workers: 0
+  prediction_horizon_seconds: 3.0
+  stride_horizon_seconds: 1.0
+  subset: interleave-temporal
+  system_prompt: 'You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,
+    a history of camera images labelled by view, and the robot''s proprioceptive state.
+    When asked to act, track 3D object-gripper geometry and output a smooth, collision-free
+    action trajectory that advances the task. When asked to describe, report only
+    what is visible in the images or given in the state.'
+  template: auto
+  webdataset:
+    convert_workers: 0
+    enabled: false
+    overwrite: false
+    root: data/webdataset
+    samples_per_shard: 256
+    shuffle_buffer: 1000
+  world_model_fps: 2.0
+device: null
+eval:
+  every_n_epochs: 1
+  flow_steps: null
+  max_batches: null
+  val_fraction: 0.0
+  val_seed: 0
+logging:
+  gpu_gap_threshold: 20.0
+  gpu_monitor: true
+  log_every: 1
+  tb_image_every: 0
+  tb_run_name: ''
+  tb_tpv_diagnostics: false
+  tensorboard_dir: outputs/experiments/nimbus_smoke_pretrain/tb
+model:
+  action:
+    action_dim: 20
+    choice: both
+    chunk_size: 16
+    halo_flow:
+      dropout: 0.0
+      hidden_dim: 576
+      mlp_ratio: 4.0
+      num_heads: 9
+      num_layers: 8
+      num_ode_steps: 24
+      num_trajectories: 1
+      prediction: velocity
+      sde_enabled: false
+      sde_schedule: cosine
+      sde_sigma: 0.15
+      time_embed_dim: 128
+    rt2_tokens:
+      token_bins: 64
+    state_dim: 20
+    state_dropout: 0.1
+    state_hidden_dims:
+    - 256
+    - 512
+  consistency:
+    choice: none
+  dual_system:
+    choice: none
+  latent_dim: 512
+  lifter:
+    choice: none
+  llm:
+    attn_implementation: sdpa
+    choice: visionpsy2-490m
+    dtype: bfloat16
+    finetune: lora
+    gradient_checkpointing: true
+    lora_alpha: 240
+    lora_dropout: 0.05
+    lora_r: 120
+    lora_target: all
+    lora_train_embeddings: false
+  projector:
+    choice: from_llm
+    finetune: true
+  vision:
+    choice: from_llm
+    finetune: false
+  world_model:
+    choice: meanflow_dit
+    context_window: 3
+    dino_loss_weight: 3.0
+    dit:
+      depth: 6
+      hidden_size: 1024
+      meanflow_adaptive_eps: 0.001
+      meanflow_adaptive_power: 0.5
+      meanflow_ratio: 0.5
+      meanflow_time_mean: -0.4
+      meanflow_time_std: 1.0
+      meanflow_warmup_steps: 20
+      mlp_ratio: 4.0
+      num_heads: 16
+      num_sample_steps: 12
+      patch_size: 8
+      spatial_highway_channels: 3
+      decoder_type: conv_decoder
+    ego_motion_enabled: false
+    loss_weight: 12.0
+    ssim_weight: 0.4
+    targets:
+    - rgb
+    - dino
+    temporal_weight: 0.05
+train:
+  action_loss_weight: 2.0
+  batch_size: 1
+  checkpoint:
+    dir: outputs/experiments/ablation_conv_decoder
+    every_n_steps: 10
+    keep_last: 1
+  ema_decay: 0.99
+  epochs: 350
+  finetune_lr: 0.000225
+  grad_accum_steps: 1
+  grad_clip: 5.0
+  lr: 0.0003
+  nproc: 0
+  optimizer:
+    adam_eps: 1.0e-08
+    adjust_lr_fn: match_rms_adamw
+    aux_foreach: false
+    aux_fused: true
+    beta1: 0.95
+    beta2: 0.98
+    choice: muon
+    eps: 1.0e-07
+    grokfast_alpha: 0.98
+    grokfast_enabled: true
+    grokfast_lamb: 2.0
+    momentum: 0.98
+    nesterov: true
+    ns_coefficients:
+    - 3.4445
+    - -4.775
+    - 2.0315
+    ns_steps: 5
+  precision: bf16
+  resume: null
+  weight_decay: 0.05
+variant: halo_vla_ablation_conv_decoder
+viz:
+  after_training: true
+  diffusion_steps: null
+  every_epoch: false
+  every_n_steps: 0
+  generate_text: true
+  max_videos: 1
+  pace: 1.0
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true

@@ -5,11 +5,14 @@ from Halo_VLA.nn.blocks.act_flow_block import ACTFlowBlock
 from Halo_VLA.nn.blocks.attention.gated_cross_attention_block import GatedCrossAttentionBlock
 from Halo_VLA.nn.blocks.dit_block import DiTBlock
 from Halo_VLA.nn.blocks.feed_forward import FeedForward
+from Halo_VLA.nn.blocks.heads.conv_patch_decoder import ConvPatchDecoder
+from Halo_VLA.nn.blocks.heads.dino_latent_pixel_decoder import DinoLatentPixelDecoder
 from Halo_VLA.nn.blocks.heads.ego_motion_head import EgoMotionHead
 from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 from Halo_VLA.nn.blocks.heads.latent_spatial_prior import LatentSpatialPrior
 from Halo_VLA.nn.blocks.heads.lm_head import LMHead
 from Halo_VLA.nn.blocks.heads.modality_pixel_head import ModalityPixelHead
+from Halo_VLA.nn.blocks.heads.multi_camera_ego_motion_head import MultiCameraEgoMotionHead
 from Halo_VLA.nn.blocks.heads.repa_projector import RepaProjector
 from Halo_VLA.nn.blocks.heads.state_encoder import StateEncoder
 from Halo_VLA.nn.blocks.lifting.spatial_lifter import SpatialLifter
@@ -35,6 +38,9 @@ for _name, _cls in (
     ("state_encoder", StateEncoder),
     ("lm_head", LMHead),
     ("ego_motion_head", EgoMotionHead),
+    ("multi_camera_ego_motion_head", MultiCameraEgoMotionHead),
+    ("conv_patch_decoder", ConvPatchDecoder),
+    ("dino_latent_pixel_decoder", DinoLatentPixelDecoder),
     ("repa_projector", RepaProjector),
     ("modality_pixel_head", ModalityPixelHead),
     ("latent_spatial_prior", LatentSpatialPrior),
@@ -45,7 +51,9 @@ for _name, _cls in (
 
 __all__ = [
     "ACTFlowBlock",
+    "ConvPatchDecoder",
     "DeepseekMoE",
+    "DinoLatentPixelDecoder",
     "DiTBlock",
     "EgoMotionHead",
     "FeedForward",
@@ -55,6 +63,7 @@ __all__ = [
     "LatentSpatialPrior",
     "MoTBlock",
     "ModalityPixelHead",
+    "MultiCameraEgoMotionHead",
     "QFormerLayer",
     "RepaProjector",
     "SpatialContextCrossAttention",

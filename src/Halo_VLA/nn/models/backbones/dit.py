@@ -10,7 +10,11 @@ from loguru import logger
 from torch import nn
 
 from Halo_VLA.nn.blocks import DiTBlock, SpatialContextCrossAttention, TemporalDiTBlock
-from Halo_VLA.nn.blocks.heads import ModalityPixelHead, RepaProjector
+from Halo_VLA.nn.blocks.heads import (
+    ConvPatchDecoder,
+    ModalityPixelHead,
+    RepaProjector,
+)
 from Halo_VLA.nn.layers.positional import ScalarTimestepEmbedder
 
 
@@ -94,12 +98,20 @@ class DiT(nn.Module):
         )
 
         # Optional per-modality lightweight pixel refinement heads after unpatchification.
+        self.decoder_type = str(getattr(config, "dit_decoder_type", "patch_linear"))
         raw_slices = dict(getattr(config, "dit_modality_slices", {}) or {})
         self.modality_slices: dict[str, tuple[int, int]] = {
             str(k): (int(v[0]), int(v[1])) for k, v in raw_slices.items()
         }
+        self.conv_decoder: ConvPatchDecoder | None = None
         self.modality_heads: nn.ModuleDict | None = None
-        if bool(getattr(config, "dit_modality_decoders", False)) and self.modality_slices:
+        if self.decoder_type == "conv_decoder":
+            self.conv_decoder = ConvPatchDecoder(
+                hidden_size,
+                self.out_channels,
+                modality_slices=self.modality_slices or None,
+            )
+        elif bool(getattr(config, "dit_modality_decoders", False)) and self.modality_slices:
             self.modality_heads = nn.ModuleDict(
                 {
                     name: ModalityPixelHead(stop - start, hidden_channels=32)
@@ -223,20 +235,23 @@ class DiT(nn.Module):
                     tokens = self.mid_temporal_attn(tokens, num_frames=num_frames)  # [B, N, D]
             if return_repa and self.repa_projector is not None and idx == self.repa_layer:
                 repa_out = self.repa_projector(tokens)  # [B, N, dino_dim]
-        # 4. Back to pixels (and optional per-modality pixel refinement heads).
+        # 4. Back to pixels (linear unpatchify or overlapping conv decoder).
         normed = self.final_norm(tokens)  # [B, N, D]
-        patches = self.unpatch_embed(normed)  # [B, N, p*p*out_C]
-        patches = patches.reshape(batch, rows, cols, p, p, self.out_channels)  # [B, rows, cols, p, p, out_C]
-        patches = patches.permute(0, 5, 1, 3, 2, 4).contiguous()  # [B, out_C, rows, p, cols, p]
-        spatial_out = patches.reshape(batch, self.out_channels, height, width)  # [B, out_C, H, W]
-        if self.modality_heads is not None and self.modality_slices:
-            refined: list[torch.Tensor] = []
-            for name, (start, stop) in sorted(self.modality_slices.items(), key=lambda kv: kv[1][0]):
-                part = spatial_out[:, start:stop]  # [B, C_m, H, W]
-                if name in self.modality_heads:
-                    part = self.modality_heads[name](part)  # [B, C_m, H, W]
-                refined.append(part)
-            spatial_out = torch.cat(refined, dim=1)  # [B, out_C, H, W]
+        if self.conv_decoder is not None:
+            spatial_out = self.conv_decoder(normed, rows, cols, height, width)  # [B, out_C, H, W]
+        else:
+            patches = self.unpatch_embed(normed)  # [B, N, p*p*out_C]
+            patches = patches.reshape(batch, rows, cols, p, p, self.out_channels)  # [B, rows, cols, p, p, out_C]
+            patches = patches.permute(0, 5, 1, 3, 2, 4).contiguous()  # [B, out_C, rows, p, cols, p]
+            spatial_out = patches.reshape(batch, self.out_channels, height, width)  # [B, out_C, H, W]
+            if self.modality_heads is not None and self.modality_slices:
+                refined: list[torch.Tensor] = []
+                for name, (start, stop) in sorted(self.modality_slices.items(), key=lambda kv: kv[1][0]):
+                    part = spatial_out[:, start:stop]  # [B, C_m, H, W]
+                    if name in self.modality_heads:
+                        part = self.modality_heads[name](part)  # [B, C_m, H, W]
+                    refined.append(part)
+                spatial_out = torch.cat(refined, dim=1)  # [B, out_C, H, W]
         if return_repa and repa_out is not None:
             return spatial_out, repa_out
         if x_dino is not None and self.dino_head is not None:

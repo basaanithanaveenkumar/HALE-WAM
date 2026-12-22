@@ -56,6 +56,11 @@ model:
     context_window: 3
     ego_motion_enabled: true
     ego_motion_loss_weight: 0.5
+    # Optional explicit 6-DoF ego-motion AdaLN residual injection into DiT (disabled by default)
+    # ego_motion_condition_dit: false
+    # Optional 6-DoF ego-motion prediction for all input camera variants (disabled by default)
+    # ego_motion_all_cameras: false
+    # ego_motion_num_cameras: 3
     geometry_loss_weight: 3.0
     depth_loss_weight: 3.0
     depth_temporal_weight: 0.5
@@ -131,6 +136,24 @@ data:
   max_samples: 68
   prediction_horizon_seconds: 3.0
   history_horizon_seconds: 1.0
+  # Combined Horizon Curriculum + Variable-dt Temporal Augmentation (disabled by default).
+  # When enabled:
+  #   - Horizon curriculum starts with `min_predict_frames` (short, easy horizons) and
+  #     linearly unlocks up to `max_predict_frames` over `warmup_fraction` of total steps.
+  #   - Variable-dt augmentation randomly samples a frame stride from `dt_choices_seconds`
+  #     on each step (e.g. 0.25s..0.75s) for 3-5x more unique training pairs per episode.
+  temporal_curriculum:
+    enabled: false
+    min_predict_frames: 2
+    max_predict_frames: 6
+    warmup_fraction: 0.3
+    dt_choices_seconds:
+    - 0.25
+    - 0.4
+    - 0.5
+    - 0.65
+    - 0.75
+    dt_sampling_prob: 1.0
   stride_horizon_seconds: 0.2
   world_model_fps: 2.0
   system_prompt: 'You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,

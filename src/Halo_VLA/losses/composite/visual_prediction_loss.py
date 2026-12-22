@@ -73,6 +73,7 @@ def make_dit_config(
         dit_out_channels=out_channels,
         dit_dino_dim=dino_dim,
         dit_dino_alignment=getattr(base_config, "dit_dino_alignment", "repa"),
+        dit_decoder_type=getattr(base_config, "dit_decoder_type", "patch_linear"),
         dit_modality_decoders=bool(getattr(base_config, "dit_modality_decoders", True)),
         dit_modality_slices=modality_slices or {},
         dit_spatial_cross_attn=bool(getattr(base_config, "dit_spatial_cross_attn", True)),

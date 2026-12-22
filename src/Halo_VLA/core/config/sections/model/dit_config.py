@@ -23,6 +23,7 @@ class DiTConfig(VLASection):
                  "spatial_highway_channels": "dit_spatial_highway_channels",
                  "spatial_highway_gate_init": "dit_spatial_highway_gate_init",
                  "dino_alignment": "dit_dino_alignment",
+                 "decoder_type": "dit_decoder_type",
                  "modality_decoders": "dit_modality_decoders",
                  "spatial_cross_attn": "dit_spatial_cross_attn",
                  "temporal_attn": "dit_temporal_attn",
@@ -45,6 +46,7 @@ class DiTConfig(VLASection):
     spatial_highway_channels: int = Field(0, ge=0)
     spatial_highway_gate_init: float = 0.1
     dino_alignment: Literal["repa", "joint_flow"] = "repa"
+    decoder_type: Literal["patch_linear", "conv_decoder", "dino_latent_decoder"] = "patch_linear"
     modality_decoders: bool = True
     spatial_cross_attn: bool = True
     temporal_attn: bool = True

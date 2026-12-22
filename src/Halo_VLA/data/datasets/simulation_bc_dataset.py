@@ -424,6 +424,16 @@ class SimulationBCDataset(StreamingRobotDataset):
                     ],
                     axis=0,
                 )
+                all_cam_ego_motion = np.stack(
+                    [
+                        np.stack(
+                            [self._se3_twist(tr.cam_poses[a], tr.cam_poses[b]) for a, b in zip(prev_seq, fut_idx_cam)],
+                            axis=0,
+                        )
+                        for tr in ep.tracks
+                    ],
+                    axis=0,
+                )
 
                 moments = [t, *fut_idx_cam]
                 q_moments = ep.qpos_14[moments]
@@ -503,6 +513,7 @@ class SimulationBCDataset(StreamingRobotDataset):
                     "future_valid": torch.from_numpy(fut_valid[:, None].astype(np.float32)),
                     "future_optical_flow": torch.from_numpy(opt_flow),
                     "future_ego_motion": torch.from_numpy(ego_motion),
+                    "future_all_camera_ego_motion": torch.from_numpy(all_cam_ego_motion),
                     "depth_now": torch.from_numpy(depth_now[None, None, :, :]),
                     "joint_states": torch.from_numpy(q_moments),
                     "joint_offsets": torch.from_numpy(offsets_fut.astype(np.float32)),

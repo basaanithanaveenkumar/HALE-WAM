@@ -12,7 +12,7 @@ from Halo_VLA.core.exceptions import HaloVLAConfigError
 from .dit_config import DiTConfig
 
 _TARGET_FIELDS: dict[str, set[str]] = {
-    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight"},
+    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight", "motion_loss_alpha", "motion_loss_tau"},
     "depth": {"depth_loss_weight", "depth_multiscale_weight", "depth_temporal_weight", "num_depth_hypotheses"},
     "depth_residual": {"depth_residual_loss_weight", "depth_temporal_weight"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
@@ -34,6 +34,8 @@ class WorldModelConfig(VLASection):
     }
     OVERRIDES = {
         "rgb_flow_weight": "rgb_flow_weight",
+        "motion_loss_alpha": "world_model_motion_loss_alpha",
+        "motion_loss_tau": "world_model_motion_loss_tau",
         "geometry_loss_weight": "geometry_loss_weight",
         "depth_loss_weight": "depth_loss_weight",
         "depth_residual_loss_weight": "depth_residual_loss_weight",
@@ -48,6 +50,9 @@ class WorldModelConfig(VLASection):
         "dino_loss_weight": "dino_loss_weight",
         "ego_motion_enabled": "ego_motion_enabled",
         "ego_motion_loss_weight": "ego_motion_loss_weight",
+        "ego_motion_condition_dit": "ego_motion_condition_dit",
+        "ego_motion_all_cameras": "ego_motion_all_cameras",
+        "ego_motion_num_cameras": "ego_motion_num_cameras",
         "num_depth_hypotheses": "world_model_num_depth_hypotheses",
         "prior_bridge": "world_model_prior_bridge",
         "prior_std": "world_model_prior_std",
@@ -69,6 +74,8 @@ class WorldModelConfig(VLASection):
     ssim_weight: float = Field(0.4, ge=0.0)
     temporal_weight: float = Field(0.0, ge=0.0)
     rgb_flow_weight: float = Field(0.25, ge=0.0)
+    motion_loss_alpha: float = Field(0.0, ge=0.0)
+    motion_loss_tau: float = Field(0.15, gt=0.0)
     #: depth & surface-normal geometry losses (only when depth/normal in targets)
     geometry_loss_weight: float = Field(1.0, ge=0.0)
     depth_loss_weight: float = Field(1.0, ge=0.0)
@@ -89,6 +96,11 @@ class WorldModelConfig(VLASection):
     #: 6-DoF relative camera ego-motion SE(3) prediction head
     ego_motion_enabled: bool = False
     ego_motion_loss_weight: float = Field(0.5, ge=0.0)
+    #: Inject predicted 6-DoF ego-motion embedding into DiT frame_conditions (zero-init residual)
+    ego_motion_condition_dit: bool = False
+    #: Predict 6-DoF ego-motion for all input camera variants via MultiCameraEgoMotionHead
+    ego_motion_all_cameras: bool = False
+    ego_motion_num_cameras: int = Field(3, ge=1)
     #: Gaussian-perturbed VLM spatial prior bridge matching
     prior_bridge: bool = True
     prior_std: float = Field(1.0, gt=0.0)
@@ -102,6 +114,10 @@ class WorldModelConfig(VLASection):
             return self
         if not self.targets:
             raise HaloVLAConfigError("model.world_model.targets must be non-empty when choice='meanflow_dit'")
+        if self.dit.decoder_type == "dino_latent_decoder" and "dino" not in self.targets:
+            raise HaloVLAConfigError(
+                "model.world_model.dit.decoder_type='dino_latent_decoder' requires 'dino' in model.world_model.targets"
+            )
 
         allowed: set[str] = {
             "targets",
@@ -120,7 +136,12 @@ class WorldModelConfig(VLASection):
         if target_set & {"depth", "normal"}:
             allowed |= {"geometry_loss_weight", "consistency_loss_weight", "multiscale_levels"}
         if self.ego_motion_enabled:
-            allowed.add("ego_motion_loss_weight")
+            allowed |= {
+                "ego_motion_loss_weight",
+                "ego_motion_condition_dit",
+                "ego_motion_all_cameras",
+                "ego_motion_num_cameras",
+            }
         self._require_allowed_fields("model.world_model", f"targets={self.targets}", allowed)
         return self
 
