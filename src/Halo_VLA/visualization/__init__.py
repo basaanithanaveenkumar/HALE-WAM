@@ -10,6 +10,10 @@ def register_visualizers() -> None:
     from Halo_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
     from Halo_VLA.visualization.encoder_attention_visualizer import EncoderAttentionVisualizer
     from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
+    from Halo_VLA.visualization.horizon_error_plot import HorizonErrorPlot
+    from Halo_VLA.visualization.loss_share_plot import LossSharePlot
+    from Halo_VLA.visualization.nfe_sweep_plot import NfeSweepPlot
+    from Halo_VLA.visualization.prediction_error_strip import PredictionErrorStrip
     from Halo_VLA.visualization.tpv_3d_renderer import Tpv3DRenderer
 
     for name, target in (
@@ -17,6 +21,10 @@ def register_visualizers() -> None:
         ("encoder_attention_visualizer", EncoderAttentionVisualizer),
         ("tpv_3d_renderer", Tpv3DRenderer),
         ("attention_rollout_video", AttentionRolloutVideo),
+        ("loss_share_plot", LossSharePlot),
+        ("horizon_error_plot", HorizonErrorPlot),
+        ("prediction_error_strip", PredictionErrorStrip),
+        ("nfe_sweep_plot", NfeSweepPlot),
     ):
         if name not in VISUALIZERS:
             VISUALIZERS.add(name, target)

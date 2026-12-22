@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post-Training Diagnostic Visualizers in the Project-Page Theme · HALE-WAM</title>
+  <meta name="description" content="Four new modular, registry-backed WebP visualizers generated automatically after training: LossSharePlot, HorizonErrorPlot, PredictionErrorStrip, and NfeSweepPlot.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Visualization &amp; Diagnostics · Nimbus</p>
+    <h1>Four New <em>Diagnostic WebP Plots</em> Generated After Every Training Run</h1>
+    <p class="dek">Modular, registry-backed visualizers matching the warm light-red HALE-WAM project-page theme: <code>loss_share.webp</code>, <code>horizon_error.webp</code>, <code>prediction_error_strip.webp</code>, and <code>nfe_sweep.webp</code>.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Training diagnostics</span><span>4 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#plots">The four plots</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Rollout GIFs show whether a robot video looks blurry or sharp, but they rarely tell you <em>why</em> training stalled. Did Depth drown out Red-Green-Blue (RGB) gradients? Does error blow up after <code>+1.5 s</code>? Is <code>MotionWeightedLoss</code> focusing on moving objects or static background noise?</p>
+
+      <h2 id="what">What</h2>
+      <p>We built a shared <code>ProjectPageTheme</code> plus four registry-backed visualizers (<code>VISUALIZERS</code>) hooked into <code>EpochVisualizer.render_epoch()</code> (fail-soft, zero impact on model weights, caches, or training losses). All 30 mirrored unit tests written by an independent test agent pass.</p>
+
+      <h2 id="plots">The four plots</h2>
+
+      <figure class="fig wide">
+        <img src="figures/loss_share.webp" alt="Real combined_best training loss curves and unweighted loss share stacked area plot in the project-page theme." loading="lazy">
+        <figcaption><b>1. <code>loss_share.webp</code> (real <code>combined_best</code> log):</b> Shows <code>lang</code>, <code>act</code>, and <code>vis</code> over training steps alongside their relative % share so gradient imbalance is obvious immediately.</figcaption>
+      </figure>
+
+      <ul>
+        <li><b>2. <code>horizon_error.webp</code>:</b> Tracks RGB L1, Depth Mean Absolute Error (MAE), and Structural Similarity Index Measure (SSIM) from <code>+0.5 s</code> onward using the real VLM forward pass.</li>
+        <li><b>3. <code>prediction_error_strip.webp</code>:</b> Places Ground Truth, Predicted RGB, <code>|Pred − GT|</code> error heatmap, and the exact <code>MotionWeightedLoss</code> mask side by side.</li>
+        <li><b>4. <code>nfe_sweep.webp</code>:</b> Compares 1, 2, 4, and 8 Number of Function Evaluations (NFE) from the same RNG-isolated seed against Ground Truth.</li>
+      </ul>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><code>loss_share.webp</code> above uses real numbers from <code>combined_best/train.log</code>. The three model-conditioned plots (<code>horizon_error.webp</code>, <code>prediction_error_strip.webp</code>, <code>nfe_sweep.webp</code>) are generated automatically at the end of every training run from the real checkpoint and VLM conditioning pass (no synthetic placeholder images are included here).</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>
