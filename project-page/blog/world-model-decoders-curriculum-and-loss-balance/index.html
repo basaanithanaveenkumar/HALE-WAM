@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World-Model Decoders, TemporalCurriculum &amp; Loss Rebalancing · HALE-WAM</title>
+  <meta name="description" content="Benchmarking patch_linear, conv_decoder, and dino_latent_decoder alongside step-based TemporalCurriculum, MotionWeightedLoss, and loss rebalancing on Nimbus pretrain_mix.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">World Model &amp; Ablations · Nimbus</p>
+    <h1>Which <em>World-Model Decoder</em> &amp; Training Schedule Learn Fastest?</h1>
+    <p class="dek">Testing three pluggable decoders (<code>patch_linear</code>, <code>conv_decoder</code>, <code>dino_latent_decoder</code>), step-based <code>TemporalCurriculum</code>, and <code>MotionWeightedLoss</code> on mixed real manipulation video — plus the three silent loss bugs we uncovered along the way.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>World-model ablations</span><span>6 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#components">Decoders, curriculum &amp; motion loss</a></li>
+        <li><a href="#results">2,000-sample ablation results</a></li>
+        <li><a href="#audit">Three silent bugs &amp; loss audit</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Training a robot world model from scratch on mixed real video (human egocentric hands plus bimanual robot arms) is hard: in early epochs, a Diffusion Transformer (DiT) spends most of its capacity re-learning static room backgrounds and low-level textures instead of moving hands, objects, and camera geometry.</p>
+      <p>Even worse, when multiple auxiliary losses share the same backbone, a single mis-scaled term can quietly starve RGB (Red-Green-Blue) prediction of gradients while Depth and feature alignment appear to improve.</p>
+
+      <h2 id="what">What</h2>
+      <p>We added three pluggable decoders, a 3-phase step-based <code>TemporalCurriculum</code>, <code>MotionWeightedLoss</code>, and an optional <code>EgoMotionEmbedder</code> / <code>MultiCameraEgoMotionHead</code> (disabled by default on <code>pretrain_mix</code>), then ran a staged 1-epoch ablation on 2,000 mixed samples (<code>arete-robotics/egocentric-10k-actions</code> + <code>RoboCOIN/Airbot_MMK2_stack_cup</code>) on a single RTX 3060 12 GB Graphics Processing Unit (GPU):</p>
+      <ul>
+        <li><b>Best overall combination (<code>combined_best</code>):</b> <code>patch_linear</code> + <code>motion_weighted</code> + <code>temporal_curriculum</code> achieved the best Structural Similarity Index Measure (<b>SSIM = 0.1630</b>), perceptual edge loss (<b>Perc = 0.0661</b>), and language loss (<b>Lang = 3.3060</b>), strong RGB loss (<b>0.9822</b>), lower temporal jitter (<b>Temp = 0.2478</b> vs <code>0.3553</code>), and ran <b>44% faster</b> (<code>31.5 min</code> vs <code>56.2 min</code>).</li>
+        <li><b>Three silent bugs fixed after the audit:</b> resolved two bugs in <code>dino_latent_decoder</code>, wired <code>MotionWeightedLoss</code> into pixel decoders (<code>patch_linear</code> / <code>conv_decoder</code>), and rebalanced world-model loss weights to stop Depth (<code>3.0 × 3.0 = 9.0×</code>) and Representation Alignment (REPA, <code>3.0</code>) from drowning out RGB flow (<code>0.5</code>).</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/hale_wam_world_model_architecture.png" alt="HALE-WAM World-Action VLA &amp; MeanFlow DiT Architecture showing 5 stages: Inputs &amp; TemporalCurriculum, Native VLM Trunk, Action Head, MeanFlow DiT with 3 pluggable decoders, and Rebalanced Losses." loading="lazy">
+        <figcaption><b>What to notice:</b> The 3-phase step-based <code>TemporalCurriculum</code> slices already-cached <code>28×28</code> DINOv2 and Depth Anything 3 (DA3) targets with zero cache misses. Inside the MeanFlow DiT, a stronger present-frame spatial highway (<code>gate_init=0.5</code>) and tighter Gaussian bridge prior (<code>prior_std=0.5</code>) anchor static background pixels so gradients focus on motion.</figcaption>
+      </figure>
+
+      <h2 id="components">Decoders, curriculum &amp; motion loss</h2>
+      <ul>
+        <li><b><code>patch_linear</code> (baseline):</b> Standard linear <code>8×8</code> unpatchify projection from DiT tokens to pixels and depth. Lowest parameter overhead and strongest raw depth calibration at 1 epoch (<code>Depth = 0.2268</code>).</li>
+        <li><b><code>conv_decoder</code> (<code>ConvPatchDecoder</code>):</b> 3-stage bilinear upsampling with <code>3×3</code> convolutions. Produces visibly smoother RGB blobs early on, but trails <code>patch_linear</code> on both depth (<code>0.4150</code>) and overall visual loss (<code>5.2932</code> vs <code>3.9326</code>) at 1 epoch.</li>
+        <li><b><code>dino_latent_decoder</code> (<code>DinoLatentPixelDecoder</code>):</b> Runs MeanFlow DiT inside frozen DINOv2 latent space (<code>28×28×384</code>) and decodes to RGB + Depth afterward. Failed in the initial sweep due to two bugs (fixed and verified afterward — see below).</li>
+        <li><b>Step-based <code>TemporalCurriculum</code>:</b> Progresses across 3 phases inside a single epoch using normalized step progress <code>global_step / total_steps</code>: <code>warmup_short</code> (2 future frames, small <code>dt</code>), <code>full_variable_dt</code> (all 6 frames, wider <code>dt</code>), and <code>cooldown_eval_dt</code> (locked <code>eval_dt = 0.5 s</code> matching rollouts). Reuses offline <code>data/cache/dino</code> and <code>data/cache/da3</code> entries with zero regeneration.</li>
+        <li><b><code>MotionWeightedLoss</code>:</b> Upweights pixels that move relative to the observed present frame <code>I(t)</code> using <code>w = 1 + α · clamp(|target − I(t)| / τ, 0, 1)</code> (<code>α = 4.0, τ = 0.15</code>).</li>
+      </ul>
+
+      <h2 id="results">2,000-sample ablation results (<code>pretrain_mix</code>, 1 epoch)</h2>
+      <p>Final-window averages (last 10 logged steps, all arms with <code>ego_motion_enabled: false</code>, <code>bf16</code>, RTX 3060 12 GB):</p>
+      <table>
+        <thead>
+          <tr><th>Arm</th><th>Wall</th><th>Total</th><th>Vis</th><th>RGB</th><th>DINO</th><th>Depth</th><th>SSIM</th><th>Perc</th><th>Temp</th><th>Act</th><th>Lang</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>patch_linear</code></td><td>56.2m</td><td><b>36.4499</b></td><td><b>3.9326</b></td><td>1.0227</td><td>0.6000</td><td><b>0.2268</b></td><td>0.1693</td><td>0.0673</td><td>0.3553</td><td>0.8357</td><td>3.3173</td></tr>
+          <tr><td><code>conv_decoder</code></td><td>41.5m</td><td>47.3073</td><td>5.2932</td><td>1.2958</td><td><b>0.5881</b></td><td>0.4150</td><td>0.2067</td><td>0.0858</td><td>0.5737</td><td>0.8166</td><td>3.3282</td></tr>
+          <tr><td><code>dino_latent_decoder</code></td><td>failed</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><td><code>motion_weighted</code></td><td>41.1m</td><td>37.5095</td><td>4.0794</td><td><b>0.9708</b></td><td>0.6030</td><td>0.2365</td><td>0.1876</td><td>0.0775</td><td>0.4732</td><td><b>0.7755</b></td><td>3.3231</td></tr>
+          <tr><td><code>temporal_curriculum</code></td><td><b>31.4m</b></td><td>37.0979</td><td>4.0269</td><td>1.0238</td><td>0.6176</td><td>0.2828</td><td>0.1750</td><td>0.0720</td><td><b>0.1943</b></td><td>0.7836</td><td>3.3154</td></tr>
+          <tr><td><b><code>combined_best</code></b></td><td><b>31.5m</b></td><td>36.7886</td><td>3.9790</td><td>0.9822</td><td>0.6027</td><td>0.2946</td><td><b>0.1630</b></td><td><b>0.0661</b></td><td>0.2478</td><td>0.8251</td><td><b>3.3060</b></td></tr>
+        </tbody>
+      </table>
+
+      <figure class="fig wide">
+        <img src="figures/nimbus_mix_ablation_contact_sheet.png" alt="Side-by-side contact sheet comparing 3 rollout frames (start, middle, end) across patch_linear, conv_decoder, motion_weighted, temporal_curriculum, and combined_best." loading="lazy">
+        <figcaption><b>What to notice:</b> At 1 epoch (500 optimizer steps), generated RGB frames across all arms are still early-stage/noisy. <code>conv_decoder</code> looks slightly smoother/less speckled than <code>patch_linear</code> but has much worse depth calibration (<code>0.4150</code> vs <code>0.2268</code>). <code>combined_best</code> yields the best structural fidelity (<code>SSIM=0.1630</code>) and perceptual edge score (<code>Perc=0.0661</code>) in 44% less wall time.</figcaption>
+      </figure>
+
+      <h2 id="audit">Three silent bugs &amp; loss-balance audit</h2>
+      <ol>
+        <li><b><code>dino_latent_decoder</code> crashed on two bugs (fixed):</b> <code>_compute_dino_latent_loss()</code> read <code>flow_out["predicted_velocity"]</code> instead of <code>flow_out["prediction"]</code> (<code>KeyError</code>), and <code>predict_future_frames()</code> passed raw 4-channel <code>[RGB+Depth]</code> frames into the 384-channel latent DiT. Both are now fixed and unit-tested.</li>
+        <li><b><code>MotionWeightedLoss</code> was unwired on pixel decoders (fixed):</b> <code>self.motion_loss</code> was only invoked inside <code>_compute_dino_latent_loss()</code>, never in the <code>patch_linear</code> / <code>conv_decoder</code> path. It is now wired into <code>RGBFramePredictor.compute_loss()</code> on high-SNR instantaneous samples (<code>loss_rgb_motion</code>).</li>
+        <li><b>Depth &amp; DINO drowned out RGB (~5:1):</b> With <code>geometry_loss_weight: 3.0</code> multiplying <code>depth_loss_weight: 3.0</code> (an effective <code>9.0×</code> weight on depth) and <code>dino_loss_weight: 3.0</code> (REPA applied even at high noise <code>r ≈ 0</code>), RGB flow (<code>0.5</code>) received only ~15% of the DiT gradient. Our new full-epoch sample-efficient sweep rebalances these to <code>rgb_flow_weight: 1.0</code>, <code>dino_loss_weight: 0.5</code>, <code>geometry_loss_weight: 1.0</code>, <code>depth_loss_weight: 1.0</code>, <code>ssim_weight: 0.5</code>, paired with <code>lr: 3e-4</code>, <code>grad_accum_steps: 2</code>, <code>spatial_highway_gate_init: 0.5</code>, <code>prior_std: 0.5</code>, and <code>meanflow_warmup_steps: 1000</code>.</li>
+      </ol>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>Early-stage RGB quality:</b> 2,000 samples for 1 epoch (500 optimizer steps) is too short for crisp photorealistic rollouts from a from-scratch DiT. A full 24,750-sample 1-epoch rebalanced sweep (<code>configs/nimbus/ablation_mix_eff_*.yaml</code>) is currently running.</li>
+        <li><b><code>ego_motion</code> deferred:</b> <code>pretrain_mix</code> has no ground-truth 6-DoF SE(3) camera poses, so <code>ego_motion_enabled: false</code> is kept across pretrain ablations; ego-motion evaluation will run in MuJoCo midtrain where exact camera poses are available.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

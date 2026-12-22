@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (23)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (24)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -152,6 +152,14 @@
           <p>Plug-and-play compact encoders, 8 spatial lifters, MeanFlow, and VITA latent flows.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./world-model-decoders-curriculum-and-loss-balance/">
+            <img src="./world-model-decoders-curriculum-and-loss-balance/figures/hale_wam_world_model_architecture.png" alt="HALE-WAM World-Action VLA &amp; MeanFlow DiT architecture showing 3-phase TemporalCurriculum, 3 pluggable decoders, and rebalanced losses" loading="lazy">
+            <div class="body">
+              <small>World-Model Ablations · 6 min</small>
+              <b>Which world-model decoder &amp; schedule learn fastest?</b>
+              Comparing patch_linear, conv_decoder, dino_latent_decoder, TemporalCurriculum, MotionWeightedLoss, and 3 silent loss bugs.
+            </div>
+          </a>
           <a class="post" href="./nimbus-repa-meanflow-and-gpu-smoke/">
             <img src="./nimbus-repa-meanflow-and-gpu-smoke/figures/hale_wam_architecture.png" alt="HALE-WAM (Nimbus) architecture overview showing REPA-aligned MeanFlow DiT, decoupled 3x3 pixel heads, and -1.0s to +3.0s horizons" loading="lazy">
             <div class="body">
