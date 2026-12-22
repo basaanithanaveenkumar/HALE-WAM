@@ -384,6 +384,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                      help="hold out this share of the training samples for validation (0 = off)")
     val.add_argument("--val_seed", type=int, default=0, help="seed of the held-out permutation")
     val.add_argument("--eval_every", type=int, default=1, help="validate every N epochs")
+    val.add_argument("--eval_every_steps", type=int, default=0,
+                     help="run held-out validation every N optimizer steps during training (0 = off)")
     val.add_argument("--eval_max_batches", type=int, default=None, help="cap validation batches")
     val.add_argument("--eval_flow_steps", type=int, default=None, help="Euler steps for action sampling")
 
