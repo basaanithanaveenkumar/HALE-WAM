@@ -11,6 +11,16 @@ HALE-WAM extends the Hale-VLA design with a **flow-matching action decoder** and
 (`config/model_config.py`).
 
 **Working rules:** follow `/CLAUDE.md` and `/GEMINI.md` on every task (Spec-Driven Development 5-question check, Simplicity First, Surgical Changes, Goal-Driven Execution, standalone YAML configs without `inherits:`, one class per file, and Blog post per topic on `project-page/blog/`).
+- **Step-by-Step Readable Code**: write code one clear operation per line with concise inline comments explaining each step:
+  ```python
+  g = self.gate(x)      # linear
+  g = F.silu(g)         # activation: g * sigmoid(g)
+  u = self.up(x)        # linear, no activation
+  h = g * u             # gating: element-wise multiply
+  return self.down(h)   # linear
+  ```
+- **Registered, Config-Selected Metrics**: every metric must be registered in `METRICS` and selected in the YAML config, explicitly specifying which metrics are logged (console / `train.log`) and which are logged to TensorBoard.
+- **Commercial-Use Only Licenses & Data**: use ONLY permissively licensed code, pretrained weights, and datasets that allow unrestricted commercial use with no caveats (**MIT, Apache-2.0, BSD, CC0**). Never use or default to non-commercial (`CC BY-NC`, `CC BY-NC-SA`), copyleft (`GPL`/`AGPL`), or custom/gated commercial-restricted datasets or weights (e.g., use `arete-robotics/egocentric-10k-actions-sample` Apache-2.0, `RoboCOIN/*` Apache-2.0, `cadene/droid_1.0.1` Apache-2.0, `HuggingFaceVLA/libero` Apache-2.0 — never `arete-robotics/egocentric-10k-actions` or `airoa-org/airoa-moma`).
 
 ## Environment
 

@@ -141,9 +141,15 @@ class WorldModelActionFilm:
         self.label.draw(picture)
         if finished:
             ok = self.recording.success
-            fill = color.GREEN.strong if ok else (220, 38, 38)
-            draw.rounded_rectangle((770, 16, 930, 56), 20, fill)
-            draw.text((850, 36), "SUCCESS" if ok else "FAILED", color.WHITE, get_font(19, bold=True), anchor="mm")
+            if ok is None:
+                fill = (71, 85, 105)
+                label = "DATASET REPLAY"
+                draw.rounded_rectangle((740, 16, 940, 56), 20, fill)
+                draw.text((840, 36), label, color.WHITE, get_font(16, bold=True), anchor="mm")
+            else:
+                fill = color.GREEN.strong if ok else (220, 38, 38)
+                draw.rounded_rectangle((770, 16, 930, 56), 20, fill)
+                draw.text((850, 36), "SUCCESS" if ok else "FAILED", color.WHITE, get_font(19, bold=True), anchor="mm")
 
     def _resolve_sequences(
         self, replan: Replan

@@ -19,5 +19,5 @@ Always follow `CLAUDE.md` at the repository root on every turn:
 9. **Approval Gate:** Present the spec/plan and get explicit user approval before implementing non-trivial changes or regenerating visualizations.
 10. **Dataset-Native Visualizations:** Epoch visualizations (`rollout_model_view.gif`) and full-episode 2×3 `attention_rollout.{gif,mp4}` MUST run on the **dataset actually trained on** (not an unrelated simulator).
 11. **Persist `loguru` Logs:** Save all `loguru` training logs to `<ckpt_dir>/train.log` on every training run.
-12. **Reuse Offline Caches:** Reuse existing `dino_cache` and `da3_cache` across runs via shared disk caches + completion manifests; never regenerate or re-stream cached entries.
+12. **Unified WebDataset Cache:** WebDataset (`data/webdataset/` shards + manifests) is the single cache across all training and validation stages; embed frozen teacher targets (DINOv2, DA3 depth/normals) once during shard conversion via `TeacherTargetAnnotator` and reuse valid shards via fingerprints/manifests.
 13. **Clean TensorBoard Logging (`Holo-Plane-JEPA` style):** Never log `param_norm/*` or `param_std/*` scalars to TensorBoard; log `config/resolved_yaml` plus clean scalars, images, and optional histograms.

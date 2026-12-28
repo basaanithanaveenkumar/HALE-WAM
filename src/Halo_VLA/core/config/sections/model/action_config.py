@@ -29,6 +29,7 @@ class ActionConfig(VLASection):
     OVERRIDES = {
         "state_hidden_dims": "state_hidden_dims",
         "state_dropout": "state_dropout",
+        "num_action_query_tokens": "num_action_query_tokens",
     }
 
     #: action decoder: halo_flow (continuous Flow Matching) | rt2_tokens (discrete) | both
@@ -39,6 +40,8 @@ class ActionConfig(VLASection):
     state_dim: int = Field(32, gt=0)
     #: future action steps predicted per chunk
     chunk_size: int = Field(16, gt=0)
+    #: number of <halo_action> query tokens extracted per action chunk
+    num_action_query_tokens: int = Field(1, ge=1)
     #: proprioceptive state encoder MLP dims and dropout
     state_hidden_dims: list[int] = Field(default_factory=lambda: [256, 512])
     state_dropout: float = Field(0.1, ge=0.0, lt=1.0)
@@ -49,7 +52,7 @@ class ActionConfig(VLASection):
 
     @model_validator(mode="after")
     def _validate_choice(self) -> ActionConfig:
-        shared = {"action_dim", "state_dim", "chunk_size", "state_hidden_dims", "state_dropout"}
+        shared = {"action_dim", "state_dim", "chunk_size", "num_action_query_tokens", "state_hidden_dims", "state_dropout"}
         allowed_by_choice = {
             "halo_flow": shared | {"halo_flow"},
             "rt2_tokens": shared | {"rt2_tokens"},

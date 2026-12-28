@@ -19,7 +19,7 @@ from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
 from .hf_streaming_config import HFStreamingConfig
 from .hf_streaming_dataset import StreamingRobotDataset
 
-DEFAULT_EGOCENTRIC_REPO = "arete-robotics/egocentric-10k-actions"
+DEFAULT_EGOCENTRIC_REPO = "arete-robotics/egocentric-10k-actions-sample"
 
 
 def _gated_repo_message(repo_id: str) -> str:
@@ -691,11 +691,6 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
                     }
                 elif session_key is not None:
                     camera = {"session_key": session_key}
-            dino_key = (
-                f"{self.repo_id}|{session_key[0]}|{session_key[1]:.3f}|{t}|{p}|{self.cfg.img_size}"
-                if session_key is not None
-                else None
-            )
             sample = {
                 **camera,
                 "images": images,
@@ -711,131 +706,7 @@ class StreamingEgocentricDataset(StreamingRobotDataset):
                 "num_images": images.size(0),
                 "pad_token_id": self.pad_token_id,
             }
-            if dino_key is not None:
-                sample["dino_key"] = dino_key
-                sample["depth_key"] = dino_key
             yield sample
-
-    def iter_dino_future_frames(self) -> Iterator[tuple[str, torch.Tensor]]:
-        """Yield ``(dino_key, future_frames [P, 3, H, W])`` for main-process DINOv2 precompute."""
-        from huggingface_hub import HfApi
-
-        try:
-            repo_files = HfApi().list_repo_files(self.repo_id, repo_type="dataset")
-        except Exception as exc:
-            logger.warning("cannot inspect {} for DINOv2 precompute: {}", self.repo_id, exc)
-            return
-        if not any(f.startswith("meta/episodes/") and f.endswith(".parquet") for f in repo_files):
-            return
-
-        _, task_lookup, episodes = self._load_lerobot_v3_metadata(repo_files)
-        if getattr(self.cfg, "max_episodes", None) is not None:
-            episodes = episodes[: max(1, int(self.cfg.max_episodes))]
-        p, stride = self.cfg.num_predict_frames, max(1, self.cfg.frame_stride)
-        sampler = self._sampler()
-        limit = self.cfg.max_samples
-        yielded = 0
-
-        for ep in episodes:
-            if limit is not None and yielded >= limit:
-                return
-            if self._episode_instruction(ep, [], task_lookup) is None:
-                continue
-            video_prefix = self._find_video_prefix(ep)
-            if video_prefix is None:
-                continue
-            vid_chunk = int(ep.get(f"{video_prefix}/chunk_index", 0))
-            vid_file = int(ep.get(f"{video_prefix}/file_index", 0))
-            vid_rel = f"{video_prefix}/chunk-{vid_chunk:03d}/file-{vid_file:03d}.mp4"
-            from_ts = float(ep.get(f"{video_prefix}/from_timestamp", 0.0))
-            to_ts = float(ep.get(f"{video_prefix}/to_timestamp", 1e9))
-            session_key = (vid_rel, from_ts, to_ts)
-            ep_len = int(ep.get("length", 64))
-            try:
-                frames = self._decode_mp4_segment(vid_rel, from_ts, to_ts, expected_len=ep_len)
-            except Exception as exc:
-                logger.warning("skipping unreadable egocentric video {} during DINOv2 precompute: {}", vid_rel, exc)
-                continue
-            if len(frames) < 2:
-                continue
-            length = len(frames)
-            if sampler is not None:
-                anchors = sampler.anchors(length, require_full_horizon=True)
-                if not anchors:
-                    continue
-            else:
-                anchors = [0] if not self.cfg.all_moments else list(range(0, max(1, length - p * stride), max(1, stride)))
-            for t in anchors:
-                if limit is not None and yielded >= limit:
-                    return
-                if sampler is not None:
-                    fut_idx = sampler.future_indices(t, length)
-                else:
-                    fut_idx = [max(0, min(t + (j + 1) * stride, length - 1)) for j in range(p)]
-                key = f"{self.repo_id}|{session_key[0]}|{session_key[1]:.3f}|{t}|{p}|{self.cfg.img_size}"
-                yield key, torch.stack([frames[i] for i in fut_idx], dim=0)
-                yielded += 1
-
-    def iter_depth_frames(self) -> Iterator[tuple[str, torch.Tensor, torch.Tensor]]:
-        """Yield ``(depth_key, present_frame [3, H, W], future_frames [P, 3, H, W])`` for offline DA3 precompute."""
-        from huggingface_hub import HfApi
-
-        try:
-            repo_files = HfApi().list_repo_files(self.repo_id, repo_type="dataset")
-        except Exception as exc:
-            logger.warning("cannot inspect {} for DA3 depth precompute: {}", self.repo_id, exc)
-            return
-        if not any(f.startswith("meta/episodes/") and f.endswith(".parquet") for f in repo_files):
-            return
-
-        _, task_lookup, episodes = self._load_lerobot_v3_metadata(repo_files)
-        if getattr(self.cfg, "max_episodes", None) is not None:
-            episodes = episodes[: max(1, int(self.cfg.max_episodes))]
-        p, stride = self.cfg.num_predict_frames, max(1, self.cfg.frame_stride)
-        sampler = self._sampler()
-        limit = self.cfg.max_samples
-        yielded = 0
-
-        for ep in episodes:
-            if limit is not None and yielded >= limit:
-                return
-            if self._episode_instruction(ep, [], task_lookup) is None:
-                continue
-            video_prefix = self._find_video_prefix(ep)
-            if video_prefix is None:
-                continue
-            vid_chunk = int(ep.get(f"{video_prefix}/chunk_index", 0))
-            vid_file = int(ep.get(f"{video_prefix}/file_index", 0))
-            vid_rel = f"{video_prefix}/chunk-{vid_chunk:03d}/file-{vid_file:03d}.mp4"
-            from_ts = float(ep.get(f"{video_prefix}/from_timestamp", 0.0))
-            to_ts = float(ep.get(f"{video_prefix}/to_timestamp", 1e9))
-            session_key = (vid_rel, from_ts, to_ts)
-            ep_len = int(ep.get("length", 64))
-            try:
-                frames = self._decode_mp4_segment(vid_rel, from_ts, to_ts, expected_len=ep_len)
-            except Exception as exc:
-                logger.warning("skipping unreadable egocentric video {} during DA3 depth precompute: {}", vid_rel, exc)
-                continue
-            if len(frames) < 2:
-                continue
-            length = len(frames)
-            if sampler is not None:
-                anchors = sampler.anchors(length, require_full_horizon=True)
-                if not anchors:
-                    continue
-            else:
-                anchors = [0] if not self.cfg.all_moments else list(range(0, max(1, length - p * stride), max(1, stride)))
-            for t in anchors:
-                if limit is not None and yielded >= limit:
-                    return
-                if sampler is not None:
-                    fut_idx = sampler.future_indices(t, length)
-                else:
-                    fut_idx = [max(0, min(t + (j + 1) * stride, length - 1)) for j in range(p)]
-                key = f"{self.repo_id}|{session_key[0]}|{session_key[1]:.3f}|{t}|{p}|{self.cfg.img_size}"
-                present = frames[max(0, min(t, length - 1))]
-                yield key, present, torch.stack([frames[i] for i in fut_idx], dim=0)
-                yielded += 1
 
     def _clip_windows(self, frames: list[torch.Tensor], task: str) -> Iterator[dict[str, Any]]:
         length = len(frames)

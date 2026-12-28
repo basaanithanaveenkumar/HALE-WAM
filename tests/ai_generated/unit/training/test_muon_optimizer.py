@@ -61,7 +61,7 @@ def test_master_pretrain_yaml_forwards_muon_config() -> None:
     assert train_args["muon_nesterov"] is True
     assert train_args["muon_ns_steps"] == 5
     assert train_args["muon_adjust_lr_fn"] == "match_rms_adamw"
-    assert train_args["muon_grokfast_enabled"] is True
+    assert train_args["muon_grokfast_enabled"] is False
     assert train_args["muon_grokfast_alpha"] == 0.98
     assert train_args["muon_grokfast_lamb"] == 2.0
 
@@ -69,11 +69,11 @@ def test_master_pretrain_yaml_forwards_muon_config() -> None:
     mid_args = mid.train_arguments()
     assert mid_args["optimizer"] == "muon"
     assert mid_args["muon_momentum"] == 0.98
-    assert mid_args["muon_grokfast_enabled"] is True
+    assert mid_args["muon_grokfast_enabled"] is False
     assert mid_args["muon_grokfast_alpha"] == 0.98
     assert mid_args["muon_grokfast_lamb"] == 2.0
-    assert train_args["finetune_lr"] == pytest.approx(7.5e-5)
-    assert mid_args["finetune_lr"] == pytest.approx(6.0e-5)
+    assert train_args["finetune_lr"] == pytest.approx(2.5e-5)
+    assert mid_args["finetune_lr"] == pytest.approx(1.5e-5)
 
 
 def test_separate_finetune_lr_for_lora_params_muon_and_adamw() -> None:

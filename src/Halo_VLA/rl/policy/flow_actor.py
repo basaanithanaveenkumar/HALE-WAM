@@ -55,7 +55,8 @@ class FlowActor(nn.Module):
             device=cond.device,
             dtype=cond.dtype,
         )
-        start, stop = EmbodimentSlots.slice_for("aloha", int(self.flow_decoder.action_dim))
+        embodiment = "bimanual_panda" if self.act_dim == 16 else "aloha"
+        start, stop = EmbodimentSlots.slice_for(embodiment, int(self.flow_decoder.action_dim))
         width = min(self.act_dim, max(0, stop - start))
         slot_mask = torch.zeros(
             1, self.flow_decoder.chunk_size, self.flow_decoder.action_dim, device=cond.device, dtype=cond.dtype

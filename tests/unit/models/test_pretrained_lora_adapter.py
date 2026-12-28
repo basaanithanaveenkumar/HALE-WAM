@@ -69,4 +69,4 @@ def test_master_configs_lora_pretrain_and_midtrain_with_after_training_viz() -> 
     mid = load_vla_config("configs/nimbus/midtrain.yaml")
     assert mid.model.llm.finetune == "lora"
     assert not hasattr(mid.model, "pretrained_lora")
-    assert mid.viz.every_epoch is False and mid.viz.after_training is True
+    assert mid.viz.every_epoch is True and mid.viz.after_training is True

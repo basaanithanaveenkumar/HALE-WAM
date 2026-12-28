@@ -12,7 +12,7 @@ from Halo_VLA.core.exceptions import HaloVLAConfigError
 from .dit_config import DiTConfig
 
 _TARGET_FIELDS: dict[str, set[str]] = {
-    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight", "motion_loss_alpha", "motion_loss_tau"},
+    "rgb": {"ssim_weight", "temporal_weight", "rgb_flow_weight", "rgb_multiscale_weight", "motion_loss_alpha", "motion_loss_tau"},
     "depth": {"depth_loss_weight", "depth_multiscale_weight", "depth_temporal_weight", "num_depth_hypotheses"},
     "depth_residual": {"depth_residual_loss_weight", "depth_temporal_weight"},
     "normal": {"normal_loss_weight", "normal_multiscale_weight"},
@@ -27,6 +27,7 @@ class WorldModelConfig(VLASection):
     ARGS = {
         "loss_weight": "visual_loss_weight",
         "num_predict_frames": "num_predict_frames",
+        "num_world_tokens_per_frame": "num_world_tokens_per_frame",
         "ssim_weight": "ssim_weight",
         "temporal_weight": "temporal_weight",
         "targets": "world_model_targets",
@@ -34,6 +35,7 @@ class WorldModelConfig(VLASection):
     }
     OVERRIDES = {
         "rgb_flow_weight": "rgb_flow_weight",
+        "rgb_multiscale_weight": "rgb_multiscale_weight",
         "motion_loss_alpha": "world_model_motion_loss_alpha",
         "motion_loss_tau": "world_model_motion_loss_tau",
         "geometry_loss_weight": "geometry_loss_weight",
@@ -68,12 +70,15 @@ class WorldModelConfig(VLASection):
     loss_weight: float | None = Field(None, ge=0.0)
     #: number of future frames rolled out per context clip (None = derive from data.prediction_horizon_seconds * data.world_model_fps)
     num_predict_frames: int | None = Field(None, ge=1)
+    #: number of <halo_world_video> query tokens per future frame
+    num_world_tokens_per_frame: int = Field(1, ge=1)
     #: sliding window of history/generated frame embeddings passed to the world model
     context_window: int = Field(3, ge=1)
     #: RGB-only SSIM, temporal-consistency, and optical-flow losses
     ssim_weight: float = Field(0.4, ge=0.0)
     temporal_weight: float = Field(0.0, ge=0.0)
     rgb_flow_weight: float = Field(0.25, ge=0.0)
+    rgb_multiscale_weight: float = Field(0.1, ge=0.0)
     motion_loss_alpha: float = Field(0.0, ge=0.0)
     motion_loss_tau: float = Field(0.15, gt=0.0)
     #: depth & surface-normal geometry losses (only when depth/normal in targets)
@@ -114,15 +119,16 @@ class WorldModelConfig(VLASection):
             return self
         if not self.targets:
             raise HaloVLAConfigError("model.world_model.targets must be non-empty when choice='meanflow_dit'")
-        if self.dit.decoder_type == "dino_latent_decoder" and "dino" not in self.targets:
+        if self.dit.decoder_type in ("dino_latent_decoder", "dino_latent_flow") and "dino" not in self.targets:
             raise HaloVLAConfigError(
-                "model.world_model.dit.decoder_type='dino_latent_decoder' requires 'dino' in model.world_model.targets"
+                f"model.world_model.dit.decoder_type={self.dit.decoder_type!r} requires 'dino' in model.world_model.targets"
             )
 
         allowed: set[str] = {
             "targets",
             "loss_weight",
             "num_predict_frames",
+            "num_world_tokens_per_frame",
             "context_window",
             "ego_motion_enabled",
             "prior_bridge",

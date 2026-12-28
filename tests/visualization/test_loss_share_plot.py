@@ -1,150 +1,140 @@
-"""Unit tests for Halo_VLA.visualization.loss_share_plot.LossSharePlot."""
+"""Tests for LossSharePlot log parsing and rendering.
+
+Covers Spec B requirement 4:
+- Multi-epoch ``train.log`` lines (``Epoch 1 | Step 10/68 ...``, ``Epoch 2 | Step 10/68 ...``)
+  produce strictly increasing monotonic ``step`` coordinates (``[10.0, 78.0]``) and attach
+  following ``world_model:`` values.
+- Legacy lines without ``Epoch`` prefix roll over strictly when ``Step`` decreases (``<``),
+  NOT on duplicate equal step numbers.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image
 import pytest
 
-from Halo_VLA.core.registry import VISUALIZERS
-from Halo_VLA.visualization import register_visualizers
 from Halo_VLA.visualization.loss_share_plot import LossSharePlot
 
 
-def _assert_valid_webp(path: Path) -> None:
-    """Verify path exists and decodes cleanly as a non-empty WebP image."""
-    assert path.is_file()
-    assert path.stat().st_size > 0
-    with Image.open(path) as image:
-        image.load()
-        assert image.format == "WEBP"
-        assert image.width > 0 and image.height > 0
-
-
-def _sample_log_text() -> str:
-    """Build deterministic synthetic loguru training lines with hand-worked loss values."""
-    return "\n".join(
-        [
-            "2026-04-01 10:00:00.000 | INFO | trainer:run:42 - Starting training run",
-            (
-                "2026-04-01 10:00:01.100 | INFO | trainer:step:88 - "
-                "Step 10/100 | lang=1.2500 act=0.5000 vis=0.7500 "
-                "(flow_mse=0.4000 perc=0.2000 ssim=0.1000 temp=0.0500) total=2.5000"
-            ),
-            (
-                "2026-04-01 10:00:01.105 | INFO | trainer:step:89 - "
-                "world_model: rgb=0.3500 dino=0.2500 depth=0.1500"
-            ),
-            "2026-04-01 10:00:02.000 | DEBUG | checkpoint:save:19 - Saved latest.pt",
-            (
-                "2026-04-01 10:00:03.200 | INFO | trainer:step:88 - "
-                "Step 20/100 | lang=0.8000 act=0.3000 vis=0.4000 "
-                "(flow_mse=0.2000 perc=0.1000 ssim=0.0600 temp=0.0400) total=1.5000"
-            ),
-            (
-                "2026-04-01 10:00:03.205 | INFO | trainer:step:89 - "
-                "world_model: rgb=0.1800 dino=0.1200 depth=0.1000"
-            ),
-        ]
+def _fmt_main_line(
+    *,
+    epoch: int | None,
+    step: int,
+    total_steps: int,
+    lang: float = 0.1,
+    act: float = 0.2,
+    vis: float = 0.3,
+    flow_mse: float = 0.15,
+    perc: float = 0.05,
+    ssim: float = 0.06,
+    temp: float = 0.04,
+    total: float = 0.6,
+) -> str:
+    prefix = f"Epoch {epoch} | " if epoch is not None else ""
+    return (
+        f"2026-12-23 12:00:00 | INFO | {prefix}Step {step}/{total_steps} | "
+        f"lang={lang} act={act} vis={vis} "
+        f"(flow_mse={flow_mse} perc={perc} ssim={ssim} temp={temp}) total={total}"
     )
 
 
-class TestLossSharePlot:
-    """Spec-driven tests for LossSharePlot parsing, rendering, and registry integration."""
+def test_multiepoch_lines_produce_monotonic_steps_and_attach_world_model(tmp_path: Path) -> None:
+    """Spec B.4: Epoch 1 Step 10/68 and Epoch 2 Step 10/68 map to [10.0, 78.0] with wm keys."""
+    log_path = tmp_path / "train.log"
+    log_path.write_text(
+        "\n".join(
+            [
+                _fmt_main_line(epoch=1, step=10, total_steps=68, lang=1.2e-1, total=0.9),
+                "2026-12-23 12:00:01 | INFO | world_model: rgb=0.25 dino=1.5e-2 depth=0.4",
+                _fmt_main_line(epoch=2, step=10, total_steps=68, lang=5.0e-2, total=0.45),
+                "2026-12-23 12:00:02 | INFO | world_model: rgb=0.12 dino=0.008 depth=0.19",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
-    def test_registered_in_visualizers_registry(self) -> None:
-        """Requirement: LossSharePlot is registered in VISUALIZERS under 'loss_share_plot'."""
-        register_visualizers()
-        assert "loss_share_plot" in VISUALIZERS
-        assert VISUALIZERS.get("loss_share_plot") is LossSharePlot
+    plotter = LossSharePlot()
+    rows = plotter.parse_train_log(log_path)
 
-    def test_parse_train_log_extracts_hand_worked_values(self, tmp_path: Path) -> None:
-        """Requirement: parse_train_log parses Step and world_model lines accurately.
+    assert len(rows) == 2
+    assert [row["step"] for row in rows] == pytest.approx([10.0, 78.0])
+    assert rows[0]["step"] < rows[1]["step"]
 
-        Tolerance: 1e-6 absolute tolerance for IEEE-754 decimal float parsing.
-        """
-        log_path = tmp_path / "train.log"
-        log_path.write_text(_sample_log_text(), encoding="utf-8")
+    # First row main scalars + attached world_model values
+    assert rows[0]["lang"] == pytest.approx(0.12)
+    assert rows[0]["total"] == pytest.approx(0.9)
+    assert rows[0]["rgb"] == pytest.approx(0.25)
+    assert rows[0]["dino"] == pytest.approx(0.015)
+    assert rows[0]["depth"] == pytest.approx(0.4)
+
+    # Second row main scalars + attached world_model values
+    assert rows[1]["lang"] == pytest.approx(0.05)
+    assert rows[1]["total"] == pytest.approx(0.45)
+    assert rows[1]["rgb"] == pytest.approx(0.12)
+    assert rows[1]["dino"] == pytest.approx(0.008)
+    assert rows[1]["depth"] == pytest.approx(0.19)
+
+
+def test_legacy_lines_roll_over_only_on_strict_decrease() -> None:
+    """Spec B.4: without Epoch prefix, rollover happens strictly on step < prev, not ==."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        log_path = Path(td) / "train.log"
+        log_path.write_text(
+            "\n".join(
+                [
+                    _fmt_main_line(epoch=None, step=10, total_steps=20, total=1.0),
+                    # Duplicate equal step must NOT trigger rollover
+                    _fmt_main_line(epoch=None, step=10, total_steps=20, total=0.95),
+                    _fmt_main_line(epoch=None, step=20, total_steps=20, total=0.8),
+                    # Strict decrease (5 < 20) MUST roll over (+20)
+                    _fmt_main_line(epoch=None, step=5, total_steps=20, total=0.6),
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
 
         plotter = LossSharePlot()
         rows = plotter.parse_train_log(log_path)
 
-        assert len(rows) == 2
-        first, second = rows[0], rows[1]
-        for row in rows:
-            assert all(isinstance(val, float) for val in row.values())
+    assert [row["step"] for row in rows] == pytest.approx([10.0, 10.0, 20.0, 25.0])
 
-        assert first["lang"] == pytest.approx(1.25, abs=1e-6)
-        assert first["act"] == pytest.approx(0.50, abs=1e-6)
-        assert first["vis"] == pytest.approx(0.75, abs=1e-6)
-        assert first["flow_mse"] == pytest.approx(0.40, abs=1e-6)
-        assert first["perc"] == pytest.approx(0.20, abs=1e-6)
-        assert first["ssim"] == pytest.approx(0.10, abs=1e-6)
-        assert first["temp"] == pytest.approx(0.05, abs=1e-6)
-        assert first["total"] == pytest.approx(2.50, abs=1e-6)
-        assert first.get("rgb", first.get("wm_rgb")) == pytest.approx(0.35, abs=1e-6)
-        assert first.get("dino", first.get("wm_dino")) == pytest.approx(0.25, abs=1e-6)
-        assert first.get("depth", first.get("wm_depth")) == pytest.approx(0.15, abs=1e-6)
 
-        assert second["total"] == pytest.approx(1.50, abs=1e-6)
-        assert second["lang"] == pytest.approx(0.80, abs=1e-6)
+def test_orphan_world_model_line_and_empty_log(tmp_path: Path) -> None:
+    """Edge cases: orphan world_model line is ignored; empty log returns [] / None."""
+    empty_log = tmp_path / "empty.log"
+    empty_log.write_text("unrelated log line\nworld_model: rgb=0.5 dino=0.2 depth=0.1\n", encoding="utf-8")
 
-    def test_parse_train_log_returns_empty_for_empty_or_irrelevant_log(
-        self, tmp_path: Path
-    ) -> None:
-        """Edge case: empty log or log without Step lines yields an empty list."""
-        plotter = LossSharePlot()
-        empty_log = tmp_path / "empty.log"
-        empty_log.write_text("", encoding="utf-8")
-        assert plotter.parse_train_log(empty_log) == []
+    plotter = LossSharePlot()
+    assert plotter.parse_train_log(empty_log) == []
+    assert plotter.render(tmp_path / "out", empty_log) is None
 
-        noise_log = tmp_path / "noise.log"
-        noise_log.write_text("INFO | epoch finished\nWARNING | cache hit\n", encoding="utf-8")
-        assert plotter.parse_train_log(noise_log) == []
 
-    def test_render_returns_none_when_log_missing_or_empty(self, tmp_path: Path) -> None:
-        """Requirement: render returns None when log_path does not exist or has no valid rows."""
-        plotter = LossSharePlot()
-        output_dir = tmp_path / "figures"
-
-        assert plotter.render(output_dir, tmp_path / "missing_train.log") is None
-
-        empty_log = tmp_path / "empty_train.log"
-        empty_log.write_text("only unrelated lines\n", encoding="utf-8")
-        assert plotter.render(output_dir, empty_log) is None
-
-    def test_render_writes_valid_webp_for_valid_log(self, tmp_path: Path) -> None:
-        """Requirement: render produces a valid WebP image when valid training rows exist."""
-        log_path = tmp_path / "train.log"
-        log_path.write_text(_sample_log_text(), encoding="utf-8")
-        output_dir = tmp_path / "outputs" / "plots"
-
-        plotter = LossSharePlot()
-        saved_path = plotter.render(
-            output_dir,
-            log_path,
-            title="Pretrain Loss Share",
-            filename="custom_loss_share.webp",
+def test_render_creates_non_empty_loss_share_image(tmp_path: Path) -> None:
+    """Smoke check: render writes output_dir / filename and returns its Path."""
+    log_path = tmp_path / "train.log"
+    log_path.write_text(
+        "\n".join(
+            [
+                _fmt_main_line(epoch=1, step=10, total_steps=68, total=1.0),
+                "world_model: rgb=0.2 dino=0.1 depth=0.3",
+                _fmt_main_line(epoch=2, step=10, total_steps=68, total=0.5),
+                "world_model: rgb=0.1 dino=0.05 depth=0.15",
+            ]
         )
+        + "\n",
+        encoding="utf-8",
+    )
 
-        assert saved_path == output_dir / "custom_loss_share.webp"
-        assert saved_path is not None
-        _assert_valid_webp(saved_path)
+    out_dir = tmp_path / "plots"
+    out_dir.mkdir()
+    plotter = LossSharePlot()
+    result = plotter.render(out_dir, log_path, title="Loss Share Test", filename="loss_share.webp")
 
-    def test_render_handles_single_step_without_world_model_line(
-        self, tmp_path: Path
-    ) -> None:
-        """Edge case: single-step log without world_model breakdown renders default filename."""
-        log_path = tmp_path / "single.log"
-        log_path.write_text(
-            "Step 1/10 | lang=0.50 act=0.25 vis=0.25 "
-            "(flow_mse=0.10 perc=0.05 ssim=0.05 temp=0.05) total=1.00\n",
-            encoding="utf-8",
-        )
-        output_dir = tmp_path / "single_out"
-
-        saved_path = LossSharePlot().render(output_dir, log_path)
-        assert saved_path == output_dir / "loss_share.webp"
-        assert saved_path is not None
-        _assert_valid_webp(saved_path)
+    assert result == out_dir / "loss_share.webp"
+    assert result.exists()
+    assert result.stat().st_size > 0

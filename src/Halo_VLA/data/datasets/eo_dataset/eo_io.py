@@ -146,10 +146,6 @@ def eo_collate_fn(batch: list[dict[str, Any]]) -> dict[str, Any]:
         out["intrinsics"], out["cam_to_ego"] = padded_k, padded_pose
     elif any("session_key" in b for b in batch):
         out["session_key"] = [b.get("session_key") for b in batch]
-    if any("dino_key" in b for b in batch):
-        out["dino_key"] = [b.get("dino_key") for b in batch]
-    if any("depth_key" in b for b in batch):
-        out["depth_key"] = [b.get("depth_key") for b in batch]
 
     # Optional: future_frames from datasets that provide ground-truth prediction targets.
     # Only stack when ALL items in the batch have future_frames to avoid shape mismatches.
@@ -158,6 +154,12 @@ def eo_collate_fn(batch: list[dict[str, Any]]) -> dict[str, Any]:
         out["future_frames"] = torch.stack(items_with_future, dim=0)
 
     # Teacher & simulation labels (depth, normals, optical flow, ego-motion, consistency kinematics).
+    fp32_geometry_keys = {
+        "depth_now",
+        "future_geometry",
+        "future_depth_residual",
+        "future_valid",
+    }
     for key in (
         "future_geometry",
         "future_depth_residual",
@@ -173,7 +175,8 @@ def eo_collate_fn(batch: list[dict[str, Any]]) -> dict[str, Any]:
     ):
         items = [b[key] for b in batch if key in b]
         if len(items) == B:
-            out[key] = torch.stack(items, dim=0)
+            stacked = torch.stack(items, dim=0)  # [B, ...]
+            out[key] = stacked.float() if key in fp32_geometry_keys else stacked
 
     return out
 

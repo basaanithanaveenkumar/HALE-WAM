@@ -46,6 +46,8 @@ class HFStreamingConfig:
     state_dim: int = 14
     num_sample_frames: int = 3
     num_predict_frames: int = 9
+    num_world_tokens_per_frame: int = 1
+    num_action_query_tokens: int = 1
     frame_stride: int = 5
     prediction_horizon_seconds: float | None = None
     history_horizon_seconds: float | None = None

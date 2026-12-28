@@ -136,14 +136,22 @@ def _prepare_dataloaders(args: argparse.Namespace, model: nn.Module, config, ses
                 len(train_loader.dataset),
                 len(val_loader.dataset),
             )
-    train_loader = WebDatasetCliOptions.prepare_loader(train_loader, args)
+    source_dataset = train_loader.dataset
+    device = getattr(session, "device", torch.device("cpu"))
+    train_loader = WebDatasetCliOptions.prepare_loader(
+        train_loader, args, config=config, device=device, split="train"
+    )
+    if val_loader is not None and args.webdataset:
+        val_loader = WebDatasetCliOptions.prepare_loader(
+            val_loader, args, config=config, device=device, split="val"
+        )
     train_loader = session.shard_loader(train_loader, shuffle=True)
     logger.info(
         "Dataset size: {}  |  Batches per process: {}",
         len(train_loader.dataset),
         len(train_loader),
     )
-    return train_loader, val_loader, tokenizer, dataset_label
+    return train_loader, val_loader, tokenizer, dataset_label, source_dataset
 
 
 def _build_step_module(
@@ -196,11 +204,16 @@ def train_lean(args: argparse.Namespace) -> None:
         from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
         WarmStartLoader.warm_start_optional(network, args.init_from, config=config)
+    vp = getattr(model, "meanflow_visual_predictor", None)
+    if args.webdataset and vp is not None and getattr(vp, "dino_encoder", None) is not None:
+        vp.dino_encoder = None  # shards store future_dino_targets; free teacher from training VRAM
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
     if dual is not None and args.vis_every > 0:
         logger.warning("training GIFs need Halo-VLA's own heads; disabled for --dual_system")
         args.vis_every = 0
 
-    train_loader, val_loader, tokenizer, dataset_label = _prepare_dataloaders(
+    train_loader, val_loader, tokenizer, dataset_label, source_dataset = _prepare_dataloaders(
         args, model, config, session
     )
 
@@ -248,7 +261,11 @@ def train_lean(args: argparse.Namespace) -> None:
         )
 
     ema_decay = float(getattr(args, "ema_decay", 0.999))
-    ema = ModelEMA(network, decay=ema_decay) if ema_decay > 0.0 else None
+    num_trainable = sum(param.numel() for param in trainable_params)  # count trainable parameters
+    ema_device = "cpu" if (device.type == "cuda" and num_trainable > 300_000_000) else None  # offload large full-FT EMA to CPU
+    ema = ModelEMA(network, decay=ema_decay, device=ema_device) if ema_decay > 0.0 else None
+    if ema is not None and ema_device is not None:
+        logger.info("ModelEMA shadow offloaded to {} for {:,} trainable params", ema_device, num_trainable)
 
     step_module = _build_step_module(args, config, device, model, dual, global_step)
     train_step = session.wrap(step_module, find_unused_parameters=True)
@@ -314,11 +331,11 @@ def train_lean(args: argparse.Namespace) -> None:
     if (
         args.dataset == "egocentric"
         and camera_source != "none"
-        and not getattr(train_loader.dataset, "run_geocalib_in_workers", True)
+        and not getattr(source_dataset, "run_geocalib_in_workers", True)
     ):
         has_native_intrinsics = (
-            hasattr(train_loader.dataset, "has_dataset_intrinsics")
-            and train_loader.dataset.has_dataset_intrinsics()
+            hasattr(source_dataset, "has_dataset_intrinsics")
+            and source_dataset.has_dataset_intrinsics()
         )
         if has_native_intrinsics:
             logger.info(
@@ -334,63 +351,7 @@ def train_lean(args: argparse.Namespace) -> None:
                     img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
                     img_size=config.img_size,
                 )
-                calibration_cache.precalibrate_dataset(train_loader.dataset, release_after=True)
-
-    dino_cache = None
-    vp = getattr(model, "meanflow_visual_predictor", None)
-    if (
-        vp is not None
-        and getattr(vp, "targets", None) is not None
-        and vp.targets.has_dino
-        and hasattr(train_loader.dataset, "iter_dino_future_frames")
-    ):
-        from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
-
-        with _phase("cache_precompute"):
-            dino_patch = (
-                config.dit_patch_size
-                if getattr(vp, "uses_dino_latent_dit", False)
-                else vp.dit_rgb.patch_size
-            )
-            side = config.img_size // max(1, dino_patch)
-            transfer_encoder = getattr(vp, "dino_encoder", None)
-            if transfer_encoder is not None:
-                vp.dino_encoder = None
-            dino_cache = DinoTargetCache(
-                Path("data/cache/dino"),
-                model_name=getattr(config, "dino_model_name", "vit_small_patch14_dinov2"),
-                pretrained=bool(getattr(config, "dino_pretrained", True)),
-                img_size=config.img_size,
-                rows=side,
-                cols=side,
-                device=device,
-                img_mean=tuple(getattr(config, "img_mean", (0.485, 0.456, 0.406))),
-                img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
-                encoder=transfer_encoder,
-                fallback_dirs=[Path(args.ckpt_dir) / "dino_cache"],
-            )
-            dino_manifest = f"{args.dataset}|{args.max_samples}|{getattr(args, 'max_episodes', None)}|{config.img_size}|{side}|{args.num_predict_frames}"
-            dino_cache.precompute_dataset(train_loader.dataset, release_after=True, manifest_id=dino_manifest)
-
-    da3_cache = None
-    if (
-        vp is not None
-        and getattr(vp, "targets", None) is not None
-        and (vp.targets.has_depth or vp.targets.has_depth_residual)
-        and hasattr(train_loader.dataset, "iter_depth_frames")
-    ):
-        from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
-
-        with _phase("cache_precompute"):
-            da3_cache = DA3DepthCache(
-                Path("data/cache/da3"),
-                device=device,
-                img_mean=tuple(getattr(config, "img_mean", (0.485, 0.456, 0.406))),
-                img_std=tuple(getattr(config, "img_std", (0.229, 0.224, 0.225))),
-                fallback_dirs=[Path(args.ckpt_dir) / "da3_cache"],
-            )
-            da3_manifest = f"{args.dataset}|{args.max_samples}|{getattr(args, 'max_episodes', None)}|{config.img_size}|{args.num_predict_frames}"
-            da3_cache.precompute_dataset(train_loader.dataset, release_after=True, manifest_id=da3_manifest)
+                calibration_cache.precalibrate_dataset(source_dataset, release_after=True)
 
     temporal_curriculum = None
     tc_cfg = getattr(args, "temporal_curriculum", None)
@@ -414,7 +375,12 @@ def train_lean(args: argparse.Namespace) -> None:
         eval_ctx = ema.apply(network) if ema is not None else nullcontext()
         with eval_ctx:
             val_metrics = evaluator.run(
-                step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
+                step_module,
+                val_loader,
+                device,
+                amp=use_amp,
+                amp_dtype=amp_dtype,
+                calibration_cache=calibration_cache,
             )
         records.validation_step(cur_step, cur_epoch, val_metrics)
 
@@ -430,8 +396,6 @@ def train_lean(args: argparse.Namespace) -> None:
             dataset_label=dataset_label,
             args=args,
             calibration_cache=calibration_cache,
-            dino_cache=dino_cache,
-            da3_cache=da3_cache,
             gpu_monitor=gpu_monitor,
             temporal_curriculum=temporal_curriculum,
             total_epochs=args.epochs,
@@ -494,7 +458,7 @@ def train_lean(args: argparse.Namespace) -> None:
                     amp_dtype=amp_dtype,
                     stage_label=stage_label,
                     dataset=dataset_label,
-                    train_dataset=train_loader.dataset,
+                    train_dataset=source_dataset,
                 )
         epoch_metric = epoch_averages["total"]
         if val_loader is not None and epoch % args.eval_every == 0:
@@ -503,7 +467,12 @@ def train_lean(args: argparse.Namespace) -> None:
                     eval_ctx = ema.apply(network) if ema is not None else nullcontext()
                     with eval_ctx:
                         val_metrics = evaluator.run(
-                            step_module, val_loader, device, amp=use_amp, amp_dtype=amp_dtype
+                            step_module,
+                            val_loader,
+                            device,
+                            amp=use_amp,
+                            amp_dtype=amp_dtype,
+                            calibration_cache=calibration_cache,
                         )
                     records.validation(epoch, val_metrics)
                     if isinstance(val_metrics, dict):
@@ -563,7 +532,7 @@ def train_lean(args: argparse.Namespace) -> None:
                     amp_dtype=amp_dtype,
                     stage_label=stage_label,
                     dataset=dataset_label,
-                    train_dataset=train_loader.dataset,
+                    train_dataset=source_dataset,
                 )
 
     if session.is_main and last_batch is not None:
@@ -629,8 +598,6 @@ def train_lean(args: argparse.Namespace) -> None:
     logger.info("Training complete.")
     if calibration_cache is not None:
         calibration_cache.release()
-    if da3_cache is not None:
-        da3_cache.release()
     records.close()
     if log_sink_id is not None:
         logger.remove(log_sink_id)

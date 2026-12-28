@@ -11,7 +11,7 @@ data:
   stride_horizon_seconds: 1.0
   hf_stream:
     robot: aloha
-    repo_id: arete-robotics/egocentric-10k-actions
+    repo_id: arete-robotics/egocentric-10k-actions-sample
     stage: pretrain
     egocentric_config: default
     libero_suite: all

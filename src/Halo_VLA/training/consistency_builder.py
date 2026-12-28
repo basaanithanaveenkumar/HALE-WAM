@@ -42,6 +42,7 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
         "delta": args.consistency_delta_cm / 100,
         "dynamic_threshold": args.consistency_dynamic_threshold_cm / 100,
         "visibility_tolerance": args.consistency_visibility_tolerance_cm / 100,
+        "grad_accum_steps": max(1, int(getattr(args, "grad_accum_steps", 1))),
     }
     if args.dataset == "simulation_bc":
         from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset

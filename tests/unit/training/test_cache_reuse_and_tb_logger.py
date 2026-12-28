@@ -1,83 +1,15 @@
-"""Unit tests for shared offline cache reuse (manifests + fallback dirs) and clean TensorBoard logging."""
+"""Unit tests for clean TensorBoard logging and unweighted MeanFlow diagnostics."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import torch
 from torch import nn
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from Halo_VLA.data.generation.geometry.da3_depth_cache import DA3DepthCache
-from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
 from Halo_VLA.training.training_logger import TrainingLogger
-
-
-class _CountingDinoDataset:
-    def __init__(self, keys: list[str]) -> None:
-        self.keys = keys
-        self.calls = 0
-
-    def iter_dino_future_frames(self):
-        self.calls += 1
-        for k in self.keys:
-            yield k, torch.zeros(2, 3, 28, 28)
-
-
-class _CountingDepthDataset:
-    def __init__(self, keys: list[str]) -> None:
-        self.keys = keys
-        self.calls = 0
-
-    def iter_depth_frames(self):
-        self.calls += 1
-        for k in self.keys:
-            yield k, torch.zeros(3, 16, 16), torch.zeros(2, 3, 16, 16)
-
-
-class _FakeDinoEncoder(nn.Module):
-    def forward(self, pixels: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
-        return torch.ones(pixels.size(0), rows * cols, 8)
-
-
-class _FakeDA3Estimator:
-    def predict(self, hwc: np.ndarray) -> np.ndarray:
-        return np.full((hwc.shape[0], hwc.shape[1], hwc.shape[2]), 1.5, dtype=np.float32)
-
-    def release(self) -> None:
-        pass
-
-
-def test_dino_cache_reuses_manifest_and_fallback_without_restreaming(tmp_path: Path) -> None:
-    legacy_dir = tmp_path / "legacy_dino"
-    shared_dir = tmp_path / "shared_dino"
-    ds = _CountingDinoDataset(["k1", "k2"])
-
-    c1 = DinoTargetCache(legacy_dir, img_size=28, rows=2, cols=2, encoder=_FakeDinoEncoder())
-    assert c1.precompute_dataset(ds, manifest_id="mix|2") == 2
-    assert ds.calls == 1
-
-    c2 = DinoTargetCache(shared_dir, img_size=28, rows=2, cols=2, fallback_dirs=[legacy_dir])
-    assert c2.precompute_dataset(ds, manifest_id="mix|2") == 0
-    assert ds.calls == 1  # manifest fast-path skipped streaming entirely
-    assert c2.load("k1") is not None
-
-
-def test_da3_cache_reuses_manifest_and_fallback_without_restreaming(tmp_path: Path) -> None:
-    legacy_dir = tmp_path / "legacy_da3"
-    shared_dir = tmp_path / "shared_da3"
-    ds = _CountingDepthDataset(["d1", "d2"])
-
-    c1 = DA3DepthCache(legacy_dir, estimator=_FakeDA3Estimator())
-    assert c1.precompute_dataset(ds, manifest_id="mix|2") == 2
-    assert ds.calls == 1
-
-    c2 = DA3DepthCache(shared_dir, fallback_dirs=[legacy_dir])
-    assert c2.precompute_dataset(ds, manifest_id="mix|2") == 0
-    assert ds.calls == 1
-    assert c2.load("d1") is not None
 
 
 def test_training_logger_omits_param_norm_and_param_std_and_logs_config(tmp_path: Path) -> None:

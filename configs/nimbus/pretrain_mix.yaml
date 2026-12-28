@@ -11,12 +11,12 @@ model:
   lifter:
     choice: none
   llm:
-    choice: visionpsy2-490m
+    choice: qwen3.5-0.8b
     dtype: bfloat16
     finetune: lora
-    lora_r: 120
-    lora_alpha: 240
-    lora_dropout: 0.05
+    lora_r: 32
+    lora_alpha: 64
+    lora_dropout: 0.0
     lora_target: all
     lora_train_embeddings: false
     gradient_checkpointing: true
@@ -26,6 +26,7 @@ model:
     action_dim: 70
     state_dim: 70
     chunk_size: 16
+    num_action_query_tokens: 4
     state_hidden_dims:
     - 256
     - 512
@@ -51,10 +52,12 @@ model:
     - rgb
     - depth
     - dino
+    num_world_tokens_per_frame: 4
     rgb_flow_weight: 0.5
+    rgb_multiscale_weight: 0.5
     geometry_loss_weight: 3.0
     depth_loss_weight: 3.0
-    depth_temporal_weight: 0.5
+    depth_temporal_weight: 1.5
     depth_multiscale_weight: 0.5
     consistency_loss_weight: 0.1
     multiscale_levels: 4
@@ -62,8 +65,8 @@ model:
     dino_loss_weight: 3.0
     context_window: 3
     ego_motion_enabled: false
-    ssim_weight: 0.4
-    temporal_weight: 0.05
+    ssim_weight: 1.2
+    temporal_weight: 1.5
     dit:
       patch_size: 8
       hidden_size: 1024
@@ -78,16 +81,34 @@ model:
       meanflow_adaptive_eps: 0.001
       meanflow_warmup_steps: 200
       spatial_highway_channels: 3
+      decoder_type: conv_decoder
+      upsampler: dysample
+    motion_loss_alpha: 2.0
+    motion_loss_tau: 0.25
   consistency:
     choice: none
   dual_system:
     choice: none
+  nimbus_transformer:
+    enabled: true
+    model_dim: 768
+    num_loops: 4
+    num_heads: 12
+    num_experts: 8
+    top_k: 2
+    expert_hidden: 1920
+    gate_init: 0.0001
+    capacity_factor: 1.25
+    z_loss_weight: 0.001
+    balance_loss_weight: 0.01
+    lr_scale: 0.5
+    truncate_backprop_loops: 2
 train:
   epochs: 16
   batch_size: 1
   lr: 0.0001
-  finetune_lr: 7.5e-05
-  weight_decay: 0.05
+  finetune_lr: 2.5e-05
+  weight_decay: 0.01
   optimizer:
     choice: muon
     momentum: 0.98
@@ -104,12 +125,12 @@ train:
     adam_eps: 1.0e-08
     aux_fused: true
     aux_foreach: false
-    grokfast_enabled: true
+    grokfast_enabled: false
     grokfast_alpha: 0.98
     grokfast_lamb: 2.0
   ema_decay: 0.999
   grad_clip: 5.0
-  grad_accum_steps: 4
+  grad_accum_steps: 8
   action_loss_weight: 2.0
   precision: bf16
   resume: null
@@ -122,7 +143,7 @@ data:
   dataset: pretrain_mix
   subset: interleave-temporal
   template: auto
-  num_workers: 6
+  num_workers: 4
   max_seq_len: 512
   max_samples: null
   prediction_horizon_seconds: 3.0
@@ -136,7 +157,7 @@ data:
     what is visible in the images or given in the state.'
   hf_stream:
     robot: aloha
-    repo_id: arete-robotics/egocentric-10k-actions
+    repo_id: arete-robotics/egocentric-10k-actions-sample
     stage: pretrain
     egocentric_config: default
     libero_suite: all
@@ -155,27 +176,43 @@ data:
     max_action_len: 256
     num_workers: 0
   webdataset:
-    enabled: false
+    enabled: true
     root: data/webdataset
     samples_per_shard: 256
     convert_workers: 0
     shuffle_buffer: 1000
     overwrite: false
+  temporal_curriculum:
+    enabled: true
+    horizon_curriculum_enabled: true
+    short_horizon_frames: 2
+    warmup_fraction: 0.3
+    cooldown_fraction: 0.1
+    variable_dt_enabled: true
+    phase1_dt_choices:
+    - 0.25
+    - 0.4
+    - 0.5
+    phase2_dt_choices:
+    - 0.5
+    - 0.75
+    - 1.0
+    eval_dt_seconds: 0.5
 eval:
-  val_fraction: 0.0
+  val_fraction: 0.05
   val_seed: 0
   every_n_epochs: 1
-  max_batches: null
+  max_batches: 100
   flow_steps: null
 logging:
   log_every: 50
   tensorboard_dir: outputs/experiments/nimbus_pretrain_mix/tb
   tb_run_name: ''
-  tb_image_every: 0
+  tb_image_every: 200
   tb_tpv_diagnostics: false
 viz:
   every_n_steps: 0
-  every_epoch: false
+  every_epoch: true
   after_training: true
   quadrant: true
   rollout_model_view: true

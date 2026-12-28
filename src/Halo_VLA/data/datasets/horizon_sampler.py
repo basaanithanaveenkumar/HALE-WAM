@@ -25,6 +25,7 @@ class HorizonWindowSampler:
     num_predict_frames: int = 5
     action_horizon: int = 16
     fallback_frame_stride: int = 1
+    sparse_history: bool = False
 
     @staticmethod
     def round_half_up(value: float) -> int:
@@ -86,6 +87,12 @@ class HorizonWindowSampler:
 
         if n == 1:
             return [clamp(t)]
+        if self.sparse_history:
+            # WAMology Fig. 10: episode first frame + past frames spaced 1s apart ending at t.
+            stride_1s = max(1, self.round_half_up(float(self.fps) * 1.0))
+            past_count = n - 1
+            past = [clamp(t - (past_count - 1 - j) * stride_1s) for j in range(past_count)]
+            return [0, *past]
         if self.has_history_horizon:
             hist_frames = float(self.history_horizon_seconds) * float(self.fps)
             hist_step = hist_frames / (n - 1)

@@ -145,6 +145,7 @@ class EpochVisualizer:
         amp_dtype: torch.dtype | None = None,
         cameras: tuple[str, ...] | None = None,
         frames_per_camera: int | None = None,
+        action_dim_mask: np.ndarray | torch.Tensor | None = None,
     ) -> tuple[list[np.ndarray] | None, list[np.ndarray] | None, str | None, np.ndarray | None]:
         """Run ``model`` on scene frames for separate future RGB, future depth, language, and actions."""
         if model is None or tokenizer is None or not scene_frames:
@@ -178,7 +179,10 @@ class EpochVisualizer:
             wv_tok = getattr(cfg, "world_video_token", "<halo_world_video>")
             act_tok = getattr(cfg, "action_token", "<halo_action>")
             n_pred_wv = int(getattr(cfg, "num_visual_predict_frames", 0))
-            wv_tags = wv_tok * max(0, n_pred_wv)
+            wv_per_frame = max(1, int(getattr(cfg, "num_world_tokens_per_frame", 1)))
+            n_act_q = max(1, int(getattr(cfg, "num_action_query_tokens", 1)))
+            wv_tags = wv_tok * max(0, n_pred_wv * wv_per_frame)
+            act_tags = act_tok * n_act_q
             tpl = get_prompt_template(
                 getattr(cfg, "prompt_template", "auto"),
                 llm_backbone=getattr(cfg, "llm_backbone", None),
@@ -226,9 +230,9 @@ class EpochVisualizer:
                     if (reply and reply.strip().startswith("Step plan:"))
                     else "Step plan: Execute bimanual trajectory."
                 )
-                assistant_prefix = f"{plan_prefix}\n{wv_tags}{act_tok}"
+                assistant_prefix = f"{plan_prefix}\n{wv_tags}{act_tags}"
             else:
-                assistant_prefix = f"{wv_tags}{act_tok}"
+                assistant_prefix = f"{wv_tags}{act_tags}"
             prompt_text = tpl.build_generation_prompt(
                 system_prompt=system_prompt,
                 user_body=user_body,
@@ -269,10 +273,22 @@ class EpochVisualizer:
                         imagined_depth = [to_rgb(f) for f in depth_out["depth"][0, 0]]
                         imagined = imagined_depth
                 if act_h is not None and hasattr(model, "sample_actions"):
-                    aloha_mask = EmbodimentSlots.mask("aloha", int(model.action_dim)).to(device)
-                    pred = model.sample_actions(act_h, action_dim_mask=aloha_mask)
+                    if action_dim_mask is not None:
+                        raw_m = (
+                            action_dim_mask.detach().to(device=device, dtype=torch.float32)
+                            if torch.is_tensor(action_dim_mask)
+                            else torch.as_tensor(action_dim_mask, device=device, dtype=torch.float32)
+                        ).flatten()
+                        target_dim = int(model.action_dim)
+                        if raw_m.numel() < target_dim:
+                            pad = torch.zeros(target_dim - raw_m.numel(), device=device, dtype=torch.float32)
+                            raw_m = torch.cat([raw_m, pad], dim=0)
+                        act_mask_t = raw_m[:target_dim]
+                    else:
+                        act_mask_t = EmbodimentSlots.mask("aloha", int(model.action_dim)).to(device)
+                    pred = model.sample_actions(act_h, action_dim_mask=act_mask_t)
                     if pred is not None:
-                        chunk = pred[0, -1].float().cpu().numpy()
+                        chunk = pred[0, 0].float().cpu().numpy()
         except Exception:
             logger.exception("model scene query failed; skipping future frames for this step")
         finally:
@@ -671,6 +687,16 @@ class EpochVisualizer:
 
         frames = list(ep["frames"])
         depth_frames = list(ep.get("depth_frames") or [])
+        batch_gt_depth: list[np.ndarray] = []
+        if not depth_frames and batch is not None and batch.get("future_geometry") is not None:
+            from Halo_VLA.visualization.showcase.depth_display import depth_to_display
+
+            cfg_d = getattr(model, "config", None)
+            mean_d = tuple(getattr(cfg_d, "img_mean", (0.485, 0.456, 0.406)))
+            std_d = tuple(getattr(cfg_d, "img_std", (0.229, 0.224, 0.225)))
+            geom = batch["future_geometry"][0, :, :1].detach().float().cpu()
+            for f_idx in range(geom.size(0)):
+                batch_gt_depth.append(to_rgb(depth_to_display(geom[f_idx : f_idx + 1], mean_d, std_d)[0]))
         states_arr = np.asarray(ep["states"], dtype=np.float32)
         actions_arr = np.asarray(ep["actions"], dtype=np.float32)
         ctrl_14 = ep.get("ctrl_14")
@@ -699,6 +725,9 @@ class EpochVisualizer:
             num_predict_frames=n_pred,
             action_horizon=chunk_len,
         )
+        act_mask = ep.get("action_dim_mask")
+        if act_mask is None and batch is not None and "action_dim_mask" in batch and batch["action_dim_mask"] is not None:
+            act_mask = batch["action_dim_mask"][0].detach().cpu().numpy()
         replan_period = max(1, sampler.round_half_up(pred_h * fps))
         replan_steps = list(range(0, len(frames), replan_period))
         dt_steps = sampler.pred_frames / max(1, chunk_len)
@@ -723,10 +752,11 @@ class EpochVisualizer:
                     dev,
                     amp_dtype=amp_dtype,
                     frames_per_camera=n_hist,
+                    action_dim_mask=act_mask,
                 )
             fut_idx = sampler.future_indices(step_idx, len(frames), num_frames=n_pred)
             gt_fut = [frames[i] for i in fut_idx]
-            gt_fut_depth = [depth_frames[i] for i in fut_idx] if depth_frames else []
+            gt_fut_depth = [depth_frames[i] for i in fut_idx] if depth_frames else list(batch_gt_depth)
             fut = imagined or gt_fut
             if ctrl_14 is not None and len(ctrl_14) > 0:
                 gt_chunk, _ = SimulationBCDataset.compute_gt_chunk(
@@ -764,7 +794,7 @@ class EpochVisualizer:
         rec = EpisodeRecording(
             task=task_name,
             instruction=instruction,
-            success=True,
+            success=None,
             frames=frames,
             positions=[np.zeros(1, dtype=np.float32) for _ in frames],
             states=list(states_arr) if len(states_arr) == len(frames) else [states_arr[0] for _ in frames],
@@ -773,9 +803,6 @@ class EpochVisualizer:
         )
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
-        act_mask = ep.get("action_dim_mask")
-        if act_mask is None and batch is not None and "action_dim_mask" in batch and batch["action_dim_mask"] is not None:
-            act_mask = batch["action_dim_mask"][0].detach().cpu().numpy()
 
         written: list[Path] = []
         writer = FilmWriter(gif_width=max(self.gif_width, 1280), video=False)

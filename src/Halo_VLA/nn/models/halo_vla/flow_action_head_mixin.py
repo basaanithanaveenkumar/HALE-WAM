@@ -11,6 +11,11 @@ class FlowActionHeadMixin:
     Mixed into :class:`HaloVLM`; relies on the attributes its ``__init__`` sets.
     """
 
+    def _use_action_query_xattn(self, n_act: int) -> bool:
+        """True when multiple ``<halo_action>`` tokens cross-attend into one action chunk."""
+        cfg_q = max(1, int(getattr(self.config, "num_action_query_tokens", 1)))
+        return n_act > 1 and n_act == cfg_q
+
     # Training: conditional flow matching on action chunks.
     def compute_flow_loss(
         self,
@@ -48,11 +53,13 @@ class FlowActionHeadMixin:
         chunk = self.action_chunk_size
         act_dim = self.action_dim
         flat_dim = chunk * act_dim  # total dims per action token
+        use_xattn_q = self._use_action_query_xattn(n_act)
+        n_chunks = 1 if use_xattn_q else n_act
 
-        # 1. Cut or zero-pad the targets to exactly n_act chunks.
-        # Build x_1: target actions reshaped to [B*n_act, flat_dim]
+        # 1. Cut or zero-pad the targets to exactly n_chunks chunks.
+        # Build x_1: target actions reshaped to [B*n_chunks, flat_dim]
         T_avail = target_actions.size(1)
-        T_need = n_act * chunk
+        T_need = n_chunks * chunk
         if T_avail >= T_need:
             targets = target_actions[:, :T_need, :]   # [B, T_need, act_dim]
         else:
@@ -61,8 +68,8 @@ class FlowActionHeadMixin:
         if getattr(self.config, "delta_actions_enabled", False) and current_state is not None:
             ref = current_state[:, -1:, :act_dim].to(device=device, dtype=targets.dtype)
             targets = targets - ref
-        # Flatten to one row per action token.
-        x_1 = targets.view(B, n_act, flat_dim).view(B * n_act, flat_dim)
+        # Flatten to one row per action chunk.
+        x_1 = targets.view(B, n_chunks, flat_dim).view(B * n_chunks, flat_dim)
 
         # 2. Build the matching mask so padded timesteps do not count.
         T_mask = action_mask_seq.size(1)
@@ -72,27 +79,27 @@ class FlowActionHeadMixin:
             mask_pad = torch.zeros(B, T_need - T_mask, device=device, dtype=x_1.dtype)
             mask_seq = torch.cat([action_mask_seq.to(device=device, dtype=x_1.dtype), mask_pad], dim=1)
         loss_mask = (
-            mask_seq.view(B, n_act, chunk)
-                    .reshape(B * n_act, chunk)
+            mask_seq.view(B, n_chunks, chunk)
+                    .reshape(B * n_chunks, chunk)
                     .unsqueeze(-1)
                     .expand(-1, -1, act_dim)
         )
         if action_dim_mask is not None:
             dm = action_dim_mask.to(device=device, dtype=x_1.dtype)
             if dm.ndim == 2:
-                # [B, act_dim] -> [B * n_act, 1, act_dim]
-                dm = dm[:, :act_dim].unsqueeze(1).expand(B, n_act, act_dim).reshape(B * n_act, 1, act_dim)
+                # [B, act_dim] -> [B * n_chunks, 1, act_dim]
+                dm = dm[:, :act_dim].unsqueeze(1).expand(B, n_chunks, act_dim).reshape(B * n_chunks, 1, act_dim)
             else:
                 dm = dm[:, :act_dim].view(1, 1, act_dim)
             loss_mask = loss_mask * dm
-        loss_mask = loss_mask.reshape(B * n_act, flat_dim)
+        loss_mask = loss_mask.reshape(B * n_chunks, flat_dim)
 
-        # 3. Each action token is an independent training sample with its own condition.
-        cond = action_hiddens.view(B * n_act, D)  # [N, D]
-        n_rows = B * n_act
+        # 3. Cross-attend all Q query tokens into 1 chunk (or 1 token per chunk in legacy mode).
+        cond = action_hiddens if use_xattn_q else action_hiddens.view(B * n_act, D)  # [B, Q, D] or [N, D]
+        n_rows = B * n_chunks
         k_strata = 4
 
-        # 4. Stratified flow times across [0, 1) (4 strata per action token) cut gradient variance.
+        # 4. Stratified flow times across [0, 1) (4 strata per chunk) cut gradient variance.
         strata = torch.arange(k_strata, device=device, dtype=x_1.dtype).unsqueeze(1)  # [K, 1]
         t_k = (strata + torch.rand(k_strata, n_rows, device=device, dtype=x_1.dtype)) / float(k_strata)  # [K, N]
         t = t_k.reshape(k_strata * n_rows)  # [K*N]
@@ -100,7 +107,7 @@ class FlowActionHeadMixin:
         # 5. Tile targets, masks, and condition once across all K strata (zero extra VLM/DiT passes).
         x_1_rep = x_1.repeat(k_strata, 1)  # [K*N, flat_dim]
         loss_mask_rep = loss_mask.repeat(k_strata, 1)  # [K*N, flat_dim]
-        cond_rep = cond.repeat(k_strata, 1)  # [K*N, D]
+        cond_rep = cond.repeat(k_strata, 1, 1) if use_xattn_q else cond.repeat(k_strata, 1)  # [K*B, Q, D] or [K*N, D]
         # Mask initial noise so untrained padded embodiment slots stay strictly zero.
         x_0 = torch.randn_like(x_1_rep) * loss_mask_rep  # [K*N, flat_dim]
 
@@ -132,8 +139,8 @@ class FlowActionHeadMixin:
         # 10. Return the highest-SNR stratum (k = K - 1, t in [0.75, 1.0)) for downstream losses.
         est_hi = estimate_flat[(k_strata - 1) * n_rows :]  # [N, flat_dim]
         t_hi = t[(k_strata - 1) * n_rows :]  # [N]
-        estimate = est_hi.view(B, n_act, chunk, act_dim)[:, 0]  # [B, chunk, act_dim]
-        return loss, (estimate, t_hi.view(B, n_act)[:, 0])
+        estimate = est_hi.view(B, n_chunks, chunk, act_dim)[:, 0]  # [B, chunk, act_dim]
+        return loss, (estimate, t_hi.view(B, n_chunks)[:, 0])
 
     # Inference: integrate the learned velocity from noise (t = 0) to an action (t = 1).
     @torch.no_grad()
@@ -151,38 +158,40 @@ class FlowActionHeadMixin:
 
         B, n_act, D = action_hiddens.shape
         device = action_hiddens.device
-        # 1. One condition vector per action token, as in training.
+        # 1. Cross-attend all Q query tokens into 1 chunk (or 1 token per chunk in legacy mode).
         flat_dim = self.action_chunk_size * self.action_dim
+        use_xattn_q = self._use_action_query_xattn(n_act)
+        n_chunks = 1 if use_xattn_q else n_act
 
-        cond = action_hiddens.view(B * n_act, D)  # [B*n_act, D]
+        cond = action_hiddens if use_xattn_q else action_hiddens.view(B * n_act, D)  # [B, Q, D] or [B*n_act, D]
         mask_flat = None
         if action_dim_mask is not None:
             dm = action_dim_mask.to(device=device, dtype=cond.dtype)
             if dm.ndim == 2:
-                dm = dm[:, : self.action_dim].unsqueeze(1).expand(B, n_act, self.action_dim).reshape(B * n_act, 1, self.action_dim)
+                dm = dm[:, : self.action_dim].unsqueeze(1).expand(B, n_chunks, self.action_dim).reshape(B * n_chunks, 1, self.action_dim)
             else:
                 dm = dm[: self.action_dim].view(1, 1, self.action_dim)
-            mask_flat = dm.expand(B * n_act, self.action_chunk_size, self.action_dim).reshape(B * n_act, flat_dim)
+            mask_flat = dm.expand(B * n_chunks, self.action_chunk_size, self.action_dim).reshape(B * n_chunks, flat_dim)
 
         # 2. Start from noise (zeroed on inactive padded embodiment slots).
-        x = torch.randn(B * n_act, flat_dim, device=device)  # [B*n_act, flat_dim]
+        x = torch.randn(B * n_chunks, flat_dim, device=device)  # [B*n_chunks, flat_dim]
         if mask_flat is not None:
-            x = x * mask_flat  # [B*n_act, flat_dim]
+            x = x * mask_flat  # [B*n_chunks, flat_dim]
 
         # 3. Take equal Euler steps along the predicted velocity.
         dt = 1.0 / num_steps
         for step_i in range(num_steps):
             t_val = step_i * dt
-            t = torch.full((B * n_act,), t_val, device=device)  # [B*n_act]
+            t = torch.full((B * n_chunks,), t_val, device=device)  # [B*n_chunks]
 
-            v = self.flow_matching_action_decoder.predict_velocity(x, t, cond)  # [B*n_act, flat_dim]
+            v = self.flow_matching_action_decoder.predict_velocity(x, t, cond)  # [B*n_chunks, flat_dim]
 
-            x = x + v * dt  # [B*n_act, flat_dim]
+            x = x + v * dt  # [B*n_chunks, flat_dim]
             if mask_flat is not None:
-                x = x * mask_flat  # [B*n_act, flat_dim]
+                x = x * mask_flat  # [B*n_chunks, flat_dim]
 
         # 4. Back to [timestep, degree of freedom].
-        action_preds = x.view(B, n_act, self.action_chunk_size, self.action_dim)
+        action_preds = x.view(B, n_chunks, self.action_chunk_size, self.action_dim)
         if getattr(self.config, "delta_actions_enabled", False) and current_state is not None:
             ref = current_state[:, -1:, : self.action_dim].unsqueeze(1).to(
                 device=action_preds.device, dtype=action_preds.dtype

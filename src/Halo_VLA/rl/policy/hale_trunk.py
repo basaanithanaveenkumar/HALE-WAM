@@ -66,6 +66,8 @@ class HaleTrunk(nn.Module):
                 prompt_template=getattr(self.model_config, "prompt_template", "auto"),
                 llm_backbone=getattr(self.model_config, "llm_backbone", None),
                 num_predict_frames=self.num_predict_frames,
+                num_world_tokens_per_frame=max(1, int(getattr(self.model_config, "num_world_tokens_per_frame", 1))),
+                num_action_query_tokens=max(1, int(getattr(self.model_config, "num_action_query_tokens", 1))),
             ).encode(
                 instruction,
                 num_images=num_cams * self.num_sample_frames,
@@ -133,6 +135,15 @@ class HaleTrunk(nn.Module):
 
             args = parse_args(["--config", str(config.vla_config)])
             model_cfg = ModelFactory(args).config()
+            from Halo_VLA.core.config.run_config import load_vla_config
+
+            vla_cfg = load_vla_config(config.vla_config)
+            wm_cfg = getattr(vla_cfg.model, "world_model", None)
+            if wm_cfg is not None:
+                model_cfg.num_world_tokens_per_frame = max(1, int(getattr(wm_cfg, "num_world_tokens_per_frame", 1)))
+            act_cfg = getattr(vla_cfg.model, "action", None)
+            if act_cfg is not None:
+                model_cfg.num_action_query_tokens = max(1, int(getattr(act_cfg, "num_action_query_tokens", 1)))
             model_cfg.enable_visual_dit = bool(model_cfg.enable_visual_dit and config.use_world_model)
             model_cfg.gradient_checkpointing = False
             if config.llm_lora_r is not None:
@@ -211,7 +222,9 @@ class HaleTrunk(nn.Module):
         if self.model_config.state_dim > vlm_states.size(-1):
             from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
-            start, stop = EmbodimentSlots.slice_for("aloha", int(self.model_config.state_dim))
+            is_panda = vlm_states.size(-1) in (16, 33)
+            embodiment = "bimanual_panda" if is_panda else "aloha"
+            start, stop = EmbodimentSlots.slice_for(embodiment, int(self.model_config.state_dim))
             packed = torch.zeros(
                 vlm_states.size(0),
                 vlm_states.size(1),
@@ -259,4 +272,12 @@ class HaleTrunk(nn.Module):
                 states=vlm_states,  # [B, N_state, S]
                 calibration=calibration,
             )
-        return torch.cat([hidden[:, 0].float(), curr_state.float()], dim=-1)  # [B, emb_dim + S]
+        if hidden is None:
+            raise ValueError(
+                "HaleTrunk received no <halo_action> hidden states; ensure prompt includes <halo_action>."
+            )
+        if hidden.size(1) > 1:
+            action_emb = hidden.mean(dim=1)  # [B, emb_dim] pool query tokens (preserves Critic feature_dim)
+        else:
+            action_emb = hidden[:, 0]  # [B, emb_dim]
+        return torch.cat([action_emb.float(), curr_state.float()], dim=-1)  # [B, emb_dim + S]

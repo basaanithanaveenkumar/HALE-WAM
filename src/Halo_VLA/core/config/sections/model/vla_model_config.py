@@ -12,6 +12,7 @@ from Halo_VLA.core.exceptions import HaloVLAConfigError
 from .action_config import ActionConfig
 from .consistency_config import ConsistencyConfig
 from .llm_config import LLMConfig
+from .nimbus_transformer_config import NimbusTransformerConfig
 from .world_model_config import WorldModelConfig
 
 
@@ -33,6 +34,7 @@ class VLAModelConfig(VLASection):
     world_model: WorldModelConfig = Field(default_factory=WorldModelConfig)
     consistency: ConsistencyConfig = Field(default_factory=ConsistencyConfig)
     dual_system: DualSystemSection = Field(default_factory=DualSystemSection)
+    nimbus_transformer: NimbusTransformerConfig = Field(default_factory=NimbusTransformerConfig)
 
     @model_validator(mode="after")
     def _validate_cross_choices(self) -> VLAModelConfig:

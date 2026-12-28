@@ -93,11 +93,17 @@ class TrainingLogger:
                 epoch, step, batches, scalar(out.lang), scalar(out.act), scalar(out.vis),
                 *parts.values(), scalar(out.total), lr,
             )
+            psnr_suffix = (
+                f" psnr={scalar(out.vis_sub['world_model/rgb_psnr']):.2f}dB"
+                if "world_model/rgb_psnr" in out.vis_sub
+                else ""
+            )
             logger.info(
                 "    world_model: rgb={:.4f} dino={:.4f} depth={:.4f} depth_residual={:.4f} "
-                "normal={:.4f} optical_flow={:.4f}",
+                "normal={:.4f} optical_flow={:.4f}{}",
                 wm_targets["rgb"], wm_targets["dino"], wm_targets["depth"],
                 wm_targets["depth_residual"], wm_targets["normal"], wm_targets["optical_flow"],
+                psnr_suffix,
             )
             if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
                 names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
@@ -110,6 +116,13 @@ class TrainingLogger:
             if "loss_depth_action" in out.vis_sub:  # depth-action consistency (docs/depth_action_consistency.md)
                 logger.info("    depth-action consistency: loss={:.4f} (cm^2, Huber)  weight={:.3f}",
                             scalar(out.vis_sub["loss_depth_action"]), scalar(out.vis_sub["depth_action_weight"]))
+            if "dysample/offset_norm" in out.vis_sub:
+                logger.info(
+                    "    dysample: offset_norm={:.4f} offset_std={:.4f} scope_mean={:.4f}",
+                    scalar(out.vis_sub["dysample/offset_norm"]),
+                    scalar(out.vis_sub.get("dysample/offset_std", 0.0)),
+                    scalar(out.vis_sub.get("dysample/scope_mean", 0.0)),
+                )
         if self.writer is None:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
@@ -121,6 +134,8 @@ class TrainingLogger:
         if grad_norm is not None:
             scalars["optim/grad_norm"] = grad_norm
         for name, value in scalars.items():
+            if isinstance(value, torch.Tensor) and value.numel() != 1:
+                continue
             self.writer.add_scalar(name, scalar(value), global_step)
         if self.image_every > 0 and global_step % self.image_every == 0:
             frames = images[0, :8].detach().cpu()  # [N, 3, H, W] of the first sample

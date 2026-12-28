@@ -7,12 +7,15 @@ import torch
 
 
 class EmbodimentSlots:
-    """Packs each embodiment's native action/state vector into a disjoint slot of a 70-D vector.
+    """Packs each embodiment's native action/state vector into a 70-D slot vector.
 
-    Prevents dimension collision across incompatible physical spaces:
+    Prevents dimension collision across pretraining embodiments:
     - ``egocentric`` (human hand 20-D): ``[0:20]``
     - ``airbot_mmk2`` (dual-arm + torso + head 36-D): ``[20:56]``
     - ``simulation_bc`` / ``aloha`` (bimanual ALOHA 2 14-D): ``[56:70]``
+    - ``bimanual_panda`` (dual 7-DoF Franka Panda + grippers 16-D): ``[54:70]``
+      (intentionally reuses ``[54:70]`` to preserve ``UNIFIED_DIM = 70`` for existing
+      70-D checkpoints during single-robot RoboEval post-training/evaluation).
 
     When ``total_dim`` is smaller than a slot's end (legacy 14-D / 20-D / 36-D configs),
     falls back gracefully to ``[0 : min(native_dim, total_dim)]``.
@@ -24,6 +27,7 @@ class EmbodimentSlots:
         "airbot_mmk2": (20, 56),
         "simulation_bc": (56, 70),
         "aloha": (56, 70),
+        "bimanual_panda": (54, 70),  # 16-DoF dual Franka Emika Panda (7+1 per arm)
     }
 
     @classmethod

@@ -42,6 +42,15 @@ class DroidPromptMixin:
 
             self.action_vocab = ActionTokenVocab(self.cfg.action_token_bins)
             self.action_vocab.add_to(self.tokenizer)
+        # Register camera boundary tokens AFTER <act_k> so FIRST_ACTION_TOKEN_ID stays contiguous.
+        from Halo_VLA.core.config.tokens import get_camera_special_tokens
+
+        camera_extra = [
+            tok for tok in get_camera_special_tokens()
+            if tok not in self.tokenizer.get_vocab()
+        ]
+        if camera_extra:
+            self.tokenizer.add_special_tokens({"additional_special_tokens": camera_extra})
         self.pad_token_id = self.tokenizer.pad_token_id
 
     def _build_text(
@@ -57,8 +66,9 @@ class DroidPromptMixin:
         Build the (user, assistant) string pair for one sample.
 
         One ``<image>`` token per context frame (camera-tagged when ``cameras`` has >1 views),
-        ``num_states`` ``<state>`` tokens, one ``<halo_world_video>`` per future frame,
-        one ``<action>`` token, then ``action_text`` (the ground-truth action tokens, when used).
+        ``num_states`` ``<state>`` tokens, ``num_world_tokens_per_frame`` ``<halo_world_video>``
+        tokens per future frame per camera, ``num_action_query_tokens`` ``<halo_action>`` tokens,
+        then ``action_text`` (the ground-truth action tokens, when used).
         """
         if cameras and len(cameras) > 1:
             tpl = get_prompt_template(self.cfg.prompt_template, llm_backbone=self.cfg.llm_backbone)
@@ -67,14 +77,18 @@ class DroidPromptMixin:
         else:
             img_tags = " ".join([self._image_tok] * num_images)
         state_tags = " ".join([self._state_tok] * max(1, num_states))
-        # one query per predicted frame, of every camera
-        wv_tokens = self._world_video_tok * self.cfg.num_predict_frames * len(getattr(self.cfg, "cameras", None) or [None])
+        # Query tokens per predicted frame (and per camera), plus cross-attended action queries.
+        wv_per_frame = max(1, int(getattr(self.cfg, "num_world_tokens_per_frame", 1)))
+        n_act_q = max(1, int(getattr(self.cfg, "num_action_query_tokens", 1)))
+        n_cams = len(getattr(self.cfg, "cameras", None) or [None])
+        wv_tokens = self._world_video_tok * (self.cfg.num_predict_frames * wv_per_frame * n_cams)
+        act_tokens = self._action_tok * n_act_q
         if prompt_style == "simulation_bc":
             user_body = (
                 f"{img_tags} {state_tags} Task: {task}\n"
                 "Predict the future geometry, camera motion, visual rollout, and next action."
             )
-            assistant_body = f"Step plan: Execute bimanual trajectory.\n{wv_tokens}{self._action_tok}{action_text}"
+            assistant_body = f"Step plan: Execute bimanual trajectory.\n{wv_tokens}{act_tokens}{action_text}"
             return user_body, assistant_body
         user_body = (
             f"{img_tags} {state_tags} Task: {task}\n"
@@ -82,7 +96,7 @@ class DroidPromptMixin:
         )
         assistant_body = (
             f"Executing: {task}\n"
-            f"{wv_tokens}{self._action_tok}{action_text}"
+            f"{wv_tokens}{act_tokens}{action_text}"
         )
         return user_body, assistant_body
 

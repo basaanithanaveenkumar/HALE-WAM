@@ -24,7 +24,7 @@ class EpisodeRecording:
 
     task: str
     instruction: str
-    success: bool
+    success: bool | None
     frames: list[np.ndarray]
     positions: list[np.ndarray]
     states: list[np.ndarray]

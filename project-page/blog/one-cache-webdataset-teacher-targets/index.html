@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One Cache: Teacher Targets Inside WebDataset Shards · HALE-WAM</title>
+  <meta name="description" content="Consolidating separate DINOv2 and DA3 depth caches into a single WebDataset shard cache using TeacherTargetAnnotator across all training stages.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Data Pipeline · Unified Caching</p>
+    <h1>One Cache: <em>Teacher Targets</em> Inside WebDataset Shards</h1>
+    <p class="dek">How HALE-WAM replaced three separate disk caches (WebDataset, DINOv2, and DA3 depth) with one self-contained WebDataset shard stream that computes teacher targets once on conversion and uses 0 MB of teacher VRAM during training.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>WebDataset &amp; teachers</span><span>4 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Training a world-action model needs frozen teacher targets alongside raw RGB frames: <b>DINOv2</b> patch tokens for semantic representation alignment and <b>Depth Anything (DA3)</b> depth, normals, and log-depth residuals when real videos lack simulator depth. Previously, HALE-WAM maintained <b>three separate disk caches</b> at once: WebDataset <code>.tar</code> shards, <code>data/cache/dino/*.pt</code>, and <code>data/cache/da3/*.pt</code>.</p>
+      <p>That split had three recurring failure modes:</p>
+      <ul>
+        <li><b>3× disk &amp; inode overhead:</b> tens of thousands of tiny <code>.pt</code> files sat next to tar shards, consuming disk space and slowing filesystem scans.</li>
+        <li><b>Manifest drift across stages:</b> changing a dataset, horizon, or patch grid could hit stale keys in one cache while regenerating another.</li>
+        <li><b>Per-batch lookup glue:</b> datasets had to emit synthetic <code>dino_key</code> / <code>depth_key</code> strings and expose duplicate <code>iter_dino_future_frames()</code> / <code>iter_depth_frames()</code> loops just to re-attach tensors in the training loop.</li>
+      </ul>
+
+      <h2 id="what">What</h2>
+      <p>WebDataset is now the <b>only</b> cache for every stage (pretraining, midtraining, and validation). A single stream wrapper, <code>TeacherTargetAnnotator</code>, runs frozen teachers during WebDataset shard conversion and stores the resulting <code>fp16</code> tensors directly inside each sample in the shard:</p>
+      <ul>
+        <li><code>future_dino_targets</code> (<code>fp16 [F, P, D]</code>) when <code>dino</code> is in <code>world_model.targets</code>.</li>
+        <li><code>depth_now</code>, <code>future_geometry</code>, <code>future_depth_residual</code>, and <code>future_valid</code> (all <code>fp16</code>) when depth/geometry targets are enabled and the dataset does not already supply ground-truth simulator depth (so <code>simulation_bc</code> skips DA3 automatically).</li>
+        <li>The separate <code>DinoTargetCache</code> and <code>DA3DepthCache</code> modules, their per-batch <code>attach_to_batch()</code> hooks, and dataset-side <code>dino_key</code> / <code>depth_key</code> plumbing are removed completely.</li>
+      </ul>
+
+      <figure class="fig wide">
+        <img src="figures/one_cache_pipeline.svg" alt="Before and after diagram comparing three separate disk caches against a single WebDataset cache populated by TeacherTargetAnnotator." loading="lazy">
+        <figcaption><b>What changed:</b> Teachers now run inside <code>TeacherTargetAnnotator</code> strictly when WebDataset shards are built (never on shard reuse) and release GPU memory in a <code>finally</code> block before training begins.</figcaption>
+      </figure>
+
+      <h2 id="how">How it works</h2>
+      <ol>
+        <li><b>Fingerprint includes teacher settings:</b> <code>WebDatasetCliOptions.fingerprint()</code> hashes <code>world_model_targets</code>, <code>img_size</code>, <code>dit_patch_size</code>, <code>dino_model_name</code>, <code>dino_pretrained</code>, and the depth teacher ID (plus <code>split="val"</code> for validation shards). Changing any teacher setting automatically invalidates stale shards.</li>
+        <li><b>Lazy, conversion-only execution:</b> <code>WebDatasetCliOptions.prepare_loader()</code> wraps <code>loader.dataset</code> with <code>TeacherTargetAnnotator</code> before calling <code>WebDatasetAdapter.prepare()</code>. When valid shards already exist locally or in the Hugging Face shard cache, iteration never runs and no teacher model is loaded.</li>
+        <li><b>Fail-fast config guard:</b> If a config requests <code>dino</code> or <code>depth</code> world-model targets with <code>data.webdataset.enabled: false</code>, startup fails immediately with <code>HaloVLAConfigError</code> instead of silently training without teacher targets.</li>
+        <li><b>Direct collation:</b> <code>eo_collate_fn</code> stacks the embedded tensors straight out of the tar stream (promoting <code>fp16</code> geometry tensors to <code>float32</code> on batch assembly and keeping <code>future_dino_targets</code> in <code>fp16</code>).</li>
+      </ol>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>One-time shard re-conversion:</b> Because teacher settings are now part of the shard fingerprint, older shards written without embedded targets (local or in <code>hale-wam-wds-cache</code>) will be re-converted once on the next run.</li>
+        <li><b>Larger shard files:</b> Embedding <code>fp16</code> DINOv2 tokens and geometry tensors increases tar shard size relative to RGB-only shards, though it eliminates the separate <code>data/cache/dino</code> and <code>data/cache/da3</code> directories (which can now be deleted manually on disk).</li>
+        <li><b>WebDataset required for teacher targets:</b> Disabling WebDataset is no longer supported when <code>dino</code> or <code>depth</code> targets are enabled, by design, so there is never a second hidden caching path.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

@@ -15,6 +15,8 @@ from Halo_VLA.core.exceptions import HaloVLAConfigError
 from Halo_VLA.training.optimizers.muon_aux_adamw import (
     MuonWithAuxAdamW,
     is_lora_parameter,
+    is_nimbus_parameter,
+    is_pretrained_backbone_parameter,
     split_muon_parameters,
     split_muon_parameters_with_finetune,
 )
@@ -46,12 +48,26 @@ class OptimizerFactory:
         choice = str(getattr(args, "optimizer", "muon") or "muon").lower()
         lr = float(getattr(args, "lr", 1e-4))
         raw_ft_lr = getattr(args, "finetune_lr", None)
+        allowed = {id(p) for p in params}
+        has_lora_trainable = any(
+            is_lora_parameter(n) for n, p in model.named_parameters() if p.requires_grad and id(p) in allowed
+        )
+        has_full_ft_pretrained = any(
+            is_pretrained_backbone_parameter(n) and not is_lora_parameter(n)
+            for n, p in model.named_parameters()
+            if p.requires_grad and id(p) in allowed
+        )
         if raw_ft_lr is not None:
             finetune_lr = float(raw_ft_lr)
-        elif any(is_lora_parameter(n) for n, p in model.named_parameters() if p.requires_grad):
-            finetune_lr = 0.75 * lr
+        elif has_full_ft_pretrained:
+            finetune_lr = 0.25 * lr  # prefer conservative LR whenever full-FT pretrained weights are trainable
+        elif has_lora_trainable:
+            finetune_lr = 0.75 * lr  # LoRA adapters use slightly lower LR
         else:
             finetune_lr = None
+        model_cfg = getattr(model, "config", None)
+        raw_nimbus_scale = getattr(model_cfg, "nimbus_lr_scale", None)
+        nimbus_lr_scale = 1.0 if raw_nimbus_scale is None else float(raw_nimbus_scale)  # preserve explicit 0.0
         weight_decay = float(getattr(args, "weight_decay", 0.01))
         beta1 = float(getattr(args, "adam_beta1", 0.9))
         beta2 = float(getattr(args, "adam_beta2", 0.95))
@@ -73,6 +89,18 @@ class OptimizerFactory:
             grokfast_alpha = float(getattr(args, "muon_grokfast_alpha", 0.98))
             grokfast_lamb = float(getattr(args, "muon_grokfast_lamb", 2.0))
 
+            extra_muon_groups: list[dict[str, Any]] = []
+            extra_aux_groups: list[dict[str, Any]] = []
+            nimbus_ids: set[int] = set()
+            full_ft_ids: set[int] = set()
+            for name, p in model.named_parameters():
+                if not p.requires_grad or id(p) not in allowed:
+                    continue
+                if is_pretrained_backbone_parameter(name) and not is_lora_parameter(name):
+                    full_ft_ids.add(id(p))
+                elif is_nimbus_parameter(name):
+                    nimbus_ids.add(id(p))
+
             if finetune_lr is not None:
                 (
                     muon_params,
@@ -85,6 +113,35 @@ class OptimizerFactory:
             else:
                 muon_params, aux_decay, aux_no_decay = split_muon_parameters(model, params)
                 muon_ft, aux_ft_decay, aux_ft_no_decay = [], [], []
+
+            # Route NimbusTransformer params to lr * nimbus_lr_scale (preserving explicit 0.0).
+            if nimbus_ids:
+                nimbus_lr = lr * nimbus_lr_scale
+                nimbus_muon = [p for p in muon_params if id(p) in nimbus_ids]
+                muon_params = [p for p in muon_params if id(p) not in nimbus_ids]
+                nimbus_aux_d = [p for p in aux_decay if id(p) in nimbus_ids]
+                aux_decay = [p for p in aux_decay if id(p) not in nimbus_ids]
+                nimbus_aux_nd = [p for p in aux_no_decay if id(p) in nimbus_ids]
+                aux_no_decay = [p for p in aux_no_decay if id(p) not in nimbus_ids]
+                if nimbus_muon:
+                    extra_muon_groups.append({"params": nimbus_muon, "lr": nimbus_lr, "weight_decay": weight_decay})
+                if nimbus_aux_d:
+                    extra_aux_groups.append({"params": nimbus_aux_d, "lr": nimbus_lr, "weight_decay": weight_decay})
+                if nimbus_aux_nd:
+                    extra_aux_groups.append({"params": nimbus_aux_nd, "lr": nimbus_lr, "weight_decay": 0.0})
+
+            # Route full-FT pretrained weights to weight_decay=0.0 (Liu et al. 2026, App. A.1.1).
+            if full_ft_ids:
+                ft_lr_eff = finetune_lr if finetune_lr is not None else lr
+                ft_muon_zero_wd = [p for p in muon_ft if id(p) in full_ft_ids]
+                muon_ft = [p for p in muon_ft if id(p) not in full_ft_ids]
+                ft_aux_zero_wd = [p for p in aux_ft_decay if id(p) in full_ft_ids]
+                aux_ft_decay = [p for p in aux_ft_decay if id(p) not in full_ft_ids]
+                if ft_muon_zero_wd:
+                    extra_muon_groups.append({"params": ft_muon_zero_wd, "lr": ft_lr_eff, "weight_decay": 0.0})
+                if ft_aux_zero_wd:
+                    extra_aux_groups.append({"params": ft_aux_zero_wd, "lr": ft_lr_eff, "weight_decay": 0.0})
+
             optimizer = OPTIMIZERS.get("muon_aux_adamw")(
                 muon_params,
                 aux_decay,
@@ -108,13 +165,19 @@ class OptimizerFactory:
                 grokfast_enabled=grokfast_enabled,
                 grokfast_alpha=grokfast_alpha,
                 grokfast_lamb=grokfast_lamb,
+                extra_muon_groups=extra_muon_groups,
+                extra_aux_groups=extra_aux_groups,
+            )
+            pretrained_ft_count = sum(
+                p.numel() for p in (*muon_ft, *(p for g in extra_muon_groups for p in g["params"] if g["weight_decay"] == 0.0))
             )
             logger.info(
-                "Optimizer: muon (lr={}, finetune_lr={}, wd={}, momentum={}, nesterov={}, ns_steps={}, "
+                "Optimizer: muon (lr={}, finetune_lr={}, nimbus_lr_scale={}, wd={}, momentum={}, nesterov={}, ns_steps={}, "
                 "adjust_lr_fn={}, aux_fused={}, aux_foreach={}, grokfast={}, alpha={}, lamb={}) | "
-                "Muon 2D params: {:,} (lora: {:,}) | Aux AdamW params: {:,}",
+                "Muon 2D params: {:,} (pretrained_ft: {:,}) | Aux AdamW params: {:,}",
                 lr,
                 finetune_lr if finetune_lr is not None else lr,
+                nimbus_lr_scale,
                 weight_decay,
                 momentum,
                 nesterov,
@@ -126,39 +189,70 @@ class OptimizerFactory:
                 grokfast_alpha,
                 grokfast_lamb,
                 optimizer.muon_param_count,
-                sum(p.numel() for p in muon_ft),
+                pretrained_ft_count,
                 optimizer.aux_param_count,
             )
             return optimizer
 
-        if finetune_lr is not None:
+        if finetune_lr is not None or nimbus_lr_scale != 1.0:
             allowed = {id(p) for p in params}
-            decay_n, no_decay_n, decay_ft, no_decay_ft = [], [], [], []
+            decay_n, no_decay_n = [], []
+            decay_nimbus, no_decay_nimbus = [], []
+            decay_lora_ft, no_decay_lora_ft = [], []
+            full_ft_no_decay = []
             seen: set[int] = set()
             for name, p in model.named_parameters():
                 if not p.requires_grad or id(p) in seen or id(p) not in allowed:
                     continue
                 seen.add(id(p))
-                is_ft = is_lora_parameter(name)
-                if p.ndim >= 2:
-                    (decay_ft if is_ft else decay_n).append(p)
+                if is_lora_parameter(name):
+                    (decay_lora_ft if p.ndim >= 2 else no_decay_lora_ft).append(p)
+                elif is_pretrained_backbone_parameter(name):
+                    # Pretrained full-FT weights use weight_decay=0.0 (Liu et al. 2026, App. A.1.1)
+                    # so decay does not pull pretrained representations back toward zero.
+                    full_ft_no_decay.append(p)
+                elif is_nimbus_parameter(name):
+                    (decay_nimbus if p.ndim >= 2 else no_decay_nimbus).append(p)
+                elif p.ndim >= 2:
+                    decay_n.append(p)
                 else:
-                    (no_decay_ft if is_ft else no_decay_n).append(p)
+                    no_decay_n.append(p)
             for p in params:
                 if not p.requires_grad or id(p) in seen:
                     continue
                 seen.add(id(p))
                 (decay_n if p.ndim >= 2 else no_decay_n).append(p)
+            eff_ft_lr = finetune_lr if finetune_lr is not None else lr
+            nimbus_lr = lr * nimbus_lr_scale
             param_groups = [
                 g
                 for g in (
                     {"params": decay_n, "lr": lr, "weight_decay": weight_decay},
                     {"params": no_decay_n, "lr": lr, "weight_decay": 0.0},
-                    {"params": decay_ft, "lr": finetune_lr, "weight_decay": weight_decay},
-                    {"params": no_decay_ft, "lr": finetune_lr, "weight_decay": 0.0},
+                    {"params": decay_nimbus, "lr": nimbus_lr, "weight_decay": weight_decay},
+                    {"params": no_decay_nimbus, "lr": nimbus_lr, "weight_decay": 0.0},
+                    {"params": decay_lora_ft, "lr": eff_ft_lr, "weight_decay": weight_decay},
+                    {"params": no_decay_lora_ft, "lr": eff_ft_lr, "weight_decay": 0.0},
+                    {"params": full_ft_no_decay, "lr": eff_ft_lr, "weight_decay": 0.0},
                 )
                 if g["params"]
             ]
+            fresh_count = sum(p.numel() for p in decay_n) + sum(p.numel() for p in no_decay_n)
+            nimbus_count = sum(p.numel() for p in decay_nimbus) + sum(p.numel() for p in no_decay_nimbus)
+            ft_count = (
+                sum(p.numel() for p in decay_lora_ft)
+                + sum(p.numel() for p in no_decay_lora_ft)
+                + sum(p.numel() for p in full_ft_no_decay)
+            )
+            logger.info(
+                "Optimizer groups: fresh_heads={:,} (lr={}) | nimbus={:,} (lr={}) | pretrained_ft={:,} (lr={}, full_ft_wd=0.0)",
+                fresh_count,
+                lr,
+                nimbus_count,
+                nimbus_lr,
+                ft_count,
+                eff_ft_lr,
+            )
         else:
             decay_params = [p for p in params if p.ndim >= 2]
             no_decay_params = [p for p in params if p.ndim < 2]

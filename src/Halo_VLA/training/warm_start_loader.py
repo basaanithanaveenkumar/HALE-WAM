@@ -9,6 +9,7 @@ import torch
 from loguru import logger
 from torch import nn
 
+from Halo_VLA.core.exceptions import ModelStateError
 from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.training.checkpoint_loader import CheckpointLoader
 from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
@@ -21,16 +22,21 @@ class WarmStartLoader:
     Handles ``model_state_dict`` / ``model`` / raw state dicts cleanly, copies shared
     modalities (e.g. RGB ``[0:3]`` into ``[rgb, depth]`` or ``[rgb, depth, flow]``)
     at DiT channel boundaries, and skips remaining shape-mismatched tensors instead
-    of crashing.
+    of crashing. Raises :class:`ModelStateError` if the checkpoint has an empty
+    state dict or matches too few target model weights.
     """
+
+    MIN_LOADED_FRACTION: float = 0.1  # minimum fraction of target base keys that must match
 
     @staticmethod
     def _extract_state(payload: Any) -> dict[str, torch.Tensor]:
         if isinstance(payload, dict):
-            if isinstance(payload.get("model_state_dict"), dict):
-                return payload["model_state_dict"]
-            if isinstance(payload.get("model"), dict):
-                return payload["model"]
+            if "model_state_dict" in payload:
+                state = payload["model_state_dict"]
+                return state if isinstance(state, dict) else {}
+            if "model" in payload:
+                state = payload["model"]
+                return state if isinstance(state, dict) else {}
         return payload
 
     @staticmethod
@@ -103,10 +109,19 @@ class WarmStartLoader:
         path: str | Path,
         *,
         config: Any | None = None,
+        min_loaded_fraction: float = MIN_LOADED_FRACTION,
     ) -> WarmStartReport:
         """Load matching weights (and partial DiT RGB/modality channels) from ``path`` into ``model``."""
-        payload = CheckpointLoader.load(path, map_location="cpu")
-        raw_state = cls._extract_state(payload)
+        payload = CheckpointLoader.load(path, map_location="cpu")  # load checkpoint payload on CPU
+        raw_state = cls._extract_state(payload)  # unwrap model_state_dict / model mapping
+        if not isinstance(raw_state, dict) or not raw_state:  # reject empty or malformed checkpoints
+            logger.error(
+                "Refusing to warm-start from {}: checkpoint state_dict is empty",
+                path,
+            )
+            raise ModelStateError(
+                f"Cannot warm-start from {path}: checkpoint model_state_dict is empty"
+            )
         saved_config = payload.get("config") if isinstance(payload, dict) else None
         saved_targets = cls._resolve_targets(saved_config)
         target_targets = cls._resolve_targets(config or getattr(model, "config", None))
@@ -164,6 +179,28 @@ class WarmStartLoader:
                 else:
                     mismatched += 1
 
+            total_loaded = loaded + partial  # count exact and partial DiT matches
+            total_target = len(model_state)  # total unwrapped base tensors in target model
+            loaded_fraction = total_loaded / total_target if total_target > 0 else 0.0  # coverage ratio
+            if total_loaded == 0 or (total_target > 0 and loaded_fraction < min_loaded_fraction):
+                logger.error(
+                    "Warm-start from {} matched too few weights: loaded={} partial_dit={} "
+                    "of {} target keys ({:.1%}, min required {:.1%}); skipped_mismatched={} unexpected={}",
+                    path,
+                    loaded,
+                    partial,
+                    total_target,
+                    loaded_fraction,
+                    min_loaded_fraction,
+                    mismatched,
+                    len(unexpected_keys),
+                )
+                raise ModelStateError(
+                    f"Warm-start from {path} loaded only {total_loaded}/{total_target} keys "
+                    f"({loaded_fraction:.1%}, minimum {min_loaded_fraction:.1%}); "
+                    f"refusing to silently train from fresh weights"
+                )
+
             missing, _ = model.load_state_dict(filtered, strict=False)
             LoRACheckpoint.merge_previous_lora(model, path, raw_state, saved_config)
         finally:
@@ -195,6 +232,7 @@ class WarmStartLoader:
         path: str | Path | None,
         *,
         config: Any | None = None,
+        min_loaded_fraction: float = MIN_LOADED_FRACTION,
     ) -> WarmStartReport | None:
         """Load ``path`` when configured and present on disk; log and skip cleanly if not yet written."""
         if not path:
@@ -203,4 +241,4 @@ class WarmStartLoader:
         if not ckpt.is_file():
             logger.warning("init_from checkpoint not found at {}; starting with fresh weights", ckpt)
             return None
-        return cls.load(model, ckpt, config=config)
+        return cls.load(model, ckpt, config=config, min_loaded_fraction=min_loaded_fraction)

@@ -37,6 +37,8 @@ class DROIDConfig:
     # Window sampling
     num_sample_frames: int = 5    # context frames fed as model input
     num_predict_frames: int = 5   # future frames returned as DiT targets
+    num_world_tokens_per_frame: int = 1
+    num_action_query_tokens: int = 1
     frame_stride: int = 6         # temporal stride between sampled frames
     min_episode_length: int = 12  # skip very short episodes
 

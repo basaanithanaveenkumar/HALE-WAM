@@ -320,8 +320,11 @@ class SimulationBCDataset(StreamingRobotDataset):
             f"{img_tags} {state_tags} Task: {task}\n"
             "Predict the future geometry, camera motion, visual rollout, and next action."
         )
-        wv_tokens = self._world_video_tok * self.cfg.num_predict_frames
-        assistant_body = f"Step plan: {phase}\n{wv_tokens}{self._action_tok}{action_text}"
+        wv_per_frame = max(1, int(getattr(self.cfg, "num_world_tokens_per_frame", 1)))
+        n_act_q = max(1, int(getattr(self.cfg, "num_action_query_tokens", 1)))
+        wv_tokens = self._world_video_tok * (self.cfg.num_predict_frames * wv_per_frame)
+        act_tokens = self._action_tok * n_act_q
+        assistant_body = f"Step plan: {phase}\n{wv_tokens}{act_tokens}{action_text}"
         return user_body, assistant_body
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
@@ -501,9 +504,6 @@ class SimulationBCDataset(StreamingRobotDataset):
                             dim=0,
                         ),
                     }
-                dino_key = (
-                    f"sim|{self.task_kind}|{ep_idx}|{t}|{future_frames.size(0)}|{self.cfg.img_size}|{'-'.join(self.cameras)}"
-                )
                 yield {
                     **camera,
                     "images": images,
@@ -517,7 +517,6 @@ class SimulationBCDataset(StreamingRobotDataset):
                     "depth_now": torch.from_numpy(depth_now[None, None, :, :]),
                     "joint_states": torch.from_numpy(q_moments),
                     "joint_offsets": torch.from_numpy(offsets_fut.astype(np.float32)),
-                    "dino_key": dino_key,
                     "input_ids": input_ids,
                     "attention_mask": attention_mask,
                     "labels": labels,
@@ -589,6 +588,8 @@ def build_simulation_bc_dataloader(
     state_dim: int = 14,
     num_sample_frames: int = 3,
     num_predict_frames: int = 5,
+    num_world_tokens_per_frame: int = 1,
+    num_action_query_tokens: int = 1,
     frame_stride: int = 5,
     prediction_horizon_seconds: float | None = None,
     history_horizon_seconds: float | None = None,
@@ -617,6 +618,8 @@ def build_simulation_bc_dataloader(
         state_dim=state_dim,
         num_sample_frames=num_sample_frames,
         num_predict_frames=num_predict_frames,
+        num_world_tokens_per_frame=num_world_tokens_per_frame,
+        num_action_query_tokens=num_action_query_tokens,
         frame_stride=frame_stride,
         prediction_horizon_seconds=prediction_horizon_seconds,
         history_horizon_seconds=history_horizon_seconds,

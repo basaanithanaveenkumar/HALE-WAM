@@ -32,6 +32,20 @@ def is_lora_parameter(name: str) -> bool:
     return "lora_" in name.lower()
 
 
+def is_pretrained_backbone_parameter(name: str) -> bool:
+    """Return True when ``name`` belongs to a pretrained VLM/LLM backbone or LoRA adapter."""
+    if is_lora_parameter(name):
+        return True
+    if name.startswith(("vlm.", "language.")):
+        return True
+    return ".vlm." in name or ".language." in name
+
+
+def is_nimbus_parameter(name: str) -> bool:
+    """Return True when ``name`` belongs to the looped NimbusTransformer bridge."""
+    return name.startswith("nimbus_transformer.") or ".nimbus_transformer." in name
+
+
 def _is_muon_parameter(name: str, param: nn.Parameter) -> bool:
     """Return True when ``param`` is a 2D hidden weight matrix suited for Muon."""
     if param.ndim != 2:
@@ -51,7 +65,7 @@ def split_muon_parameters_with_finetune(
     list[nn.Parameter],
     list[nn.Parameter],
 ]:
-    """Partition trainable parameters into normal and LoRA-finetune Muon / Aux AdamW groups.
+    """Partition trainable parameters into normal and pretrained/LoRA-finetune Muon / Aux AdamW groups.
 
     Returns:
         ``(muon_normal, muon_finetune, aux_decay_normal, aux_no_decay_normal,
@@ -73,7 +87,7 @@ def split_muon_parameters_with_finetune(
         if pid in seen or (allowed is not None and pid not in allowed):
             continue
         seen.add(pid)
-        is_ft = is_lora_parameter(name)
+        is_ft = is_pretrained_backbone_parameter(name)  # route both LoRA and full-FT pretrained weights
         if _is_muon_parameter(name, param):
             (muon_finetune if is_ft else muon_normal).append(param)
         elif param.ndim >= 2:
@@ -191,6 +205,8 @@ class MuonWithAuxAdamW(Optimizer):
         muon_finetune_params: list[nn.Parameter] | None = None,
         aux_finetune_decay_params: list[nn.Parameter] | None = None,
         aux_finetune_no_decay_params: list[nn.Parameter] | None = None,
+        extra_muon_groups: list[dict[str, Any]] | None = None,
+        extra_aux_groups: list[dict[str, Any]] | None = None,
     ) -> None:
         muon_cls = getattr(torch.optim, "Muon", None)
         if muon_cls is None:
@@ -227,6 +243,9 @@ class MuonWithAuxAdamW(Optimizer):
             muon_groups.append({"params": muon_params, "lr": lr, "weight_decay": weight_decay})
         if muon_ft:
             muon_groups.append({"params": muon_ft, "lr": ft_lr, "weight_decay": weight_decay})
+        for grp in (extra_muon_groups or ()):
+            if grp.get("params"):
+                muon_groups.append(grp)
         if muon_groups:
             self._muon = muon_cls(
                 muon_groups,
@@ -249,7 +268,10 @@ class MuonWithAuxAdamW(Optimizer):
             aux_groups.append({"params": aux_ft_decay, "lr": ft_lr, "weight_decay": weight_decay})
         if aux_ft_no_decay:
             aux_groups.append({"params": aux_ft_no_decay, "lr": ft_lr, "weight_decay": 0.0})
-        all_aux = [*aux_decay_params, *aux_no_decay_params, *aux_ft_decay, *aux_ft_no_decay]
+        for grp in (extra_aux_groups or ()):
+            if grp.get("params"):
+                aux_groups.append(grp)
+        all_aux = [p for g in aux_groups for p in g["params"]]
         can_use_fused = (
             aux_fused
             and bool(all_aux)

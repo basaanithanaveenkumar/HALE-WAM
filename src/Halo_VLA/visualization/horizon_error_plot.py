@@ -103,7 +103,7 @@ class HorizonErrorPlot:
         horizon = len(metrics["l1_rgb"])
         times = [(i + 1) * float(dt_seconds) for i in range(horizon)]
 
-        fig, (ax_err, ax_sim) = plt.subplots(1, 2, figsize=(11.0, 3.8))
+        fig, (ax_err, ax_sim, ax_psnr) = plt.subplots(1, 3, figsize=(15.0, 3.8))
         ax_err.plot(times, metrics["l1_rgb"], marker="o", color=self.theme.RED, linewidth=2.0, label="RGB L1")
         if "depth_mae" in metrics:
             ax_err.plot(times, metrics["depth_mae"], marker="s", color=self.theme.SLATE, linewidth=1.8, label="Depth MAE")
@@ -114,5 +114,9 @@ class HorizonErrorPlot:
         self.theme.apply_axes(ax_sim, "Structural Similarity (SSIM)", xlabel="Horizon (s)", ylabel="SSIM (higher better)")
         ax_sim.set_ylim(0.0, 1.0)
         ax_sim.legend(frameon=False, fontsize=8)
+
+        ax_psnr.plot(times, metrics["psnr"], marker="o", color=self.theme.WINE, linewidth=2.0, label="PSNR")
+        self.theme.apply_axes(ax_psnr, "Peak Signal-to-Noise Ratio (PSNR)", xlabel="Horizon (s)", ylabel="PSNR (dB, higher better)")
+        ax_psnr.legend(frameon=False, fontsize=8)
         fig.tight_layout()
         return self.theme.save_webp(fig, Path(output_dir) / filename)

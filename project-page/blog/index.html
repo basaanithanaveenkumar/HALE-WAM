@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (27)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (28)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -296,6 +296,14 @@
           <p>Zero-disk Hub streaming across robots and LIBERO suites, plus stabilized PPO and VLM rewards.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./one-cache-webdataset-teacher-targets/">
+            <img src="./one-cache-webdataset-teacher-targets/figures/one_cache_pipeline.svg" alt="Unified WebDataset cache with TeacherTargetAnnotator replacing separate DINO and DA3 caches" loading="lazy">
+            <div class="body">
+              <small>Data Pipeline · 4 min</small>
+              <b>One cache: teacher targets inside WebDataset shards</b>
+              Embedding fp16 DINOv2 and DA3 depth targets directly into WebDataset shards during conversion and removing separate caches.
+            </div>
+          </a>
           <a class="post" href="./datasets-across-training-stages/">
             <img src="./datasets-across-training-stages/figures/datasets_duration_and_episodes.webp" alt="Total duration and average episode duration across HALE-WAM datasets" loading="lazy">
             <div class="body">

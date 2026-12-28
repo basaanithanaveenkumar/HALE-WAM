@@ -77,6 +77,7 @@ class DiT(nn.Module):
 
         # Mid-stack bottleneck spatial+action cross-attention and 1-D temporal self-attention.
         self.mid_attn_layer = max(0, self.depth // 2 - 1)
+        self.last_intermediate_tokens: torch.Tensor | None = None
         self.mid_spatial_cross_attn: SpatialContextCrossAttention | None = (
             SpatialContextCrossAttention(
                 hidden_size,
@@ -110,6 +111,7 @@ class DiT(nn.Module):
                 hidden_size,
                 self.out_channels,
                 modality_slices=self.modality_slices or None,
+                upsampler=str(getattr(config, "dit_upsampler", "bilinear")),
             )
         elif bool(getattr(config, "dit_modality_decoders", False)) and self.modality_slices:
             self.modality_heads = nn.ModuleDict(
@@ -229,6 +231,8 @@ class DiT(nn.Module):
         for idx, block in enumerate(self.blocks):
             tokens = block(tokens, condition)  # [B, N, D]
             if idx == self.mid_attn_layer:
+                if not torch._C._functorch.is_functorch_wrapped_tensor(tokens):
+                    self.last_intermediate_tokens = tokens
                 if self.mid_spatial_cross_attn is not None and context_tokens is not None:
                     tokens = self.mid_spatial_cross_attn(tokens, context_tokens)  # [B, N, D]
                 if self.mid_temporal_attn is not None and num_frames > 1:
@@ -239,6 +243,10 @@ class DiT(nn.Module):
         normed = self.final_norm(tokens)  # [B, N, D]
         if self.conv_decoder is not None:
             spatial_out = self.conv_decoder(normed, rows, cols, height, width)  # [B, out_C, H, W]
+            # Convert clean-target prediction x1_hat to rectified-flow velocity (JiT / MeanFlow-x)
+            # so the smooth conv decoder never has to regress pixel-level white noise (-x0).
+            denom = (1.0 - t).clamp(min=0.05).view(-1, 1, 1, 1).to(spatial_out.dtype)  # [B, 1, 1, 1]
+            spatial_out = (spatial_out - x.to(spatial_out.dtype)) / denom  # [B, out_C, H, W]
         else:
             patches = self.unpatch_embed(normed)  # [B, N, p*p*out_C]
             patches = patches.reshape(batch, rows, cols, p, p, self.out_channels)  # [B, rows, cols, p, p, out_C]

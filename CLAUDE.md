@@ -91,7 +91,16 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
 
 - Project/CLI suite is **HALE-WAM** (`hale-wam-*`), while the Python package name remains `Halo_VLA` (`src/Halo_VLA/`) so checkpoints, imports (`from Halo_VLA...`), and CLI entry points stay compatible per Section 8.
 - Push to `main` only when the user explicitly asks.
-- Code style: one class per file, SOLID, docstrings, step-by-step `forward` with a shape comment on every tensor line.
+- Code style: one class per file, SOLID, docstrings, step-by-step `forward` with a shape comment on every tensor line, and one understandable operation per line with concise inline comments:
+  ```python
+  g = self.gate(x)      # linear
+  g = F.silu(g)         # activation: g * sigmoid(g)
+  u = self.up(x)        # linear, no activation
+  h = g * u             # gating: element-wise multiply
+  return self.down(h)   # linear
+  ```
+- Metrics: every metric must be registered in `METRICS` and selected in the YAML config, explicitly choosing which metrics are logged (console / `train.log`) and which are logged to TensorBoard.
+- Commercial-use only licenses & data: use ONLY permissively licensed code, pretrained weights, and datasets that allow unrestricted commercial use with no caveats (**MIT, Apache-2.0, BSD, CC0**). Never use or default to non-commercial (`CC BY-NC`, `CC BY-NC-SA`), copyleft (`GPL`/`AGPL`), or custom/gated commercial-restricted datasets or weights (e.g., use `arete-robotics/egocentric-10k-actions-sample` Apache-2.0, `RoboCOIN/*` Apache-2.0, `cadene/droid_1.0.1` Apache-2.0, `HuggingFaceVLA/libero` Apache-2.0 — never `arete-robotics/egocentric-10k-actions` or `airoa-org/airoa-moma`).
 - Layers: `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` never imports `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Halo_VLA.simulation`.
 - Use loguru for logging, validated YAML configs (`configs/` — standalone `StrictModel` configs until Section 9 migration, then `configs/recipes/` with `base:`/`overrides:`), registries for every component listed in item 14, and MIT/Apache libraries only.
 - Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md` (and `.agents/skills/hale-wam-dev/SKILL.md` for Antigravity).
@@ -131,7 +140,7 @@ Every new topic (a feature, a model change, a study or an experiment) gets a blo
 1. **Approval Gate:** Present the spec/plan and get explicit user approval before implementing non-trivial changes or regenerating visualizations.
 2. **Dataset-Native Visualizations:** Epoch visualizations (`quadrant.gif`, `rollout_model_view.gif`, `world_model_action.gif`, `rollout_task.gif`) and full-episode 2×3 `attention_rollout.{gif,mp4}` MUST run by default across stages and on the **dataset actually trained on** (e.g., real `pretrain_mix` / `airbot_mmk2` / `egocentric` episodes during pretrain, MuJoCo during `simulation_bc` / RL).
 3. **Persist `loguru` Logs:** Save all `loguru` training logs to `<ckpt_dir>/train.log` on every training run (section 9.7 logging applies from section 1 onwards, using `<ckpt_dir>/train.log` until section 9 recipes exist and `<output_root>/<recipe_name>/<stage>/train.log` afterwards).
-4. **Reuse Offline Caches:** Reuse existing `dino_cache` and `da3_cache` across runs via shared disk caches (`data/cache/dino`, `data/cache/da3` + checkpoint fallback dirs) and completion manifests; never regenerate or re-stream cached entries.
+4. **Unified WebDataset Cache:** WebDataset (`data/webdataset/` shards + manifests) is the **only** cache across all training and validation stages. Compute frozen teacher targets (DINOv2 patch tokens, DA3 depth/normals/residuals) once during shard conversion via `TeacherTargetAnnotator`, never create separate `dino_cache` or `da3_cache` directories, and reuse valid shards across runs via shard manifests and fingerprints.
 
 
 
@@ -301,7 +310,7 @@ class GroupedQueryAttention(nn.Module):
 - Settings in validated configs. No hardcoded paths or magic numbers.
 - Use loguru, not print or `logging`. Save training logs to <ckpt_dir>/train.log.
 - Raise specific exceptions with useful messages.
-- Generate static synthetic data and offline caches (dino_cache, da3_cache) offline before training, with a seed and manifest; online MuJoCo RL rollouts stay in simulation/rl (`posttrain` and `evaluate`).
+- Generate static synthetic data and unified WebDataset shards (with teacher targets embedded by `TeacherTargetAnnotator`) offline before training, with a seed and manifest; online MuJoCo RL rollouts stay in simulation/rl (`posttrain` and `evaluate`).
 - Linting, type checking and tests that mirror the source layout.
 
 # 8. Safety and verification
@@ -309,7 +318,7 @@ class GroupedQueryAttention(nn.Module):
 - Keep registry keys, config formats, public commands and checkpoint keys compatible.
   Naming rules don't override this. If one must change, ask me first.
 - Migrate one package at a time: update imports, test, compare, commit, continue.
-- Moving code must not change cache paths, cache keys or manifests (dino_cache, da3_cache).
+- Moving code must not change WebDataset shard paths, fingerprints, or manifests.
 - Never push to main unless I ask.
 
 # Done only when
@@ -320,6 +329,7 @@ class GroupedQueryAttention(nn.Module):
 - If section 9 is enabled, its recipes and logging tests pass.
 - Tests from section 10 pass and section 11 has no open blocker or major finding.
 Show the command output as proof, and list anything unfinished or untested.
+
 # 9. Config-driven nodes
 Start only after sections 1–8 pass. Prototype one model, show that it matches, then ask
 before migrating the rest. Until then, existing standalone self-contained `StrictModel` YAML

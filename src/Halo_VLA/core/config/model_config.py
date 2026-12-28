@@ -189,7 +189,26 @@ class HaloVLMConfig:
     dit_spatial_highway_channels: int = 0  # present-frame spatial highway input channels (0=off, 3=RGB)
     dit_spatial_highway_gate_init: float = 0.1  # initial gate for present-frame spatial highway
     dit_dino_alignment: str = "repa"     # "repa" (intermediate DINOv2 cosine alignment) | "joint_flow"
-    dit_decoder_type: str = "patch_linear"  # "patch_linear" | "conv_decoder" | "dino_latent_decoder"
+    dit_decoder_type: str = "patch_linear"  # "patch_linear" | "conv_decoder" | "dino_latent_decoder" | "dino_latent_flow"
+    dit_upsampler: str = "bilinear"  # "bilinear" | "dysample"
+    dit_dino_pca_dim: int = 128
+    dit_dino_temporal_stack: int = 1
+    dit_timestep_shift: float = 1.0
+    num_action_query_tokens: int = 1
+    num_world_tokens_per_frame: int = 1
+    nimbus_transformer_enabled: bool = False
+    nimbus_model_dim: int = 768
+    nimbus_num_loops: int = 4
+    nimbus_num_heads: int = 12
+    nimbus_num_experts: int = 8
+    nimbus_top_k: int = 2
+    nimbus_expert_hidden: int = 1920
+    nimbus_gate_init: float = 1e-4
+    nimbus_capacity_factor: float = 1.25
+    nimbus_z_loss_weight: float = 1e-3
+    nimbus_balance_loss_weight: float = 1e-2
+    nimbus_lr_scale: float = 0.5
+    nimbus_truncate_backprop_loops: int | None = 2
     world_model_motion_loss_alpha: float = 0.0
     world_model_motion_loss_tau: float = 0.15
     dit_modality_decoders: bool = True   # per-modality 3x3 pixel refinement heads on unpatchified DiT output
@@ -217,7 +236,8 @@ class HaloVLMConfig:
     num_sample_frames: int = 3
     num_cameras: int = 1                  # cameras per sample; the world model predicts each one's frames
     world_model_num_cameras: int | None = None  # cameras predicted by world model (null = num_cameras)
-    rgb_flow_weight: float = 0.25         # with RGB next to geometry, its flow error counts least
+    rgb_flow_weight: float = 0.25
+    rgb_multiscale_weight: float = 0.1         # with RGB next to geometry, its flow error counts least
     geometry_loss_weight: float = 1.0     # weight of the depth/normal/consistency terms in the visual loss
     depth_loss_weight: float = 1.0
     depth_residual_loss_weight: float = 1.0

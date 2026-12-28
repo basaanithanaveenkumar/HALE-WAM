@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import time
 
 import numpy as np
@@ -73,6 +74,13 @@ class PPOTrainer:
         max_log_std = getattr(cfg, "max_log_std", -0.5)
 
         stop_epochs = False
+        effective_train_actor = train_actor
+        if effective_train_actor and float(advantage.abs().max().item()) < 1e-7:
+            logger.warning(
+                "PPO batch has zero reward variance; skipping actor update to preserve BC policy"
+            )
+            effective_train_actor = False  # never drift actor on pure critic/entropy noise
+
         for _ in range(cfg.epochs):
             if stop_epochs:
                 break
@@ -92,11 +100,12 @@ class PPOTrainer:
                 self.critic_optimizer.step()
 
                 use_bf16 = obs.device.type == "cuda" and torch.cuda.is_bf16_supported()
-                actor_ctx = (
-                    torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16)
-                    if train_actor
-                    else torch.no_grad()
-                )
+                if not effective_train_actor:
+                    actor_ctx = torch.no_grad()
+                elif use_bf16:
+                    actor_ctx = torch.autocast("cuda", dtype=torch.bfloat16)
+                else:
+                    actor_ctx = nullcontext()  # avoid CUDA autocast on CPU-only runs
                 with actor_ctx:
                     dist = self.actor.distribution(obs[batch])
                 log_prob = dist.log_prob(act[batch]).sum(-1)  # [b]
@@ -106,12 +115,26 @@ class PPOTrainer:
                 clip_frac = float(((ratio - 1.0).abs() > cfg.clip).float().mean().item())
                 critic_losses.append(float(loss_c.item()))
                 clip_fractions.append(clip_frac)
-                kls.append(approx_kl)
 
-                if train_actor:
-                    if target_kl is not None and approx_kl > 1.5 * target_kl:
+                if effective_train_actor:
+                    if target_kl is not None and (not np.isfinite(approx_kl) or approx_kl > 1.5 * target_kl):
+                        kls.append(approx_kl)
                         stop_epochs = True
                         break
+                    prev_actor_state = {
+                        k: v.detach().clone() for k, v in self.actor.state_dict().items()
+                    }  # snapshot actor weights for post-step KL rollback
+                    prev_opt_raw = self.actor_optimizer.state_dict()  # single state_dict snapshot per minibatch
+                    prev_opt_state = {
+                        "state": {
+                            pid: {
+                                k: (v.detach().clone() if torch.is_tensor(v) else v)
+                                for k, v in pstate.items()
+                            }
+                            for pid, pstate in prev_opt_raw["state"].items()
+                        },
+                        "param_groups": [dict(g) for g in prev_opt_raw["param_groups"]],
+                    }  # snapshot Adam moments so rolled-back steps never leak momentum
                     clipped = ratio.clamp(1.0 - cfg.clip, 1.0 + cfg.clip)  # [b]
                     pg_loss = -torch.min(ratio * advantage[batch], clipped * advantage[batch]).mean()
                     entropy = dist.entropy().sum(-1).mean()
@@ -121,7 +144,31 @@ class PPOTrainer:
                     torch.nn.utils.clip_grad_norm_(self.actor.parameters(), cfg.max_grad_norm)
                     self.actor_optimizer.step()
                     with torch.no_grad():
+                        post_ctx = (
+                            torch.autocast("cuda", dtype=torch.bfloat16)
+                            if use_bf16
+                            else nullcontext()
+                        )  # avoid CUDA autocast on CPU-only runs
                         self.actor.log_std.clamp_(min_log_std, max_log_std)
+                        with post_ctx:
+                            post_dist = self.actor.distribution(obs[batch])
+                        post_lp = post_dist.log_prob(act[batch]).sum(-1)  # [b]
+                        post_lr = post_lp - old_log_prob[batch]           # [b]
+                        post_ratio = post_lr.exp()                        # [b]
+                        post_kl = float(((post_ratio - 1.0) - post_lr).mean().item())
+                    kls.append(post_kl)
+                    if target_kl is not None and (not np.isfinite(post_kl) or post_kl > 4.0 * target_kl):
+                        self.actor.load_state_dict(prev_actor_state)  # rollback destructive weights
+                        self.actor_optimizer.load_state_dict(prev_opt_state)  # rollback Adam moments
+                        logger.warning(
+                            "PPO post-step KL {:.4f} exceeded 4x target_kl {:.4f}; rolled back actor step",
+                            post_kl,
+                            target_kl,
+                        )
+                        stop_epochs = True
+                        break
+                else:
+                    kls.append(approx_kl)
 
         self.last_approx_kl = float(np.mean(kls)) if kls else 0.0
         mean_critic = float(np.mean(critic_losses)) if critic_losses else 0.0
@@ -147,8 +194,11 @@ class PPOTrainer:
 
         advantage = join(advantages)
         raw_rewards = np.concatenate([e.reward for e in episodes])
-        if float(np.std(raw_rewards)) < 1e-7 and float(np.max(np.abs(raw_rewards))) < 1e-7:
-            # Avoid amplifying pure critic-initialization noise when every rollout scores zero.
+        ep_totals = np.array([float(np.sum(e.reward)) for e in episodes], dtype=np.float64)
+        no_step_signal = float(np.std(raw_rewards)) < 1e-4 and float(np.max(np.abs(raw_rewards))) < 1e-3
+        no_episode_signal = float(np.ptp(ep_totals)) < 1e-5 and float(np.max(np.abs(ep_totals))) < 1e-3
+        if no_step_signal or no_episode_signal:
+            # Avoid amplifying sub-millimeter resting jitter or critic noise when no rollout progresses.
             advantage = torch.zeros_like(advantage)
         else:
             advantage = (advantage - advantage.mean()) / (advantage.std() + 1e-8)
