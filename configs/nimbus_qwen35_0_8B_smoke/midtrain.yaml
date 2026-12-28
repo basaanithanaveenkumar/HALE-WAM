@@ -14,9 +14,9 @@ model:
     choice: qwen3.5-0.8b
     dtype: bfloat16
     finetune: lora
-    lora_r: 97
-    lora_alpha: 194
-    lora_dropout: 0.05
+    lora_r: 32
+    lora_alpha: 64
+    lora_dropout: 0.0
     lora_target: all
     lora_train_embeddings: false
     gradient_checkpointing: true
@@ -95,9 +95,9 @@ model:
 train:
   epochs: 14
   batch_size: 1
-  lr: 0.00025
-  finetune_lr: 0.0001875
-  weight_decay: 0.05
+  lr: 6.0e-05
+  finetune_lr: 1.5e-05
+  weight_decay: 0.01
   optimizer:
     choice: muon
     momentum: 0.98
@@ -107,12 +107,12 @@ train:
     beta2: 0.98
     aux_fused: true
     aux_foreach: false
-    grokfast_enabled: true
+    grokfast_enabled: false
     grokfast_alpha: 0.98
     grokfast_lamb: 2.0
   ema_decay: 0.99
   grad_clip: 2.0
-  grad_accum_steps: 1
+  grad_accum_steps: 8
   action_loss_weight: 15.0
   precision: bf16
   resume: null

@@ -367,7 +367,7 @@ def test_config_and_cli_defaults() -> None:
         assert cfg["prediction_horizon_seconds"] == 3.0
         assert cfg["history_horizon_seconds"] == 1.0
         assert cfg["stride_horizon_seconds"] == 1.0
-    assert pre["hf_repo_id"] == "arete-robotics/egocentric-10k-actions"
+    assert pre["hf_repo_id"] == "arete-robotics/egocentric-10k-actions-sample"
 
     cli = parse_args([])
     assert cli.prediction_horizon_seconds == 3.0

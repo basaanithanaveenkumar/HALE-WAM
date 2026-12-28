@@ -6,12 +6,15 @@ from pathlib import Path
 
 import pytest
 import torch
+from peft import LoraConfig, get_peft_model
+from torch import nn
 
 from Halo_VLA.core.config import HaloVLMConfig
 from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.core.exceptions import CheckpointNotFoundError
+from Halo_VLA.core.exceptions import CheckpointNotFoundError, ModelStateError
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
+from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
 from Halo_VLA.training.warm_start_loader import WarmStartLoader
 
 
@@ -173,3 +176,73 @@ def test_vlm_ppo_pipeline_load_policy_uses_init_from(tmp_path: Path) -> None:
         loaded_trunk.vlm.state_encoder.mlp[0].weight,
         torch.full_like(trunk.vlm.state_encoder.mlp[0].weight, 0.125),
     )
+
+
+class _TinyPeftLM(nn.Module):
+    def __init__(self, dim: int = 8) -> None:
+        super().__init__()
+        self.proj = nn.Linear(dim, dim, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.proj(x)  # (B, D) -> (B, D)
+
+
+class _TinyPeftLanguage(nn.Module):
+    def __init__(self, r: int = 4, alpha: int = 8, dim: int = 8) -> None:
+        super().__init__()
+        base = _TinyPeftLM(dim)
+        lora_cfg = LoraConfig(r=r, lora_alpha=alpha, target_modules=["proj"], bias="none")
+        self.model = get_peft_model(base, lora_cfg)
+
+
+class _TinyPeftModel(nn.Module):
+    def __init__(self, r: int = 4, alpha: int = 8, dim: int = 8, extra_layers: int = 10) -> None:
+        super().__init__()
+        self.language = _TinyPeftLanguage(r=r, alpha=alpha, dim=dim)
+        self.head = nn.Linear(dim, dim, bias=False)
+        self.extra = nn.ModuleList([nn.Linear(dim, dim, bias=False) for _ in range(extra_layers)])
+        self.config = HaloVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
+
+
+def test_warm_start_empty_state_dict_raises_in_strict_and_optional(tmp_path: Path) -> None:
+    model = _TinyPeftModel(r=4, alpha=8, dim=8, extra_layers=2)
+    ckpt = tmp_path / "empty_state.pt"
+    torch.save({"epoch": 0, "model_state_dict": {}}, ckpt)  # empty state dict on disk
+
+    with pytest.raises(ModelStateError, match="empty"):
+        WarmStartLoader.load(model, ckpt, config=model.config)
+
+    with pytest.raises(ModelStateError, match="empty"):
+        WarmStartLoader.warm_start_optional(model, ckpt, config=model.config)
+
+    # PEFT wrapper must still be intact after early rejection.
+    assert LoRACheckpoint.find_peft_module(model) is not None
+    assert model.language.model.peft_config["default"].r == 4
+
+
+def test_warm_start_zero_matches_and_low_coverage_raise_and_preserve_peft(tmp_path: Path) -> None:
+    model = _TinyPeftModel(r=4, alpha=8, dim=8, extra_layers=10)  # 12 base tensors total
+    head_before = model.head.weight.detach().clone()
+
+    # Case 1: non-empty checkpoint with 0 matching keys.
+    zero_ckpt = tmp_path / "zero_match.pt"
+    torch.save({"model_state_dict": {"unrelated.layer.weight": torch.ones(8, 8)}}, zero_ckpt)
+    with pytest.raises(ModelStateError, match="0/12"):
+        WarmStartLoader.load(model, zero_ckpt, config=model.config)
+    assert LoRACheckpoint.find_peft_module(model) is not None
+    assert model.language.model.peft_config["default"].r == 4
+    torch.testing.assert_close(model.head.weight, head_before)
+
+    # Case 2: 1/12 matching keys (8.3%) falls below default min_loaded_fraction (10%).
+    low_ckpt = tmp_path / "low_coverage.pt"
+    torch.save({"model_state_dict": {"head.weight": torch.full((8, 8), 2.0)}}, low_ckpt)
+    with pytest.raises(ModelStateError, match="1/12"):
+        WarmStartLoader.load(model, low_ckpt, config=model.config)
+    with pytest.raises(ModelStateError, match="1/12"):
+        WarmStartLoader.warm_start_optional(model, low_ckpt, config=model.config)
+
+    # PEFT wrapper remains active and base weights were not partially overwritten.
+    assert LoRACheckpoint.find_peft_module(model) is not None
+    assert model.language.model.peft_config["default"].r == 4
+    torch.testing.assert_close(model.head.weight, head_before)
+

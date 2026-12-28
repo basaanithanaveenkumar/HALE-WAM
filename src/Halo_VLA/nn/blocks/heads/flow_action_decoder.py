@@ -54,6 +54,7 @@ class FlowActionDecoder(nn.Module):
         num_heads: int = 12,
         mlp_ratio: float = 4.0,
         dropout: float = 0.0,
+        world_feature_dim: int | None = None,
     ) -> None:
         super().__init__()
         if chunk_size is None and action_dim is None:
@@ -100,20 +101,42 @@ class FlowActionDecoder(nn.Module):
         )
         self.final_norm = nn.LayerNorm(hidden_dim, eps=1e-6)
         self.action_out_proj = nn.Linear(hidden_dim, action_dim)
+        self.world_feature_dim = world_feature_dim
+        self.world_proj: nn.Linear | None = None
+        if world_feature_dim is not None:
+            self.world_proj = nn.Linear(int(world_feature_dim), hidden_dim)
+            # Zero-init so Intermediate future-to-action coupling starts as a no-op.
+            nn.init.zeros_(self.world_proj.weight)
+            if self.world_proj.bias is not None:
+                nn.init.zeros_(self.world_proj.bias)
 
-    def forward(self, x_t: torch.Tensor, t: torch.Tensor, obs_cond: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        obs_cond: torch.Tensor,
+        world_features: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """``x_t [B, A_flat]``, ``t [B]``, ``obs_cond [B, O]`` -> ``[B, A_flat]``."""
         bsz = x_t.shape[0]
         # 1. Reshape noisy flat action chunk into per-step sequence [B, chunk_size, action_dim].
         x_seq = x_t.reshape(bsz, self.chunk_size, self.action_dim)  # [B, C, Da]
         tokens = self.action_in_proj(x_seq) + self.chunk_pos_embed  # [B, C, D]
 
-        # 2. Build shared observation memory token and AdaLN-Zero (t + obs) condition.
-        obs_emb = self.obs_proj(obs_cond)  # [B, D]
-        memory = obs_emb.unsqueeze(1)  # [B, 1, D]
-        cond = self.time_embed(t) + obs_emb  # [B, D]
+        # 2. Build observation memory tokens ([B, 1, D] or [B, Q, D] cross-attention) and AdaLN-Zero condition.
+        obs_emb = self.obs_proj(obs_cond)  # [B, D] or [B, Q, D]
+        if obs_emb.dim() == 2:
+            memory = obs_emb.unsqueeze(1)  # [B, 1, D]
+            obs_pooled = obs_emb  # [B, D]
+        else:
+            memory = obs_emb  # [B, Q, D]
+            obs_pooled = obs_emb.mean(dim=1)  # [B, D]
+        if self.world_proj is not None and world_features is not None:
+            world_mem = self.world_proj(world_features.to(dtype=obs_emb.dtype))  # [B, M, D]
+            memory = torch.cat([memory, world_mem], dim=1)  # [B, Q + M, D]
+        cond = self.time_embed(t) + obs_pooled  # [B, D]
 
-        # 3. Run ACT bidirectional self-attention + observation cross-attention stack.
+        # 3. Run ACT bidirectional self-attention + observation/world cross-attention stack.
         for block in self.blocks:
             tokens = block(tokens, memory, cond)  # [B, C, D]
 
@@ -121,9 +144,15 @@ class FlowActionDecoder(nn.Module):
         out = self.action_out_proj(self.final_norm(tokens))  # [B, C, Da]
         return out.reshape(bsz, self.action_dim_flat)  # [B, A_flat]
 
-    def predict_velocity(self, x_t: torch.Tensor, t: torch.Tensor, obs_cond: torch.Tensor) -> torch.Tensor:
+    def predict_velocity(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        obs_cond: torch.Tensor,
+        world_features: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """Velocity at ``t`` (``(x_1 - x_t) / (1 - t)`` when ``prediction == "data"``)."""
-        output = self.forward(x_t, t, obs_cond)
+        output = self.forward(x_t, t, obs_cond, world_features=world_features)
         if self.prediction == "velocity":
             return output
         remaining = (1.0 - t).clamp(min=MIN_REMAINING).unsqueeze(-1)

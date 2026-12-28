@@ -22,17 +22,26 @@ class JudgeFidelity:
 
     def measure(self, seeds: tuple[int, ...] = (20_000, 20_001), every: int = 5) -> FidelityResult:
         renderer = self.task.new_renderer()
-        frames, lifts = [], []
+        frames, lifts, start_frames = [], [], []
         for seed in seeds:
             self.task.reset(seed)
+            start_frame = self.task.render(renderer)
             self.task.prepare_expert(self.LIFT)
             for step in range(self.task.max_steps):
                 self.task.step(self.task.expert_action(step))
                 if (step + 1) % every == 0:
                     frames.append(self.task.render(renderer))
                     lifts.append(self.task.progress())
+                    start_frames.append(start_frame)
         renderer.close()
-        scores = self.judge.score(frames, lifts)
+        has_ref = hasattr(self.judge, "set_reference_frames")
+        if has_ref:
+            self.judge.set_reference_frames(start_frames)
+        try:
+            scores = self.judge.score(frames, lifts)
+        finally:
+            if has_ref:
+                self.judge.set_reference_frames(None)
         lifts = np.array(lifts)
         return FidelityResult(
             self._spearman(scores, lifts), self._auc(scores, lifts > self.LIFTED), lifts, scores

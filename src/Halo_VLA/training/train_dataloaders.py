@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from hale_core.registry import NamedRegistry
+import torch
 from torch.utils.data import DataLoader
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError
@@ -177,7 +178,7 @@ def _horizon_arg(args: argparse.Namespace, name: str) -> float | None:
 
 @TRAIN_DATALOADERS.register_module(name="egocentric")
 def _build_egocentric_loader(args: argparse.Namespace, img_size: int, tokenizer: Any) -> DataLoader:
-    """Streaming human egocentric hand dataset (default: arete-robotics/egocentric-10k-actions)."""
+    """Streaming human egocentric hand dataset (default: arete-robotics/egocentric-10k-actions-sample)."""
     if getattr(args, "val_fraction", 0.0) > 0:
         raise HaloVLAConfigError("egocentric is a streaming IterableDataset and does not support val_fraction > 0")
     return build_egocentric_streaming_dataloader(
@@ -224,6 +225,8 @@ def _build_simulation_bc_loader(args: argparse.Namespace, img_size: int, tokeniz
         state_dim=args.state_dim,
         num_sample_frames=args.moma_num_frames,
         num_predict_frames=args.num_predict_frames,
+        num_world_tokens_per_frame=max(1, int(getattr(args, "num_world_tokens_per_frame", 1))),
+        num_action_query_tokens=max(1, int(getattr(args, "num_action_query_tokens", 1))),
         frame_stride=args.moma_frame_stride,
         prediction_horizon_seconds=_horizon_arg(args, "prediction_horizon_seconds"),
         history_horizon_seconds=_horizon_arg(args, "history_horizon_seconds"),
@@ -326,7 +329,7 @@ def _build_pretrain_mix_loader(args: argparse.Namespace, img_size: int, tokenize
     """Interleaved mixture of human egocentric + RoboCOIN/Airbot_MMK2_stack_cup."""
     half = (args.max_samples // 2) if args.max_samples is not None else None
     ego_loader = build_egocentric_streaming_dataloader(
-        repo_id="arete-robotics/egocentric-10k-actions",
+        repo_id=getattr(args, "hf_repo_id", None) or "arete-robotics/egocentric-10k-actions-sample",
         egocentric_config=getattr(args, "egocentric_config", "default"),
         batch_size=args.batch_size,
         num_workers=0,
@@ -379,6 +382,8 @@ def _build_pretrain_mix_loader(args: argparse.Namespace, img_size: int, tokenize
         [ego_loader.dataset, airbot_loader.dataset],
         batch_size=args.batch_size,
         max_samples=args.max_samples,
+        num_workers=0,
+        pin_memory=torch.cuda.is_available(),
     )
 
 

@@ -65,6 +65,7 @@ class DepthActionConsistency(nn.Module):
         action_mode: str = "absolute",
         action_scale: torch.Tensor | None = None,
         frame_action_steps: tuple[int, ...] | None = None,
+        grad_accum_steps: int = 1,
     ) -> None:
         super().__init__()
         if action_mode not in ("absolute", "delta"):
@@ -91,6 +92,8 @@ class DepthActionConsistency(nn.Module):
             tolerance, delta, visibility_tolerance, dynamic_threshold
         )
         self.register_buffer("steps", torch.zeros((), dtype=torch.long), persistent=False)
+        self.register_buffer("_micro_steps", torch.zeros((), dtype=torch.long), persistent=False)
+        self.grad_accum_steps = max(1, int(grad_accum_steps))
 
     @classmethod
     def from_dataset(
@@ -166,7 +169,9 @@ class DepthActionConsistency(nn.Module):
             ``(weighted loss, info)``.
         """
         if self.training:
-            self.steps += 1
+            self._micro_steps += 1
+            if int(self._micro_steps.item()) % self.grad_accum_steps == 0:
+                self.steps += 1  # count optimizer steps, not microbatches
         zero = actions.new_zeros(())
         usable = torch.as_tensor(
             [self.action_step(int(f)) < self.chunk_size for f in rows[:, 2]], device=rows.device

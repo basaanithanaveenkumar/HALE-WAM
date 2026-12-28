@@ -95,8 +95,8 @@ def test_all_nimbus_configs_standalone_stripped_and_smoke_ready() -> None:
     qwen_pre = load_vla_config("configs/nimbus_qwen35_0_8B/pretrain.yaml")
     qwen_mid = load_vla_config("configs/nimbus_qwen35_0_8B/midtrain.yaml")
     qwen_ppo = load_registered_config("configs/nimbus_qwen35_0_8B/ppo.yaml", schema="vlm_ppo")
-    assert qwen_pre.model.llm.lora_r == 124
-    assert qwen_mid.model.llm.lora_r == 97
+    assert qwen_pre.model.llm.lora_r == 32
+    assert qwen_mid.model.llm.lora_r == 32
     assert qwen_ppo.trunk.llm_lora_r == 84
 
     for suite in ("nimbus_smoke", "nimbus_qwen35_0_8B_smoke"):

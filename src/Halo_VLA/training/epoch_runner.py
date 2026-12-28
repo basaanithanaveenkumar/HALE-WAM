@@ -36,8 +36,6 @@ class EpochRunnerConfig:
     dataset_label: str
     args: argparse.Namespace
     calibration_cache: Any = None
-    dino_cache: Any = None
-    da3_cache: Any = None
     gpu_monitor: Any = None
     temporal_curriculum: Any = None
     total_epochs: int = 1
@@ -150,7 +148,12 @@ class EpochRunner:
                 )
             micro_step_count += 1
             for name in ("lang", "act", "vis", "total"):
-                loss_totals[name] += getattr(step_output, name).item()
+                val_t = getattr(step_output, name)
+                if torch.is_tensor(val_t):
+                    val_t = val_t.detach().float()
+                    loss_totals[name] = val_t if not torch.is_tensor(loss_totals[name]) and loss_totals[name] == 0.0 else loss_totals[name] + val_t
+                else:
+                    loss_totals[name] += float(val_t)
             for name, val in self._records.extract_world_model_losses(getattr(step_output, "vis_sub", {})).items():
                 loss_totals[name] += val
 
@@ -204,7 +207,10 @@ class EpochRunner:
                 )
 
         epoch_averages = {
-            name: cfg.session.mean(total / max(micro_step_count, 1))
+            name: cfg.session.mean(
+                (float(total.item()) if torch.is_tensor(total) else float(total))
+                / max(micro_step_count, 1)
+            )
             for name, total in loss_totals.items()
         }
         self._records.epoch(
@@ -215,10 +221,6 @@ class EpochRunner:
     def _move_batch_to_device(self, batch: dict) -> dict:
         if self._config.calibration_cache is not None:
             batch = self._config.calibration_cache.attach_to_batch(batch)
-        if self._config.dino_cache is not None:
-            batch = self._config.dino_cache.attach_to_batch(batch)
-        if self._config.da3_cache is not None:
-            batch = self._config.da3_cache.attach_to_batch(batch)
         device = self._config.device
         return {
             key: value.to(device, non_blocking=True) if torch.is_tensor(value) else value
@@ -275,7 +277,8 @@ class EpochRunner:
                 optimizer.zero_grad()
                 scaler.update()
                 return False, None
-            grad_norm_val = float(grad_norm.item())
+            if next_global_step % max(1, self._records.log_every) == 0:
+                grad_norm_val = float(grad_norm.item())
 
         if dual is not None:
             dual.mask_frozen_gradients()

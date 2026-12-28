@@ -14,11 +14,11 @@ model:
     choice: smolvlm2-256m
     dtype: bfloat16
     finetune: lora
-    lora_r: 16
-    lora_alpha: 32
-    lora_dropout: 0.05
+    lora_r: 32
+    lora_alpha: 64
+    lora_dropout: 0.0
     lora_target: all
-    lora_train_embeddings: true
+    lora_train_embeddings: false
     gradient_checkpointing: true
     attn_implementation: sdpa
   action:
@@ -87,13 +87,14 @@ model:
 train:
   epochs: 2
   batch_size: 1
-  lr: 8.0e-05
-  finetune_lr: 6.0e-05
+  lr: 6.0e-05
+  finetune_lr: 1.5e-05
   weight_decay: 0.01
   optimizer:
     choice: muon
     aux_fused: true
     aux_foreach: false
+    grokfast_enabled: false
   ema_decay: 0.999
   grad_clip: 1.0
   grad_accum_steps: 8

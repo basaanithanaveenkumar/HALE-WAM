@@ -14,9 +14,9 @@ model:
     choice: qwen3.5-0.8b
     dtype: bfloat16
     finetune: lora
-    lora_r: 124
-    lora_alpha: 248
-    lora_dropout: 0.05
+    lora_r: 32
+    lora_alpha: 64
+    lora_dropout: 0.0
     lora_target: all
     lora_train_embeddings: false
     gradient_checkpointing: true
@@ -75,7 +75,7 @@ train:
   epochs: 3
   batch_size: 4
   lr: 0.0001
-  finetune_lr: 7.5e-05
+  finetune_lr: 2.5e-05
   weight_decay: 0.01
   grad_clip: 1.0
   grad_accum_steps: 8

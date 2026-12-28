@@ -41,11 +41,13 @@ class JudgedRolloutPool:
         baseline_score: float = 0.0,
         progress_weight: float = 0.0,
         gpu_monitor=None,
+        default_gripper_offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> None:
         self.task_builder, self.trunk, self.judge = task_builder, trunk, judge
         self.every_steps, self.device = every_steps, device
         self.baseline_score, self.progress_weight = baseline_score, progress_weight
         self.gpu_monitor = gpu_monitor
+        self.default_gripper_offset = tuple(float(v) for v in default_gripper_offset)
         self.tasks: list[ManipulationTask] = [task_builder()]
         self.renderer = self.tasks[0].new_renderer()
         self.resize = ImageResizer(trunk.model_config.img_size)
@@ -69,11 +71,12 @@ class JudgedRolloutPool:
             if (num_hist > 1 and hist_h is not None and float(hist_h) > 0)
             else 1
         )
-        cam_names = (
-            ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
-            if num_cams > 1
-            else [tasks[0].camera_names[0]]
-        )
+        if len(tasks[0].camera_names) >= num_cams:
+            cam_names = list(tasks[0].camera_names[:num_cams])
+        elif num_cams > 1:
+            cam_names = ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+        else:
+            cam_names = [tasks[0].camera_names[0]]
         if num_cams > 1 or num_hist > 1:
             per_task = []
             for t_idx, task in enumerate(tasks):
@@ -140,17 +143,18 @@ class JudgedRolloutPool:
         seeds: list[int],
         explore: bool,
         noise_seeds: list[int] | None = None,
-        gripper_offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        gripper_offset: tuple[float, float, float] | None = None,
     ) -> list[JudgedEpisode]:
         """One episode per seed; ``explore`` samples actions, otherwise the mean is used."""
         while len(self.tasks) < len(seeds):
             self.tasks.append(self.task_builder())
         tasks = self.tasks[: len(seeds)]
-        has_offset = any(abs(float(v)) > 1e-6 for v in gripper_offset)
+        effective_offset = self.default_gripper_offset if gripper_offset is None else gripper_offset
+        has_offset = any(abs(float(v)) > 1e-6 for v in effective_offset)
         for task, seed in zip(tasks, seeds):
             task.reset(seed)
             if has_offset:
-                task.apply_gripper_offset(gripper_offset)
+                task.apply_gripper_offset(effective_offset)
         # Separate RNG seed list allows GRPO to draw distinct trajectories for identical prompt seeds.
         rng_seeds = noise_seeds if noise_seeds is not None else seeds
         noise = [torch.Generator().manual_seed(s) for s in rng_seeds]
@@ -180,7 +184,7 @@ class JudgedRolloutPool:
             return self.gpu_monitor.phase(name) if self.gpu_monitor is not None else nullcontext()
 
         with _phase("rl_rollout_env"):
-            _, features = self._observe(tasks, history, state_history)
+            start_frames, features = self._observe(tasks, history, state_history)
             obs, actions, log_probs, lifts, looks, look_steps, qpos_steps, grasp_phis = [], [], [], [], [], [], [], []
             use_grasp_shaping = (
                 self.judge.__class__.__name__ == "SimHeightJudge"
@@ -236,7 +240,15 @@ class JudgedRolloutPool:
         judged = [look[i] for i in range(len(tasks)) for look in looks]
         judged_lifts = [float(lift_t[i, s]) for i in range(len(tasks)) for s in look_steps]
         with _phase("rl_vlm_judge"):
-            scores = self.judge.score(judged, judged_lifts).reshape(len(tasks), len(look_steps))
+            has_ref = hasattr(self.judge, "set_reference_frames")
+            if has_ref:
+                refs = [start_frames[i] for i in range(len(tasks)) for _ in look_steps]
+                self.judge.set_reference_frames(refs)
+            try:
+                scores = self.judge.score(judged, judged_lifts).reshape(len(tasks), len(look_steps))
+            finally:
+                if has_ref:
+                    self.judge.set_reference_frames(None)
 
         # 3. Shape look scores if configured, and spread each score over the steps it covers.
         blocks = np.diff([-1, *look_steps])

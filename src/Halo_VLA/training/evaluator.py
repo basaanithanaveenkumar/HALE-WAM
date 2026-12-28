@@ -64,6 +64,7 @@ class VLAEvaluator:
         amp: bool = False,
         amp_dtype: torch.dtype | None = None,
         per_dim: bool = False,
+        calibration_cache=None,
     ) -> dict[str, float]:
         """Metrics over ``loader`` (call on rank 0 with the *unwrapped* training step)."""
         # 1. Evaluate in eval mode with isolated RNG and restore the previous mode afterwards.
@@ -81,6 +82,8 @@ class VLAEvaluator:
                 for index, batch in enumerate(loader):
                     if self.max_batches is not None and index >= self.max_batches:
                         break
+                    if calibration_cache is not None:
+                        batch = calibration_cache.attach_to_batch(batch)
                     batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
                     with autocast(device.type, dtype=amp_dtype, enabled=amp):
                         out = step(batch)

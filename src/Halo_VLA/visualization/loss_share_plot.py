@@ -14,12 +14,12 @@ import numpy as np
 from Halo_VLA.visualization.project_theme import ProjectPageTheme
 
 _MAIN_RE = re.compile(
-    r"Step\s+(\d+)/(\d+)\s+\|\s+lang=([0-9.eE+-]+)\s+act=([0-9.eE+-]+)\s+vis=([0-9.eE+-]+)"
+    r"(?:Epoch\s+(\d+)\s+\|\s+)?Step\s+(\d+)/(\d+)\s+\|\s+lang=([0-9.eE+-]+)\s+act=([0-9.eE+-]+)\s+vis=([0-9.eE+-]+)"
     r"\s*\(flow_mse=([0-9.eE+-]+)\s+perc=([0-9.eE+-]+)\s+ssim=([0-9.eE+-]+)\s+temp=([0-9.eE+-]+)\)"
     r"\s+total=([0-9.eE+-]+)"
 )
 _WM_RE = re.compile(
-    r"world_model:\s+rgb=([0-9.eE+-]+)\s+dino=([0-9.eE+-]+)\s+depth=([0-9.eE+-]+)"
+    r"(?<!epoch_avg )world_model:\s+rgb=([0-9.eE+-]+)\s+dino=([0-9.eE+-]+)\s+depth=([0-9.eE+-]+)"
 )
 
 
@@ -35,20 +35,33 @@ class LossSharePlot:
         if not path.is_file():
             return []
         rows: list[dict[str, float]] = []
+        epoch_offset = 0.0
+        prev_local_step = -1.0
         for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = _MAIN_RE.search(line)
             if m:
+                epoch_str = m.group(1)
+                local_step = float(m.group(2))
+                steps_per_epoch = float(m.group(3))
+                if epoch_str is not None:
+                    epoch_idx = int(epoch_str)
+                    cum_step = (epoch_idx - 1) * steps_per_epoch + local_step  # monotonic global micro-step
+                else:
+                    if local_step < prev_local_step:
+                        epoch_offset += max(prev_local_step, steps_per_epoch)  # rollover only on strict reset
+                    cum_step = epoch_offset + local_step
+                prev_local_step = local_step
                 rows.append(
                     {
-                        "step": float(m.group(1)),
-                        "lang": float(m.group(3)),
-                        "act": float(m.group(4)),
-                        "vis": float(m.group(5)),
-                        "flow_mse": float(m.group(6)),
-                        "perc": float(m.group(7)),
-                        "ssim": float(m.group(8)),
-                        "temp": float(m.group(9)),
-                        "total": float(m.group(10)),
+                        "step": cum_step,
+                        "lang": float(m.group(4)),
+                        "act": float(m.group(5)),
+                        "vis": float(m.group(6)),
+                        "flow_mse": float(m.group(7)),
+                        "perc": float(m.group(8)),
+                        "ssim": float(m.group(9)),
+                        "temp": float(m.group(10)),
+                        "total": float(m.group(11)),
                     }
                 )
                 continue

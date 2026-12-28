@@ -9,7 +9,7 @@ import torch
 from loguru import logger
 from torch import nn
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelStateError
 from Halo_VLA.training.checkpoint_loader import CheckpointLoader
 from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
 
@@ -65,10 +65,19 @@ class CheckpointManager:
         ema: Any | None = None,
     ) -> Path:
         """Write best and/or epoch checkpoint atomically and prune stale epoch files."""
+        base_state = LoRACheckpoint.extract_base_state_dict(network)  # strip LoRA keys and normalize prefixes
+        if not base_state:  # refuse empty checkpoints that would silently break downstream warm-start
+            logger.error(
+                "Refusing to save checkpoint to {}: extracted model_state_dict is empty",
+                self.directory,
+            )
+            raise ModelStateError(
+                f"Refusing to save checkpoint to {self.directory}: extracted model_state_dict is empty"
+            )
         payload = {
             "epoch": epoch,
             "global_step": global_step,
-            "model_state_dict": LoRACheckpoint.extract_base_state_dict(network),
+            "model_state_dict": base_state,
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
             "scaler_state_dict": scaler.state_dict(),
@@ -80,6 +89,20 @@ class CheckpointManager:
         best_path = self.directory / self.BEST_NAME
         saved_any = False
         if metric is not None and float(metric) < self.best_metric:
+            ema_state: dict[str, torch.Tensor] | None = None
+            if ema is not None:
+                best_ema_path = self.directory / self.BEST_EMA_NAME
+                ema_state = LoRACheckpoint.filter_base_state_dict(
+                    ema.ema_state_dict(network)
+                )  # extract EMA base weights before writing anything
+                if not ema_state:  # guard against empty EMA state dicts atomically
+                    logger.error(
+                        "Refusing to save EMA checkpoint to {}: extracted model_state_dict is empty",
+                        best_ema_path,
+                    )
+                    raise ModelStateError(
+                        f"Refusing to save EMA checkpoint to {best_ema_path}: extracted model_state_dict is empty"
+                    )
             self.best_metric = float(metric)
             payload["best_metric"] = self.best_metric
             self._write_atomic(best_path, payload)
@@ -90,12 +113,9 @@ class CheckpointManager:
                 self.best_metric,
                 epoch,
             )
-            if ema is not None:
-                best_ema_path = self.directory / self.BEST_EMA_NAME
+            if ema is not None and ema_state is not None:
                 ema_payload = dict(payload)
-                ema_payload["model_state_dict"] = LoRACheckpoint.filter_base_state_dict(
-                    ema.ema_state_dict(network)
-                )
+                ema_payload["model_state_dict"] = ema_state
                 ema_payload["ema_state_dict"] = ema.state_dict()
                 self._write_atomic(best_ema_path, ema_payload)
                 logger.info(

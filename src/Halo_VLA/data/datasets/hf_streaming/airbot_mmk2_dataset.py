@@ -26,8 +26,8 @@ class AirbotMMK2Dataset(StreamingRobotDataset):
 
     Uses ``observation.images.cam_head_rgb`` as the primary world-model camera so future-frame
     geometry matches the single-camera pretraining stage, while supporting all 4 RGB cameras as
-    VLM inputs. Emits ``action_dim_mask`` (all ones for 36-DoF) plus ``dino_key`` and ``depth_key``
-    for offline DINOv2 and DA3-SMALL precomputation.
+    VLM inputs. Emits ``action_dim_mask`` (all ones for 36-DoF); teacher targets are embedded
+    during WebDataset shard conversion by :class:`~Halo_VLA.training.teacher_target_annotator.TeacherTargetAnnotator`.
     """
 
     DEFAULT_REPO_ID = "RoboCOIN/Airbot_MMK2_stack_cup"
@@ -244,18 +244,10 @@ class AirbotMMK2Dataset(StreamingRobotDataset):
             "fps": int(info.get("fps", 15)),
         }
 
-    def iter_dino_future_frames(self) -> Iterator[tuple[str, torch.Tensor]]:
-        for key, _, fut_imgs, _, _, _, _ in self._iter_raw_windows():
-            yield key, fut_imgs
-
-    def iter_depth_frames(self) -> Iterator[tuple[str, torch.Tensor, torch.Tensor]]:
-        for key, hist_imgs, fut_imgs, _, _, _, _ in self._iter_raw_windows():
-            yield key, hist_imgs[-1], fut_imgs
-
     def __iter__(self) -> Iterator[dict[str, Any]]:
         logger.info("streaming {} (max_samples={})", self.repo_id, self.cfg.max_samples)
         dim_mask = self._action_dim_mask()
-        for key, hist_imgs, fut_imgs, state_t, act_t, act_mask_t, instruction in self._iter_raw_windows():
+        for _key, hist_imgs, fut_imgs, state_t, act_t, act_mask_t, instruction in self._iter_raw_windows():
             img_tags = self.prompt_template.format_camera_tokens(
                 ("head_cam",), hist_imgs.size(0), self._image_tok
             )
@@ -270,8 +262,6 @@ class AirbotMMK2Dataset(StreamingRobotDataset):
             yield {
                 "images": hist_imgs,
                 "future_frames": fut_imgs,
-                "dino_key": key,
-                "depth_key": key,
                 "input_ids": input_ids,
                 "attention_mask": attention_mask,
                 "labels": labels,

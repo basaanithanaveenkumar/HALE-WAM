@@ -3,6 +3,7 @@
 from Halo_VLA.core.registry import BLOCKS
 from Halo_VLA.nn.blocks.act_flow_block import ACTFlowBlock
 from Halo_VLA.nn.blocks.attention.gated_cross_attention_block import GatedCrossAttentionBlock
+from Halo_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
 from Halo_VLA.nn.blocks.dit_block import DiTBlock
 from Halo_VLA.nn.blocks.feed_forward import FeedForward
 from Halo_VLA.nn.blocks.heads.conv_patch_decoder import ConvPatchDecoder
@@ -18,6 +19,8 @@ from Halo_VLA.nn.blocks.heads.state_encoder import StateEncoder
 from Halo_VLA.nn.blocks.lifting.spatial_lifter import SpatialLifter
 from Halo_VLA.nn.blocks.moe.deepseek_moe import DeepseekMoE
 from Halo_VLA.nn.blocks.mot.mot_block import MoTBlock
+from Halo_VLA.nn.blocks.nimbus_transformer import NimbusTransformer
+from Halo_VLA.nn.blocks.nimbus_transformer_block import NimbusTransformerBlock
 from Halo_VLA.nn.blocks.qformer_layer import QFormerLayer
 from Halo_VLA.nn.blocks.spatial_context_cross_attn import SpatialContextCrossAttention
 from Halo_VLA.nn.blocks.temporal_dit_block import TemporalDiTBlock
@@ -32,8 +35,11 @@ for _name, _cls in (
     ("qformer_layer", QFormerLayer),
     ("spatial_context_cross_attn", SpatialContextCrossAttention),
     ("gated_cross_attention_block", GatedCrossAttentionBlock),
+    ("residual_conv_block", ResidualConvBlock),
     ("deepseek_moe", DeepseekMoE),
     ("mot_block", MoTBlock),
+    ("nimbus_transformer", NimbusTransformer),
+    ("nimbus_transformer_block", NimbusTransformerBlock),
     ("flow_action_decoder", FlowActionDecoder),
     ("state_encoder", StateEncoder),
     ("lm_head", LMHead),
@@ -59,9 +65,12 @@ __all__ = [
     "FeedForward",
     "FlowActionDecoder",
     "GatedCrossAttentionBlock",
+    "ResidualConvBlock",
     "LMHead",
     "LatentSpatialPrior",
     "MoTBlock",
+    "NimbusTransformer",
+    "NimbusTransformerBlock",
     "ModalityPixelHead",
     "MultiCameraEgoMotionHead",
     "QFormerLayer",

@@ -112,11 +112,12 @@ class VlmPpoPipeline:
 
         task = self.new_task()
         num_cams = max(1, int(getattr(trunk.model_config, "num_cameras", 1)))
-        cam_names = (
-            ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
-            if num_cams > 1
-            else [task.camera_names[0]]
-        )
+        if len(task.camera_names) >= num_cams:
+            cam_names = list(task.camera_names[:num_cams])
+        elif num_cams > 1:
+            cam_names = ["overhead_cam", "wrist_cam_left", "wrist_cam_right"][:num_cams]
+        else:
+            cam_names = [task.camera_names[0]]
         mujoco.mj_forward(task.model, task.data)
         intrinsics_list, extrinsics_list = [], []
         for camera_name in cam_names:
@@ -219,6 +220,7 @@ class VlmPpoPipeline:
                 baseline_score=cfg.judge.baseline_score,
                 progress_weight=cfg.judge.progress_weight,
                 gpu_monitor=self.gpu_monitor,
+                default_gripper_offset=tuple(cfg.viz.gripper_init_offset),
             )
             writer = self._tb_writer()
             try:

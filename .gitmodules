@@ -22,3 +22,6 @@
 [submodule "ext_pkgs/colmap"]
 	path = ext_pkgs/colmap
 	url = https://github.com/colmap/colmap.git
+[submodule "ext_pkgs/RoboEval"]
+	path = ext_pkgs/RoboEval
+	url = https://github.com/Robo-Eval/RoboEval.git

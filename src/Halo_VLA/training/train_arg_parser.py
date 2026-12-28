@@ -26,7 +26,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
              "hf_stream: per-robot HF streaming datasets (aloha/g1/droid/libero*); "
              "libero: all LIBERO Hugging Face streaming suites (all/spatial/object/goal/10/pi); "
-             "egocentric: streaming human egocentric hand video + 3D actions (arete-robotics/egocentric-10k-actions); "
+             "egocentric: streaming human egocentric hand video + 3D actions (arete-robotics/egocentric-10k-actions-sample); "
              "simulation_bc: MuJoCo ALOHA Behavior Cloning demonstrations; "
              "language: text in, the model dreams the next chunks as words and as text-on-white pictures",
     )

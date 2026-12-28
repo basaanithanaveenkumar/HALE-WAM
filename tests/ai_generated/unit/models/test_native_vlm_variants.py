@@ -312,35 +312,30 @@ def test_geometry_targets_excludes_dino_and_cli_finetune_flags() -> None:
     assert args.muon_aux_foreach is False
 
 
-def test_dino_target_cache_precompute_release_and_loss_without_encoder(tmp_path: Path) -> None:
-    from Halo_VLA.nn.models.visual_prediction.dino_target_cache import DinoTargetCache
+def test_teacher_target_annotator_dino_release_and_loss_without_encoder() -> None:
     from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+    from Halo_VLA.training.teacher_target_annotator import TeacherTargetAnnotator
 
     class _FakeDinoEncoder(torch.nn.Module):
         def forward(self, rgb: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
             return torch.ones(rgb.size(0), rows * cols, 384, dtype=torch.float32) * 0.25
 
-    class _FakeDataset:
-        def iter_dino_future_frames(self):
-            yield "sample-0", torch.randn(2, 3, 64, 64)
-
-    cache = DinoTargetCache(
-        tmp_path / "dino_cache",
+    source_samples = [{"future_frames": torch.randn(2, 3, 64, 64)}]
+    annotator = TeacherTargetAnnotator(
+        source_samples,
+        targets=("rgb", "dino"),
         img_size=64,
-        rows=4,
-        cols=4,
+        dit_patch_size=16,
         device="cpu",
-        encoder=_FakeDinoEncoder(),
+        dino_encoder=_FakeDinoEncoder(),
     )
-    count = cache.precompute_dataset(_FakeDataset(), release_after=True)
-    assert count == 1
-    assert cache._encoder is None
-    assert any((tmp_path / "dino_cache").glob("*.pt"))
+    annotated = list(annotator)
+    assert len(annotated) == 1
+    assert annotator._dino_encoder is None
 
-    batch = cache.attach_to_batch({"dino_key": ["sample-0"]})
-    assert "future_dino_targets" in batch
-    assert batch["future_dino_targets"].dtype == torch.float16
-    assert batch["future_dino_targets"].shape == (1, 2, 16, 384)
+    dino_targets = annotated[0]["future_dino_targets"].unsqueeze(0)
+    assert dino_targets.dtype == torch.float16
+    assert dino_targets.shape == (1, 2, 16, 384)
 
     cfg = HaloVLMConfig(
         emb_dim=32,
@@ -361,7 +356,7 @@ def test_dino_target_cache_precompute_release_and_loss_without_encoder(tmp_path:
         future_rgb=torch.randn(1, 2, 3, 64, 64),
         text_emb=torch.randn(1, 4, 32),
         num_frames=2,
-        future_dino_targets=batch["future_dino_targets"],
+        future_dino_targets=dino_targets,
     )
     assert "loss_dino_flow" in out
     assert torch.isfinite(out["loss_dino_flow"])
