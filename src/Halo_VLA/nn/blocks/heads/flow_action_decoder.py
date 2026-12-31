@@ -5,6 +5,8 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import BLOCKS
 from Halo_VLA.nn.blocks import ACTFlowBlock
 from Halo_VLA.nn.layers.positional import ScalarTimestepEmbedder
 
@@ -18,6 +20,7 @@ def _resolve_num_heads(hidden_dim: int, requested_heads: int) -> int:
     return heads
 
 
+@BLOCKS.register_module(name="flow_action_decoder")
 class FlowActionDecoder(nn.Module):
     """Action Chunking Transformer (ACT) for continuous Flow Matching over action chunks.
 
@@ -39,6 +42,14 @@ class FlowActionDecoder(nn.Module):
         mlp_ratio: MLP expansion factor inside each ACT block.
         dropout: dropout rate inside each ACT block.
     """
+
+    input_ports = (
+        PortSpec("x_t", ("B", "A_flat"), "floating"),
+        PortSpec("t", ("B",), "floating"),
+        PortSpec("obs_cond", ("...", "O"), "floating"),
+        PortSpec("world_features", ("B", "M", "D_w"), "floating", optional=True),
+    )
+    output_ports = (PortSpec("actions", ("B", "A_flat"), "floating"),)
 
     def __init__(
         self,

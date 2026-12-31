@@ -17,8 +17,11 @@ import torch
 from torch import nn
 
 from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import BLOCKS
 
 
+@BLOCKS.register_module(name="state_encoder")
 class StateEncoder(nn.Module):
     """
     Configurable MLP state encoder.
@@ -31,6 +34,9 @@ class StateEncoder(nn.Module):
                 state_dropout, state_use_layernorm).
         Alternatively, pass keyword overrides.
     """
+
+    input_ports = (PortSpec("state", ("...", "S_in"), "floating"),)
+    output_ports = (PortSpec("state_emb", ("...", "D"), "floating"),)
 
     def __init__(self, config: HaloVLMConfig | None = None, **kwargs):
         super().__init__()

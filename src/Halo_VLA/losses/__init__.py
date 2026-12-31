@@ -2,6 +2,7 @@
 
 from Halo_VLA.core.registry import LOSSES
 from Halo_VLA.losses.composite import F_func_temporal, make_dit_config
+from Halo_VLA.losses.composite.halo_vlm_loss_node import HaloVlmLossNode
 from Halo_VLA.losses.composite.weighted_sum_loss import WeightedSumLoss
 from Halo_VLA.losses.objectives import (
     GeometryLoss,
@@ -19,6 +20,7 @@ for _name, _cls in (
     ("mse", MseLossNode),
     ("cross_entropy", CrossEntropyLossNode),
     ("weighted_sum", WeightedSumLoss),
+    ("halo_vlm_loss", HaloVlmLossNode),
 ):
     if _name not in LOSSES:
         LOSSES.add(_name, _cls)
@@ -27,6 +29,7 @@ __all__ = [
     "CrossEntropyLossNode",
     "F_func_temporal",
     "GeometryLoss",
+    "HaloVlmLossNode",
     "MotionWeightedLoss",
     "MseLossNode",
     "MultiScaleDerivativeLoss",

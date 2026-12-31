@@ -6,7 +6,11 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import BLOCKS
 
+
+@BLOCKS.register_module(name="dit_block")
 class DiTBlock(nn.Module):
     """Self-attention and MLP whose shift, scale and residual gate come from a conditioning vector.
 
@@ -15,6 +19,12 @@ class DiTBlock(nn.Module):
         num_heads: attention heads.
         mlp_ratio: MLP expansion factor.
     """
+
+    input_ports = (
+        PortSpec("x", ("B", "N", "D"), "floating"),
+        PortSpec("c", ("B", "D"), "floating"),
+    )
+    output_ports = (PortSpec("tokens", ("B", "N", "D"), "floating"),)
 
     def __init__(self, hidden_size: int, num_heads: int, mlp_ratio: float = 4.0, dropout: float = 0.0) -> None:
         super().__init__()

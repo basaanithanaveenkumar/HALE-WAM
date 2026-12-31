@@ -140,3 +140,112 @@ new_core_and_pipeline_modules:
     module: Halo_VLA.cli.run
     section: "9.5-9.7"
     purpose: "Single CLI entry point (python -m Halo_VLA.cli.run --config <recipe>)."
+
+remaining_models_migration:
+  VisTransformer:
+    old_module: Halo_VLA.nn.models.backbones.vision_transformer
+    registry: MODELS
+    registry_name: vis_transformer
+    config_path: configs/models/vis_transformer.yaml
+    checkpoint_keys:
+      preserved: true
+      count: 49
+      patterns:
+        - "pos_embed"
+        - "patch_emb.*"
+        - "lay_norm.*"
+        - "transformer.{i}.*"
+
+  DiT:
+    old_module: Halo_VLA.nn.models.backbones.dit
+    registry: MODELS
+    registry_name: dit
+    config_path: configs/models/dit.yaml
+    checkpoint_keys:
+      preserved: true
+      count: 37
+      patterns:
+        - "pos_embed"
+        - "patch_embed.*"
+        - "time_embed.*"
+        - "interval_embed.*"
+        - "context_embed.*"
+        - "context_gate.*"
+        - "blocks.{i}.*"
+        - "final_norm.*"
+        - "unpatch_embed.*"
+
+  DiTBlock:
+    old_module: Halo_VLA.nn.blocks.dit_block
+    registry: BLOCKS
+    registry_name: dit_block
+
+  RGBFramePredictor:
+    old_module: Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor
+    registry: MODELS
+    registry_name: rgb_frame_predictor
+    config_path: configs/models/rgb_frame_predictor.yaml
+    checkpoint_keys:
+      preserved: true
+      count: 57
+      patterns:
+        - "world_action_tokens"
+        - "cfg_null_context"
+        - "dit_rgb.*"
+        - "prior_head.*"
+        - "text_action_cross_attn.*"
+
+  OuroBackboneAdapter:
+    module: Halo_VLA.nn.models.ouro_backbone_adapter
+    registry: MODELS
+    registry_name: ouro_backbone
+    config_path: configs/models/ouro_looped.yaml
+    notes: "Native Section 9 looped GraphModule on CPU, or HuggingFace load_ouro_backbone when hf_backbone_cfg is provided."
+
+  HaloVLM:
+    old_module: Halo_VLA.nn.models.halo_vla.halo_vlm
+    registry: MODELS
+    registry_name: halo_vlm
+    config_path: configs/models/halo_vlm.yaml
+    checkpoint_keys:
+      preserved: true
+      count: 207
+      patterns:
+        - "vit_vision_encoder.*"
+        - "causal_decoder.*"
+        - "token_embedding.*"
+        - "lm_head.*"
+        - "image_projector.*"
+        - "state_encoder.*"
+        - "flow_matching_action_decoder.*"
+        - "meanflow_visual_predictor.*"
+
+  StateEncoder:
+    registry: BLOCKS
+    registry_name: state_encoder
+
+  LMHead:
+    registry: BLOCKS
+    registry_name: lm_head
+
+  FlowActionDecoder:
+    registry: BLOCKS
+    registry_name: flow_action_decoder
+
+  ACTFlowBlock:
+    registry: BLOCKS
+    registry_name: act_flow_block
+
+  ModelContractAttacher:
+    module: Halo_VLA.core.nodes.model_contract_attacher
+    purpose: "Recursively attaches/detaches zero-sync PortValidator hooks without wrapping modules or altering state_dict keys."
+
+  HaloVlmLossNode:
+    module: Halo_VLA.losses.composite.halo_vlm_loss_node
+    registry: LOSSES
+    registry_name: halo_vlm_loss
+
+  WorldModelPsnrMetric:
+    module: Halo_VLA.metrics.quality.world_model_psnr_metric
+    registry: METRICS
+    registry_name: world_model_psnr

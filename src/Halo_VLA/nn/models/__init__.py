@@ -6,6 +6,7 @@ from Halo_VLA.nn.models.backbones.dit import DiT
 from Halo_VLA.nn.models.backbones.vision_transformer import VisTransformer
 from Halo_VLA.nn.models.halo_vla import HaloVLM
 from Halo_VLA.nn.models.mot.mot_transformer import MoTTransformer
+from Halo_VLA.nn.models.ouro_backbone_adapter import OuroBackboneAdapter
 from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 from Halo_VLA.nn.models.vita.vita_policy import VitaPolicy
 
@@ -14,7 +15,9 @@ for _name, _cls in (
     ("decoder_transformer", DecoderTransformer),
     ("dit", DiT),
     ("vision_transformer", VisTransformer),
+    ("vis_transformer", VisTransformer),
     ("mot_transformer", MoTTransformer),
+    ("ouro_backbone", OuroBackboneAdapter),
     ("vita_policy", VitaPolicy),
     ("rgb_frame_predictor", RGBFramePredictor),
 ):
@@ -26,6 +29,7 @@ __all__ = [
     "DiT",
     "HaloVLM",
     "MoTTransformer",
+    "OuroBackboneAdapter",
     "RGBFramePredictor",
     "VisTransformer",
     "VitaPolicy",

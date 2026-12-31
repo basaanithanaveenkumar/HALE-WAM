@@ -99,11 +99,14 @@ class PortValidator:
         """Map a tensor, dict, int-keyed offset dict, or tuple return to declared output ports."""
         declared = [p.name for p in output_ports]
         if isinstance(raw_output, Tensor):
-            if len(output_ports) != 1:
-                raise OutputContractError(
-                    f"{node_path}: returned single Tensor, expected outputs {declared}."
-                )
-            return {declared[0]: raw_output}
+            required = [p for p in output_ports if not p.optional]
+            if len(output_ports) == 1:
+                return {declared[0]: raw_output}
+            if len(required) == 1:
+                return {required[0].name: raw_output}
+            raise OutputContractError(
+                f"{node_path}: returned single Tensor, expected outputs {declared}."
+            )
         if isinstance(raw_output, Mapping):
             is_int_map = bool(raw_output) and all(
                 isinstance(k, int) and isinstance(v, Tensor) for k, v in raw_output.items()
@@ -120,16 +123,28 @@ class PortValidator:
                 )
             return {k: v for k, v in raw_output.items() if isinstance(v, Tensor)}
         if isinstance(raw_output, tuple):
-            if len(raw_output) != len(output_ports):
+            req_n = sum(1 for p in output_ports if not p.optional)
+            if not (req_n <= len(raw_output) <= len(output_ports)):
                 raise OutputContractError(
                     f"{node_path}: returned {len(raw_output)} tuple items, "
                     f"expected {len(output_ports)} ({declared})."
                 )
-            return {
-                p.name: item
-                for p, item in zip(output_ports, raw_output, strict=True)
-                if isinstance(item, Tensor)
-            }
+            for omitted in output_ports[len(raw_output) :]:
+                if not omitted.optional:
+                    raise OutputContractError(
+                        f"{node_path}: omitted required output port '{omitted.name}'."
+                    )
+            mapped: dict[str, Any] = {}
+            for p, item in zip(output_ports, raw_output, strict=False):
+                if item is None:
+                    if not p.optional:
+                        raise OutputContractError(
+                            f"{node_path}: returned None for required output port '{p.name}'."
+                        )
+                    continue
+                if isinstance(item, Tensor):
+                    mapped[p.name] = item
+            return mapped
         raise OutputContractError(
             f"{node_path}: unsupported return type {type(raw_output).__name__} "
             f"for outputs {declared}."

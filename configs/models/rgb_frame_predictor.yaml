@@ -1,0 +1,45 @@
+defaults:
+  model_dim: 32
+  hidden_size: 48
+  num_predict_frames: 2
+
+models:
+  rgb_frame_predictor:
+    type: rgb_frame_predictor
+    init_kwargs:
+      num_predict_frames: 2
+    settings:
+      img_size: 32
+      patch_size: 8
+      in_chans: 3
+      emb_dim: 32
+      enable_visual_dit: true
+      num_visual_predict_frames: 2
+      world_model_targets: [rgb]
+      dino_precompute: true
+      dit_hidden_size: 48
+      dit_patch_size: 4
+      dit_in_channels: 3
+      dit_out_channels: 3
+      dit_max_resolution: 16
+      dit_num_heads: 4
+      dit_depth: 2
+      dit_mlp_ratio: 2.0
+      dit_dropout: 0.0
+      dit_time_freq_dim: 32
+      dit_spatial_cross_attn: false
+      dit_temporal_attn: false
+      dit_spatial_highway_channels: 0
+      dit_decoder_type: patch_linear
+      dit_modality_decoders: false
+    inputs:
+      future_rgb: {shape: [B, 2, 3, 16, 16], dtype: floating}
+      text_emb: {shape: [B, 32], dtype: floating}
+    outputs:
+      loss_rgb_total: {shape: [], dtype: floating}
+
+losses:
+  total:
+    type: weighted_sum
+    inputs: {rgb: model.loss_rgb_total}
+    weights: {rgb: 1.0}

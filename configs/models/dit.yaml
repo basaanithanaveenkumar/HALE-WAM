@@ -1,0 +1,46 @@
+defaults:
+  model_dim: 32
+  hidden_size: 48
+  num_layers: 2
+
+models:
+  dit:
+    type: dit
+    settings:
+      emb_dim: 32
+      dit_hidden_size: 48
+      dit_patch_size: 4
+      dit_in_channels: 3
+      dit_out_channels: 3
+      dit_max_resolution: 16
+      dit_num_heads: 4
+      dit_depth: 2
+      dit_mlp_ratio: 2.0
+      dit_dropout: 0.0
+      dit_time_freq_dim: 32
+      dit_spatial_cross_attn: false
+      dit_temporal_attn: false
+      dit_spatial_highway_channels: 0
+      dit_decoder_type: patch_linear
+      dit_modality_decoders: false
+    inputs:
+      x: {shape: [B, 3, 16, 16], dtype: floating}
+      t: {shape: [B], dtype: floating}
+      context: {shape: [B, 32], dtype: floating, optional: true}
+      interval: {shape: [B], dtype: floating, optional: true}
+    outputs:
+      velocity: {shape: [B, 3, 16, 16], dtype: floating}
+
+losses:
+  velocity_mse:
+    type: mse
+    inputs: {prediction: model.velocity, target: batch.targets}
+  total:
+    type: weighted_sum
+    inputs: {velocity_mse: losses.velocity_mse.output}
+    weights: {velocity_mse: 1.0}
+
+metrics:
+  world_model_psnr:
+    type: world_model_psnr
+    inputs: {prediction: model.velocity, target: batch.targets}

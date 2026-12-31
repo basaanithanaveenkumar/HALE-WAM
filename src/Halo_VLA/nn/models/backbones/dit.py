@@ -9,6 +9,8 @@ import torch.nn.functional as F
 from loguru import logger
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import MODELS
 from Halo_VLA.nn.blocks import DiTBlock, SpatialContextCrossAttention, TemporalDiTBlock
 from Halo_VLA.nn.blocks.heads import (
     ConvPatchDecoder,
@@ -18,12 +20,24 @@ from Halo_VLA.nn.blocks.heads import (
 from Halo_VLA.nn.layers.positional import ScalarTimestepEmbedder
 
 
+@MODELS.register_module(name="dit")
 class DiT(nn.Module):
     """``noisy image -> patches -> adaLN blocks conditioned on time and context -> image``.
 
     Args:
         config: ``HaloVLMConfig`` (its ``dit_*`` fields and ``emb_dim``).
     """
+
+    input_ports = (
+        PortSpec("x", ("B", "C", "H", "W"), "floating"),
+        PortSpec("t", ("B",), "floating"),
+        PortSpec("context", ("B", "D_ctx"), "floating", optional=True),
+        PortSpec("interval", ("B",), "floating", optional=True),
+    )
+    output_ports = (
+        PortSpec("velocity", ("B", "C_out", "H", "W"), "floating"),
+        PortSpec("aux_tokens", ("B", "N", "D_aux"), "floating", optional=True),
+    )
 
     def __init__(self, config: Any) -> None:
         super().__init__()

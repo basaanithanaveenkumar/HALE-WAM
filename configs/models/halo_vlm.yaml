@@ -1,0 +1,92 @@
+defaults:
+  model_dim: 32
+  max_seq_len: 64
+  vocab_size: 128
+
+models:
+  halo_vlm:
+    type: halo_vlm
+    settings:
+      img_size: 32
+      patch_size: 8
+      in_chans: 3
+      emb_dim: 32
+      vocab_size: 128
+      max_position_embeddings: 64
+      vision_encoder: vit
+      lifting_type: none
+      llm_backbone: null
+      vit_num_layers: 2
+      vit_num_heads: 4
+      vit_mlp_dim: 64
+      vit_drop: 0.0
+      dec_num_layers: 2
+      dec_num_heads: 4
+      dec_mlp_dim: 64
+      dec_drop: 0.0
+      use_moe: false
+      use_mot: false
+      gradient_checkpointing: false
+      action_decoding: flow
+      action_dim: 4
+      action_chunk_size: 4
+      state_dim: 4
+      flow_hidden_dim: 32
+      flow_time_embed_dim: 32
+      flow_num_layers: 1
+      flow_num_heads: 4
+      flow_mlp_ratio: 2.0
+      flow_dropout: 0.0
+      enable_visual_dit: true
+      num_visual_predict_frames: 2
+      world_model_targets: [rgb]
+      dino_precompute: true
+      dit_hidden_size: 48
+      dit_patch_size: 4
+      dit_in_channels: 3
+      dit_out_channels: 3
+      dit_max_resolution: 16
+      dit_num_heads: 4
+      dit_depth: 2
+      dit_mlp_ratio: 2.0
+      dit_dropout: 0.0
+      dit_time_freq_dim: 32
+      dit_spatial_cross_attn: false
+      dit_temporal_attn: false
+      dit_spatial_highway_channels: 0
+      dit_decoder_type: patch_linear
+      dit_modality_decoders: false
+      image_token_id: 10
+      action_token_id: 11
+      state_token_id: 12
+      world_video_token_id: 13
+    inputs:
+      images: {shape: [B, N, 3, 32, 32], dtype: floating}
+      input_ids: {shape: [B, S], dtype: int64}
+      attention_mask: {shape: [B, S], dtype: int64}
+      states: {shape: [B, 4], dtype: floating}
+      image_mask: {shape: [B, N], dtype: floating, optional: true}
+    outputs:
+      logits: {shape: [B, T, 128], dtype: floating}
+      action_hiddens: {shape: [B, A, 32], dtype: floating}
+      visual_context_emb: {shape: [B, C, 32], dtype: floating}
+      world_video_query_hiddens: {shape: [B, W, 32], dtype: floating}
+
+losses:
+  multitask:
+    type: halo_vlm_loss
+    inputs:
+      logits: model.logits
+      action_hiddens: model.action_hiddens
+      visual_context_emb: model.visual_context_emb
+      world_video_query_hiddens: model.world_video_query_hiddens
+      labels: batch.labels
+  total:
+    type: weighted_sum
+    inputs: {multitask: losses.multitask.output}
+    weights: {multitask: 1.0}
+
+metrics:
+  token_mse:
+    type: token_mse
+    inputs: {prediction: model.action_hiddens, target: batch.targets}
