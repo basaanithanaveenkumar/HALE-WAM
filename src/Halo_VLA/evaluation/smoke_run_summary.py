@@ -5,28 +5,16 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from loguru import logger
+
+from Halo_VLA.evaluation.stage_metric_summary import StageMetricSummary
 
 _EPOCH_RE = re.compile(
     r"=== Epoch (?P<epoch>\d+) done .*?avg lang=(?P<lang>[0-9.]+)\s+"
     r"act=(?P<act>[0-9.]+)\s+vis=(?P<vis>[0-9.]+)\s+total=(?P<total>[0-9.]+)"
 )
-
-
-@dataclass(frozen=True)
-class StageMetricSummary:
-    """Parsed convergence, GPU utilization, and visualization status for one stage."""
-
-    stage: str
-    output_dir: Path
-    passed: bool
-    summary_line: str
-    gpu_line: str
-    artifacts: tuple[Path, ...]
-    missing_artifacts: tuple[Path, ...]
 
 
 class SmokeRunSummary:

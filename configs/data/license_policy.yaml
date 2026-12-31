@@ -1,0 +1,50 @@
+# Strict commercial permissive-license policy for HALE-WAM training datasets.
+# Only datasets and files whose licenses appear in `allowed_licenses` (after alias
+# normalization) may be used for training. Empty, unknown, non-commercial,
+# share-alike, and gated-ToU licenses are strictly denied.
+
+allowed_licenses:
+  - cc0
+  - public-domain
+  - mit
+  - apache-2.0
+  - bsd-2-clause
+  - bsd-3-clause
+  - isc
+  - unlicense
+  - 0bsd
+  - zlib
+  - odc-by
+  - cc-by-4.0
+  - pddl
+
+attribution_required:
+  - odc-by
+  - cc-by-4.0
+
+aliases:
+  cc0-1.0: cc0
+  cc0 1.0: cc0
+  public domain: public-domain
+  pd: public-domain
+  apache 2.0: apache-2.0
+  apache2: apache-2.0
+  bsd-2: bsd-2-clause
+  bsd-3: bsd-3-clause
+  odc-by-1.0: odc-by
+  odc-by 1.0: odc-by
+  cc-by: cc-by-4.0
+  cc-by-3.0: cc-by-4.0
+  cc-by 4.0: cc-by-4.0
+  pddl-1.0: pddl
+
+denied_patterns:
+  - nc
+  - non-commercial
+  - sa
+  - share-alike
+  - gpl
+  - agpl
+  - lgpl
+  - gated
+  - unknown

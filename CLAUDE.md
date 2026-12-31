@@ -13,6 +13,7 @@ Before implementing:
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
 - If something is unclear, stop. Name what's confusing. Ask.
+- **Ask questions one by one — never group multiple questions into a single message.**
 
 ## 2. Simplicity First
 
@@ -100,8 +101,9 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
   return self.down(h)   # linear
   ```
 - Metrics: every metric must be registered in `METRICS` and selected in the YAML config, explicitly choosing which metrics are logged (console / `train.log`) and which are logged to TensorBoard.
-- Commercial-use only licenses & data: use ONLY permissively licensed code, pretrained weights, and datasets that allow unrestricted commercial use with no caveats (**MIT, Apache-2.0, BSD, CC0**). Never use or default to non-commercial (`CC BY-NC`, `CC BY-NC-SA`), copyleft (`GPL`/`AGPL`), or custom/gated commercial-restricted datasets or weights (e.g., use `arete-robotics/egocentric-10k-actions-sample` Apache-2.0, `RoboCOIN/*` Apache-2.0, `cadene/droid_1.0.1` Apache-2.0, `HuggingFaceVLA/libero` Apache-2.0 — never `arete-robotics/egocentric-10k-actions` or `airoa-org/airoa-moma`).
-- Layers: `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` never imports `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Halo_VLA.simulation`.
+- Commercial-use only licenses & data: use ONLY permissively licensed code, pretrained weights, and datasets that allow unrestricted commercial use with no caveats (**MIT, Apache-2.0, BSD, CC0**). Enforced via `configs/data/license_policy.yaml` and programmatic `LicensePolicy`/`LicenseFilter`. Never use or default to non-commercial (`CC BY-NC`, `CC BY-NC-SA`), copyleft (`GPL`/`AGPL`), share-alike (`CC-BY-SA`), or custom/gated commercial-restricted datasets or weights (e.g., use `arete-robotics/egocentric-10k-actions-sample` Apache-2.0, `RoboCOIN/*` Apache-2.0, `cadene/droid_1.0.1` Apache-2.0, `HuggingFaceVLA/libero` Apache-2.0 — never `arete-robotics/egocentric-10k-actions` or `airoa-org/airoa-moma`).
+- Training & RL defaults: LoRA-only VLM adaptation paired with the Muon optimizer (`match_rms_adamw`), `BimanualPanda` + RoboEval and ALOHA simulation, and direct RL post-training with `bc_warm_start: false`.
+- Layers: `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` never imports `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Halo_VLA.simulation`. Keep `dual_system`, `simulation`, `rl`, and `hub` intact.
 - Use loguru for logging, validated YAML configs (`configs/` — standalone `StrictModel` configs until Section 9 migration, then `configs/recipes/` with `base:`/`overrides:`), registries for every component listed in item 14, and MIT/Apache libraries only.
 - Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md` (and `.agents/skills/hale-wam-dev/SKILL.md` for Antigravity).
 
@@ -118,7 +120,7 @@ Before building anything non-trivial (a feature, module, notebook, pipeline or r
 5. **What feature do I want in this?** The specific capabilities it must have.
 
 Rules:
-- If any answer is missing or vague, stop and ask for exactly the missing ones, in a single message. Don't ask about the ones already answered.
+- If any answer is missing or vague, stop and ask **one question at a time** (wait for the user's answer before asking the next). Don't ask about the ones already answered, and don't bundle questions in a group.
 - Once all five are known, write them as a short spec (in the reply, or in `docs/` for larger work) and get a go-ahead before implementing.
 - Turn "what does done look like" into the success criteria for Goal-Driven Execution: write the tests or checks first, then build until they pass.
 - Anything in "what is it not" is a hard boundary. If it seems needed, raise it instead of building it.
@@ -448,7 +450,7 @@ models:
       patches: {shape: [B, T, P], dtype: floating}
     nodes:
       embed: {type: patch_embedding, inputs: {patches: patches}}
-      encoder: {type: encoder_block, repeat: 12, share_weights: false,
+      encoder: {type: encoder_block, stack: 12,
                 inputs: {tokens: embed.tokens}}
       head: {type: classifier_head, model_dim: 64, num_classes: 10,
              inputs: {tokens: encoder.tokens}}
@@ -470,11 +472,123 @@ metrics:
   accuracy: {type: accuracy, inputs: {logits: model.logits, labels: batch.labels}}
 ```
 - `model` means the model being trained or evaluated.
-- `repeat` chains copies, feeding each output to the input with the same name. Those
+- `stack: N` chains N copies, feeding each output to the input with the same name. Those
   ports must match in name, shape and dtype. Other inputs go to every copy.
-- Copies have separate weights unless `share_weights: true`.
+- Copies of a `stack` have separate weights. See "Stack and loop" below.
 - Losses may feed into one another (for example into `total`). When using `total`, apply
   each weight only once there, so omit `weight` on the individual losses.
+- Every metric must be registered in `METRICS` and selected in config, explicitly
+  specifying which metrics are logged (e.g., console/`train.log`) and which are logged
+  to TensorBoard.
+
+### Sequential model definition (required format)
+Every model config MUST follow the sequential pattern adapted from the Helion reference
+example below (`halo_vla_backbone.yaml`). Copy the pattern; names and numbers belong to
+the specific `Halo_VLA` model family.
+
+1. `defaults` holds values shared by many nodes: `model_dim`, `vocab_size`,
+   `max_seq_len`, `num_layers` and `positional_encoding`.
+2. `blocks` defines each repeated block once. A transformer block lists its
+   `operation_order` and the settings of each operation under `ops`.
+3. A variant block names its `base` and lists only what differs under `overrides`.
+4. `models` declares `init`, `inputs`, the ordered `sequence` and `outputs`.
+5. N layers are one `sequence` entry with `stack: N` (separate weights) or `loop: N`
+   (shared weights). Never write layers out one by one, and never use a bare `repeat`.
+6. Flat hyperparameter configs (`type`, `num_layers`, `num_heads`, ...) are not allowed
+   once Section 9 migration begins; checkpoint keys still follow 9.6.
+7. Losses are in `configs/losses/` and must read every model output.
+
+```yaml
+# configs/models/halo_vla_backbone.yaml (illustrative pattern for Halo_VLA)
+defaults:
+  model_dim: 1024
+  vocab_size: 65536
+  max_seq_len: 4096
+  num_layers: 16
+  positional_encoding: {type: rope, theta: <from_code>}
+
+blocks:
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]   # pre-norm, derived from order
+    ops:
+      norm: {type: rms_norm, eps: <from_code>}
+      self_attn:
+        type: grouped_query_attention
+        num_heads: 16
+        num_kv_heads: 4
+        is_causal: true
+        qk_norm: {type: <from_code>, eps: <from_code>}
+        bias: <from_code>
+        dropout: 0.0
+      ffn: {type: swiglu_ffn, hidden_dim: 2816, bias: <from_code>, dropout: 0.0}
+
+  moe_layer:            # variant block using base + overrides
+    base: dense_layer
+    overrides:
+      ops.ffn:
+        type: moe_ffn
+        num_routed_experts: 8
+        num_shared_experts: 1
+        top_k: 2
+        expert_hidden_dim: 1024
+        router: {type: <from_code>, balancing: <from_code>}
+        bias: <from_code>
+        dropout: 0.0
+
+  recurrent_core:       # looped block with input_injection
+    inputs:
+      state: {shape: [B, T, D], dtype: floating}
+      input: {shape: [B, T, D], dtype: floating}
+    sequence:
+      - {name: inject, type: normalized_add, eps: <from_code>, scale: <from_code>,
+         inputs: {state: state, input: input}}
+      - {name: layers, type: dense_layer, stack: 2}
+      - {name: state_norm, type: l2_norm, eps: <from_code>, scale: <from_code>}
+    outputs:
+      state: {from: state_norm.tokens, shape: [B, T, D], dtype: floating}
+
+models:
+  halo_backbone:
+    init: {type: <from_code>, std: <from_code>}
+    inputs:
+      token_ids: {shape: [B, T], dtype: int64, max_size: {T: max_seq_len}}
+      cache: {kind: state, optional: true}
+    sequence:
+      - {name: embed, type: token_embedding_block}
+      - {name: dense_layers, type: dense_layer, stack: 4}
+      - {name: moe_layers, type: moe_layer, stack: 12, collect: [aux_loss]}
+      - {name: final_norm, type: output_norm, eps: <from_code>}
+      - {name: lm_head, type: lm_head, tie_embeddings: false, logit_softcap: null}
+    outputs:
+      logits: {from: lm_head.logits, shape: [B, T, V], dtype: floating}
+      aux_loss: {from: moe_layers.aux_loss, shape: [L], dtype: floating}
+      cache: {kind: state, optional: true}
+```
+
+#### Stack and loop
+Repeating is always written as `stack: N` or `loop: N` on a `sequence` entry (never a bare `repeat`, which raises `ConfigSchemaError`).
+
+| Keyword | Meaning | Weights | Parameters | Compute |
+| --- | --- | --- | --- | --- |
+| `stack: N` | N different layers in a row | separate per copy | N × one layer | N × one layer |
+| `loop: N` | the same layer applied N times | shared by all copies | 1 × one layer | N × one layer |
+
+- An entry has `stack` or `loop`, never both. No keyword means one copy.
+- Checkpoint keys: a `stack` keeps an index (`dense_layers.0...`); a `loop` has one set of keys with no index.
+- `num_layers` counts N × layers for a `stack` and 1 × for a `loop` (looped models may also declare `effective_depth`).
+- `collect: [<port>]` stacks outputs across iterations into shape `[N]` plus the port's shape.
+
+#### Input injection (looped and recurrent-depth models)
+Looped models accept the fixed prelude output `input` (`x0`) alongside the carried `state` via a registered injection op (`concat_projection`, `normalized_add`, or `gated_interpolation`) as the first entry of the loop body:
+- Inputs: `state` `[B, T, D]` floating, `input` `[B, T, D]` floating (must match shape or raise `ShapeMismatchError`).
+- Output: `tokens` `[B, T, D]` floating.
+- `normalized_add` pairs with a trailing `l2_norm` entry in the loop body; weights save under `<loop_entry>.inject.*`.
+
+#### Operation order & positional encoding
+- Pre-norm vs post-norm is derived from `operation_order` (never declared explicitly). Every `self_attn`, `cross_attn`, and `ffn` adds a residual; `norm` does not. Any mixed/invalid order raises `ConfigSchemaError`.
+- `defaults.positional_encoding` configures RoPE/ALiBi once and shares the tables across layers. Absolute encodings go on the `embed` entry. Never mix RoPE/ALiBi with absolute encodings (`ConfigSchemaError`).
+- `dropout`, `bias`, and `eps` are set per op (never in `defaults`). A leftover `<from_code>` raises `ConfigSchemaError`.
 
 ## 9.4 Pipeline node (passes files)
 ```yaml
@@ -606,10 +720,10 @@ Raise and do not log at the raise site; the entry point logs each exception once
 - Attach checks with forward hooks, not wrapper modules, so checkpoint keys do not change.
 - Contracts do not change `forward` signatures or return types (section 6).
 - Name nodes after the existing submodule attributes and build them in the existing order.
-  Node names and repeat indices become checkpoint keys, and order affects seeded
+  Node names and stack indices become checkpoint keys, and order affects seeded
   initialization. If a key must change, ask first and provide a key-mapping script.
 - YAML describes wiring and contracts only. Loops, sampling and conditionals stay in
-  Python. `repeat` is the one shorthand for stacking.
+  Python. `stack`, `loop`, `sequence` and `operation_order` are the only wiring shorthands.
 - Outputs must match the current code for a fixed seed and the same weights.
 
 ### Tests (written as section 10 sets out)
@@ -694,3 +808,38 @@ The review agent is a different model from both other agents, in a fresh session
 - After three rounds without agreement, stop and ask me.
 - Record the model used for each role, test results and open minor findings.
 - Final approval to merge is mine.
+
+# Commercial Permissive Data & Library Licensing Policy (Mandatory for All Agents)
+1. **Training Datasets:** Every dataset and record included in a HALE-WAM training mix must permit unrestricted commercial model training and deployment. Enforced via `configs/data/license_policy.yaml` and programmatic `LicensePolicy` + `LicenseFilter`.
+   - **Allowed (zero-restriction):** `cc0` (`CC0-1.0`), `public-domain`, `0bsd`, `mit`, `apache-2.0`, `bsd-2-clause`, `bsd-3-clause`, `isc`, `unlicense`, `zlib`, `pddl`.
+   - **Allowed with attribution tracking (`attribution_required`):** `odc-by` (`ODC-By-1.0`) and `cc-by-4.0` (`CC-BY-4.0` / `CC-BY-3.0`) only when explicitly recorded in `NOTICE.md`.
+   - **Strictly forbidden in training mixes:** `CC-BY-NC*`, `CC-BY-SA*`, `GPL*`, `AGPL*`, `LGPL*`, empty/unknown licenses, and gated non-commercial terms. Per-file license filtering (`LicensePolicy` + `LicenseFilter`) is mandatory on mixed-license corpora.
+   - **Evaluation-only datasets:** Share-alike benchmarks (`CC-BY-SA`) may be used for evaluation only and must NEVER enter training mixes.
+2. **Third-Party Python Libraries:** Every dependency added to `pyproject.toml` must use a commercial-friendly permissive license (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `PSF-2.0`, or `ISC`). Copyleft dependencies (`GPL*`, `AGPL*`, `SSPL*`) are forbidden.
+
+## Subagent Model Assignment
+
+When delegating work to subagents:
+- **Implementation:** use **`Gemini Helium (Medium)`**
+- **Test cases:** use **`Gemini Neon (Low)`**
+- **Code review:** use **`Gemini Hydrogen (Medium)`**
+
+## Branch & PR Workflow
+
+- **One branch & one PR per new task:** Always create a new git branch (e.g., `feat/<topic>`, `fix/<topic>`, `docs/<topic>`) and open a new Pull Request against `main` (or the explicitly named base branch). Never keep reusing or appending unrelated tasks onto an already-open branch/PR unless the user explicitly asks to.
+- **Stay on the new branch:** After creating a branch (or merging its PR), stay on that branch — do not automatically switch back to `main` unless the user explicitly asks.
+- Never push directly to `main` or merge a PR without explicit user approval.
+
+## README Style Guide
+
+Follow the clean, developer-first README structure modeled on [ahmedtaha100/MoR](https://github.com/ahmedtaha100/MoR/blob/main/README.md) whenever creating or updating `README.md`:
+1. **Title & concise summary:** `# <Name>` + 1-sentence description (+ badges / hero visual if available).
+2. **Overview:** 3 crisp bold bullet points summarizing what the system enables.
+3. **Architecture:** Clean box-drawing ASCII diagram (`┌─┐ │ └─┘`) so it renders identically in GitHub, editors, and terminals.
+4. **Features:** Grouped bold bullet lists (variants, core mechanisms, components, infrastructure).
+5. **Installation:** Minimal reproducible setup commands.
+6. **Quick Start:** Separate concise subsections (`Training`, `CLI Tools`, `Loading a Model in Python`).
+7. **Project Structure:** Annotated ASCII directory tree (`├──`, `└──` with inline `# comments`).
+8. **Configuration:** Compact Markdown table of model configs + `Key Hyperparameters` bullet list.
+9. **Testing:** Exact lint, type-check, and pytest commands.
+10. **References & Related Work** and **License**.
