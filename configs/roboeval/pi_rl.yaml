@@ -1,0 +1,103 @@
+# Default RoboEval BimanualPanda (16-DoF dual Franka Emika Panda) π_RL config.
+# Uses tuned SmolVLM2-256M-Video-Instruct reward judge default from JudgeConfig.
+variant: halo_vla_roboeval_pi_rl
+algorithm: pi_rl
+bc_warm_start: false
+init_from: outputs/experiments/roboeval_midtrain/halo_vla_best.pt
+output_dir: outputs/experiments/roboeval_pi_rl
+scene:
+  model_path: mujoco_menagerie/franka_emika_panda/panda.xml
+env:
+  policy_dt: 0.05
+task:
+  kind: lift_pot
+  instruction: Lift the pot off the counter using both hands.
+  max_steps: 150
+  success_height: 0.08
+judge:
+  name: vlm_rating
+  model_id: smolvlm2_256m
+  question: |-
+    You are a strict robot manipulation evaluator watching one camera frame.
+    Task: {instruction}
+    How to evaluate: inspect BOTH Franka Panda grippers, the kitchen pot with handles, and the table surface.
+    Pick the HIGHEST stage (0-9) that is visually TRUE right now:
+    0 arms idle, far from the pot, or moving away
+    1 one or both grippers moving closer to the pot
+    2 both grippers aligned beside the pot handles
+    3 both grippers closed on the pot handles, pot still resting on the table
+    4 pot tilted or just beginning to lift off the table
+    5 pot clearly suspended above the table with both hands
+    6 pot lifted higher and held steady
+    7 pot held level well above the table
+    8 pot stably elevated at target height
+    9 task completed cleanly with a stable two-handed elevated hold
+    If unsure between two digits, ALWAYS choose the lower digit. Output ONE digit (0-9) only.
+  every_steps: 10
+  batch_size: 8
+  image_size: 224
+  baseline_score: 0.0
+  progress_weight: 2.0
+trunk:
+  vla_config: configs/nimbus/midtrain.yaml
+  img_size: 224
+  use_world_model: false
+  use_world_tokens: true
+pi_rl:
+  mode: flow_sde
+  workers: 4
+  iterations: 40
+  episodes_per_iteration: 8
+  epochs: 3
+  batch_size: 150
+  lr: 1.0e-05
+  critic_lr: 0.002
+  noise_lr: 1.0e-04
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.15
+  target_kl: 0.015
+  ent_coef: 0.001
+  vf_coef: 0.5
+  clip_vloss: true
+  max_grad_norm: 1.0
+  critic_warmup: 3
+  save_every: 10
+  seed: 42
+  checkpoint: outputs/experiments/roboeval_pi_rl/pi_rl.pt
+  num_flow_steps: 8
+  eval_steps: 12
+  noise_level: 0.5
+  sigma_min: 0.01
+  sigma_max: 0.5
+  init_sigma: 0.1
+  noise_hidden_dim: 128
+  kl_coef: 0.0
+  schedule: flow_grpo
+  min_remaining: 0.01
+  min_t: 0.01
+  stochastic_init: false
+  console_metrics:
+    - success_rate
+    - critic_loss
+    - approx_kl
+    - clip_fraction
+    - mean_sigma
+  tensorboard_metrics:
+    - judge_score
+    - final_lift
+    - max_lift
+    - success_rate
+    - critic_loss
+    - policy_loss
+    - approx_kl
+    - ref_kl
+    - clip_fraction
+    - entropy
+    - mean_sigma
+initial_std: 0.10
+eval_episodes: 4
+eval_first_seed: 42
+tensorboard: true
+gpu_monitor: true
+gpu_gap_threshold: 20.0

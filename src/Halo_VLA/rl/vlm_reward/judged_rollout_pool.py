@@ -186,6 +186,7 @@ class JudgedRolloutPool:
         with _phase("rl_rollout_env"):
             start_frames, features = self._observe(tasks, history, state_history)
             obs, actions, log_probs, lifts, looks, look_steps, qpos_steps, grasp_phis = [], [], [], [], [], [], [], []
+            extras_steps: dict[str, list[torch.Tensor]] = {}
             use_grasp_shaping = (
                 self.judge.__class__.__name__ == "SimHeightJudge"
                 and hasattr(tasks[0], "env")
@@ -196,16 +197,26 @@ class JudgedRolloutPool:
             for step in range(steps):
                 qpos_steps.append([task.data.qpos.copy() for task in tasks])
                 with torch.no_grad():
-                    dist = actor.distribution(features.to(actor_device))
-                    action = dist.mean
-                    if explore:
-                        draws = [torch.randn(action.shape[1], generator=g) for g in noise]
-                        action = action + dist.stddev * torch.stack(draws).to(actor_device)
-                    log_prob = dist.log_prob(action).sum(-1)
+                    if hasattr(actor, "sample_with_extras"):
+                        action, log_prob, step_extras = actor.sample_with_extras(
+                            features.to(actor_device),
+                            explore=explore,
+                            generators=noise,
+                        )
+                    else:
+                        dist = actor.distribution(features.to(actor_device))
+                        action = dist.mean
+                        if explore:
+                            draws = [torch.randn(action.shape[1], generator=g) for g in noise]
+                            action = action + dist.stddev * torch.stack(draws).to(actor_device)
+                        log_prob = dist.log_prob(action).sum(-1)
+                        step_extras = {}
                 action_cpu = action.detach().cpu()
                 obs.append(features)
                 actions.append(action_cpu)
                 log_probs.append(log_prob.detach().cpu())
+                for key, tensor in step_extras.items():
+                    extras_steps.setdefault(key, []).append(tensor.detach().cpu())
                 for task, one in zip(tasks, action_cpu.numpy()):
                     task.step(one)
                 lifts.append([task.progress() for task in tasks])
@@ -236,6 +247,7 @@ class JudgedRolloutPool:
         # 2. Judge all looks at once (one VLM batch is much faster than one image at a time).
         obs_t, act_t = torch.stack(obs, 1).numpy(), torch.stack(actions, 1).numpy()
         log_prob_t = torch.stack(log_probs, 1).numpy()
+        extras_t = {key: torch.stack(vals, 1).numpy() for key, vals in extras_steps.items()}
         lift_t = np.array(lifts, np.float32).T  # [n, T]
         judged = [look[i] for i in range(len(tasks)) for look in looks]
         judged_lifts = [float(lift_t[i, s]) for i in range(len(tasks)) for s in look_steps]
@@ -272,6 +284,7 @@ class JudgedRolloutPool:
                     log_prob=log_prob_t[i],
                     reward=ep_reward,
                     terminated=False,  # time ran out: the critic's last value still counts
+                    extras={key: arr[i] for key, arr in extras_t.items()},
                     lifts=lift_t[i],
                     scores=scores[i],
                     score_steps=np.array(look_steps),

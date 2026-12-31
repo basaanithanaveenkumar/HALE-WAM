@@ -13,8 +13,17 @@ from loguru import logger
 
 from Halo_VLA.core.device import get_device
 from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
+from Halo_VLA.rl.algorithms.flow_grpo.recording_flow_grpo_trainer import RecordingFlowGRPOTrainer
+from Halo_VLA.rl.algorithms.fpo.recording_fpo_trainer import RecordingFPOTrainer
+from Halo_VLA.rl.algorithms.pi_rl.pi_rl_policy import PiRLPolicy
+from Halo_VLA.rl.algorithms.pi_rl.recording_pi_rl_trainer import RecordingPiRLTrainer
+from Halo_VLA.rl.algorithms.ram.recording_ram_trainer import RecordingRAMTrainer
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
+from Halo_VLA.rl.algorithms.reinflow.recording_reinflow_trainer import RecordingReinFlowTrainer
+from Halo_VLA.rl.algorithms.reinflow.reinflow_policy import ReinFlowPolicy
 from Halo_VLA.rl.bc.demo_collector import DemoCollector
 from Halo_VLA.rl.bc.trunk_pretrainer import TrunkPretrainer
 from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
@@ -32,8 +41,6 @@ from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
 from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
-from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
-from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 
 class VlmPpoPipeline:
@@ -197,19 +204,49 @@ class VlmPpoPipeline:
             writer.close()
         return result
 
+    def _build_trainer(
+        self,
+        actor: FlowActor,
+        critic: Critic,
+        pool: JudgedRolloutPool,
+        writer,
+    ) -> tuple[object, torch.nn.Module]:
+        """Instantiate the configured RL trainer and matching evaluation policy wrapper."""
+        cfg = self.config
+        algo = cfg.algorithm
+        if algo == "grpo":
+            return RecordingGRPOTrainer(actor, pool, cfg.grpo, writer=writer, gpu_monitor=self.gpu_monitor), actor
+        if algo == "reinflow":
+            policy = ReinFlowPolicy(actor, config=cfg.reinflow).to(self.device)
+            return RecordingReinFlowTrainer(policy, critic, pool, cfg.reinflow, writer=writer, gpu_monitor=self.gpu_monitor), policy
+        if algo == "fpo":
+            trainer = RecordingFPOTrainer(actor, critic, pool, cfg.fpo, writer=writer, gpu_monitor=self.gpu_monitor)
+            return trainer, trainer.policy
+        if algo == "flow_grpo":
+            trainer = RecordingFlowGRPOTrainer(actor, pool, cfg.flow_grpo, writer=writer, gpu_monitor=self.gpu_monitor)
+            return trainer, trainer.policy
+        if algo == "ram":
+            trainer = RecordingRAMTrainer(actor, pool, cfg.ram, writer=writer, gpu_monitor=self.gpu_monitor)
+            return trainer, trainer.policy
+        if algo == "pi_rl":
+            policy = PiRLPolicy(actor, config=cfg.pi_rl).to(self.device)
+            return RecordingPiRLTrainer(policy, critic, pool, cfg.pi_rl, writer=writer, gpu_monitor=self.gpu_monitor), policy
+        return RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer, gpu_monitor=self.gpu_monitor), actor
+
     def train(self) -> tuple[RolloutSummary, RolloutSummary]:
-        """Stage 3: evaluate, run PPO, evaluate again on the same seeds -> before, after."""
+        """Stage 3: evaluate, run configured RL algorithm, evaluate again -> before, after."""
         cfg = self.config
         self.output.mkdir(parents=True, exist_ok=True)
         log_sink = logger.add(self.output / "train.log", level="INFO", mode="a", encoding="utf-8")
         try:
             trunk, actor = self.load_policy()
-            torch.manual_seed(cfg.grpo.seed if cfg.algorithm == "grpo" else cfg.ppo.seed)
+            algo_cfg = getattr(cfg, cfg.algorithm)
+            torch.manual_seed(int(algo_cfg.seed))
             critic = Critic(trunk.feature_dim).to(self.device)
             log_module_parameters(trunk.vlm, model_name="HaloVLM (RL)", logger_fn=logger)
             log_module_parameters(actor, model_name=f"Actor ({cfg.algorithm.upper()})", logger_fn=logger)
-            if cfg.algorithm == "ppo":
-                log_module_parameters(critic, model_name="Critic (PPO)", logger_fn=logger)
+            if cfg.algorithm in ("ppo", "reinflow", "fpo", "pi_rl"):
+                log_module_parameters(critic, model_name=f"Critic ({cfg.algorithm.upper()})", logger_fn=logger)
             seeds = list(range(cfg.eval_first_seed, cfg.eval_first_seed + cfg.eval_episodes))
             pool = JudgedRolloutPool(
                 self.new_task,
@@ -224,20 +261,17 @@ class VlmPpoPipeline:
             )
             writer = self._tb_writer()
             try:
+                trainer, eval_actor = self._build_trainer(actor, critic, pool, writer)
                 before = pool.collect(
-                    actor,
+                    eval_actor,
                     seeds,
                     explore=False,
                     gripper_offset=cfg.viz.gripper_init_offset,
                 )
                 logger.info("before {}: {}", cfg.algorithm.upper(), RolloutSummary.of(before))
-                if cfg.algorithm == "grpo":
-                    trainer = RecordingGRPOTrainer(actor, pool, cfg.grpo, writer=writer, gpu_monitor=self.gpu_monitor)
-                else:
-                    trainer = RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer, gpu_monitor=self.gpu_monitor)
                 trainer.train()
                 after = pool.collect(
-                    actor,
+                    eval_actor,
                     seeds,
                     explore=False,
                     gripper_offset=cfg.viz.gripper_init_offset,
@@ -258,8 +292,12 @@ class VlmPpoPipeline:
                     writer.add_scalar(f"eval/{tag}_success_rate", summary.success_rate, 0)
                 writer.close()
 
-            ckpt_out = cfg.grpo.checkpoint if cfg.algorithm == "grpo" else cfg.ppo.checkpoint
-            PolicyCheckpoint.save(ckpt_out, actor, critic)
+            ckpt_out = algo_cfg.checkpoint
+            if cfg.algorithm in ("ppo", "grpo"):
+                PolicyCheckpoint.save(ckpt_out, actor, critic)
+            else:
+                Path(ckpt_out).parent.mkdir(parents=True, exist_ok=True)
+                torch.save(trainer.state_dict(), ckpt_out)
             from Halo_VLA.training.checkpoint_loader import CheckpointLoader
             from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
 
@@ -287,7 +325,9 @@ class VlmPpoPipeline:
             if after and len(after[0].positions) > 0:
                 import mujoco
 
-                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+                from Halo_VLA.visualization.rollout.stage_progression_film import (
+                    StageProgressionFilm,
+                )
 
                 prog_task = self.new_task()
                 prog_renderer = mujoco.Renderer(prog_task.model, 224, 224)
