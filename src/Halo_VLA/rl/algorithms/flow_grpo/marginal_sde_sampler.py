@@ -94,8 +94,11 @@ class MarginalSDESampler:
             raise ValueError(
                 f"Expected {bsz} generators to match batch size, got {len(generators)}"
             )
-        rows = [torch.randn(act_dim, generator=g, dtype=torch.float32) for g in generators]
-        return torch.stack(rows, dim=0).to(device)  # [B, A]
+        rows = [
+            torch.randn(act_dim, generator=g, device=g.device, dtype=torch.float32).to(device)
+            for g in generators
+        ]
+        return torch.stack(rows, dim=0)  # [B, A]
 
     def sample(
         self,

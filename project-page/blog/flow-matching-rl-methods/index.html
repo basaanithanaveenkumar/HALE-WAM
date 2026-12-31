@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Flow-Matching RL Post-Training: ReinFlow, FPO, Flow-GRPO &amp; RAM · HALE-WAM</title>
-  <meta name="description" content="A beginner-friendly walkthrough of four opt-in flow-matching RL post-training methods in HALE-WAM: ReinFlow, Flow Policy Optimization (FPO), Flow-GRPO, and Reinforce Adjoint Matching (RAM).">
+  <title>13 Papers Behind HALE-WAM Post-Training: Flow-Matching RL, VLA Control &amp; Systems · HALE-WAM</title>
+  <meta name="description" content="A beginner-friendly walkthrough of all 13 opt-in RL, flow-matching, VLA control, and systems reliability papers implemented in HALE-WAM with runnable notebooks and animations.">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,10 +24,10 @@
   </header>
 
   <div class="cover">
-    <p class="kicker">Stage 4 Post-Training · Flow-Matching RL</p>
-    <h1><em>Four Ways</em> to Fine-Tune Flow Policies with RL</h1>
-    <p class="dek">Why deterministic flow-matching action heads break standard policy gradients, how ReinFlow, Flow Policy Optimization (FPO), Flow-GRPO, and Reinforce Adjoint Matching (RAM) solve it, and where each method still struggles in practice.</p>
-    <p class="byline"><span><b>B A NaveenKumar</b></span><span>ReinFlow · FPO · Flow-GRPO · RAM</span><span>10 min read</span></p>
+    <p class="kicker">Stage 4 Post-Training · 13-Paper Suite</p>
+    <h1><em>Thirteen Papers</em> Behind Flow-Matching RL &amp; VLA Control</h1>
+    <p class="dek">How HALE-WAM turns deterministic flow-matching policies into online RL agents, prevents causal confusion and chunk discontinuities, transfers across embodiments, and guards RL against nondeterminism and training-inference drift — with 13 runnable step-by-step notebooks and looping visuals.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Papers [1]–[13] · Opt-in RL Suite</span><span>16 min read</span></p>
   </div>
 
   <div class="layout">
@@ -36,149 +36,180 @@
         <li><a href="#why">Why</a></li>
         <li><a href="#what">What</a></li>
         <li><a href="#intuition">The core problem</a></li>
-        <li><a href="#reinflow">1. ReinFlow</a></li>
-        <li><a href="#fpo">2. Flow Policy Optimization (FPO)</a></li>
-        <li><a href="#flow-grpo">3. Flow-GRPO</a></li>
-        <li><a href="#ram">4. Reinforce Adjoint Matching (RAM)</a></li>
-        <li><a href="#comparison">Side-by-side comparison</a></li>
+        <li><a href="#flow-rl">Part I · Flow-Matching RL ([2][3][5][10][13])</a></li>
+        <li><a href="#vla-control">Part II · Foundations, VLA &amp; Control ([1][4][6][7][8][9])</a></li>
+        <li><a href="#systems">Part III · RL Systems Reliability ([11][12])</a></li>
+        <li><a href="#comparison">All 13 methods side-by-side</a></li>
         <li><a href="#limits">Honest limits</a></li>
       </ol>
     </aside>
 
     <article class="prose">
       <h2 id="why">Why</h2>
-      <p>A <b>Flow Matching</b> robot policy generates an action chunk by sliding a noisy vector <code>x_0</code> to a clean robot action <code>x_1</code> along a learned velocity field <code>v_theta(x_t, t, obs)</code> from flow time <code>t = 0</code> to <code>t = 1</code>. That deterministic <b>Ordinary Differential Equation (ODE)</b> is fast and handles multimodal grasps cleanly, but it creates two immediate problems when you try to improve it with online <b>Reinforcement Learning (RL)</b>:</p>
+      <p>A <b>Flow Matching</b> robot policy generates an action chunk by sliding a noisy vector <code>x_0</code> to a clean robot action <code>x_1</code> along a learned velocity field <code>v_theta(x_t, t, obs)</code> from flow time <code>t = 0</code> to <code>t = 1</code>. That deterministic <b>Ordinary Differential Equation (ODE)</b> handles multimodal bimanual grasps cleanly, but moving from offline imitation to reliable closed-loop <b>Reinforcement Learning (RL)</b> exposes three layered problems:</p>
       <ul>
-        <li><b>No built-in exploration:</b> given the same starting point and camera frame, an ODE repeats the exact same trajectory every time.</li>
-        <li><b>Intractable action likelihoods:</b> policy-gradient methods such as <b>Proximal Policy Optimization (PPO)</b> and <b>Group Relative Policy Optimization (GRPO)</b> need the exact log-probability <code>log pi_theta(a | o)</code> of an action. Computing exact densities through a multi-step ODE requires expensive Jacobian trace determinants.</li>
+        <li><b>Flow-RL mismatch:</b> deterministic ODEs neither explore nor expose tractable action log-probabilities <code>log pi_theta(a | o)</code> for <b>Proximal Policy Optimization (PPO)</b> or <b>Group Relative Policy Optimization (GRPO)</b>.</li>
+        <li><b>Imitation &amp; deployment gaps:</b> Behavior Cloning (BC) suffers from <b>causal confusion</b>, asynchronous chunk execution creates boundary jerks, and cross-robot policies need modular embodiment adapters and subtask conditioning.</li>
+        <li><b>Systems fragility:</b> floating-point non-associativity across batch sizes and engine/trainer log-probability drift silently corrupt on-policy importance ratios.</li>
       </ul>
 
       <h2 id="what">What</h2>
-      <p>We added four paper-faithful, opt-in flow-matching RL algorithms to <code>Halo_VLA.rl</code>, selectable in one line of YAML (<code>algorithm: reinflow | fpo | flow_grpo | ram</code>) alongside existing <code>ppo</code> and <code>grpo</code>, with standalone <code>BimanualPanda</code> RoboEval configs under <code>configs/roboeval/</code> and four runnable step-by-step Jupyter notebooks under <code>notebooks/rl/</code>.</p>
-      <p>On our 2-D multimodal flow benchmark (running the exact <code>Halo_VLA.rl</code> trainer classes on CPU, fixed seeds):</p>
+      <p>We implemented all <b>13 papers (<code>[1]</code>–<code>[13]</code>)</b> as modular, opt-in building blocks registered in <code>Halo_VLA.rl.registry.ALGORITHMS</code>, paired with <code>BimanualPanda</code> RoboEval YAML configs under <code>configs/roboeval/</code> and <b>13 fully executed step-by-step Jupyter notebooks</b> under <code>notebooks/rl/</code> (26 static overviews and looping GIF animations).</p>
+      <p>Verified headline measurements on deterministic CPU benchmarks running the real <code>Halo_VLA.rl</code> classes:</p>
       <ul>
-        <li><b>FPO</b> raised mean reward from <b>0.400 → 0.993</b> in 25 iterations using only a Conditional Flow Matching (CFM) loss difference proxy (verified <code>max |ratio - 1| = 0.0</code> at identical weights).</li>
-        <li><b>Flow-GRPO</b> cut deterministic ODE target distance from <b>0.993 → 0.432</b> (-56.5%) with exact analytical per-step reference KL (<code>ref_kl = 5.19</code>).</li>
-        <li><b>RAM</b> raised mean reward from <b>0.471 → 0.773</b> (right-mode mass <b>53.3% → 86.3%</b>) with pure supervised regression and zero SDE chains (verified <code>max |v_target - v_ref| = 0.00</code> at zero advantage).</li>
-        <li><b>ReinFlow</b> shrunk its learned noise scale from <b>0.220 → 0.090</b> but triggered repeated KL rollbacks (mean <code>approx_kl = 0.282</code>) and left deterministic reward nearly flat (<b>0.602 → 0.600</b>) — reproducing the real-world instability observed at larger scale.</li>
+        <li><b>Flow Policy Optimization (FPO, <code>[2]</code>):</b> 2-D flow reward <b>0.400 → 0.993</b> (25 iters, <code>max |ratio - 1| = 0.0</code> at identical weights).</li>
+        <li><b>Reinforce Adjoint Matching (RAM, <code>[3]</code>):</b> mean reward <b>0.471 → 0.773</b>, right-mode mass <b>53.3% → 86.3%</b>, variance cut <code>8.46 → 5.88</code> via residual control variate.</li>
+        <li><b>PPO (<code>[4]</code>):</b> 2-D continuous reaching return <b>-18.019 → -2.086</b>, final distance to goal <b>0.026</b>.</li>
+        <li><b>Flow-GRPO (<code>[5]</code>):</b> deterministic ODE distance <b>0.993 → 0.432</b> (-56.5%) with exact analytical reference KL.</li>
+        <li><b>Flow Matching (<code>[6]</code>):</b> HALE-WAM <code>FlowActionDecoder</code> CFM loss <b>2.3795 → 0.7404</b>; 16-step ODE nearest-mode error <b>0.2905</b> vs 1-step <b>1.4154</b>.</li>
+        <li><b>π<sub>RL</sub> (<code>[13]</code>):</b> two-layer denoising MDP reaches reward <b>1.277</b> with <code>flow_noise</code> vs <b>0.288</b> with <code>flow_sde</code>, <code>0.00</code> checkpoint diff.</li>
+        <li><b>Causal Confusion IL (<code>[1]</code>):</b> intervened MSE drops <b>0.2774 → 0.0042</b> and spurious reliance drops <b>0.381 → 0.000</b>.</li>
+        <li><b>Real-Time Chunking (RTC, <code>[9]</code>):</b> boundary jerk at delay <code>d = 5</code> drops from <b>2.3345</b> (naive async) to <b>0.5308</b> (training-time RTC) and <b>0.0725</b> (inpainting).</li>
+        <li><b>π<sub>0.5</sub> (<code>[7]</code>) &amp; GR00T N1 (<code>[8]</code>):</b> heterogeneous subtask accuracy reaches <b>100%</b> (flow loss <code>0.3158 → 0.2184</code>); dual-embodiment DiT cuts CFM loss <code>0.445 → 0.183</code> (BimanualPanda) and <code>0.508 → 0.206</code> (ALOHA).</li>
+        <li><b>Batch Invariance (<code>[11]</code>) &amp; TIS (<code>[12]</code>):</b> fixed-tile reductions eliminate batch-size drift (<b>8.94e-8 → 0.00</b>, argmax flips <b>100% → 0.0%</b>); TIS caps exploding mismatch grad norms from <b>102.85 → 0.08</b>.</li>
       </ul>
 
       <h2 id="intuition">The core problem in one picture</h2>
-      <p>Imagine pushing a puck across a table in <code>K = 4</code> tiny pushes. If every push is deterministic, you always land in the same spot and cannot ask "what is the probability of landing slightly further right?" Each of the four papers answers that question differently:</p>
+      <p>Imagine pushing a puck across a table in <code>K = 4</code> tiny pushes. If every push is deterministic, you always land in the same spot and cannot ask "what is the probability of landing slightly further right?" Five of our 13 papers solve flow-policy RL in different ways, six build stronger imitation and real-time control foundations, and two eliminate hidden numerical bugs in RL trainers:</p>
       <ul>
-        <li><b>ReinFlow</b> adds a learned random wobble after every push and treats the <code>K</code> pushes as a tiny Gaussian Markov chain.</li>
-        <li><b>FPO</b> skips probabilities altogether and uses the change in flow-matching training loss as an <b>Evidence Lower Bound (ELBO)</b> ratio proxy.</li>
-        <li><b>Flow-GRPO</b> converts the ODE into a mathematically equivalent <b>Stochastic Differential Equation (SDE)</b> whose marginal distribution stays identical at every time <code>t</code>, then ranks groups of rollouts without a critic.</li>
-        <li><b>RAM</b> skips SDE chains too: it takes the final rollout action, analytically adds fresh noise back in, and trains the velocity network with plain MSE regression toward a reward-tilted target.</li>
+        <li><b>ReinFlow <code>[10]</code> &amp; π<sub>RL</sub> <code>[13]</code>:</b> inject learned or scheduled noise into denoising steps so the chain becomes a Gaussian Markov decision process with exact step log-probs.</li>
+        <li><b>FPO <code>[2]</code>:</b> replaces exact log-probs with a Conditional Flow Matching (CFM) Evidence Lower Bound (ELBO) loss-difference ratio.</li>
+        <li><b>Flow-GRPO <code>[5]</code>:</b> converts the ODE into a Fokker-Planck marginal-preserving Stochastic Differential Equation (SDE) and ranks groups without a critic.</li>
+        <li><b>RAM <code>[3]</code>:</b> re-noises rollout actions analytically and trains with plain MSE regression toward a reward-tilted target.</li>
       </ul>
 
-      <h2 id="reinflow">1. ReinFlow: Learned Noise Injection Network</h2>
-      <p><b>ReinFlow</b> (Zhang et al., NeurIPS 2025) pairs the pretrained velocity field <code>v_theta(x_k, t_k, o)</code> with a small auxiliary <code>NoiseNetwork</code> <code>sigma_phi(t_k, x_k, o)</code> clamped smoothly into <code>[sigma_min, sigma_max]</code>. Each Euler step becomes a Gaussian transition <code>x_{k+1} ~ N(x_k + v_theta * dt, sigma_phi^2 I)</code>, so the joint log-probability of the full denoising chain <code>(x_0, ..., x_K)</code> is an exact sum of closed-form Gaussian log-densities plugged straight into Clipped PPO. At test time (<code>explore=False</code>), the noise network is discarded.</p>
+      <h2 id="flow-rl">Part I · Flow-Matching RL Post-Training (<code>[2]</code>, <code>[3]</code>, <code>[5]</code>, <code>[10]</code>, <code>[13]</code>)</h2>
 
+      <h3>1. ReinFlow (<code>[10]</code>) — Learned Noise Injection Network</h3>
+      <p><b>ReinFlow</b> (Zhang et al., NeurIPS 2025) pairs <code>v_theta(x_k, t_k, o)</code> with a small <code>NoiseNetwork</code> <code>sigma_phi(t_k, x_k, o)</code> clamped smoothly into <code>[sigma_min, sigma_max]</code>. Each Euler step becomes a Gaussian transition so the joint log-probability of the chain plugs straight into Clipped PPO. At test time (<code>explore=False</code>), noise is disabled.</p>
       <figure class="fig wide">
         <img src="figures/reinflow_animation.gif" alt="Animated ReinFlow trajectories comparing deterministic ODE against learned noise Markov transitions." loading="lazy">
-        <figcaption><b>What to notice:</b> Watch how the stochastic Markov trajectories fan out during training and contract as <code>NoiseNetwork</code> tightens <code>sigma(t)</code>; when <code>sigma</code> collapses too quickly, per-step log-probability ratios spike and trigger KL rollbacks.</figcaption>
+        <figcaption><b>ReinFlow (<code>notebooks/rl/reinflow_walkthrough.ipynb</code>):</b> Stochastic transitions contract as <code>NoiseNetwork</code> shrinks <code>sigma</code> (<code>0.220 → 0.090</code>); rapid collapse spikes log-prob ratios and triggers KL rollbacks (mean <code>approx_kl = 0.282</code>, flat reward <code>0.602 → 0.600</code>).</figcaption>
       </figure>
 
-      <figure class="fig wide">
-        <img src="figures/reinflow_overview.png" alt="ReinFlow diagnostics: trajectories, learned sigma profile, KL, and reward curve." loading="lazy">
-        <figcaption><b>ReinFlow overview (<code>notebooks/rl/reinflow_walkthrough.ipynb</code>):</b> Full diagnostic breakdown of learned noise schedules, critic loss, and KL spikes.</figcaption>
-      </figure>
-
-      <h2 id="fpo">2. Flow Policy Optimization (FPO): CFM ELBO Ratio Proxy</h2>
-      <p><b>Flow Policy Optimization</b> (McAllister et al., ICLR 2026) keeps rollout sampling completely sampler-agnostic (any Euler or higher-order ODE solver). During PPO updates, it samples shared <code>(t_m, eps_m)</code> pairs, evaluates the <b>Conditional Flow Matching (CFM)</b> loss under both the frozen old actor and the current actor, and builds the surrogate ratio <code>rho_FPO = exp(stop_grad(L_old) - L_new)</code>. Lower CFM loss under the updated policy acts as a higher ELBO proxy, letting standard PPO clipping constrain every step.</p>
-
+      <h3>2. Flow Policy Optimization — FPO (<code>[2]</code>)</h3>
+      <p><b>FPO</b> (McAllister et al., ICLR 2026) keeps rollout sampling completely sampler-agnostic and computes <code>rho_FPO = exp(stop_grad(L_old) - L_new)</code> from shared Monte Carlo <code>(t_m, eps_m)</code> CFM losses under the old and current policies.</p>
       <figure class="fig wide">
         <img src="figures/fpo_animation.gif" alt="Animated Flow Policy Optimization particle transport shifting from two modes to the rewarded mode." loading="lazy">
-        <figcaption><b>What to notice:</b> Without ever computing a Jacobian or storing an SDE chain, ODE particles smoothly migrate toward the high-reward mode (toy reward <code>0.400 → 0.993</code>).</figcaption>
+        <figcaption><b>FPO (<code>notebooks/rl/fpo_walkthrough.ipynb</code>):</b> ODE particles migrate cleanly to the rewarded mode (<code>0.400 → 0.993</code>) with zero stored SDE chains.</figcaption>
       </figure>
 
-      <figure class="fig wide">
-        <img src="figures/fpo_overview.png" alt="FPO overview showing CFM ELBO ratio surface, clipping band, and reward progression." loading="lazy">
-        <figcaption><b>FPO overview (<code>notebooks/rl/fpo_walkthrough.ipynb</code>):</b> CFM loss gap, clamped surrogate ratios, and reward curve on the 2-D benchmark.</figcaption>
-      </figure>
-
-      <h2 id="flow-grpo">3. Flow-GRPO: Marginal-Preserving ODE-to-SDE &amp; Group Ranking</h2>
-      <p><b>Flow-GRPO</b> (Liu et al., 2025) uses the Fokker-Planck equation to add an analytical drift correction <code>(sigma_t^2 / (2(1-t))) * (t * v_t - x_t)</code> (in HALE-WAM's <code>t: 0 → 1</code> convention) so the stochastic SDE preserves the exact marginal distribution of the pretrained ODE at every timestep. Paired with <b>denoising reduction</b> (fewer SDE steps during RL than ODE steps at eval) and critic-free <b>group-relative advantage normalization</b> across rollouts sharing the same reset seed, Flow-GRPO computes both exact Gaussian chain log-probs and an exact closed-form KL penalty against the frozen reference flow.</p>
-
+      <h3>3. Flow-GRPO (<code>[5]</code>) — Marginal-Preserving ODE-to-SDE &amp; Group Ranking</h3>
+      <p><b>Flow-GRPO</b> (Liu et al., 2025) adds the Fokker-Planck drift correction <code>(sigma_t^2 / (2(1-t))) * (t * v_t - x_t)</code> (in HALE-WAM's <code>t: 0 → 1</code> convention) so the SDE preserves the exact ODE marginal at every <code>t</code>, pairing denoising reduction with critic-free group ranking and closed-form reference KL.</p>
       <figure class="fig wide">
         <img src="figures/flow_grpo_animation.gif" alt="Animated Flow-GRPO rollouts showing marginal-preserving SDE trajectories and group-relative reward selection." loading="lazy">
-        <figcaption><b>What to notice:</b> SDE rollouts branch cleanly from shared starting states so group normalization ranks better trajectories without training a value network (eval target distance drops <code>0.993 → 0.432</code>).</figcaption>
+        <figcaption><b>Flow-GRPO (<code>notebooks/rl/flow_grpo_walkthrough.ipynb</code>):</b> Shared-seed SDE rollouts cut deterministic eval target distance from <code>0.993 → 0.432</code> (-56.5%).</figcaption>
       </figure>
 
-      <figure class="fig wide">
-        <img src="figures/flow_grpo_overview.png" alt="Flow-GRPO overview comparing ODE vs SDE marginals, analytical ref KL, and target distance." loading="lazy">
-        <figcaption><b>Flow-GRPO overview (<code>notebooks/rl/flow_grpo_walkthrough.ipynb</code>):</b> ODE-vs-SDE marginal check, group ranking, and analytical reference KL.</figcaption>
-      </figure>
-
-      <h2 id="ram">4. Reinforce Adjoint Matching (RAM): Reward-Corrected Regression</h2>
-      <p><b>Reinforce Adjoint Matching</b> (Bergmeister et al., arXiv:2605.10759) starts from KL-regularized optimal control: the optimal endpoint distribution is tilted by <code>exp(r(x_1) / beta)</code> while keeping the forward noising law unchanged. Combining adjoint-matching optimality with a REINFORCE identity yields a pure supervised MSE regression step: sample clean rollout actions <code>x_1</code> with a normal ODE, normalize episode rewards into group advantages <code>A</code>, analytically re-noise <code>x_t = (1-t) * eps + t * x_1</code>, and regress <code>v_theta(x_t, t, o)</code> toward <code>stop_grad(v_ref + (A / beta) * (u_cond - v_ref))</code>.</p>
-
+      <h3>4. Reinforce Adjoint Matching — RAM (<code>[3]</code>)</h3>
+      <p><b>RAM</b> (Bergmeister et al., arXiv:2605.10759) derives an exact supervised MSE target <code>stop_grad(v_ref + (A / beta) * (u_cond - v_ref))</code> from KL-regularized optimal control, eliminating SDE rollout chains entirely.</p>
       <figure class="fig wide">
         <img src="figures/ram_animation.gif" alt="Animated Reinforce Adjoint Matching velocity field tilting toward high-reward actions via supervised regression." loading="lazy">
-        <figcaption><b>What to notice:</b> At <code>A = 0</code> the target equals <code>v_ref</code> identically (<code>0.00</code> drift); positive advantages tilt the regression field toward the rewarded mode (right-mode share climbs <code>53.3% → 86.3%</code>) with zero SDE rollout chains.</figcaption>
+        <figcaption><b>RAM (<code>notebooks/rl/ram_walkthrough.ipynb</code>):</b> Pure regression lifts right-mode share from <code>53.3% → 86.3%</code> with <code>0.00</code> drift at zero advantage and 30.5% lower target variance than direct REINFORCE.</figcaption>
       </figure>
 
+      <h3>5. π<sub>RL</sub> (<code>[13]</code>) — Two-Layer Flow-VLA Online RL</h3>
+      <p><b>π<sub>RL</sub></b> (Chen et al., 2025) unifies online RL fine-tuning for flow-based VLAs under a two-layer MDP (environment horizon × denoising chain) supporting both <code>flow_sde</code> (ODE-to-SDE conversion) and <code>flow_noise</code> (learnable noise head) with step-wise PPO clipping and GAE.</p>
       <figure class="fig wide">
-        <img src="figures/ram_overview.png" alt="RAM overview showing KL-tilted distribution, residual vs direct variance, and regression convergence." loading="lazy">
-        <figcaption><b>RAM overview (<code>notebooks/rl/ram_walkthrough.ipynb</code>):</b> Control-variate variance reduction (<code>5.88</code> vs <code>8.46</code>) and supervised regression loss curves.</figcaption>
+        <img src="figures/pi_rl_animation.gif" alt="Animated pi_RL comparison of flow_noise versus flow_sde policy trajectories." loading="lazy">
+        <figcaption><b>π<sub>RL</sub> (<code>notebooks/rl/pi_rl_walkthrough.ipynb</code>):</b> Side-by-side convergence of <code>flow_noise</code> (reward <code>1.277</code>) vs <code>flow_sde</code> (reward <code>0.288</code>) under identical PPO budgets.</figcaption>
       </figure>
 
-      <h2 id="comparison">Side-by-side comparison in HALE-WAM</h2>
+      <h2 id="vla-control">Part II · Foundations, VLA Architectures &amp; Real-Time Control (<code>[1]</code>, <code>[4]</code>, <code>[6]</code>, <code>[7]</code>, <code>[8]</code>, <code>[9]</code>)</h2>
+
+      <h3>6. Causal Confusion in Imitation Learning (<code>[1]</code>)</h3>
+      <p><b>Causal Confusion</b> (de Haan et al., NeurIPS 2019) shows why adding more observation features (like previous-action indicators) can make BC <em>worse</em> at test time: policies latch onto spurious correlations. HALE-WAM's <code>CausalMaskRegularizer</code> trains a mask-conditioned policy with history dropout, and <code>CausalInterventionProbe</code> runs targeted interventions to select the true causal graph.</p>
+      <figure class="fig wide">
+        <img src="figures/causal_confusion_animation.gif" alt="Animated comparison of naive BC latching onto spurious indicators versus Causal-IL recovering the true causal graph." loading="lazy">
+        <figcaption><b>Causal Confusion IL (<code>notebooks/rl/causal_confusion_walkthrough.ipynb</code>):</b> Naive BC gets <code>0.0004</code> IID MSE yet fails at <code>0.2774</code> under intervention; Causal-IL drops intervened MSE to <code>0.0042</code> and spurious reliance to <code>0.000</code>.</figcaption>
+      </figure>
+
+      <h3>7. Proximal Policy Optimization — PPO (<code>[4]</code>)</h3>
+      <p><b>PPO</b> (Schulman et al., 2017) remains HALE-WAM's default Gaussian RL baseline, combining Generalized Advantage Estimation (GAE), clipped surrogate objectives, clipped value losses, and post-step KL rollback guards.</p>
+      <figure class="fig wide">
+        <img src="figures/ppo_animation.gif" alt="Animated PPO continuous reaching policy converging toward the goal zone." loading="lazy">
+        <figcaption><b>PPO (<code>notebooks/rl/ppo_walkthrough.ipynb</code>):</b> HALE-WAM's real <code>PPOTrainer</code> lifts 2-D reaching return from <code>-18.019 → -2.086</code> and closes final goal distance to <code>0.026</code>.</figcaption>
+      </figure>
+
+      <h3>8. Flow Matching for Generative Modeling (<code>[6]</code>)</h3>
+      <p><b>Flow Matching</b> (Lipman et al., ICLR 2023) trains a velocity field <code>v_theta(x_t, t)</code> along straight optimal-transport paths <code>x_t = (1-t) x_0 + t x_1</code> with target <code>u = x_1 - x_0</code>. Our walkthrough runs HALE-WAM's real <code>FlowActionDecoder</code> (194,626 params) on a 4-mode action distribution.</p>
+      <figure class="fig wide">
+        <img src="figures/flow_matching_animation.gif" alt="Animated Optimal Transport flow matching particles moving from Gaussian noise to four action modes." loading="lazy">
+        <figcaption><b>Flow Matching (<code>notebooks/rl/flow_matching_walkthrough.ipynb</code>):</b> Watch straight OT paths carry Gaussian noise into all 4 modes; increasing Euler steps from <code>1 → 16</code> cuts mode error from <code>1.4154 → 0.2905</code>.</figcaption>
+      </figure>
+
+      <h3>9. π<sub>0.5</sub> (<code>[7]</code>) — Heterogeneous Co-Training &amp; Subtask Flow Policy</h3>
+      <p><b>π<sub>0.5</sub></b> (Physical Intelligence, 2025) factorizes open-world manipulation into high-level discrete subtask prediction plus low-level flow-matching action execution, co-trained jointly on web-only data (<code>actions=None</code>) and robot action demonstrations.</p>
+      <figure class="fig wide">
+        <img src="figures/pi05_animation.gif" alt="Animated pi0.5 subtask prediction guiding flow action execution." loading="lazy">
+        <figcaption><b>π<sub>0.5</sub> (<code>notebooks/rl/pi05_walkthrough.ipynb</code>):</b> Co-training reaches <code>100%</code> subtask accuracy and drops flow loss <code>0.3158 → 0.2184</code>, followed by reward-weighted RL refinement.</figcaption>
+      </figure>
+
+      <h3>10. GR00T N1 (<code>[8]</code>) — Dual-System Multi-Embodiment Action DiT</h3>
+      <p><b>GR00T N1</b> (NVIDIA, 2025) pairs a shared System-2 VLM trunk and System-1 Flow-Matching DiT with lightweight per-robot <code>EmbodimentAdapter</code> projections so one shared core controls heterogeneous robots — such as <code>BimanualPanda</code> (33-D state, 16-D action) and <code>ALOHA</code> (14-D state, 14-D action).</p>
+      <figure class="fig wide">
+        <img src="figures/groot_n1_animation.gif" alt="Animated GR00T N1 cross-embodiment DiT generating smooth chunks for BimanualPanda and ALOHA." loading="lazy">
+        <figcaption><b>GR00T N1 (<code>notebooks/rl/groot_n1_walkthrough.ipynb</code>):</b> Joint multi-embodiment training cuts CFM loss to <code>0.1831</code> (BimanualPanda) and <code>0.2061</code> (ALOHA) using a single 143k-param toy DiT core.</figcaption>
+      </figure>
+
+      <h3>11. Real-Time Chunking — RTC (<code>[9]</code>)</h3>
+      <p><b>RTC</b> (Black et al., 2025) eliminates action discontinuities caused by asynchronous policy inference delay <code>d</code>. During training, <code>RTCPrefixConditioner</code> freezes the first <code>d</code> clean prefix actions (flow time <code>t = 1</code>) and diffuses only the postfix; at inference, <code>RTCChunkSampler</code> supports both training-time conditioning and soft-masked inpainting.</p>
+      <figure class="fig wide">
+        <img src="figures/rtc_animation.gif" alt="Animated Real-Time Chunking comparing jagged naive async handoffs against smooth RTC transitions." loading="lazy">
+        <figcaption><b>RTC (<code>notebooks/rl/rtc_walkthrough.ipynb</code>):</b> At delay <code>d = 5</code>, boundary jerk drops from <code>2.3345</code> (naive async) to <code>0.5308</code> (training-time RTC) and <code>0.0725</code> (inpainting), with <code>0.00</code> prefix error.</figcaption>
+      </figure>
+
+      <h2 id="systems">Part III · RL Systems Reliability (<code>[11]</code>, <code>[12]</code>)</h2>
+
+      <h3>12. Defeating Nondeterminism via Batch-Invariant Reductions (<code>[11]</code>)</h3>
+      <p><b>Defeating Nondeterminism</b> (He et al., Thinking Machines Lab, 2025) pinpoints why greedy inference varies across runs: GPU matmul and RMSNorm kernels change floating-point reduction trees as batch size <code>B</code> changes. HALE-WAM's <code>BatchInvariantRMSNorm</code> and <code>BatchInvariantLinear</code> enforce fixed-tile deterministic reduction trees verified by <code>BatchInvarianceVerifier</code>.</p>
+      <figure class="fig wide">
+        <img src="figures/batch_invariance_animation.gif" alt="Animated comparison of dynamic Split-K batch drift versus bit-exact BatchInvariantMLP across batch sizes." loading="lazy">
+        <figcaption><b>Batch Invariance (<code>notebooks/rl/defeating_nondeterminism_walkthrough.ipynb</code>):</b> Dynamic Split-K drifts by <code>8.94e-8</code> and flips up to <code>100%</code> of near-tie argmaxes at <code>B = 16</code>; fixed-tile reductions achieve bit-exact <code>0.000e+00</code> diff and <code>0.0%</code> flips across <code>B ∈ {1,2,4,8,16}</code>.</figcaption>
+      </figure>
+
+      <h3>13. Training-Inference Mismatch &amp; Truncated Importance Sampling — TIS (<code>[12]</code>)</h3>
+      <p><b>Training-Inference Mismatch</b> (Zhong et al., 2025) shows how tiny precision or kernel differences between rollout workers and trainer passes produce unbounded importance ratios <code>rho = pi_train / pi_infer</code> that explode RL gradients. <code>TISImportanceCorrector</code> applies stop-gradient truncated weights and sequence-level rejection while <code>TrainInferMismatchTracker</code> monitors k3 KL alerts.</p>
+      <figure class="fig wide">
+        <img src="figures/tis_animation.gif" alt="Animated comparison of exploding naive RL gradients versus TIS-stabilized updates under log-prob mismatch." loading="lazy">
+        <figcaption><b>TIS (<code>notebooks/rl/train_infer_mismatch_walkthrough.ipynb</code>):</b> Under heavy rollout-trainer mismatch, naive policy gradients spike to norm <code>102.85</code> while TIS caps gradient norm cleanly at <code>0.08</code>.</figcaption>
+      </figure>
+
+      <h2 id="comparison">All 13 methods side-by-side in HALE-WAM</h2>
       <table>
         <thead>
           <tr>
-            <th>Algorithm</th>
-            <th>YAML <code>algorithm</code></th>
-            <th>Critic?</th>
-            <th>Chain stored?</th>
-            <th>Objective</th>
-            <th>RoboEval Config</th>
+            <th>#</th>
+            <th>Method / Paper</th>
+            <th><code>ALGORITHMS</code> key</th>
+            <th>Config / Entry</th>
+            <th>Runnable Notebook</th>
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td><b>ReinFlow</b></td>
-            <td><code>reinflow</code></td>
-            <td>Yes (GAE)</td>
-            <td>Yes (<code>K+1</code>)</td>
-            <td>PPO-clip on learned-noise Gaussian chain</td>
-            <td><code>configs/roboeval/reinflow.yaml</code></td>
-          </tr>
-          <tr>
-            <td><b>FPO</b></td>
-            <td><code>fpo</code></td>
-            <td>Yes (GAE)</td>
-            <td>No (optional <code>x_0</code>)</td>
-            <td>PPO-clip on CFM ELBO ratio proxy</td>
-            <td><code>configs/roboeval/fpo.yaml</code></td>
-          </tr>
-          <tr>
-            <td><b>Flow-GRPO</b></td>
-            <td><code>flow_grpo</code></td>
-            <td>No (Group)</td>
-            <td>Yes (<code>K_train+1</code>)</td>
-            <td>GRPO-clip + analytical SDE ref-KL</td>
-            <td><code>configs/roboeval/flow_grpo.yaml</code></td>
-          </tr>
-          <tr>
-            <td><b>RAM</b></td>
-            <td><code>ram</code></td>
-            <td>No (Group)</td>
-            <td>No</td>
-            <td>MSE regression to reward-corrected target</td>
-            <td><code>configs/roboeval/ram.yaml</code></td>
-          </tr>
+          <tr><td><code>[1]</code></td><td><b>Causal Confusion IL</b> (de Haan et al.)</td><td><code>causal_il</code></td><td><code>CausalILConfig</code></td><td><code>notebooks/rl/causal_confusion_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[2]</code></td><td><b>Flow Policy Optimization</b> (McAllister et al.)</td><td><code>fpo</code></td><td><code>configs/roboeval/fpo.yaml</code></td><td><code>notebooks/rl/fpo_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[3]</code></td><td><b>Reinforce Adjoint Matching</b> (Bergmeister et al.)</td><td><code>ram</code></td><td><code>configs/roboeval/ram.yaml</code></td><td><code>notebooks/rl/ram_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[4]</code></td><td><b>PPO</b> (Schulman et al.)</td><td><code>ppo</code></td><td><code>configs/roboeval/ppo.yaml</code></td><td><code>notebooks/rl/ppo_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[5]</code></td><td><b>Flow-GRPO</b> (Liu et al.)</td><td><code>flow_grpo</code></td><td><code>configs/roboeval/flow_grpo.yaml</code></td><td><code>notebooks/rl/flow_grpo_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[6]</code></td><td><b>Flow Matching</b> (Lipman et al.)</td><td><code>FlowActionDecoder</code></td><td><code>ActionHeadConfig</code></td><td><code>notebooks/rl/flow_matching_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[7]</code></td><td><b>π<sub>0.5</sub></b> (Physical Intelligence)</td><td><code>pi05</code></td><td><code>Pi05Config</code></td><td><code>notebooks/rl/pi05_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[8]</code></td><td><b>GR00T N1</b> (NVIDIA)</td><td><code>groot_n1</code></td><td><code>GrootN1Config</code></td><td><code>notebooks/rl/groot_n1_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[9]</code></td><td><b>Real-Time Chunking</b> (Black et al.)</td><td><code>rtc</code></td><td><code>RTCConfig</code></td><td><code>notebooks/rl/rtc_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[10]</code></td><td><b>ReinFlow</b> (Zhang et al.)</td><td><code>reinflow</code></td><td><code>configs/roboeval/reinflow.yaml</code></td><td><code>notebooks/rl/reinflow_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[11]</code></td><td><b>Defeating Nondeterminism</b> (He et al.)</td><td><code>batch_invariance</code></td><td><code>BatchInvarianceConfig</code></td><td><code>notebooks/rl/defeating_nondeterminism_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[12]</code></td><td><b>Train-Infer Mismatch / TIS</b> (Zhong et al.)</td><td><code>tis</code></td><td><code>TISConfig</code></td><td><code>notebooks/rl/train_infer_mismatch_walkthrough.ipynb</code></td></tr>
+          <tr><td><code>[13]</code></td><td><b>π<sub>RL</sub></b> (Chen et al.)</td><td><code>pi_rl</code></td><td><code>configs/roboeval/pi_rl.yaml</code></td><td><code>notebooks/rl/pi_rl_walkthrough.ipynb</code></td></tr>
         </tbody>
       </table>
 
       <h2 id="limits">Honest limits &amp; field notes</h2>
       <ul>
-        <li><b>ReinFlow instability:</b> Jointly optimizing <code>v_theta</code> and <code>NoiseNetwork</code> over multi-step chains is sensitive to <code>noise_lr</code> and <code>sigma_min</code>; shrinking <code>sigma</code> rapidly amplifies log-prob ratios and triggers frequent KL rollbacks, yielding zero-to-modest gains at larger scale.</li>
-        <li><b>FPO scaling gap:</b> FPO shines on simple manipulation tasks and our 2-D toy benchmark, but its Monte Carlo CFM loss difference is a loose ELBO surrogate whose variance grows on harder, high-DoF bimanual tasks.</li>
-        <li><b>Flow-GRPO sample inefficiency:</b> Reliable on difficult tasks thanks to marginal-preserving exploration and exact analytical ref-KL, but collecting <code>group_size</code> on-policy rollouts per prompt makes wall-clock sample efficiency poor.</li>
-        <li><b>RAM sample-efficiency gap in RL:</b> Although RAM removes SDE chain storage and runs clean supervised regression, noisy or sparse robotics episode rewards still require multi-rollout groups and did not automatically deliver the advertised 50× sample-efficiency speedup over Flow-GRPO on real tasks.</li>
-        <li><b>Simulation benchmark still open:</b> All numbers above are measured on deterministic 2-D toy flow tasks on CPU; full multi-seed <code>BimanualPanda</code> RoboEval GPU runs remain pending once a live reward judge (fixed Gemini billing or Apache-2.0 local VLM) is enabled.</li>
+        <li><b>ReinFlow instability:</b> Jointly optimizing <code>v_theta</code> and <code>NoiseNetwork</code> over multi-step chains is sensitive to <code>noise_lr</code> and <code>sigma_min</code>; rapid noise collapse spikes log-prob ratios and triggers KL rollbacks, matching zero-to-modest improvement reported at scale.</li>
+        <li><b>FPO scaling gap:</b> Strong on simple manipulation and 2-D benchmarks, but Monte Carlo CFM ELBO variance grows on harder, high-DoF bimanual tasks.</li>
+        <li><b>Flow-GRPO &amp; RAM sample efficiency:</b> Flow-GRPO works reliably on industrial tasks thanks to marginal-preserving SDEs and exact ref-KL, yet requires large on-policy groups. RAM removes SDE chains with clean regression, but sparse robotics rewards did not deliver its advertised sample-efficiency advantage in practice.</li>
+        <li><b>CPU toy benchmarks vs full GPU RoboEval:</b> All numbers above are measured on deterministic CPU toy environments calling the real <code>Halo_VLA.rl</code> classes; full multi-seed <code>BimanualPanda</code> RoboEval GPU runs remain pending once a live reward judge is enabled.</li>
+        <li><b>Fixed-tile BatchInvariance overhead:</b> PyTorch chunked reduction trees guarantee bit-exact batch invariance in pure PyTorch without custom Triton/CUDA kernels, at the cost of extra Python loop overhead for very large hidden sizes.</li>
       </ul>
     </article>
   </div>

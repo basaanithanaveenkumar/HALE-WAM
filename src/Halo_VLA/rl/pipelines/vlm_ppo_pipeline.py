@@ -13,8 +13,12 @@ from loguru import logger
 
 from Halo_VLA.core.device import get_device
 from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
+from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 from Halo_VLA.rl.algorithms.flow_grpo.recording_flow_grpo_trainer import RecordingFlowGRPOTrainer
 from Halo_VLA.rl.algorithms.fpo.recording_fpo_trainer import RecordingFPOTrainer
+from Halo_VLA.rl.algorithms.pi_rl.pi_rl_policy import PiRLPolicy
+from Halo_VLA.rl.algorithms.pi_rl.recording_pi_rl_trainer import RecordingPiRLTrainer
 from Halo_VLA.rl.algorithms.ram.recording_ram_trainer import RecordingRAMTrainer
 from Halo_VLA.rl.algorithms.recording_grpo_trainer import RecordingGRPOTrainer
 from Halo_VLA.rl.algorithms.recording_ppo_trainer import RecordingPPOTrainer
@@ -37,8 +41,6 @@ from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
 from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
 from Halo_VLA.rl.vlm_reward.rollout_summary import RolloutSummary
 from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
-from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
-from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
 
 
 class VlmPpoPipeline:
@@ -226,6 +228,9 @@ class VlmPpoPipeline:
         if algo == "ram":
             trainer = RecordingRAMTrainer(actor, pool, cfg.ram, writer=writer, gpu_monitor=self.gpu_monitor)
             return trainer, trainer.policy
+        if algo == "pi_rl":
+            policy = PiRLPolicy(actor, config=cfg.pi_rl).to(self.device)
+            return RecordingPiRLTrainer(policy, critic, pool, cfg.pi_rl, writer=writer, gpu_monitor=self.gpu_monitor), policy
         return RecordingPPOTrainer(actor, critic, pool, cfg.ppo, writer=writer, gpu_monitor=self.gpu_monitor), actor
 
     def train(self) -> tuple[RolloutSummary, RolloutSummary]:
@@ -240,7 +245,7 @@ class VlmPpoPipeline:
             critic = Critic(trunk.feature_dim).to(self.device)
             log_module_parameters(trunk.vlm, model_name="HaloVLM (RL)", logger_fn=logger)
             log_module_parameters(actor, model_name=f"Actor ({cfg.algorithm.upper()})", logger_fn=logger)
-            if cfg.algorithm in ("ppo", "reinflow", "fpo"):
+            if cfg.algorithm in ("ppo", "reinflow", "fpo", "pi_rl"):
                 log_module_parameters(critic, model_name=f"Critic ({cfg.algorithm.upper()})", logger_fn=logger)
             seeds = list(range(cfg.eval_first_seed, cfg.eval_first_seed + cfg.eval_episodes))
             pool = JudgedRolloutPool(
@@ -320,7 +325,9 @@ class VlmPpoPipeline:
             if after and len(after[0].positions) > 0:
                 import mujoco
 
-                from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+                from Halo_VLA.visualization.rollout.stage_progression_film import (
+                    StageProgressionFilm,
+                )
 
                 prog_task = self.new_task()
                 prog_renderer = mujoco.Renderer(prog_task.model, 224, 224)
