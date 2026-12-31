@@ -9,17 +9,56 @@ from typing import Any
 
 from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
 from Halo_VLA.core.errors.cycle_error import CycleError
+from Halo_VLA.core.errors.duplicate_name_error import DuplicateNameError
 from Halo_VLA.core.errors.unknown_type_error import UnknownTypeError
+from Halo_VLA.core.nodes.operation_order_validator import OperationOrderValidator
+from Halo_VLA.core.nodes.positional_encoding_cache import PositionalEncodingCache
 from Halo_VLA.core.registry import BLOCKS, LAYERS
 
 _VAR_EXACT = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 _VAR_EMBED = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_ALLOWED_TOP_KEYS = {"defaults", "vars", "blocks", "models", "losses", "metrics"}
 _FORBIDDEN_DEFAULTS = {"dropout", "bias", "eps"}
-_ENTRY_META = {"name", "type", "stack", "loop", "repeat", "share_weights", "inputs", "collect"}
+_ENTRY_META = {
+    "name",
+    "type",
+    "stack",
+    "loop",
+    "repeat",
+    "share_weights",
+    "inputs",
+    "collect",
+    "tie_embeddings",
+    "tie_weights_with",
+    "positional_encoding",
+}
+_ENTRY_PASSTHROUGH = (
+    "stack",
+    "loop",
+    "collect",
+    "share_weights",
+    "tie_embeddings",
+    "tie_weights_with",
+    "positional_encoding",
+)
+_MOE_FIELDS = (
+    "moe_hid_scale",
+    "moe_num_routed_experts",
+    "moe_top_k",
+    "moe_num_shared_experts",
+    "moe_router",
+)
 
 
 class SequentialModelExpander:
     """Compiles ``defaults`` + ``blocks`` + ``models.<name>.sequence`` into Section 9 graphs."""
+
+    def __init__(self) -> None:
+        """Initialize validators and metadata containers populated by ``expand``."""
+        self.last_derived_norm_positions: dict[str, str] = {}
+        self.last_defaults: dict[str, Any] = {}
+        self._order_validator = OperationOrderValidator()
+        self._pe_cache = PositionalEncodingCache()
 
     @staticmethod
     def is_sequential_model(spec: Mapping[str, Any]) -> bool:
@@ -88,6 +127,11 @@ class SequentialModelExpander:
         """Return the primary ``(input_port, output_port)`` names for a sequence entry type."""
         if t_name in b_defs:
             sp = b_defs[t_name]
+            if sp.get("type") == "transformer_layer":
+                cls = BLOCKS.get("transformer_layer") if "transformer_layer" in BLOCKS else None
+                ip = getattr(cls, "input_ports", ()) if cls is not None else ()
+                op = getattr(cls, "output_ports", ()) if cls is not None else ()
+                return (ip[0].name if ip else "inputs"), (op[0].name if op else "tokens")
             return next(iter(sp.get("inputs", {})), "tokens"), next(iter(sp.get("outputs", {})), "tokens")
         for reg in (BLOCKS, LAYERS):
             if t_name in reg:
@@ -110,9 +154,56 @@ class SequentialModelExpander:
             raise ConfigSchemaError(f"{path}: 'loop' must be an integer >= 1.")
         return stack_n, loop_n
 
+    def _translate_transformer_layer(
+        self, b_name: str, b_spec: dict[str, Any], defs: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Validate and translate a ``transformer_layer`` op spec into ``TransformerBlock`` kwargs."""
+        ops = b_spec.get("ops")
+        order = b_spec.get("operation_order")
+        norm_pos = self._order_validator.validate(
+            order, ops, inputs=b_spec.get("inputs"), block_path=f"blocks.{b_name}"
+        )
+        self.last_derived_norm_positions[b_name] = norm_pos
+        attn_op = dict(ops.get("self_attn") or {})
+        ffn_op = dict(ops.get("ffn") or {})
+        norm_op = dict(ops.get("norm") or {})
+        emb_dim = attn_op.get("emb_dim", attn_op.get("model_dim", defs.get("model_dim", 256)))
+        translated: dict[str, Any] = {
+            "type": "transformer_layer",
+            "emb_dim": int(emb_dim),
+            "num_heads": int(attn_op.get("num_heads", defs.get("num_heads", 8))),
+            "mlp_dim": int(ffn_op.get("mlp_dim", ffn_op.get("hidden_dim", 512))),
+            "drop_fact": float(attn_op.get("drop_fact", attn_op.get("dropout", ffn_op.get("dropout", 0.0)))),
+            "causal_mask": bool(
+                attn_op.get("causal_mask", attn_op.get("is_causal", attn_op.get("causal", False)))
+            ),
+            "use_moe": bool(ffn_op.get("use_moe", ffn_op.get("type") == "deepseek_moe")),
+            "norm_position": norm_pos,
+            "norm_eps": float(norm_op.get("eps", 1e-5)),
+        }
+        for key in _MOE_FIELDS:
+            if key in ffn_op:
+                translated[key] = ffn_op[key]
+        if "num_routed_experts" in ffn_op and "moe_num_routed_experts" not in translated:
+            translated["moe_num_routed_experts"] = int(ffn_op["num_routed_experts"])
+        if "num_shared_experts" in ffn_op and "moe_num_shared_experts" not in translated:
+            translated["moe_num_shared_experts"] = int(ffn_op["num_shared_experts"])
+        if "top_k" in ffn_op and "moe_top_k" not in translated:
+            translated["moe_top_k"] = int(ffn_op["top_k"])
+        if "router" in ffn_op and "moe_router" not in translated:
+            router = ffn_op["router"]
+            translated["moe_router"] = str(router["type"]) if isinstance(router, Mapping) else str(router)
+        if "expert_hidden_dim" in ffn_op and "moe_hid_scale" not in translated and float(emb_dim) > 0:
+            translated["moe_hid_scale"] = float(ffn_op["expert_hidden_dim"]) / float(emb_dim)
+        if "inputs" in b_spec:
+            translated["_inputs"] = b_spec["inputs"]
+        if "outputs" in b_spec:
+            translated["_outputs"] = b_spec["outputs"]
+        return translated
+
     def _expand_sequence(
         self, m_name: str, mspec: dict[str, Any], b_defs: Mapping[str, dict[str, Any]],
-        layer_counts: Mapping[str, tuple[int, int]],
+        layer_counts: Mapping[str, tuple[int, int]], defs: Mapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], int, int]:
         """Compile a ``sequence:`` list into a node-graph dict plus ``(unique, effective)`` counts."""
         seq, m_inputs = mspec.get("sequence"), mspec.get("inputs", {})
@@ -123,15 +214,23 @@ class SequentialModelExpander:
             if not isinstance(entry, dict) or not {"name", "type"}.issubset(entry):
                 raise ConfigSchemaError(f"Model '{m_name}': sequence items need name & type.")
             n_name, n_type = str(entry["name"]), str(entry["type"])
+            if n_name in nodes:
+                raise DuplicateNameError(f"{m_name}: duplicate sequence entry name '{n_name}'.")
             stack_n, loop_n = self._parse_repeat(entry, f"{m_name}.{n_name}")
             in_port, out_port = self._primary_ports(n_type, b_defs)
             raw_in = dict(entry.get("inputs", {}) or {})
-            raw_in.setdefault(in_port, prev_out)
+            if not raw_in:
+                raw_in.setdefault(in_port, prev_out)
             node = {k: v for k, v in entry.items() if k not in _ENTRY_META}
+            is_tx_layer = n_type in b_defs and b_defs[n_type].get("type") == "transformer_layer"
             if n_type in b_defs and node:
                 raise ConfigSchemaError(f"Model '{m_name}.{n_name}': unknown keys {sorted(node)}.")
-            node.update({"type": n_type, "inputs": raw_in})
-            for key in ("stack", "loop", "collect", "share_weights"):
+            if is_tx_layer:
+                tx_cfg = {k: v for k, v in b_defs[n_type].items() if not k.startswith("_")}
+                node = {**tx_cfg, "inputs": raw_in}
+            else:
+                node.update({"type": n_type, "inputs": raw_in})
+            for key in _ENTRY_PASSTHROUGH:
                 if key in entry:
                     node[key] = entry[key]
             nodes[n_name] = node
@@ -140,29 +239,49 @@ class SequentialModelExpander:
             if (bc := layer_counts.get(n_type)) is not None and bc[0] > 0:
                 uniq += bc[0] * (stack_n if stack_n is not None else 1)
                 eff += bc[1] * (stack_n or loop_n or 1)
-        return {"inputs": m_inputs, "nodes": nodes, "outputs": mspec.get("outputs", {})}, uniq, eff
+        out_spec: dict[str, Any] = {"inputs": m_inputs, "nodes": nodes, "outputs": mspec.get("outputs", {})}
+        for key in ("direct_layers", "init"):
+            if key in mspec:
+                out_spec[key] = mspec[key]
+        if defs:
+            out_spec["defaults"] = copy.deepcopy(dict(defs))
+            if "positional_encoding" in defs:
+                out_spec["positional_encoding"] = copy.deepcopy(defs["positional_encoding"])
+        if self.last_derived_norm_positions:
+            out_spec["derived_norm_positions"] = dict(self.last_derived_norm_positions)
+        return out_spec, uniq, eff
 
     def _expand_blocks(
-        self, raw_blocks: Mapping[str, Any], ext: Mapping[str, dict[str, Any]]
-    ) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, int]]]:
-        """Expand all block definitions, resolving inheritance and nested sequences."""
+        self, raw_blocks: Mapping[str, Any], ext: Mapping[str, dict[str, Any]],
+        defs: Mapping[str, Any],
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, int]], list[Mapping[str, Any] | None]]:
+        """Expand all block definitions, resolving inheritance, transformer layers, and sequences."""
         merged: dict[str, dict[str, Any]] = dict(ext)
         counts: dict[str, tuple[int, int]] = {}
+        op_pes: list[Mapping[str, Any] | None] = []
         for b_name in raw_blocks:
             b_spec = self._resolve_block(b_name, raw_blocks, set())
-            if "sequence" in b_spec:
+            if b_spec.get("type") == "transformer_layer" and "operation_order" in b_spec:
+                for op_cfg in (b_spec.get("ops") or {}).values():
+                    if isinstance(op_cfg, Mapping) and "positional_encoding" in op_cfg:
+                        op_pes.append(op_cfg["positional_encoding"])
+                merged[b_name] = self._translate_transformer_layer(b_name, b_spec, defs)
+                counts[b_name] = (1, 1)  # each transformer_layer block is 1 unique layer
+            elif "sequence" in b_spec:
                 exp, uniq, eff = self._expand_sequence(b_name, b_spec, merged, counts)
                 merged[b_name], counts[b_name] = exp, (uniq, eff)
             else:
                 merged[b_name] = b_spec
                 counts[b_name] = (1, 1) if "nodes" in b_spec else (0, 0)
-        return merged, counts
+        return merged, counts, op_pes
 
     def expand(
         self, raw_spec: dict[str, Any], external_blocks: Mapping[str, dict[str, Any]] | None = None
     ) -> tuple[str, dict[str, Any], dict[str, dict[str, Any]]]:
         """Expand sequential YAML into ``(model_name, model_graph_spec, merged_block_defs)``."""
-        if extra := (set(raw_spec) - {"defaults", "vars", "blocks", "models"}):
+        self.last_derived_norm_positions = {}
+        self.last_defaults = {}
+        if extra := (set(raw_spec) - _ALLOWED_TOP_KEYS):
             raise ConfigSchemaError(f"Unknown top-level keys: {sorted(extra)}.")
         self._reject_placeholders(raw_spec)
         defs, vars_map = raw_spec.get("defaults", {}) or {}, raw_spec.get("vars", {}) or {}
@@ -170,14 +289,23 @@ class SequentialModelExpander:
             raise ConfigSchemaError("'defaults' and 'vars' must be mappings.")
         if bad_defs := sorted(set(defs) & _FORBIDDEN_DEFAULTS):
             raise ConfigSchemaError(f"{bad_defs} cannot be in 'defaults'; set them on each op.")
+        self.last_defaults = copy.deepcopy(defs)
         filtered = {k: v for k, v in raw_spec.items() if k not in ("vars", "defaults")}
         resolved = self._substitute(filtered, {**defs, **vars_map})
-        merged, counts = self._expand_blocks(resolved.get("blocks", {}) or {}, external_blocks or {})
+        merged, counts, op_pes = self._expand_blocks(
+            resolved.get("blocks", {}) or {}, external_blocks or {}, defs
+        )
         models = resolved.get("models", {})
         if not isinstance(models, dict) or not models:
             raise ConfigSchemaError("Sequential model YAML must declare a non-empty 'models' map.")
         m_name = next(iter(models))
-        spec, uniq, eff = self._expand_sequence(m_name, models[m_name], merged, counts)
+        m_cfg = models[m_name]
+        embed_pe = next(
+            (e.get("positional_encoding") for e in (m_cfg.get("sequence") or []) if isinstance(e, Mapping) and e.get("positional_encoding") is not None),
+            None,
+        )
+        self._pe_cache.validate_no_mixing(defs.get("positional_encoding"), embed_pe, op_pes, model_path=m_name)
+        spec, uniq, eff = self._expand_sequence(m_name, m_cfg, merged, counts, defs=defs)
         if "num_layers" in defs and int(defs["num_layers"]) != uniq:
             raise ConfigSchemaError(f"Model '{m_name}': defaults.num_layers={defs['num_layers']} != {uniq}.")
         if "effective_depth" in defs and int(defs["effective_depth"]) != eff:

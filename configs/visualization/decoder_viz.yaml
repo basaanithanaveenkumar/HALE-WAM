@@ -1,0 +1,3 @@
+# Visualizer settings for decoder prototype (Section 9.1).
+enabled: true
+filename: token_norms.png

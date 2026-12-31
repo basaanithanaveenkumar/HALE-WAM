@@ -1,0 +1,6 @@
+pipeline:
+  generate:   {enabled: false}
+  preprocess: {enabled: true, after: [generate]}
+  pretrain:   {enabled: true, after: [preprocess]}
+  evaluate:   {enabled: true, after: [pretrain]}
+  visualize:  {enabled: true, after: [evaluate]}

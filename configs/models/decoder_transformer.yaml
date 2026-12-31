@@ -1,0 +1,56 @@
+defaults:
+  model_dim: 32
+  max_seq_len: 16
+  num_layers: 2
+  positional_encoding: {type: rope, theta: 10000.0}
+
+blocks:
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: true
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  moe_layer:
+    base: dense_layer
+    overrides:
+      ops.ffn:
+        type: deepseek_moe
+        moe_hid_scale: 1.5
+        num_routed_experts: 4
+        num_shared_experts: 1
+        top_k: 2
+        router: {type: noisy_best_k, balancing: none}
+        dropout: 0.0
+
+models:
+  decoder_transformer:
+    direct_layers: [norm]
+    inputs:
+      inputs: {shape: [B, S, 32], dtype: floating, max_size: {S: 16}}
+      pad_mask: {shape: [B, S], dtype: bool, optional: true}
+    sequence:
+      - {name: layers, type: dense_layer, stack: 2, inputs: {inputs: inputs, pad_mask: pad_mask}}
+      - {name: norm, type: layer_norm, model_dim: 32, eps: 1.0e-5, inputs: {tokens: layers.tokens}}
+    outputs:
+      tokens: {from: norm.tokens, shape: [B, S, 32], dtype: floating}
+
+losses:
+  reconstruction:
+    type: mse
+    inputs: {prediction: model.tokens, target: batch.targets}
+  total:
+    type: weighted_sum
+    inputs: {reconstruction: losses.reconstruction.output}
+    weights: {reconstruction: 1.0}
+
+metrics:
+  token_mse:
+    type: token_mse
+    inputs: {prediction: model.tokens, target: batch.targets}

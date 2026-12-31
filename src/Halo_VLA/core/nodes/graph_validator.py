@@ -18,7 +18,18 @@ from Halo_VLA.core.errors.unknown_type_error import UnknownTypeError
 from Halo_VLA.core.ports.port_spec import PortSpec
 from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
 
-_ALLOWED_NODE_KEYS = {"inputs", "nodes", "outputs", "direct_layers", "bindings", "level"}
+_ALLOWED_NODE_KEYS = {
+    "inputs",
+    "nodes",
+    "outputs",
+    "direct_layers",
+    "bindings",
+    "level",
+    "init",
+    "defaults",
+    "derived_norm_positions",
+    "positional_encoding",
+}
 
 
 class GraphValidator:
@@ -30,12 +41,17 @@ class GraphValidator:
 
     def _classify_type(self, type_name: str, path: str) -> str:
         """Return ``'block'``, ``'layer'``, or ``'model'`` for a node type."""
-        if type_name in self.block_defs or type_name in BLOCKS:
-            return "block"
-        if type_name in LAYERS:
-            return "layer"
-        if type_name in MODELS:
-            return "model"
+        for _attempt in range(2):
+            if type_name in self.block_defs or type_name in BLOCKS:
+                return "block"
+            if type_name in LAYERS:
+                return "layer"
+            if type_name in MODELS:
+                return "model"
+            if _attempt == 0:
+                import Halo_VLA.nn.blocks  # noqa: F401
+                import Halo_VLA.nn.layers  # noqa: F401
+                import Halo_VLA.nn.models  # noqa: F401
         raise UnknownTypeError(f"{path}: unknown node type '{type_name}'.")
 
     def _check_hierarchy(
@@ -54,10 +70,29 @@ class GraphValidator:
     @staticmethod
     def _spec_ports(raw: Mapping[str, Any]) -> tuple[PortSpec, ...]:
         """Convert a YAML port mapping into a tuple of ``PortSpec`` objects."""
-        return tuple(
-            PortSpec(name, tuple(spec["shape"]), spec["dtype"], bool(spec.get("optional")))
-            for name, spec in raw.items()
-        )
+        ports: list[PortSpec] = []
+        for name, spec in raw.items():
+            if not isinstance(spec, Mapping) or "shape" not in spec or "dtype" not in spec:
+                continue  # skip kind: state ports without static tensor shape/dtype
+            ports.append(
+                PortSpec(name, tuple(spec["shape"]), spec["dtype"], bool(spec.get("optional")))
+            )
+        return tuple(ports)
+
+    @staticmethod
+    def _validate_max_sizes(parent_in: Mapping[str, Any], node_path: str) -> None:
+        """Ensure any declared ``max_size`` map contains strictly positive integers."""
+        for name, spec in parent_in.items():
+            if not isinstance(spec, Mapping) or "max_size" not in spec:
+                continue
+            max_map = spec["max_size"]
+            if not isinstance(max_map, Mapping):
+                raise ConfigSchemaError(f"{node_path}, input '{name}': 'max_size' must be a mapping.")
+            for dim_sym, limit in max_map.items():
+                if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+                    raise ConfigSchemaError(
+                        f"{node_path}, input '{name}': max_size['{dim_sym}'] must be an integer > 0."
+                    )
 
     def _resolve_ports(self, ctype: str, clvl: str) -> tuple[tuple[PortSpec, ...], ...]:
         """Look up declared ``input_ports`` and ``output_ports`` for a node type."""
@@ -81,7 +116,9 @@ class GraphValidator:
             if ref not in parent_in:
                 raise UnknownReferenceError(f"{path}, input '{port}': unknown input '{ref}'.")
             spec = parent_in[ref]
-            return PortSpec(ref, tuple(spec["shape"]), spec["dtype"]), None
+            if isinstance(spec, Mapping) and (spec.get("kind") == "state" or "shape" not in spec):
+                return PortSpec(ref, ("...",), "floating", bool(spec.get("optional", False))), None
+            return PortSpec(ref, tuple(spec["shape"]), spec["dtype"], bool(spec.get("optional", False))), None
         parts = ref.split(".")
         if len(parts) != 2:
             raise UnknownReferenceError(f"{path}, input '{port}': illegal child path '{ref}'.")
@@ -203,6 +240,7 @@ class GraphValidator:
         if extra := (set(spec) - _ALLOWED_NODE_KEYS):
             raise ConfigSchemaError(f"{node_path}: unknown keys {sorted(extra)}.")
         parent_in, nodes = spec.get("inputs", {}), spec.get("nodes", {})
+        self._validate_max_sizes(parent_in, node_path)
         if not isinstance(nodes, dict) or not nodes:
             raise ConfigSchemaError(f"{node_path}: 'nodes' must be a non-empty mapping.")
         in_map, out_map = self._collect_children(nodes, level, set(spec.get("direct_layers", [])), node_path)
@@ -211,7 +249,11 @@ class GraphValidator:
             deps[name], u = self._check_node_inputs(name, cfg, in_map[name], parent_in, nodes, out_map, node_path)
             used |= u
         order = self._topo_sort(nodes, deps, node_path)
-        if unused := (set(parent_in) - used):
+        unused = {
+            k for k in (set(parent_in) - used)
+            if not (isinstance(parent_in[k], Mapping) and (parent_in[k].get("kind") == "state" or parent_in[k].get("optional")))
+        }
+        if unused:
             raise MissingInputError(f"{node_path}: unused parent input(s) {sorted(unused)}.")
         raw_outputs = spec.get("outputs")
         if not isinstance(raw_outputs, dict) or not raw_outputs:

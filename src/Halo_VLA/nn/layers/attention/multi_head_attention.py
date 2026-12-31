@@ -7,11 +7,14 @@ import torch.nn.functional as F
 from torch import nn
 
 from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import LAYERS
 from Halo_VLA.nn.layers.attention.attention_mask import build_attention_mask
 from Halo_VLA.nn.layers.attention.head_attention import HeadAttn
 from Halo_VLA.nn.layers.positional import PositionalEncoding
 
 
+@LAYERS.register_module(name="multi_head_attention")
 class MultiHeadAttn(nn.Module):
     """``num_heads`` heads run in one fused (Flash Attention when available) call.
 
@@ -24,6 +27,12 @@ class MultiHeadAttn(nn.Module):
     Raises:
         HaloVLAConfigError: when ``emb_dim`` is not divisible by ``num_heads``.
     """
+
+    input_ports = (
+        PortSpec("inputs", ("B", "S", "D"), "floating"),
+        PortSpec("pad_mask", ("B", "S"), "bool", optional=True),
+    )
+    output_ports = (PortSpec("output", ("B", "S", "D"), "floating"),)
 
     def __init__(
         self, emb_dim: int = 256, num_heads: int = 8, drop_fact: float = 0.0, causal_mask: bool = False

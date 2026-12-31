@@ -1,0 +1,13 @@
+# Standalone MSE reconstruction loss config (Section 9.1).
+losses:
+  reconstruction:
+    type: mse
+    inputs:
+      prediction: model.tokens
+      target: batch.targets
+  total:
+    type: weighted_sum
+    inputs:
+      reconstruction: losses.reconstruction.output
+    weights:
+      reconstruction: 1.0
