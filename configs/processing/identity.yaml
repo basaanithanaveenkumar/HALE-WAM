@@ -1,0 +1,3 @@
+# Identity preprocessing step settings (Section 9.1).
+type: identity
+steps: []

@@ -1,0 +1,13 @@
+# Metrics selection config declaring console and TensorBoard outputs (Section 9.1).
+metrics:
+  token_mse:
+    type: token_mse
+    inputs:
+      prediction: model.tokens
+      target: batch.targets
+
+console:
+  - token_mse
+
+tensorboard:
+  - token_mse

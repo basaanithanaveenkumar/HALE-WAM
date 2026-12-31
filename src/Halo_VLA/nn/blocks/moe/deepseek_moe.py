@@ -5,10 +5,13 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import BLOCKS
 from Halo_VLA.nn.layers.moe.expert import Expert
 from Halo_VLA.nn.layers.moe.registry import build_router
 
 
+@BLOCKS.register_module(name="deepseek_moe")
 class DeepseekMoE(nn.Module):
     """Every token passes all shared experts and its ``best_k`` routed experts.
 
@@ -20,6 +23,9 @@ class DeepseekMoE(nn.Module):
         num_shared_experts: experts every token uses.
         router: name in :data:`~Halo_VLA.nn.moe.ROUTERS`.
     """
+
+    input_ports = (PortSpec("x", ("B", "S", "D"), "floating"),)
+    output_ports = (PortSpec("output", ("B", "S", "D"), "floating"),)
 
     def __init__(
         self,

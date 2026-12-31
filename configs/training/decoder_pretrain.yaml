@@ -1,0 +1,6 @@
+# Lightweight CPU training settings for decoder prototype (Section 9.1).
+optimizer: adamw
+lr: 1.0e-3
+steps: 3
+save_every: 2
+trainable: all

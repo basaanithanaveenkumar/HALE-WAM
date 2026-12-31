@@ -6,10 +6,13 @@ import torch
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import MODELS
 from Halo_VLA.nn.blocks import TransformerBlock
 from Halo_VLA.nn.layers.positional import PositionalEncoding
 
 
+@MODELS.register_module(name="decoder_transformer")
 class DecoderTransformer(nn.Module):
     """``embeddings -> [causal block] x num_layers -> LayerNorm``.
 
@@ -19,6 +22,12 @@ class DecoderTransformer(nn.Module):
 
     The remaining arguments are those of :class:`~Halo_VLA.nn.blocks.TransformerBlock`.
     """
+
+    input_ports = (
+        PortSpec("inputs", ("B", "S", "D"), "floating"),
+        PortSpec("pad_mask", ("B", "S"), "bool", optional=True),
+    )
+    output_ports = (PortSpec("tokens", ("B", "S", "D"), "floating"),)
 
     def __init__(
         self,

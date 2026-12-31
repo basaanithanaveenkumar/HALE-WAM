@@ -1,0 +1,17 @@
+# Synthetic fixed-seed CPU dataset specification (Section 9.1).
+type: synthetic_decoder
+num_samples: 16
+batch_size: 4
+seq_len: 6
+model_dim: 32
+batch_fields:
+  inputs:
+    shape: [B, S, 32]
+    dtype: floating
+  targets:
+    shape: [B, S, 32]
+    dtype: floating
+  pad_mask:
+    shape: [B, S]
+    dtype: bool
+    optional: true

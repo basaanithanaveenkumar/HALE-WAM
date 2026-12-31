@@ -1,0 +1,5 @@
+# Default multi-head attention layer settings (Section 9.1).
+type: multi_head_attention
+num_heads: 4
+drop_fact: 0.0
+causal_mask: true

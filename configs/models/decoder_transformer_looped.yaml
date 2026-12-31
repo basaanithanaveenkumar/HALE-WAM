@@ -1,0 +1,60 @@
+defaults:
+  model_dim: 32
+  max_seq_len: 16
+  num_layers: 1
+  effective_depth: 4
+  positional_encoding: {type: rope, theta: 10000.0}
+
+blocks:
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: true
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  recurrent_core:
+    inputs:
+      state: {shape: [B, S, 32], dtype: floating}
+      input: {shape: [B, S, 32], dtype: floating}
+      pad_mask: {shape: [B, S], dtype: bool, optional: true}
+    sequence:
+      - {name: inject, type: normalized_add, eps: 1.0e-6, scale: 1.0, inputs: {state: state, input: input}}
+      - {name: block, type: dense_layer, inputs: {inputs: inject.tokens, pad_mask: pad_mask}}
+      - {name: out_norm, type: l2_norm, eps: 1.0e-6, scale: 1.0, inputs: {tokens: block.tokens}}
+    outputs:
+      state: {from: out_norm.tokens, shape: [B, S, 32], dtype: floating}
+
+models:
+  decoder_transformer_looped:
+    direct_layers: [norm]
+    inputs:
+      inputs: {shape: [B, S, 32], dtype: floating, max_size: {S: 16}}
+      pad_mask: {shape: [B, S], dtype: bool, optional: true}
+    sequence:
+      - name: core
+        type: recurrent_core
+        loop: 4
+        inputs: {state: inputs, input: inputs, pad_mask: pad_mask}
+      - {name: norm, type: layer_norm, model_dim: 32, eps: 1.0e-5, inputs: {tokens: core.state}}
+    outputs:
+      tokens: {from: norm.tokens, shape: [B, S, 32], dtype: floating}
+
+losses:
+  reconstruction:
+    type: mse
+    inputs: {prediction: model.tokens, target: batch.targets}
+  total:
+    type: weighted_sum
+    inputs: {reconstruction: losses.reconstruction.output}
+    weights: {reconstruction: 1.0}
+
+metrics:
+  token_mse:
+    type: token_mse
+    inputs: {prediction: model.tokens, target: batch.targets}

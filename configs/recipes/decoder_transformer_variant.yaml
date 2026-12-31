@@ -1,0 +1,5 @@
+base: decoder_transformer_prototype.yaml
+overrides:
+  recipe_name: decoder_transformer_variant
+  seed: 7
+  stages.pretrain.training: decoder_pretrain

@@ -1,0 +1,142 @@
+# Section 9 Name Map — Old-to-New Registry, Config, and Checkpoint Layout
+# Status: Section 10.0 Step 3 (Interface Definition Phase)
+
+version: "9.0"
+
+existing_models_and_blocks:
+  DecoderTransformer:
+    old_module: Halo_VLA.nn.models.backbones.decoder_transformer
+    registry: MODELS
+    registry_name: decoder_transformer
+    config_path: configs/models/decoder_transformer.yaml
+    checkpoint_keys:
+      preserved: true
+      pattern: "layers.{i}.{attn,norm1,ffn,norm2}.*"
+      final_norm_pattern: "norm.*"
+      direct_layers:
+        - norm
+
+  TransformerBlock:
+    old_module: Halo_VLA.nn.blocks.transformer_block
+    registry: BLOCKS
+    registry_name: transformer_layer
+    aliases:
+      - transformer_block
+    notes: "Maps directly to sequential block op layout preserving attn/norm1/ffn/norm2 attributes."
+
+  MultiHeadAttn:
+    old_module: Halo_VLA.nn.layers.attention.multi_head_attention
+    registry: LAYERS
+    registry_name: multi_head_attention
+
+  FeedForward:
+    old_module: Halo_VLA.nn.blocks.feed_forward
+    registry: BLOCKS
+    registry_name: feed_forward
+
+  DeepseekMoE:
+    old_module: Halo_VLA.nn.blocks.moe.deepseek_moe
+    registry: BLOCKS
+    registry_name: deepseek_moe
+
+  RotaryPositionalEncoding:
+    old_module: Halo_VLA.nn.layers.positional.rotary_positional_encoding
+    registry: POSITIONAL_ENCODINGS
+    registry_name: rope
+    config_snippet:
+      positional_encoding:
+        type: rope
+        theta: 10000.0
+
+new_layers:
+  ConcatProjection:
+    module: Halo_VLA.nn.layers.injection.concat_projection
+    registry: LAYERS
+    registry_name: concat_projection
+    purpose: "Section 9.3 input-injection: concatenate [x, injected] and project."
+
+  NormalizedAdd:
+    module: Halo_VLA.nn.layers.injection.normalized_add
+    registry: LAYERS
+    registry_name: normalized_add
+    purpose: "Section 9.3 input-injection: normalize and add injected tensor."
+
+  GatedInterpolation:
+    module: Halo_VLA.nn.layers.injection.gated_interpolation
+    registry: LAYERS
+    registry_name: gated_interpolation
+    purpose: "Section 9.3 input-injection: gated interpolation between x and injected."
+
+  L2NormLayer:
+    module: Halo_VLA.nn.layers.normalization.l2_norm_layer
+    registry: LAYERS
+    registry_name: l2_norm
+    purpose: "Section 9.3 L2 normalization layer."
+
+  LayerNormLayer:
+    module: Halo_VLA.nn.layers.normalization.layer_norm_layer
+    registry: LAYERS
+    registry_name: layer_norm
+    purpose: "Section 9.3 LayerNorm wrapper layer."
+
+new_losses_and_metrics:
+  MseLossNode:
+    module: Halo_VLA.losses.objectives.mse_loss_node
+    registry: LOSSES
+    registry_name: mse
+
+  CrossEntropyLossNode:
+    module: Halo_VLA.losses.objectives.cross_entropy_loss_node
+    registry: LOSSES
+    registry_name: cross_entropy
+
+  WeightedSumLoss:
+    module: Halo_VLA.losses.composite.weighted_sum_loss
+    registry: LOSSES
+    registry_name: weighted_sum
+
+  TokenMseMetric:
+    module: Halo_VLA.metrics.quality.token_mse_metric
+    registry: METRICS
+    registry_name: token_mse
+
+new_core_and_pipeline_modules:
+  StrictYamlLoader:
+    module: Halo_VLA.core.nodes.strict_yaml_loader
+    section: "9.1"
+    purpose: "Duplicate-key-rejecting YAML loader with mapping-root enforcement."
+
+  PositionalEncodingCache:
+    module: Halo_VLA.core.nodes.positional_encoding_cache
+    section: "9.3"
+    purpose: "Deduplicated positional-encoding table cache and no-mixing validator."
+
+  OperationOrderValidator:
+    module: Halo_VLA.core.nodes.operation_order_validator
+    section: "9.3"
+    purpose: "Validates block operation_order, ops, cross_attn/context parity, and derives norm_position."
+
+  NodeGraphBuilder:
+    module: Halo_VLA.core.nodes.node_graph_builder
+    section: "9.3"
+    purpose: "Loads, validates, and builds GraphModule models, losses, and metrics from YAML."
+
+  RecipeLoader:
+    module: Halo_VLA.core.pipeline.recipe_loader
+    section: "9.5"
+    purpose: "Loads and merges base/overrides recipe configs and validates all stages."
+
+  StageIOValidator:
+    module: Halo_VLA.core.pipeline.stage_io_validator
+    section: "9.4"
+    purpose: "Validates inter-stage input/output file contracts at stage start and end."
+
+  PipelineRunner:
+    module: Halo_VLA.core.pipeline.pipeline_runner
+    section: "9.4-9.5"
+    purpose: "Executes ordered multi-stage pipelines with init_from, resume, and train.log."
+
+  RecipeCliRunner:
+    module: Halo_VLA.cli.run
+    section: "9.5-9.7"
+    purpose: "Single CLI entry point (python -m Halo_VLA.cli.run --config <recipe>)."
