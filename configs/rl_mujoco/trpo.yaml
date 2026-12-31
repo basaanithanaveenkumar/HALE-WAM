@@ -1,0 +1,23 @@
+# TRPO (Schulman et al., 2015). docs/rl_mujoco/trpo.md
+#   hale-wam-rl train --config configs/rl_mujoco/trpo.yaml --env Hopper-v5
+inherits: base.yaml
+variant: mujoco_rl_trpo
+algorithm:
+  type: trpo
+  gamma: 0.99
+  n_steps: 1024               # per environment, per update
+  gae_lambda: 0.95
+  max_kl: 0.01                # trust region: mean KL(old || new)
+  cg_iterations: 10
+  cg_damping: 0.1
+  line_search_steps: 10
+  line_search_shrink: 0.8
+  accept_ratio: 0.1
+  entropy_coef: 0.0
+  normalize_advantage: true
+  value_lr: 1.0e-3
+  value_epochs: 10
+  value_minibatch_size: 64
+  max_grad_norm: 0.5          # value network only
+train:
+  output_dir: outputs/rl_mujoco/trpo
