@@ -7,6 +7,8 @@ import torch.nn as nn
 from loguru import logger
 
 from Halo_VLA.core.config import HaloVLMConfig
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import MODELS
 from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
 from Halo_VLA.nn.models.halo_vla.halo_vlm_decoder_init_mixin import HaloVLMDecoderInitMixin
 from Halo_VLA.nn.models.halo_vla.halo_vlm_sequence_mixin import HaloVLMSequenceMixin
@@ -72,6 +74,7 @@ def _gather_query_hiddens(
     return torch.stack(hidden_list, dim=0)  # [B, n_tokens, emb_dim]
 
 
+@MODELS.register_module(name="halo_vlm")
 class HaloVLM(
     HaloVLMDecoderInitMixin,
     HaloVLMVisionMixin,
@@ -81,6 +84,20 @@ class HaloVLM(
     nn.Module,
 ):
     """Unified Vision-Language-Action + MeanFlow World-Action Model backbone."""
+
+    input_ports = (
+        PortSpec("images", ("...", "C", "H", "W"), "floating"),
+        PortSpec("input_ids", ("B", "S"), "int64"),
+        PortSpec("attention_mask", ("B", "S"), "int64"),
+        PortSpec("states", ("...", "S_dim"), "floating"),
+        PortSpec("image_mask", ("B", "N_img"), "floating", optional=True),
+    )
+    output_ports = (
+        PortSpec("logits", ("B", "T_all", "V"), "floating"),
+        PortSpec("action_hiddens", ("B", "N_act", "D"), "floating", optional=True),
+        PortSpec("visual_context_emb", ("B", "N_vis", "D"), "floating", optional=True),
+        PortSpec("world_video_query_hiddens", ("B", "N_wv", "D"), "floating", optional=True),
+    )
 
     def __init__(self, config: HaloVLMConfig | None = None, **kwargs):
         super().__init__()

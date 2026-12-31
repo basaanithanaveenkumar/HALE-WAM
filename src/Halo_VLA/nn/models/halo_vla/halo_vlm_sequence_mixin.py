@@ -30,10 +30,11 @@ class HaloVLMSequenceMixin:
 
     def _run_own_decoder(self, embeddings, pad_mask, input_ids, num_prefix: int, num_extra: int = 0) -> torch.Tensor:
         """Hidden states ``[B, T, D]`` of the built-in decoder: single transformer or MoT."""
+        bool_mask = pad_mask.bool() if pad_mask is not None else None  # [B, T]
         if self.mot_decoder is None:
-            return self.causal_decoder(embeddings, pad_mask=pad_mask, positional=self.positional_encoding)
+            return self.causal_decoder(embeddings, pad_mask=bool_mask, positional=self.positional_encoding)
         owner = self.assign_experts(self.sequence_token_ids(input_ids, num_prefix, num_extra))  # [B, T]
-        return self.mot_decoder(embeddings, owner, pad_mask=pad_mask, positional=self.positional_encoding)
+        return self.mot_decoder(embeddings, owner, pad_mask=bool_mask, positional=self.positional_encoding)
 
     def decoder_layers(self) -> nn.ModuleList:
         """The decoder's transformer blocks (built-in or pretrained LLM), in order."""

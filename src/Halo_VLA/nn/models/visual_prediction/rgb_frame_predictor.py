@@ -6,6 +6,8 @@ from typing import Any
 
 import torch.nn as nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import MODELS
 from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
 from Halo_VLA.nn.models.visual_prediction.rgb_predictor_conditioning_mixin import (
     RGBPredictorConditioningMixin,
@@ -36,6 +38,7 @@ __all__ = [
 ]
 
 
+@MODELS.register_module(name="rgb_frame_predictor")
 class RGBFramePredictor(
     RGBPredictorInitMixin,
     RGBPredictorConditioningMixin,
@@ -48,6 +51,12 @@ class RGBFramePredictor(
 
     Call :meth:`compute_loss` in training and :meth:`predict_future_frames` at inference.
     """
+
+    input_ports = (
+        PortSpec("future_rgb", ("B", "F", "C", "H", "W"), "floating"),
+        PortSpec("text_emb", ("...", "D"), "floating"),
+    )
+    output_ports = (PortSpec("loss_rgb_total", (), "floating"),)
 
     def __init__(self, config: Any, num_predict_frames: int = 4) -> None:
         """Initialize the DiT predictor, conditioning cross-attention, and loss heads."""

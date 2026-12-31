@@ -5,7 +5,11 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import BLOCKS
 
+
+@BLOCKS.register_module(name="act_flow_block")
 class ACTFlowBlock(nn.Module):
     """Bidirectional chunk self-attention, observation cross-attention, and MLP with AdaLN-Zero.
 
@@ -15,6 +19,13 @@ class ACTFlowBlock(nn.Module):
         mlp_ratio: feed-forward expansion factor.
         dropout: attention and feed-forward dropout rate.
     """
+
+    input_ports = (
+        PortSpec("x", ("B", "C", "D"), "floating"),
+        PortSpec("memory", ("B", "M", "D"), "floating"),
+        PortSpec("cond", ("B", "D"), "floating"),
+    )
+    output_ports = (PortSpec("tokens", ("B", "C", "D"), "floating"),)
 
     def __init__(
         self,

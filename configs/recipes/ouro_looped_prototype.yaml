@@ -1,0 +1,19 @@
+recipe_name: ouro_looped_prototype
+pipeline: decoder_prototype
+logging: default
+seed: 42
+stages:
+  pretrain:
+    model: ouro_looped
+    data: decoder_synthetic
+    processing: identity
+    losses: [decoder_mse]
+    metrics: [decoder_metrics]
+    training: decoder_pretrain
+    init_from: null
+evaluation:
+  checkpoint: pretrain
+  data: decoder_synthetic
+  processing: identity
+  metrics: [decoder_metrics]
+visualization: [decoder_viz]

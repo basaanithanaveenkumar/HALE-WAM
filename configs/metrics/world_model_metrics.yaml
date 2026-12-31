@@ -1,0 +1,13 @@
+# World-model metrics selection config declaring console and TensorBoard outputs (Section 9.1).
+metrics:
+  world_model_psnr:
+    type: world_model_psnr
+    inputs:
+      prediction: model.velocity
+      target: batch.targets
+
+console:
+  - world_model_psnr
+
+tensorboard:
+  - world_model_psnr

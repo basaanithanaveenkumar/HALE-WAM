@@ -13,9 +13,14 @@ from Halo_VLA.metrics.quality import (
     TrajectorySmoothnessMetric,
 )
 from Halo_VLA.metrics.quality.token_mse_metric import TokenMseMetric
+from Halo_VLA.metrics.quality.world_model_psnr_metric import WorldModelPsnrMetric
 
-if "token_mse" not in METRICS:
-    METRICS.add("token_mse", TokenMseMetric)
+for _name, _cls in (
+    ("token_mse", TokenMseMetric),
+    ("world_model_psnr", WorldModelPsnrMetric),
+):
+    if _name not in METRICS:
+        METRICS.add(_name, _cls)
 
 __all__ = [
     "ActionChunkAccuracyMetric",
@@ -27,6 +32,7 @@ __all__ = [
     "RoboticsMetricBase",
     "TokenMseMetric",
     "TrajectorySmoothnessMetric",
+    "WorldModelPsnrMetric",
     "count_parameters",
     "log_module_parameters",
 ]

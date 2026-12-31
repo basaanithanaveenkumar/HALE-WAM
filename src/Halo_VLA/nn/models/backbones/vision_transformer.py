@@ -5,10 +5,13 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from Halo_VLA.core.ports.port_spec import PortSpec
+from Halo_VLA.core.registry import MODELS
 from Halo_VLA.nn.blocks import TransformerBlock
 from Halo_VLA.nn.layers.embeddings.patch_embedding import PatchEmb
 
 
+@MODELS.register_module(name="vis_transformer")
 class VisTransformer(nn.Module):
     """``image -> patch tokens + positions -> [block] x num_layers -> LayerNorm``.
 
@@ -22,6 +25,9 @@ class VisTransformer(nn.Module):
         mlp_dim: feed-forward hidden width.
         drop_fact: dropout.
     """
+
+    input_ports = (PortSpec("x", ("B", "C", "H", "W"), "floating"),)
+    output_ports = (PortSpec("tokens", ("B", "P", "D"), "floating"),)
 
     def __init__(
         self,

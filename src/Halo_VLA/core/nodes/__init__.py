@@ -2,6 +2,7 @@
 
 from Halo_VLA.core.nodes.graph_module import GraphModule
 from Halo_VLA.core.nodes.graph_validator import GraphValidator
+from Halo_VLA.core.nodes.model_contract_attacher import ModelContractAttacher
 from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
 from Halo_VLA.core.nodes.operation_order_validator import OperationOrderValidator
 from Halo_VLA.core.nodes.positional_encoding_cache import PositionalEncodingCache
@@ -11,6 +12,7 @@ from Halo_VLA.core.nodes.strict_yaml_loader import StrictYamlLoader
 __all__ = [
     "GraphModule",
     "GraphValidator",
+    "ModelContractAttacher",
     "NodeGraphBuilder",
     "OperationOrderValidator",
     "PositionalEncodingCache",
