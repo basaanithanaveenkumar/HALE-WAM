@@ -1,0 +1,22 @@
+# A2C (synchronous advantage actor-critic). docs/rl_mujoco/a2c.md
+#   hale-wam-rl train --config configs/rl_mujoco/a2c.yaml --env Hopper-v5
+inherits: base.yaml
+variant: mujoco_rl_a2c
+env:
+  num_envs: 8                 # parallel environments decorrelate the short rollouts
+algorithm:
+  type: a2c
+  gamma: 0.99
+  n_steps: 8                  # per environment: 64 steps per update with 8 environments
+  gae_lambda: 1.0             # 1.0 = n-step returns as in the paper; 0.95 = GAE
+  value_coef: 0.5
+  entropy_coef: 0.0
+  policy_lr: 7.0e-4
+  value_lr: 7.0e-4
+  optimizer: rmsprop          # rmsprop | adam
+  rmsprop_alpha: 0.99
+  optimizer_eps: 1.0e-5
+  max_grad_norm: 0.5
+  normalize_advantage: false
+train:
+  output_dir: outputs/rl_mujoco/a2c
