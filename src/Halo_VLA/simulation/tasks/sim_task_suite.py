@@ -2,21 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from Halo_VLA.simulation.config.scene_config import SceneConfig
-
-
-@dataclass(frozen=True)
-class SimTaskSpec:
-    """One parameterized bimanual manipulation task specification."""
-
-    task_id: str
-    family: str
-    instruction: str
-    scene: SceneConfig
-    lift_height: float
-    perturbation_impulse: float = 0.0
+from Halo_VLA.simulation.tasks.sim_task_spec import SimTaskSpec
 
 
 class SimTaskSuite:
@@ -43,7 +30,7 @@ class SimTaskSuite:
                 shift = round(0.10 + 0.05 * ((variant % 5) / 4.0), 4)
                 mass = round(0.035 + 0.045 * ((variant % 4) / 3.0), 4)
                 lift = round(0.08 + 0.03 * ((variant % 3) / 2.0), 4)
-                bar_len = round(0.075 + 0.015 * ((variant % 2)), 4)
+                bar_len = round(0.075 + 0.015 * (variant % 2), 4)
                 scene = SceneConfig(
                     start_y=start_y, shift=shift, bar_mass=mass,
                     bar_half_size=(bar_len, 0.01, 0.01),

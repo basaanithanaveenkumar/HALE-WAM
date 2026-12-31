@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY_BIN=".venv/bin"
+if [ ! -x "$PY_BIN/ruff" ] || [ ! -x "$PY_BIN/pytest" ]; then
+  echo "ERROR: .venv/bin/ruff or .venv/bin/pytest not found." >&2
+  exit 1
+fi
+
+echo "[pre-commit] Running ruff check src tests..."
+"$PY_BIN/ruff" check src tests
+
+echo "[pre-commit] Running pytest -q..."
+"$PY_BIN/pytest" -q
