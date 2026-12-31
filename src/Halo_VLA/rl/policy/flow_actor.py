@@ -74,6 +74,45 @@ class FlowActor(nn.Module):
             mean = F.pad(mean, (0, self.act_dim - mean.size(-1)))
         return mean.view(*leading, self.act_dim)
 
+    def velocity(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        obs: torch.Tensor,
+    ) -> torch.Tensor:
+        """Evaluate the action-space flow velocity field ``v_theta(x_t, t, obs)``.
+
+        Args:
+            x_t: noisy action state of shape ``[B, act_dim]``.
+            t: flow time in ``[0, 1]`` of shape ``[B]``.
+            obs: conditioning trunk features of shape ``[B, feature_dim]``.
+
+        Returns:
+            Predicted velocity vector of shape ``[B, act_dim]`` in float32.
+        """
+        dec_dtype = next(self.flow_decoder.parameters()).dtype
+        cond = obs[:, : self.obs_dim].to(dec_dtype)  # [B, obs_dim]
+        bsz = x_t.size(0)
+        embodiment = "bimanual_panda" if self.act_dim == 16 else "aloha"
+        start, stop = EmbodimentSlots.slice_for(embodiment, int(self.flow_decoder.action_dim))
+        width = min(self.act_dim, max(0, stop - start))
+        x_chunk = torch.zeros(
+            bsz,
+            self.flow_decoder.chunk_size,
+            self.flow_decoder.action_dim,
+            device=x_t.device,
+            dtype=dec_dtype,
+        )  # [B, C, Da]
+        x_active = x_t[:, :width].to(dec_dtype).unsqueeze(1)  # [B, 1, width]
+        x_chunk[:, :, start : start + width] = x_active  # broadcast noisy state across chunk
+        x_flat = x_chunk.reshape(bsz, self.flow_decoder.action_dim_flat)  # [B, flat_dim]
+        vel_flat = self.flow_decoder.predict_velocity(x_flat, t.to(dec_dtype), cond)  # [B, flat_dim]
+        vel_chunk = vel_flat.float().view(bsz, self.flow_decoder.chunk_size, self.flow_decoder.action_dim)  # [B, C, Da]
+        vel = vel_chunk[:, 0, start : start + width]  # [B, width]
+        if vel.size(-1) < self.act_dim:
+            vel = F.pad(vel, (0, self.act_dim - vel.size(-1)))  # [B, act_dim]
+        return vel
+
     def distribution(self, obs: torch.Tensor) -> torch.distributions.Normal:
         """``obs [..., feature_dim]`` -> ``Normal`` distribution over ``[..., act_dim]``."""
         mean = self(obs)
