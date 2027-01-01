@@ -58,7 +58,7 @@ class ActionL1Metric(RoboticsMetricBase):
         T = err.shape[1]
         for ti in range(min(T, 3)):
             if mask is not None:
-                step_mask = mask[:, ti].bool()
+                step_mask = mask[:, ti].detach().cpu().bool()
                 step_err = err[:, ti][step_mask]    # [N_valid_at_t, D]
             else:
                 step_err = err[:, ti]               # [B, D]

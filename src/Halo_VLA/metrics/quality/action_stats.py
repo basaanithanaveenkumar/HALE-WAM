@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import torch
 from torch import Tensor
 
 
@@ -10,4 +11,4 @@ def _apply_mask(t: Tensor, mask: Tensor | None) -> Tensor:
     if mask is None:
         return t.reshape(-1, t.shape[-1])
     # mask: True where the timestep is valid
-    return t[mask.bool()]  # [N_valid, D]
+    return t[mask.to(device=t.device, dtype=torch.bool)]  # [N_valid, D]
