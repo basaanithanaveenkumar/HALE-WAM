@@ -25,6 +25,8 @@ from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 from Halo_VLA.simulation.tasks.sim_task_spec import SimTaskSpec
 from Halo_VLA.simulation.tasks.sim_task_suite import SimTaskSuite
 
@@ -53,6 +55,9 @@ class SimulationBCDataset(StreamingRobotDataset):
         ) or (0,)
         self.task_kind = task_kind
         self.num_tasks = num_tasks
+        self.embodiment = (
+            "bimanual_panda" if task_kind in RoboEvalTaskSuite.SPECS else "simulation_bc"
+        )
         self._task_suite: list[SimTaskSpec] = (
             SimTaskSuite.subset(num_tasks) if task_kind == "multi_task" else []
         )
@@ -61,7 +66,9 @@ class SimulationBCDataset(StreamingRobotDataset):
         self._collector = SimBCEpisodeCollector(
             self.cfg, self.cameras, self.task_kind, self.img_transform, self._normals
         )
-        self._sample_builder = SimBCSampleBuilder(self.cfg, self.cameras)
+        self._sample_builder = SimBCSampleBuilder(
+            self.cfg, self.cameras, embodiment=self.embodiment
+        )
 
     @staticmethod
     def compute_gt_chunk(
@@ -91,9 +98,30 @@ class SimulationBCDataset(StreamingRobotDataset):
 
     @staticmethod
     def consistency_metadata(
-        img_size: int, cameras: tuple[str, ...] = ("overhead_cam",)
+        img_size: int,
+        cameras: tuple[str, ...] = ("overhead_cam",),
+        task_kind: str = "transfer",
     ) -> tuple[KinematicTree, list[CameraRig], torch.Tensor]:
-        """Return ``(KinematicTree, list[CameraRig], action_scale)`` matching :class:`BimanualEnv`."""
+        """Return ``(KinematicTree, list[CameraRig], action_scale)`` matching the active MuJoCo env."""
+        if task_kind in RoboEvalTaskSuite.SPECS:
+            env = BimanualPandaEnv(task_family=task_kind)
+            joint_names = [
+                env.model.joint(int(q_idx)).name
+                for q_idx in [
+                    next(
+                        (
+                            jid
+                            for jid in range(env.model.njnt)
+                            if int(env.model.jnt_qposadr[jid]) == int(adr)
+                        ),
+                        0,
+                    )
+                    for adr in env._arm_qadr
+                ]
+            ]
+            tree = KinematicTree.from_mujoco(env.model, env.data, joint_names)
+            rigs = [CameraRig.from_mujoco(env.model, name, name, img_size) for name in cameras]
+            return tree, rigs, torch.from_numpy(env.action_scale.astype(np.float32))
         env = BimanualEnv(SceneConfig(), EnvConfig())
         joint_names = [env.model.joint(int(env.model.actuator_trnid[i, 0])).name for i in range(env.model.nu)]
         tree = KinematicTree.from_mujoco(env.model, env.data, joint_names)
@@ -120,6 +148,8 @@ class SimulationBCDataset(StreamingRobotDataset):
         )
 
     def _default_task(self) -> str:
+        if self.task_kind in RoboEvalTaskSuite.SPECS:
+            return RoboEvalTaskSuite.get_spec(self.task_kind).default_instruction
         if self.task_kind == "hurdle_transfer":
             return "Grasp the orange bar with both ALOHA arms, lift it cleanly over the central hurdle, and place it on the goal stand."
         return "Grasp the orange bar with both ALOHA arms and move it cleanly to the goal stand."

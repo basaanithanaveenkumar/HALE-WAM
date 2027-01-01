@@ -1,0 +1,50 @@
+# Apache-2.0 pretraining mix for Nimbus GPU runs (Section 9.1).
+type: webdataset_mix
+vla:
+  data:
+    dataset: pretrain_mix
+    subset: interleave-temporal
+    template: auto
+    num_workers: 4
+    max_seq_len: 512
+    max_samples: 4000
+    prediction_horizon_seconds: 3.0
+    history_horizon_seconds: 1.0
+    stride_horizon_seconds: 1.0
+    world_model_fps: 2.0
+    system_prompt: >-
+      You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,
+      a history of camera images labelled by view, and the robot's proprioceptive state.
+      When asked to act, track 3D object-gripper geometry and output a smooth, collision-free
+      action trajectory that advances the task. When asked to describe, report only
+      what is visible in the images or given in the state.
+    hf_stream:
+      robot: aloha
+      repo_id: arete-robotics/egocentric-10k-actions-sample
+      stage: pretrain
+      egocentric_config: default
+      libero_suite: all
+      include_wrist_camera: true
+    webdataset:
+      enabled: true
+      root: data/webdataset/nimbus_pretrain_4k
+      samples_per_shard: 256
+      convert_workers: 0
+      shuffle_buffer: 1000
+      overwrite: false
+    temporal_curriculum:
+      enabled: true
+      horizon_curriculum_enabled: true
+      short_horizon_frames: 2
+      warmup_fraction: 0.3
+      cooldown_fraction: 0.1
+      variable_dt_enabled: true
+      phase1_dt_choices: [0.25, 0.4, 0.5]
+      phase2_dt_choices: [0.5, 0.75, 1.0]
+      eval_dt_seconds: 0.5
+  eval:
+    val_fraction: 0.05
+    val_seed: 0
+    every_n_epochs: 1
+    max_batches: 100
+    flow_steps: null

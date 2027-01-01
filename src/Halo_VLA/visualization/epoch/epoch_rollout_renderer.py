@@ -48,16 +48,20 @@ class EpochRolloutRenderer:
         stage_label: str = "PRETRAIN",
     ) -> list[Path]:
         """Save MuJoCo rollout films from a prebuilt :class:`EpisodeRecording`."""
+        from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+
         written: list[Path] = []
-        label = RunLabel("MuJoCo · ALOHA 2", model_name)
+        is_panda = isinstance(env, BimanualPandaEnv)
+        label = RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
         writer = FilmWriter(gif_width=gif_width, video=False)
         full_writer = FilmWriter(gif_width=None, video=False)
-        sim_fps = max(1, int(round(1.0 / max(1e-6, float(getattr(getattr(env, "config", None), "policy_dt", 0.1))))))
+        sim_fps = max(1, int(round(1.0 / max(1e-6, float(getattr(env, "policy_dt", getattr(getattr(env, "config", None), "policy_dt", 0.1)))))))
         cfg_m = getattr(model, "config", None)
         pred_h = float(getattr(cfg_m, "prediction_horizon_seconds", None) or prediction_horizon_seconds)
         hist_h = float(getattr(cfg_m, "history_horizon_seconds", None) or history_horizon_seconds)
         if rollout_model_view:
-            hand_view = HandPathView(rec, env.model, env.data, EpochRecordingBuilder.aloha_hands_fn(env))
+            hands_fn = EpochRecordingBuilder.panda_hands_fn(env) if is_panda else EpochRecordingBuilder.aloha_hands_fn(env)
+            hand_view = HandPathView(rec, env.model, env.data, hands_fn)
             mv_path = out_dir / "rollout_model_view"
             writer.save(
                 ModelViewFilm(rec, hand_view, label, fps=sim_fps, history_horizon_seconds=hist_h, prediction_horizon_seconds=pred_h).frames(every=2),
@@ -72,7 +76,8 @@ class EpochRolloutRenderer:
             )
             written.append(wm_path.with_suffix(".gif"))
         if rollout_task:
-            cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
+            cam_pair = ["head", "front"] if is_panda else ["overhead_cam", "teleoperator_pov"]
+            cam = SceneCamera(env.model, env.data, cam_pair)
             try:
                 stage_up = stage_label.upper()
                 stage_slug = stage_label.strip().lower().replace(" ", "_")
@@ -171,7 +176,7 @@ class EpochRolloutRenderer:
         depth_frames = list(ep.get("depth_frames") or [])
         batch_gt_depth: list[np.ndarray] = []
         if not depth_frames and batch is not None and batch.get("future_geometry") is not None:
-            from Halo_VLA.visualization.showcase.depth_display import depth_to_display
+            from Halo_VLA.data.generation.geometry_encoding import depth_to_display
 
             cfg_d = getattr(model, "config", None)
             mean_d, std_d = tuple(getattr(cfg_d, "img_mean", (0.485, 0.456, 0.406))), tuple(getattr(cfg_d, "img_std", (0.229, 0.224, 0.225)))
@@ -210,7 +215,13 @@ class EpochRolloutRenderer:
             gt_fut = [frames[i] for i in fut_idx]
             gt_fut_depth = [depth_frames[i] for i in fut_idx] if depth_frames else list(batch_gt_depth)
             if ctrl_14 is not None and len(ctrl_14) > 0:
-                gt_chunk, _ = SimulationBCDataset.compute_gt_chunk(np.asarray(ctrl_14, dtype=np.float32), np.asarray(act_scale, dtype=np.float32) if act_scale is not None else None, step_idx, dt_steps, chunk_len, act_dim)
+                ctrl_arr = np.asarray(ctrl_14, dtype=np.float32)
+                emb_name = "bimanual_panda" if (ctrl_arr.ndim == 2 and ctrl_arr.shape[1] == 16) else "simulation_bc"
+                gt_chunk, _ = SimulationBCDataset.compute_gt_chunk(
+                    ctrl_arr,
+                    np.asarray(act_scale, dtype=np.float32) if act_scale is not None else None,
+                    step_idx, dt_steps, chunk_len, act_dim, embodiment=emb_name,
+                )
             elif len(actions_arr) > 0:
                 gt_chunk, _ = sampler.interpolate_actions(actions_arr, step_idx)
             else:

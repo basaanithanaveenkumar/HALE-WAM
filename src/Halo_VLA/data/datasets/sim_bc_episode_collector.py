@@ -22,7 +22,10 @@ from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+from Halo_VLA.simulation.robots.bimanual_panda_expert import BimanualPandaExpert
 from Halo_VLA.simulation.tasks.hurdle_transfer_expert import HurdleTransferExpert
+from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 from Halo_VLA.simulation.tasks.sim_task_spec import SimTaskSpec
 
 
@@ -84,10 +87,93 @@ class SimBCEpisodeCollector:
         )
         return env, expert
 
+    def _is_panda_task(self) -> bool:
+        return self.task_kind in RoboEvalTaskSuite.SPECS
+
+    def _rollout_panda_episode(self, seed: int) -> SimEpisode:
+        """Execute one 16-DoF RoboEval ``BimanualPanda`` expert episode."""
+        import cv2
+
+        env = BimanualPandaEnv(
+            task_family=self.task_kind,
+            max_steps=160,
+            policy_dt=0.05,
+            success_height=RoboEvalTaskSuite.get_spec(self.task_kind).success_height,
+        )
+        env.reset(np.random.default_rng(seed))  # deterministic object jitter
+        expert = BimanualPandaExpert(env)  # smooth DLS-IK waypoints
+        renderer = mujoco.Renderer(env.model, self.cfg.img_size, self.cfg.img_size)
+        cids = [env.model.camera(name).id for name in self.cameras]
+        rigs = [CameraRig.from_mujoco(env.model, name, name, self.cfg.img_size) for name in self.cameras]
+        qadr = env._arm_qadr  # 16 actuator-mapped qpos indices
+
+        per_cam_frames: list[list[torch.Tensor]] = [[] for _ in self.cameras]
+        per_cam_grays: list[list[np.ndarray]] = [[] for _ in self.cameras]
+        per_cam_depth: list[list[np.ndarray]] = [[] for _ in self.cameras]
+        per_cam_poses: list[list[np.ndarray]] = [[] for _ in self.cameras]
+        states_list: list[np.ndarray] = []
+        actions_list: list[np.ndarray] = []
+        qpos_16_list: list[np.ndarray] = []
+        ctrl_16_list: list[np.ndarray] = []
+        phase_texts: list[str] = []
+        try:
+            for t in range(env.max_steps):
+                for cam_idx, (cam_name, cid) in enumerate(zip(self.cameras, cids)):
+                    renderer.update_scene(env.data, camera=cam_name)
+                    rgb = renderer.render().copy()
+                    per_cam_frames[cam_idx].append(self.img_transform(Image.fromarray(rgb)))
+                    per_cam_grays[cam_idx].append(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+
+                    renderer.enable_depth_rendering()
+                    renderer.update_scene(env.data, camera=cam_name)
+                    depth_m = renderer.render().astype(np.float32).copy()
+                    renderer.disable_depth_rendering()
+                    per_cam_depth[cam_idx].append(depth_m)
+
+                    pose = np.eye(4, dtype=np.float64)
+                    pose[:3, :3] = env.data.cam_xmat[cid].reshape(3, 3) @ MUJOCO_TO_OPENCV
+                    pose[:3, 3] = env.data.cam_xpos[cid]
+                    per_cam_poses[cam_idx].append(pose)
+
+                q_now = env.data.qpos[qadr].astype(np.float32).copy()  # [16]
+                c_now = env.data.ctrl[: env.ACT_DIM].astype(np.float32).copy()  # [16]
+                qpos_16_list.append(q_now)
+                ctrl_16_list.append(c_now)
+                states_list.append(
+                    EmbodimentSlots.pack(q_now, "bimanual_panda", self.cfg.state_dim)
+                )
+
+                elapsed = (t + 1) * env.policy_dt
+                phase_texts.append(expert.phase_description(elapsed))
+                target = expert.control_at(elapsed)
+                action = np.clip(
+                    (target - env.data.ctrl[: env.ACT_DIM]) / env.action_scale, -1.0, 1.0
+                ).astype(np.float32)  # [16] normalized delta action
+                actions_list.append(
+                    EmbodimentSlots.pack(action, "bimanual_panda", self.cfg.action_dim)
+                )
+                env.step(action)
+        finally:
+            renderer.close()
+
+        tracks = self._build_tracks(rigs, per_cam_frames, per_cam_grays, per_cam_depth, per_cam_poses)
+        return SimEpisode(
+            tracks=tracks,
+            states=np.stack(states_list),
+            actions=np.stack(actions_list),
+            qpos_14=np.stack(qpos_16_list),
+            ctrl_14=np.stack(ctrl_16_list),
+            phase_texts=phase_texts,
+            policy_dt=float(env.policy_dt),
+            action_scale=env.action_scale.astype(np.float32).copy(),
+        )
+
     def rollout_episode(
         self, seed: int, task_spec: SimTaskSpec | None = None
     ) -> SimEpisode:
         """Execute one expert episode and render RGB, depth, normals, poses, and controls."""
+        if self._is_panda_task():
+            return self._rollout_panda_episode(seed)
         import cv2
 
         env, expert = self._build_env_and_expert(seed, task_spec)

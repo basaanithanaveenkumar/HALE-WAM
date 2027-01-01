@@ -9,6 +9,7 @@ from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
 from Halo_VLA.simulation.config.task_config import TaskConfig
 from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+from Halo_VLA.simulation.robots.bimanual_panda_expert import BimanualPandaExpert
 from Halo_VLA.simulation.tasks.manipulation_task import MANIPULATION_TASKS, ManipulationTask
 from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 
@@ -32,6 +33,7 @@ class RoboEvalTask(ManipulationTask):
             success_height=task.success_height,
             panda_xml=panda_xml,
         )
+        self._expert: BimanualPandaExpert | None = None
 
     @property
     def state_dim(self) -> int:
@@ -80,6 +82,10 @@ class RoboEvalTask(ManipulationTask):
         """Return 33-D proprioceptive state float32 array."""
         return self.env.state()
 
+    def arm_state(self) -> np.ndarray:
+        """Return 16-D joint+gripper proprioceptive state matching ``bimanual_panda`` slot."""
+        return self.env.data.qpos[self.env._arm_qadr].astype(np.float32).copy()
+
     def render(self, renderer: mujoco.Renderer) -> np.ndarray:
         """Render primary ``head`` RGB uint8 camera observation."""
         return self.env.render(renderer, camera=self.camera_names[0])
@@ -94,10 +100,23 @@ class RoboEvalTask(ManipulationTask):
         return self.env.progress()
 
     def prepare_expert(self, level: float | None = None) -> None:
+        """Plan the scripted IK expert trajectory for the current episode state."""
         del level
+        if self.spec.task_family == "lift_pot":
+            self._expert = BimanualPandaExpert(self.env)
+        else:
+            self._expert = None
 
     def expert_action(self, step: int) -> np.ndarray:
-        """Simple symmetric reach-and-lift placeholder action for smoke/fidelity checks."""
+        """Return normalized 16-D delta action from ``BimanualPandaExpert`` for ``lift_pot``."""
+        if self.spec.task_family == "lift_pot":
+            if self._expert is None:
+                self.prepare_expert()
+            assert self._expert is not None
+            elapsed = (step + 1) * self.env.policy_dt
+            target = self._expert.control_at(elapsed)
+            delta = (target - self.env.data.ctrl[: self.act_dim]) / self.env.action_scale
+            return np.clip(delta, -1.0, 1.0).astype(np.float32)
         phase = min(1.0, step / max(1, self.max_steps // 2))
         act = np.zeros(self.act_dim, dtype=np.float32)
         act[1] = 0.25 * (1.0 - phase)

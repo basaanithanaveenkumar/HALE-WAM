@@ -1,0 +1,147 @@
+# Nimbus Qwen3.5-0.8B GPU single-task midtraining settings for BimanualPanda lift_pot (Section 9.1).
+backend: lean_trainer
+vla:
+  variant: halo_vla_nimbus_midtrain_lift_pot
+  device: null
+  model:
+    latent_dim: 512
+    vision: {choice: from_llm, finetune: false}
+    projector: {choice: from_llm, finetune: true}
+    lifter: {choice: none}
+    llm:
+      choice: qwen3.5-0.8b
+      dtype: bfloat16
+      finetune: lora
+      lora_r: 32
+      lora_alpha: 64
+      lora_dropout: 0.0
+      lora_target: all
+      lora_train_embeddings: false
+      gradient_checkpointing: true
+      attn_implementation: sdpa
+    action:
+      choice: both
+      action_dim: 70
+      state_dim: 70
+      chunk_size: 16
+      num_action_query_tokens: 4
+      state_hidden_dims: [256, 512]
+      state_dropout: 0.1
+      halo_flow:
+        hidden_dim: 576
+        time_embed_dim: 128
+        num_layers: 8
+        num_heads: 9
+        mlp_ratio: 4.0
+        dropout: 0.0
+        num_ode_steps: 24
+        prediction: data
+        sde_enabled: true
+        sde_sigma: 0.15
+        sde_schedule: cosine
+        num_trajectories: 4
+      rt2_tokens: {token_bins: 64}
+    world_model:
+      choice: meanflow_dit
+      targets: [rgb, depth, dino]
+      num_world_tokens_per_frame: 4
+      rgb_flow_weight: 1.0
+      rgb_multiscale_weight: 0.5
+      dino_loss_weight: 3.0
+      context_window: 3
+      ego_motion_enabled: true
+      ego_motion_loss_weight: 0.5
+      geometry_loss_weight: 3.0
+      depth_loss_weight: 3.0
+      depth_temporal_weight: 1.5
+      consistency_loss_weight: 0.7
+      depth_multiscale_weight: 0.8
+      multiscale_levels: 4
+      num_depth_hypotheses: 1
+      ssim_weight: 1.2
+      temporal_weight: 1.5
+      dit:
+        patch_size: 8
+        hidden_size: 1024
+        depth: 6
+        num_heads: 16
+        mlp_ratio: 4.0
+        num_sample_steps: 4
+        meanflow_ratio: 0.25
+        meanflow_time_mean: -0.4
+        meanflow_time_std: 1.0
+        meanflow_adaptive_power: 0.5
+        meanflow_adaptive_eps: 0.001
+        meanflow_warmup_steps: 200
+        spatial_highway_channels: 3
+        decoder_type: conv_decoder
+        upsampler: dysample
+      motion_loss_alpha: 2.0
+      motion_loss_tau: 0.25
+    consistency:
+      choice: depth_action
+      weight: 0.005
+      warmup_steps: 1500
+      ramp_steps: 800
+      detach_depth: true
+      tolerance_cm: 1.5
+      delta_cm: 1.0
+      dynamic_threshold_cm: 3.0
+      visibility_tolerance_cm: 2.0
+    dual_system: {choice: none}
+    nimbus_transformer:
+      enabled: true
+      model_dim: 768
+      num_loops: 4
+      num_heads: 12
+      num_experts: 8
+      top_k: 2
+      expert_hidden: 1920
+      gate_init: 0.0001
+      capacity_factor: 1.25
+      z_loss_weight: 0.001
+      balance_loss_weight: 0.01
+      lr_scale: 0.5
+      truncate_backprop_loops: 2
+  train:
+    epochs: 16
+    batch_size: 1
+    lr: 6.0e-5
+    finetune_lr: 1.5e-5
+    weight_decay: 0.01
+    optimizer:
+      choice: muon
+      momentum: 0.98
+      nesterov: true
+      ns_steps: 5
+      beta1: 0.95
+      beta2: 0.98
+      aux_fused: true
+      aux_foreach: false
+      grokfast_enabled: false
+      grokfast_alpha: 0.98
+      grokfast_lamb: 2.0
+    ema_decay: 0.999
+    grad_clip: 1.0
+    grad_accum_steps: 8
+    action_loss_weight: 2.0
+    precision: bf16
+    resume: null
+    checkpoint: {every_n_steps: 100, keep_last: 1}
+    nproc: 0
+  logging:
+    log_every: 20
+    tb_run_name: ""
+    tb_image_every: 200
+    tb_tpv_diagnostics: false
+  viz:
+    every_n_steps: 0
+    every_epoch: true
+    after_training: true
+    quadrant: true
+    rollout_model_view: true
+    rollout_task: true
+    generate_text: true
+    max_videos: 4
+    pace: 1.0
+    diffusion_steps: null

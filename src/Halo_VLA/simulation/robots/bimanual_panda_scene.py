@@ -49,10 +49,10 @@ class BimanualPandaScene:
             )
 
     def _add_pot_geoms(self, body) -> None:
-        """Add kitchen pot cylinder and dual side handles."""
+        """Add kitchen pot cylinder and dual side handles with torsional grip friction."""
         body.add_geom(name="pot_body", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.09, 0.06, 0.0], rgba=[0.78, 0.32, 0.14, 1.0], mass=0.6)
-        body.add_geom(name="handle_left", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[0.0, -0.115, 0.02], size=[0.025, 0.025, 0.012], rgba=[0.2, 0.2, 0.22, 1.0], mass=0.05)
-        body.add_geom(name="handle_right", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[0.0, 0.115, 0.02], size=[0.025, 0.025, 0.012], rgba=[0.2, 0.2, 0.22, 1.0], mass=0.05)
+        body.add_geom(name="handle_left", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[0.0, -0.125, 0.02], size=[0.022, 0.032, 0.015], rgba=[0.2, 0.2, 0.22, 1.0], mass=0.05, condim=4, friction=[2.0, 0.05, 0.001])
+        body.add_geom(name="handle_right", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[0.0, 0.125, 0.02], size=[0.022, 0.032, 0.015], rgba=[0.2, 0.2, 0.22, 1.0], mass=0.05, condim=4, friction=[2.0, 0.05, 0.001])
 
     def _add_prop(self, world: mujoco.MjSpec) -> None:
         """Attach the task's primary free-joint object on top of the shared table."""
@@ -124,5 +124,14 @@ class BimanualPandaScene:
     def compile(self) -> tuple[mujoco.MjModel, mujoco.MjData]:
         """Compile the ``BimanualPanda`` scene into ``(MjModel, MjData)``."""
         model = self.build_spec().compile()
+        # Scale Menagerie Panda gripper stiffness to match real Franka Panda grasp force (~20-70 N).
+        for act_name in ("left/actuator8", "right/actuator8"):
+            act_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, act_name)
+            if act_id >= 0:
+                model.actuator_gainprm[act_id, 0] *= 16.0
+                model.actuator_biasprm[act_id, 1] = -1600.0
+                model.actuator_biasprm[act_id, 2] = -40.0
+                model.actuator_forcerange[act_id] = [-150.0, 150.0]
+        model.opt.impratio = 10.0
         data = mujoco.MjData(model)
         return model, data

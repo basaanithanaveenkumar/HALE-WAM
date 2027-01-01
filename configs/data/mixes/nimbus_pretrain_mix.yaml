@@ -1,0 +1,23 @@
+# Commercial-permissive weighted pretraining mix manifest for Nimbus GPU runs (Section 9.1).
+license_policy: configs/data/license_policy.yaml
+datasets:
+  - repo_id: arete-robotics/egocentric-10k-actions-sample
+    license: apache-2.0
+    weight: 0.50
+    stage: pretrain
+    split: train
+  - repo_id: RoboCOIN/robocoin-sample
+    license: apache-2.0
+    weight: 0.20
+    stage: pretrain
+    split: train
+  - repo_id: cadene/droid_1.0.1
+    license: apache-2.0
+    weight: 0.15
+    stage: pretrain
+    split: train
+  - repo_id: HuggingFaceVLA/libero
+    license: apache-2.0
+    weight: 0.15
+    stage: pretrain
+    split: train

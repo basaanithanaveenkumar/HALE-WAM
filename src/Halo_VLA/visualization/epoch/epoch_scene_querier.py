@@ -32,9 +32,13 @@ class EpochSceneQuerier:
 
     @staticmethod
     def encode_aloha_state(
-        raw_state: np.ndarray | list[np.ndarray], model, device: torch.device
+        raw_state: np.ndarray | list[np.ndarray],
+        model,
+        device: torch.device,
+        *,
+        embodiment: str = "aloha",
     ) -> torch.Tensor:
-        """Pack one or more MuJoCo 14-DoF states into ``[1, K, state_dim]`` using ``EmbodimentSlots``."""
+        """Pack one or more MuJoCo states into ``[1, K, state_dim]`` using ``EmbodimentSlots``."""
         state_dim = int(getattr(getattr(model, "config", None), "state_dim", 14))
         if isinstance(raw_state, (list, tuple)):
             seq = [np.asarray(s, dtype=np.float32) for s in raw_state]
@@ -43,7 +47,10 @@ class EpochSceneQuerier:
             seq = [arr] if arr.ndim == 1 else list(arr)
         if not seq:
             return torch.zeros((1, 1, state_dim), device=device, dtype=torch.float32)
-        encoded = np.stack([EmbodimentSlots.pack(s, "aloha", state_dim) for s in seq], axis=0)
+        if embodiment == "aloha" and seq[0].size in (16, 33):
+            embodiment = "bimanual_panda"
+            seq = [s[:16] if s.size == 33 else s for s in seq]
+        encoded = np.stack([EmbodimentSlots.pack(s, embodiment, state_dim) for s in seq], axis=0)
         return torch.from_numpy(encoded).to(device=device, dtype=torch.float32).unsqueeze(0)  # [1, K, state_dim]
 
     @classmethod
@@ -184,9 +191,11 @@ class EpochSceneQuerier:
                         target_dim = int(model.action_dim)
                         if raw_m.numel() < target_dim:
                             raw_m = torch.cat([raw_m, torch.zeros(target_dim - raw_m.numel(), device=device, dtype=torch.float32)], dim=0)
-                        act_mask_t = raw_m[:target_dim]
+                        raw_m = raw_m[:target_dim]
+                        act_mask_t = raw_m
                     else:
-                        act_mask_t = EmbodimentSlots.mask("aloha", int(model.action_dim)).to(device)
+                        emb_name = "bimanual_panda" if (cameras and "head" in cameras) else "aloha"
+                        act_mask_t = EmbodimentSlots.mask(emb_name, int(model.action_dim)).to(device)
                     pred = model.sample_actions(act_h, action_dim_mask=act_mask_t)
                     if pred is not None:
                         chunk = pred[0, 0].float().cpu().numpy()

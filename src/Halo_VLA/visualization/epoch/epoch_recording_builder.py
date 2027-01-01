@@ -12,12 +12,34 @@ from Halo_VLA.evaluation.rollout.hand_pose import HandPose
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.config.env_config import EnvConfig
 from Halo_VLA.simulation.config.scene_config import SceneConfig
+from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
 from Halo_VLA.visualization.rollout.replan import Replan
 
 
 class EpochRecordingBuilder:
-    """Executes a closed-loop ALOHA rollout and packages replans into an :class:`EpisodeRecording`."""
+    """Executes a closed-loop ALOHA or BimanualPanda rollout as an :class:`EpisodeRecording`."""
+
+    @staticmethod
+    def panda_hands_fn(env: BimanualPandaEnv):
+        """Return a kinematics callable mapping 16-DoF Panda joint vectors to HandPoses."""
+        qadr = env._arm_qadr
+        scratch = mujoco.MjData(env.model)
+
+        def _hands(joints: np.ndarray) -> list[HandPose]:
+            vec = np.asarray(joints, dtype=np.float64)
+            if vec.size >= 16:
+                scratch.qpos[qadr] = vec[:16]
+            mujoco.mj_kinematics(env.model, scratch)
+            poses = []
+            for side, g_idx in (("left", 7), ("right", 15)):
+                opening = float(np.clip(vec[g_idx] / 0.04, 0.0, 1.0)) if vec.size > g_idx else 1.0
+                hand_pos = scratch.xpos[int(env.model.body(f"{side}/hand").id)].copy()
+                poses.append(HandPose(side, hand_pos, opening))
+            return poses
+
+        return _hands
 
     @staticmethod
     def aloha_hands_fn(env: BimanualEnv):
@@ -59,6 +81,113 @@ class EpochRecordingBuilder:
         return scene_cfg, instruction
 
     @classmethod
+    def _build_panda(
+        cls,
+        *,
+        query_fn,
+        model,
+        tokenizer,
+        device: torch.device,
+        model_name: str,
+        sim_task: str,
+        sim_cameras: tuple[str, ...],
+        rollout_steps: int,
+        prediction_horizon_seconds: float,
+        history_horizon_seconds: float,
+        num_sample_frames: int,
+        amp_dtype: torch.dtype | None = None,
+    ) -> tuple[EpisodeRecording, BimanualPandaEnv]:
+        """Run one closed-loop 16-DoF ``BimanualPandaEnv`` episode."""
+        spec = RoboEvalTaskSuite.get_spec(sim_task)
+        instruction = spec.default_instruction
+        env = BimanualPandaEnv(
+            task_family=sim_task,
+            max_steps=rollout_steps,
+            policy_dt=0.05,
+            success_height=spec.success_height,
+        )
+        env.reset(np.random.default_rng(42))
+        renderer = mujoco.Renderer(env.model, 224, 224)
+        cfg = getattr(model, "config", None)
+        sim_fps = max(1, int(round(1.0 / max(1e-6, env.policy_dt))))
+        pred_h = float(getattr(cfg, "prediction_horizon_seconds", None) or prediction_horizon_seconds)
+        hist_h = float(getattr(cfg, "history_horizon_seconds", None) or history_horizon_seconds)
+        n_hist = max(1, int(getattr(cfg, "num_sample_frames", None) or num_sample_frames))
+        n_pred = max(1, int(getattr(cfg, "num_visual_predict_frames", 6) or 6))
+        chunk_len = max(1, int(getattr(cfg, "action_chunk_size", 16) or 16))
+        sampler = HorizonWindowSampler(
+            fps=float(sim_fps), prediction_horizon_seconds=pred_h, history_horizon_seconds=hist_h,
+            num_sample_frames=n_hist, num_predict_frames=n_pred, action_horizon=chunk_len,
+        )
+        default_cams = ("head", "left/wrist", "right/wrist")
+        valid_cams = tuple(c for c in sim_cameras if c in ("head", "left/wrist", "right/wrist", "front", "external"))
+        active_cams = valid_cams if (valid_cams and int(getattr(cfg, "num_cameras", 1) or 1) == len(valid_cams)) else (default_cams[0],)
+        cam_buffers: dict[str, list[np.ndarray]] = {c: [] for c in active_cams}
+        replan_period = min(6, max(1, sampler.round_half_up(pred_h * sim_fps)))
+        dt_steps = sampler.pred_frames / max(1, chunk_len)
+        act_mask_panda = EmbodimentSlots.mask("bimanual_panda", int(getattr(cfg, "action_dim", 70) or 70)).numpy()
+
+        frames, positions, states, ctrl_cmds, replan_records = [], [], [], [], []
+        active_chunk: np.ndarray | None = None
+        active_chunk_start = 0
+        replan_steps = set(range(0, rollout_steps, replan_period))
+        try:
+            for t in range(rollout_steps):
+                for cname in active_cams:
+                    renderer.update_scene(env.data, camera=cname)
+                    cam_buffers[cname].append(renderer.render().copy())
+                frames.append(cam_buffers.get("head", cam_buffers[active_cams[0]])[-1])
+                positions.append(env.data.qpos.copy())
+                states.append(env.data.qpos[env._arm_qadr].astype(np.float32).copy())
+                if t in replan_steps:
+                    hist_idx = sampler.history_indices(t, len(frames))
+                    query_imgs = [cam_buffers[cname][i] for cname in active_cams for i in hist_idx]
+                    imagined, imagined_depth, reply, pred_chunk = query_fn(
+                        model, tokenizer, query_imgs, [states[i] for i in hist_idx], instruction, device,
+                        amp_dtype=amp_dtype, cameras=active_cams if len(active_cams) > 1 else None,
+                        frames_per_camera=n_hist, action_dim_mask=act_mask_panda,
+                    )
+                    ctrl_traj = None
+                    if pred_chunk is not None and pred_chunk.shape[-1] >= 16:
+                        start, stop = EmbodimentSlots.slice_for("bimanual_panda", int(pred_chunk.shape[-1]))
+                        active_chunk = np.clip(pred_chunk[:, start:stop], -1.0, 1.0)
+                        active_chunk_start = t
+                        ctrl_traj = np.clip(
+                            env.data.ctrl[: env.ACT_DIM][None, :] + np.cumsum(active_chunk * env.action_scale[None, :] * float(dt_steps), axis=0),
+                            env.ctrl_lo, env.ctrl_hi,
+                        ).astype(np.float32)
+                    replan_records.append((t, [frames[i] for i in hist_idx], imagined, imagined_depth, reply, ctrl_traj))
+                if active_chunk is not None:
+                    c_idx = int((t - active_chunk_start) / max(dt_steps, 1e-6))
+                    act_16 = active_chunk[c_idx] if c_idx < len(active_chunk) else np.zeros(env.ACT_DIM, dtype=np.float32)
+                else:
+                    act_16 = np.zeros(env.ACT_DIM, dtype=np.float32)
+                ctrl_cmds.append(env.data.ctrl[: env.ACT_DIM].astype(np.float32).copy())
+                env.step(act_16)
+        finally:
+            renderer.close()
+
+        ctrl_arr = np.stack(ctrl_cmds, axis=0)
+        replans = [
+            Replan(
+                step=step_idx,
+                history=hist[:n_hist],
+                future=(imagined or [frames[i] for i in sampler.future_indices(step_idx, len(frames), num_frames=n_pred)])[:n_pred],
+                reply=reply or f"{model_name}: step {step_idx}/{max(len(frames) - 1, 1)}",
+                chunk=pred_chunk if pred_chunk is not None else ctrl_arr[: min(chunk_len, len(ctrl_arr))],
+                future_depth=(imagined_depth or [])[:n_pred],
+            )
+            for step_idx, hist, imagined, imagined_depth, reply, pred_chunk in replan_records
+        ]
+        return (
+            EpisodeRecording(
+                task=sim_task, instruction=instruction, success=bool(env.is_success()),
+                frames=frames, positions=positions, states=states, replans=replans, expert=ctrl_arr,
+            ),
+            env,
+        )
+
+    @classmethod
     def build(
         cls,
         *,
@@ -78,9 +207,17 @@ class EpochRecordingBuilder:
         gripper_init_offset: tuple[float, float, float],
         amp_dtype: torch.dtype | None = None,
         step_with_model: bool | None = None,
-    ) -> tuple[EpisodeRecording, BimanualEnv]:
+    ) -> tuple[EpisodeRecording, BimanualEnv | BimanualPandaEnv]:
         """Run one closed-loop MuJoCo episode and return ``(recording, env)``."""
         del step_with_model  # visualizations always reflect the checkpoint
+        if sim_task in RoboEvalTaskSuite.SPECS:
+            return cls._build_panda(
+                query_fn=query_fn, model=model, tokenizer=tokenizer, device=device,
+                model_name=model_name, sim_task=sim_task, sim_cameras=sim_cameras,
+                rollout_steps=rollout_steps, prediction_horizon_seconds=prediction_horizon_seconds,
+                history_horizon_seconds=history_horizon_seconds, num_sample_frames=num_sample_frames,
+                amp_dtype=amp_dtype,
+            )
         scene_cfg, instruction = cls._select_task(sim_task, sim_num_tasks, batch, tokenizer)
         env = BimanualEnv(scene_cfg, EnvConfig())
         env.reset(np.random.default_rng(42))

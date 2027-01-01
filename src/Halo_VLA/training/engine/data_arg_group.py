@@ -13,7 +13,7 @@ class DataArgGroup:
         """Attach data arguments matching ``hale-wam-train`` defaults."""
         p.add_argument(
             "--dataset",
-            choices=("eo", "moma", "droid", "language", "hf_stream", "egocentric", "simulation_bc", "libero"),
+            choices=("eo", "moma", "droid", "language", "hf_stream", "egocentric", "airbot_mmk2", "pretrain_mix", "simulation_bc", "libero"),
             default="eo",
             help="eo: EO-Data1.5M; moma: local AIRoA MoMa clone; droid: lerobot/droid_100 clone; "
                  "hf_stream: per-robot HF streaming datasets (aloha/g1/droid/libero*); "

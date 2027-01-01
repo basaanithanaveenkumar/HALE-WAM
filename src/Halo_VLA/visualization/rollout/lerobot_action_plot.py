@@ -13,6 +13,10 @@ _ALOHA_NAMES: tuple[str, ...] = (
     "L.waist", "L.shoulder", "L.elbow", "L.forearm", "L.wrist_ang", "L.wrist_rot", "L.grip",
     "R.waist", "R.shoulder", "R.elbow", "R.forearm", "R.wrist_ang", "R.wrist_rot", "R.grip",
 )
+_PANDA_NAMES: tuple[str, ...] = (
+    *(f"L.j{i}" for i in range(1, 8)), "L.grip",
+    *(f"R.j{i}" for i in range(1, 8)), "R.grip",
+)
 _AIRBOT_NAMES: tuple[str, ...] = (
     *(f"L.j{i}" for i in range(1, 7)), "L.grip",
     *(f"R.j{i}" for i in range(1, 7)), "R.grip",
@@ -75,6 +79,8 @@ class LeRobotActionChunkPlot:
                 width = stop - start
                 if start == 56 and width == 14:
                     return start, stop, _ALOHA_NAMES
+                if start == 54 and width == 16:
+                    return start, stop, _PANDA_NAMES
                 if start == 20 and width == 36:
                     return start, stop, _AIRBOT_NAMES
                 if start == 0 and width == 20:
@@ -84,6 +90,7 @@ class LeRobotActionChunkPlot:
         if total_dim >= EmbodimentSlots.UNIFIED_DIM:
             # Infer embodiment slot from non-zero activity in truth (or pred).
             for emb, names in (
+                ("bimanual_panda", _PANDA_NAMES),
                 ("aloha", _ALOHA_NAMES),
                 ("airbot_mmk2", _AIRBOT_NAMES),
                 ("egocentric", _EGO_NAMES),
@@ -91,9 +98,11 @@ class LeRobotActionChunkPlot:
                 s, e = EmbodimentSlots.slice_for(emb, total_dim)
                 if np.abs(ref[:, s:e]).max() > 1e-5:
                     return s, e, names
-            s, e = EmbodimentSlots.slice_for("aloha", total_dim)
-            return s, e, _ALOHA_NAMES
+            s, e = EmbodimentSlots.slice_for("bimanual_panda", total_dim)
+            return s, e, _PANDA_NAMES
 
+        if total_dim == 16:
+            return 0, 16, _PANDA_NAMES
         if total_dim == 14:
             return 0, 14, _ALOHA_NAMES
         if total_dim == 20:

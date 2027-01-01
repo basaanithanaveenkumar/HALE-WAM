@@ -1,0 +1,44 @@
+# Helion-style full GPU Nimbus recipe on ALOHA (Section 9.4).
+recipe_name: nimbus_aloha_gpu
+output_root: outputs/runs/nimbus_aloha_gpu
+logging: default
+seed: 42
+pipeline:
+  generate:   {enabled: false}
+  preprocess: {enabled: true, after: [generate]}
+  pretrain:   {enabled: true, after: [preprocess]}
+  midtrain:   {enabled: true, after: [pretrain]}
+  posttrain:  {enabled: true, after: [midtrain]}
+  evaluate:   {enabled: true, after: [posttrain]}
+  visualize:  {enabled: true, after: [evaluate]}
+stages:
+  pretrain:
+    model: nimbus
+    data: nimbus_pretrain_mix
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_pretrain_gpu
+    init_from: null
+  midtrain:
+    model: nimbus
+    data: nimbus_midtrain_aloha
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_midtrain_aloha
+    init_from: pretrain
+  posttrain:
+    model: nimbus
+    data: nimbus_posttrain_aloha
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_posttrain_ppo_aloha
+    init_from: midtrain
+evaluation:
+  checkpoint: posttrain
+  data: nimbus_posttrain_aloha
+  processing: identity
+  metrics: [nimbus_metrics]
+visualization: [nimbus_viz]

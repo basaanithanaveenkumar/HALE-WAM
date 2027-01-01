@@ -168,14 +168,6 @@ def train_lean(args: argparse.Namespace) -> None:
         if session.is_main and dual is None and getattr(step_module, "consistency", None) is not None:
             with _phase("viz_eval_checkpoint"):
                 records.epoch_depth_action(epoch, model, step_module.consistency, last_batch, device=device, amp_dtype=amp_dtype)
-        if getattr(args, "vis_every_epoch", True) and session.is_main:
-            with _phase("viz_eval_checkpoint"):
-                TrainingSummaryWriter.render_epoch_visuals(
-                    epoch_viz, checkpoints.directory, epoch, global_step, args=args, model=model, dual=dual,
-                    network=network, records=records, tokenizer=tokenizer, last_batch=last_batch,
-                    device=device, amp_dtype=amp_dtype, stage_label=stage_label,
-                    dataset_label=dataset_label, source_dataset=source_dataset,
-                )
         epoch_metric = epoch_averages["total"]
         if val_loader is not None and epoch % args.eval_every == 0:
             if session.is_main:
@@ -198,6 +190,14 @@ def train_lean(args: argparse.Namespace) -> None:
                 )
         if is_checkpoint_due:
             saved_at_step = global_step
+        if getattr(args, "vis_every_epoch", True) and session.is_main:
+            with _phase("viz_eval_checkpoint"):
+                TrainingSummaryWriter.render_epoch_visuals(
+                    epoch_viz, checkpoints.directory, epoch, global_step, args=args, model=model, dual=dual,
+                    network=network, records=records, tokenizer=tokenizer, last_batch=last_batch,
+                    device=device, amp_dtype=amp_dtype, stage_label=stage_label,
+                    dataset_label=dataset_label, source_dataset=source_dataset,
+                )
 
     TrainingSummaryWriter.finalize(
         args=args, is_main=session.is_main, checkpoint_dir=checkpoints.directory, epoch_viz=epoch_viz,

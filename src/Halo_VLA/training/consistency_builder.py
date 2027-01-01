@@ -51,18 +51,21 @@ def build_consistency_term(args: argparse.Namespace, config, device: torch.devic
             getattr(args, "sim_predict_cameras", None)
             or getattr(args, "sim_cameras", ("overhead_cam",))
         )
+        task_kind = str(getattr(args, "sim_task", "transfer"))
         tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(
-            config.img_size, cameras=consistency_cams
+            config.img_size, cameras=consistency_cams, task_kind=task_kind
         )
         frame_action_steps = None
         pred_h = getattr(args, "prediction_horizon_seconds", None)
         if pred_h is not None and pred_h > 0:
             from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
             from Halo_VLA.simulation.config.env_config import EnvConfig
+            from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 
+            policy_dt = 0.05 if task_kind in RoboEvalTaskSuite.SPECS else float(EnvConfig().policy_dt)
             per_cam_fut = max(1, args.num_predict_frames // max(1, len(consistency_cams)))
             sampler = HorizonWindowSampler(
-                fps=1.0 / float(EnvConfig().policy_dt),
+                fps=1.0 / policy_dt,
                 prediction_horizon_seconds=float(pred_h),
                 history_horizon_seconds=getattr(args, "history_horizon_seconds", None),
                 stride_horizon_seconds=getattr(args, "stride_horizon_seconds", None),

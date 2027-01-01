@@ -121,12 +121,21 @@ class EpochRlRolloutRenderer:
         except Exception as exc:
             logger.debug("RL world-model loader skipped ({})", exc)
 
+        from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
+
+        is_panda = task_kind in RoboEvalTaskSuite.SPECS
+        emb_name = "bimanual_panda" if is_panda else "aloha"
         cfg_m = getattr(vis_model, "config", None)
         num_cams = max(1, int(getattr(cfg_m, "num_cameras", 1) or 1))
-        cam_names = ("overhead_cam", "wrist_cam_left", "wrist_cam_right")[:num_cams] if num_cams > 1 else (task.camera_names[0],)
+        multi_cam_tuple = ("head", "left/wrist", "right/wrist") if is_panda else ("overhead_cam", "wrist_cam_left", "wrist_cam_right")
+        cam_names = multi_cam_tuple[:num_cams] if num_cams > 1 else (task.camera_names[0],)
         b_frames, b_states, b_cmds, a_frames, a_depth_frames, a_states, a_cmds, cam_buffers = cls._replay_frames(task, b_pos, a_pos, a_ctrl, a_act, cam_names)
         try:
-            sim_fps = max(1, int(round(1.0 / max(1e-6, float(getattr(getattr(task, "env", None), "config", env_cfg).policy_dt)))))
+            env_obj = getattr(task, "env", None)
+            p_dt = getattr(env_obj, "policy_dt", None)
+            if p_dt is None:
+                p_dt = getattr(getattr(env_obj, "config", env_cfg), "policy_dt", 0.05)
+            sim_fps = max(1, int(round(1.0 / max(1e-6, float(p_dt)))))
             pred_h = float(getattr(cfg_m, "prediction_horizon_seconds", None) or prediction_horizon_seconds)
             hist_h = float(getattr(cfg_m, "history_horizon_seconds", None) or history_horizon_seconds)
             n_hist = max(1, int(getattr(cfg_m, "num_sample_frames", None) or num_sample_frames))
@@ -141,19 +150,20 @@ class EpochRlRolloutRenderer:
             for step_idx in (list(range(0, max(1, len(a_frames)), replan_period)) if a_frames else []):
                 a_hist_idx, a_fut_idx = sampler.history_indices(step_idx, len(a_frames)), sampler.future_indices(step_idx, len(a_frames), num_frames=n_pred)
                 st_hist = np.stack([a_states[i] for i in a_hist_idx], axis=0)
+                query_act_mask = EmbodimentSlots.mask(emb_name, int(getattr(cfg_m, "action_dim", 70) or 70)).numpy()
                 imagined, imagined_depth, reply, model_chunk = (
-                    query_fn(vis_model, vis_tok, [cam_buffers[c][i] for c in cam_names for i in a_hist_idx], list(st_hist), instruction, dev, amp_dtype=amp_dtype, cameras=cam_names if len(cam_names) > 1 else None, frames_per_camera=n_hist)
+                    query_fn(vis_model, vis_tok, [cam_buffers[c][i] for c in cam_names for i in a_hist_idx], list(st_hist), instruction, dev, amp_dtype=amp_dtype, cameras=cam_names if len(cam_names) > 1 else None, frames_per_camera=n_hist, action_dim_mask=query_act_mask)
                     if (vis_model is not None and vis_tok is not None) else (None, None, None, None)
                 )
-                pred_c = sampler.interpolate_actions(a_act, step_idx)[0] if (a_act is not None and len(a_act) > 0) else (model_chunk[:, slice(*EmbodimentSlots.slice_for("aloha", int(model_chunk.shape[-1])))] if (model_chunk is not None and model_chunk.shape[-1] >= 14) else a_cmd_arr[step_idx : step_idx + chunk_len])
+                pred_c = sampler.interpolate_actions(a_act, step_idx)[0] if (a_act is not None and len(a_act) > 0) else (model_chunk[:, slice(*EmbodimentSlots.slice_for(emb_name, int(model_chunk.shape[-1])))] if (model_chunk is not None and model_chunk.shape[-1] >= 14) else a_cmd_arr[step_idx : step_idx + chunk_len])
                 gt_c = sampler.interpolate_actions(a_exp_act, step_idx)[0] if (a_exp_act is not None and len(a_exp_act) > 0) else pred_c.copy()
                 gt_fut = [a_frames[i] for i in a_fut_idx]
                 replans.append(Replan(step=step_idx, history=[a_frames[i] for i in a_hist_idx], future=(imagined or gt_fut)[:n_pred], reply=reply or f"{model_name}: {task_kind} step {step_idx}", chunk=pred_c, future_depth=(imagined_depth or [])[:n_pred], gt_chunk=gt_c, gt_future=gt_fut[:n_pred], gt_future_depth=([a_depth_frames[i] for i in a_fut_idx] if a_depth_frames else [])[:n_pred], state_history=st_hist))
 
             after_rec = EpisodeRecording(task=task_kind, instruction=instruction, success=bool(len(a_lifts) and a_lifts[-1] >= success_h), frames=a_frames, positions=a_pos, states=a_states, replans=replans, expert=a_exp_act if a_exp_act is not None else a_cmd_arr)
             before_rec = EpisodeRecording(task=task_kind, instruction=instruction, success=bool(len(b_lifts) and b_lifts[-1] >= success_h), frames=b_frames, positions=b_pos, states=b_states, replans=b_replans, expert=a_exp_act if a_exp_act is not None else b_cmd_arr)
-            writer, label = FilmWriter(gif_width=max(gif_width, 1280), video=False), RunLabel("MuJoCo · ALOHA 2", model_name)
-            act_mask = EmbodimentSlots.mask("aloha", after_rec.replans[0].chunk.shape[-1]).numpy() if replans else None
+            writer, label = FilmWriter(gif_width=max(gif_width, 1280), video=False), RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
+            act_mask = EmbodimentSlots.mask(emb_name, after_rec.replans[0].chunk.shape[-1]).numpy() if replans else None
             written = [out_path / "rollout_model_view.gif", out_path / "world_model_action.gif"]
             writer.save(ModelViewFilm(after_rec, ActionCurveView(after_rec, fps=sim_fps, prediction_horizon_seconds=pred_h, history_horizon_seconds=hist_h, action_dim_mask=act_mask), label, fps=sim_fps, truth_label="simulator ground truth", gt_legend="● ground truth (scripted expert)", history_horizon_seconds=hist_h, prediction_horizon_seconds=pred_h).frames(every=every), out_path / "rollout_model_view")
             writer.save(WorldModelActionFilm(after_rec, label, fps=sim_fps, truth_label="simulator ground truth", history_horizon_seconds=hist_h, prediction_horizon_seconds=pred_h, action_dim_mask=act_mask).frames(every=every), out_path / "world_model_action")

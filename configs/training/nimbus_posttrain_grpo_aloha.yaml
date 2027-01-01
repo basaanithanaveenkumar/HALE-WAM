@@ -1,0 +1,67 @@
+# Nimbus Qwen3.5-0.8B VLM-rewarded GRPO posttraining for ALOHA hurdle_transfer (Section 9.1).
+backend: vlm_ppo
+rl:
+  variant: halo_vla_nimbus_grpo_aloha
+  algorithm: grpo
+  bc_warm_start: false
+  scene:
+    model_path: mujoco_menagerie/aloha/scene.xml
+  env:
+    policy_dt: 0.05
+  task:
+    kind: hurdle_transfer
+    instruction: Transfer the block over the hurdle to the target zone using the ALOHA arms.
+    max_steps: 120
+    success_height: 0.11
+  judge:
+    name: vlm_rating
+    model_id: smolvlm2_256m
+    question: |-
+      You are a strict robot manipulation evaluator watching one camera frame.
+      Task: {instruction}
+      How to evaluate: inspect BOTH ALOHA grippers, the block, the hurdle barrier, and the target zone.
+      Pick the HIGHEST stage (0-9) that is visually TRUE right now:
+      0 arms idle, far from the block, or moving away
+      1 gripper approaching the block
+      2 gripper aligned with the block
+      3 gripper closed on the block, still on the table
+      4 block lifted off the table on the starting side
+      5 block raised above hurdle height
+      6 block crossing over the hurdle
+      7 block on the target side above the target zone
+      8 block lowered into the target zone
+      9 task completed cleanly with the block resting inside the target zone
+      If unsure between two digits, ALWAYS choose the lower digit. Output ONE digit (0-9) only.
+    every_steps: 10
+    batch_size: 8
+    image_size: 224
+    baseline_score: 0.0
+    progress_weight: 2.0
+  trunk:
+    vla_config: midtrain
+    img_size: 224
+    use_world_model: false
+    use_world_tokens: true
+    llm_lora_r: 81
+    llm_lora_alpha: 162
+  grpo:
+    iterations: 30
+    group_size: 4
+    episodes_per_iteration: 8
+    epochs: 2
+    batch_size: 120
+    lr: 1.0e-5
+    gamma: 0.99
+    clip: 0.15
+    kl_coef: 0.04
+    ent_coef: 0.001
+    min_log_std: -4.0
+    max_log_std: -1.0
+    max_grad_norm: 1.0
+    seed: 42
+  initial_std: 0.10
+  eval_episodes: 16
+  eval_first_seed: 42
+  tensorboard: true
+  gpu_monitor: true
+  gpu_gap_threshold: 20.0
