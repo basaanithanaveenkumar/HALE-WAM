@@ -112,28 +112,52 @@ class RecipeLoader:
             loaded[str(name)] = StrictYamlLoader.load_file(ref_path)  # strict load
         return loaded
 
+    def _load_list_refs_with_paths(
+        self, configs_root: Path, subdir: str, names: Any
+    ) -> tuple[dict[str, dict[str, Any]], list[str]]:
+        """Load named YAML configs and return both ``{name: spec}`` and resolved file paths."""
+        items = list(names or [])  # tolerate empty or None
+        loaded: dict[str, dict[str, Any]] = {}
+        paths: list[str] = []
+        for name in items:
+            ref_path = self._resolve_yaml_ref(configs_root, subdir, str(name))
+            loaded[str(name)] = StrictYamlLoader.load_file(ref_path)  # strict load
+            paths.append(str(ref_path))
+        return loaded, paths
+
     def _validate_stage(
         self, configs_root: Path, stage_cfg: Mapping[str, Any], builder: NodeGraphBuilder
     ) -> dict[str, Any]:
         """Load and validate all sub-configs referenced by a single training stage."""
         model_path = self._resolve_yaml_ref(configs_root, "models", str(stage_cfg["model"]))
         model_spec = builder.load_and_validate(model_path)  # static graph validation
-        data_spec = StrictYamlLoader.load_file(
-            self._resolve_yaml_ref(configs_root, "data", str(stage_cfg["data"]))
+        raw_model_yaml = StrictYamlLoader.load_file(model_path)
+        if isinstance(raw_model_yaml.get("vla_model"), Mapping):
+            model_spec = {**model_spec, "vla_model": copy.deepcopy(dict(raw_model_yaml["vla_model"]))}
+        data_path = self._resolve_yaml_ref(configs_root, "data", str(stage_cfg["data"]))
+        data_spec = StrictYamlLoader.load_file(data_path)
+        proc_path = self._resolve_yaml_ref(configs_root, "processing", str(stage_cfg["processing"]))
+        proc_spec = StrictYamlLoader.load_file(proc_path)
+        train_path = self._resolve_yaml_ref(configs_root, "training", str(stage_cfg["training"]))
+        train_spec = StrictYamlLoader.load_file(train_path)
+        losses_spec, losses_paths = self._load_list_refs_with_paths(
+            configs_root, "losses", stage_cfg.get("losses")
         )
-        proc_spec = StrictYamlLoader.load_file(
-            self._resolve_yaml_ref(configs_root, "processing", str(stage_cfg["processing"]))
-        )
-        train_spec = StrictYamlLoader.load_file(
-            self._resolve_yaml_ref(configs_root, "training", str(stage_cfg["training"]))
+        metrics_spec, metrics_paths = self._load_list_refs_with_paths(
+            configs_root, "metrics", stage_cfg.get("metrics")
         )
         return {
             "model_path": str(model_path),
             "model_spec": model_spec,
+            "data_path": str(data_path),
             "data_spec": data_spec,
+            "processing_path": str(proc_path),
             "processing_spec": proc_spec,
-            "losses_spec": self._load_list_refs(configs_root, "losses", stage_cfg.get("losses")),
-            "metrics_spec": self._load_list_refs(configs_root, "metrics", stage_cfg.get("metrics")),
+            "losses_paths": losses_paths,
+            "losses_spec": losses_spec,
+            "metrics_paths": metrics_paths,
+            "metrics_spec": metrics_spec,
+            "training_path": str(train_path),
             "training_spec": train_spec,
             "init_from": stage_cfg.get("init_from"),
         }
@@ -193,9 +217,8 @@ class RecipeLoader:
         else:
             raise ConfigSchemaError(f"Recipe '{path}' must declare a 'pipeline' field.")
         logging_name = str(resolved.get("logging", "default"))  # default logging config
-        logging_spec = StrictYamlLoader.load_file(
-            self._resolve_yaml_ref(configs_root, "logging", logging_name)
-        )
+        logging_path = self._resolve_yaml_ref(configs_root, "logging", logging_name)
+        logging_spec = StrictYamlLoader.load_file(logging_path)
         builder = NodeGraphBuilder()  # shared validator for model specs
         stages = {
             str(name): self._validate_stage(configs_root, cfg, builder)
@@ -203,15 +226,17 @@ class RecipeLoader:
         }
         eval_cfg = resolved.get("evaluation")
         resolved_eval = self._validate_eval(configs_root, eval_cfg) if eval_cfg else {}
-        resolved_viz = self._load_list_refs(
+        resolved_viz, viz_paths = self._load_list_refs_with_paths(
             configs_root, "visualization", resolved.get("visualization")
         )
         resolved["_resolved"] = {
             "configs_root": str(configs_root),
             "pipeline_spec": pipeline_spec,
+            "logging_path": str(logging_path),
             "logging_spec": logging_spec,
             "stages": stages,
             "evaluation": resolved_eval,
+            "visualization_paths": viz_paths,
             "visualization": resolved_viz,
         }
         return resolved

@@ -12,14 +12,18 @@ vla:
     history_horizon_seconds: 1.0
     stride_horizon_seconds: 1.0
     world_model_fps: 2.0
+    sim_cameras: [head, left/wrist, right/wrist]
+    sim_predict_cameras: [head]
+    sim_task: lift_pot
+    sim_num_tasks: 1
     system_prompt: >-
-      You are HALE-WAM, a robot manipulation policy. Inputs: a task instruction,
-      a history of camera images labelled by view, and the robot's proprioceptive state.
-      When asked to act, track 3D object-gripper geometry and output a smooth, collision-free
-      action trajectory that advances the task. When asked to describe, report only
-      what is visible in the images or given in the state.
+      You are HALE-WAM, a bimanual Franka Emika Panda manipulation policy. Inputs: a task
+      instruction, a history of camera images labelled by view, and the robot's proprioceptive
+      state. When asked to act, track 3D object-gripper geometry and output a smooth,
+      collision-free action trajectory that advances the task. When asked to describe,
+      report only what is visible in the images or given in the state.
     hf_stream:
-      robot: aloha
+      robot: bimanual_panda
       repo_id: arete-robotics/egocentric-10k-actions-sample
       stage: pretrain
       egocentric_config: default

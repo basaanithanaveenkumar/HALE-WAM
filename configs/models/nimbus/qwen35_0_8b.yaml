@@ -1,0 +1,234 @@
+# Nimbus Qwen3.5-0.8B sequential model config + VLA runtime parameters (Section 9.3).
+defaults:
+  model_dim: 32
+  vocab_size: 128
+  max_seq_len: 64
+  num_layers: 5
+  positional_encoding: {type: rope, theta: 10000.0}
+
+blocks:
+  vit_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: false
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: true
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  moe_layer:
+    base: dense_layer
+    overrides:
+      ops.ffn:
+        type: deepseek_moe
+        moe_hid_scale: 1.5
+        num_routed_experts: 4
+        num_shared_experts: 1
+        top_k: 2
+        router: {type: noisy_best_k, balancing: none}
+        dropout: 0.0
+
+models:
+  nimbus_qwen35_0_8b:
+    init: {type: normal, std: 0.02}
+    inputs:
+      images: {shape: [B, 3, 32, 32], dtype: floating}
+      input_ids: {shape: [B, S], dtype: int64}
+      attention_mask: {shape: [B, S], dtype: int64}
+      states: {shape: [B, 1, 4], dtype: floating}
+    sequence:
+      - name: patch_pos
+        type: patch_pos_embedding_block
+        img_size: 32
+        p_size: 8
+        in_chans: 3
+        emb_dim: 32
+        drop_fact: 0.0
+        inputs: {x: images}
+      - name: vision_layers
+        type: vit_layer
+        stack: 2
+        inputs: {inputs: patch_pos.tokens}
+      - name: vision_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: vision_layers.tokens}
+      - name: state_encoder
+        type: state_encoder
+        state_dim: 4
+        emb_dim: 32
+        state_hidden_dims: [32]
+        state_dropout: 0.0
+        state_use_layernorm: false
+        inputs: {state: states}
+      - name: sequence_splice
+        type: vla_sequence_splice_block
+        vocab_size: 128
+        emb_dim: 32
+        max_position_embeddings: 64
+        state_token_id: 12
+        image_token_id: 10
+        inputs:
+          vision_tokens: vision_norm.tokens
+          input_ids: input_ids
+          attention_mask: attention_mask
+          state_emb: state_encoder.state_emb
+      - name: causal_dense_layers
+        type: dense_layer
+        stack: 2
+        inputs:
+          inputs: sequence_splice.tokens
+          pad_mask: sequence_splice.pad_mask
+      - name: causal_moe_layers
+        type: moe_layer
+        stack: 1
+        inputs:
+          inputs: causal_dense_layers.tokens
+          pad_mask: sequence_splice.pad_mask
+      - name: final_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: causal_moe_layers.tokens}
+      - name: lm_head
+        type: lm_head
+        hidden_size: 32
+        vocab_size: 128
+        inputs: {final_states: final_norm.tokens}
+      - name: query_gather
+        type: vla_query_gather_block
+        emb_dim: 32
+        action_token_id: 11
+        world_video_token_id: 13
+        inputs:
+          tokens: final_norm.tokens
+          input_ids: input_ids
+    outputs:
+      logits: {from: lm_head.logits, shape: [B, T_all, 128], dtype: floating}
+      action_hiddens: {from: query_gather.action_hiddens, shape: [B, N_act, 32], dtype: floating, optional: true}
+      world_video_query_hiddens: {from: query_gather.world_video_query_hiddens, shape: [B, N_wv, 32], dtype: floating, optional: true}
+
+losses:
+  multitask:
+    type: halo_vlm_loss
+    inputs:
+      logits: model.logits
+      action_hiddens: model.action_hiddens
+      world_video_query_hiddens: model.world_video_query_hiddens
+      labels: batch.labels
+  total:
+    type: weighted_sum
+    inputs: {multitask: losses.multitask.output}
+    weights: {multitask: 1.0}
+
+metrics:
+  token_mse:
+    type: token_mse
+    inputs: {prediction: model.action_hiddens, target: batch.targets}
+
+vla_model:
+  latent_dim: 512
+  vision: {choice: from_llm, finetune: false}
+  projector: {choice: from_llm, finetune: true}
+  lifter: {choice: none}
+  llm:
+    choice: qwen3.5-0.8b
+    dtype: bfloat16
+    finetune: lora
+    lora_r: 32
+    lora_alpha: 64
+    lora_dropout: 0.0
+    lora_target: all
+    lora_train_embeddings: false
+    gradient_checkpointing: true
+    attn_implementation: sdpa
+  action:
+    choice: both
+    action_dim: 70
+    state_dim: 70
+    chunk_size: 16
+    num_action_query_tokens: 4
+    state_hidden_dims: [256, 512]
+    state_dropout: 0.1
+    halo_flow:
+      hidden_dim: 576
+      time_embed_dim: 128
+      num_layers: 8
+      num_heads: 9
+      mlp_ratio: 4.0
+      dropout: 0.0
+      num_ode_steps: 24
+      prediction: velocity
+      sde_enabled: false
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 1
+    rt2_tokens: {token_bins: 64}
+  world_model:
+    choice: meanflow_dit
+    targets: [rgb, depth, dino]
+    num_world_tokens_per_frame: 4
+    rgb_flow_weight: 0.5
+    rgb_multiscale_weight: 0.5
+    geometry_loss_weight: 3.0
+    depth_loss_weight: 3.0
+    depth_temporal_weight: 1.5
+    depth_multiscale_weight: 0.5
+    consistency_loss_weight: 0.1
+    multiscale_levels: 4
+    num_depth_hypotheses: 1
+    dino_loss_weight: 3.0
+    context_window: 3
+    ego_motion_enabled: false
+    ssim_weight: 1.2
+    temporal_weight: 1.5
+    dit:
+      patch_size: 8
+      hidden_size: 1024
+      depth: 6
+      num_heads: 16
+      mlp_ratio: 4.0
+      num_sample_steps: 8
+      meanflow_ratio: 0.25
+      meanflow_time_mean: -0.4
+      meanflow_time_std: 1.0
+      meanflow_adaptive_power: 0.5
+      meanflow_adaptive_eps: 0.001
+      meanflow_warmup_steps: 200
+      spatial_highway_channels: 3
+      decoder_type: conv_decoder
+      upsampler: dysample
+    motion_loss_alpha: 2.0
+    motion_loss_tau: 0.25
+  consistency: {choice: none}
+  dual_system: {choice: none}
+  nimbus_transformer:
+    enabled: true
+    model_dim: 768
+    num_loops: 4
+    num_heads: 12
+    num_experts: 8
+    top_k: 2
+    expert_hidden: 1920
+    gate_init: 0.0001
+    capacity_factor: 1.25
+    z_loss_weight: 0.001
+    balance_loss_weight: 0.01
+    lr_scale: 0.5
+    truncate_backprop_loops: 2

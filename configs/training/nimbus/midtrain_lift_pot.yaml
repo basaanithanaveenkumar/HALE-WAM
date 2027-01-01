@@ -1,0 +1,60 @@
+# Nimbus GPU single-task midtraining hyperparameters for BimanualPanda lift_pot.
+backend: lean_trainer
+variant: halo_vla_nimbus_midtrain_lift_pot
+device: null
+schedule:
+  type: cosine
+  warmup_fraction: 0.05
+  min_lr_ratio: 0.05
+model_overrides:
+  action:
+    halo_flow:
+      prediction: data
+      sde_enabled: true
+      sde_sigma: 0.15
+      sde_schedule: cosine
+      num_trajectories: 4
+  world_model:
+    rgb_flow_weight: 1.0
+    ego_motion_enabled: true
+    ego_motion_loss_weight: 0.5
+    consistency_loss_weight: 0.7
+    depth_multiscale_weight: 0.8
+    dit:
+      num_sample_steps: 4
+  consistency:
+    choice: depth_action
+    weight: 0.005
+    warmup_steps: 1500
+    ramp_steps: 800
+    detach_depth: true
+    tolerance_cm: 1.5
+    delta_cm: 1.0
+    dynamic_threshold_cm: 3.0
+    visibility_tolerance_cm: 2.0
+train:
+  epochs: 16
+  batch_size: 1
+  lr: 6.0e-5
+  finetune_lr: 1.5e-5
+  weight_decay: 0.01
+  optimizer:
+    choice: muon
+    momentum: 0.98
+    nesterov: true
+    ns_steps: 5
+    beta1: 0.95
+    beta2: 0.98
+    aux_fused: true
+    aux_foreach: false
+    grokfast_enabled: false
+    grokfast_alpha: 0.98
+    grokfast_lamb: 2.0
+  ema_decay: 0.999
+  grad_clip: 1.0
+  grad_accum_steps: 8
+  action_loss_weight: 2.0
+  precision: bf16
+  resume: null
+  checkpoint: {every_n_steps: 100, keep_last: 1}
+  nproc: 0
