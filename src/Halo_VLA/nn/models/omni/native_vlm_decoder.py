@@ -6,13 +6,13 @@ from typing import Any
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from loguru import logger
 
 from Halo_VLA.core.config.tokens import sync_config_token_ids
 from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
-from Halo_VLA.nn.models.lora_targets import resolve_lora_target_modules
+from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms
+from Halo_VLA.nn.models.omni.native_vlm_finetune_configurator import NativeVLMFinetuneConfigurator
+from Halo_VLA.nn.models.omni.native_vlm_image_patchifier import NativeVLMImagePatchifier
 
 #: ImageNet normalisation used by HALE-WAM dataloaders vs [-1, 1] expected by Qwen3.5 & SmolVLM2.
 DATASET_MEAN = (0.485, 0.456, 0.406)
@@ -81,22 +81,14 @@ class NativeVLMDecoder(nn.Module):
         self.vision_hidden_size = int(v_cfg.hidden_size)
         self.hidden_size = int(t_cfg.hidden_size)
 
-        if self.model_type == "qwen3_5":
-            self.patch_size = int(getattr(v_cfg, "patch_size", 16))
-            self.merge_size = int(getattr(v_cfg, "spatial_merge_size", 2))
-            self.temporal_patch_size = int(getattr(v_cfg, "temporal_patch_size", 2))
-            self.v_img_size = self.img_size
-            self.scale_factor = self.merge_size
-        elif self.model_type == "smolvlm":
-            self.patch_size = int(getattr(v_cfg, "patch_size", 16))
-            self.merge_size = 1
-            self.temporal_patch_size = 1
-            self.v_img_size = int(getattr(v_cfg, "image_size", 512))
-            self.scale_factor = int(getattr(self.model.config, "scale_factor", 4))
-        else:
-            raise HaloVLAConfigError(
-                f"unsupported native VLM model_type {self.model_type!r}; expected 'qwen3_5' or 'smolvlm'"
-            )
+        dims = NativeVLMFinetuneConfigurator.resolve_architecture_dims(
+            self.model_type, v_cfg, self.model.config, self.img_size
+        )
+        self.patch_size = dims["patch_size"]
+        self.merge_size = dims["merge_size"]
+        self.temporal_patch_size = dims["temporal_patch_size"]
+        self.v_img_size = dims["v_img_size"]
+        self.scale_factor = dims["scale_factor"]
 
         # 3. Configure independent ViT, projector, and LLM finetuning flags.
         self._configure_finetuning(config, model_id)
@@ -143,133 +135,28 @@ class NativeVLMDecoder(nn.Module):
         return core.vision_model, core.connector, core.text_model, "text_model"
 
     def _configure_finetuning(self, config, model_id: str) -> None:
-        from hale_core.nn.llm.spec import QWEN3_5_TARGETS
-
-        core = self.model.model
-        vit, projector, text_decoder, text_attr = self._submodules()
-        finetune_vision = not bool(config.resolved_vision_freeze)
-        finetune_projector = bool(getattr(config, "finetune_projector", True))
-
-        # Order matters for Qwen3.5 where `merger` is a child of `core.visual`.
-        vit.requires_grad_(finetune_vision)
-        projector.requires_grad_(finetune_projector)
-
-        finetune = getattr(config, "llm_finetune", "lora")
-        if finetune == "frozen":
-            text_decoder.requires_grad_(False)
-            self.model.lm_head.requires_grad_(False)
-        elif finetune == "full":
-            text_decoder.requires_grad_(True)
-            self.model.lm_head.requires_grad_(True)
-        else:
-            try:
-                from peft import LoraConfig, get_peft_model
-            except ImportError as exc:
-                raise HaloVLAConfigError(
-                    "Native VLM LoRA needs peft; install the finetune extra or set llm_finetune: frozen"
-                ) from exc
-            defaults = QWEN3_5_TARGETS if self.model_type == "qwen3_5" else LLAMA_MLP_TARGETS
-            raw_target = getattr(config, "llm_lora_target", None)
-            if raw_target is None:
-                raw_target = getattr(config, "llm_lora_target_modules", None)
-            targets = resolve_lora_target_modules(
-                raw_target,
-                model=text_decoder,
-                default_targets=defaults,
-            ) or list(defaults)
-            lora_cfg = LoraConfig(
-                r=config.llm_lora_r,
-                lora_alpha=config.llm_lora_alpha,
-                lora_dropout=config.llm_lora_dropout,
-                target_modules=targets,
-                bias="none",
-            )
-            wrapped = get_peft_model(text_decoder, lora_cfg)
-            setattr(core, text_attr, wrapped)
-            text_decoder = wrapped
-            train_emb = bool(getattr(config, "llm_lora_train_embeddings", True))
-            text_decoder.get_input_embeddings().weight.requires_grad_(train_emb)
-            self.model.lm_head.weight.requires_grad_(train_emb)
-
-        if getattr(config, "llm_gradient_checkpointing", False):
-            base_dec = (
-                text_decoder.get_base_model() if hasattr(text_decoder, "get_base_model") else text_decoder
-            )
-            if hasattr(base_dec, "activation_checkpointing_enable"):
-                base_dec.activation_checkpointing_enable()
-            elif hasattr(base_dec, "gradient_checkpointing_enable"):
-                base_dec.gradient_checkpointing_enable()
-            if hasattr(base_dec, "enable_input_require_grads"):
-                base_dec.enable_input_require_grads()
-
-        logger.info(
-            "NativeVLM {} ({}) | ViT={} | Projector={} | LLM={}",
-            model_id,
-            self.model_type,
-            "trainable" if finetune_vision else "frozen",
-            "trainable" if finetune_projector else "frozen",
-            finetune,
-        )
+        NativeVLMFinetuneConfigurator.configure(self, config, model_id)
 
     @property
     def num_tokens_per_image(self) -> int:
-        if self.model_type == "qwen3_5":
-            factor = self.patch_size * self.merge_size
-            aligned = max(factor, ((self.img_size + factor - 1) // factor) * factor)
-            gh = aligned // self.patch_size
-            return (gh // self.merge_size) ** 2
-        return ((self.v_img_size // self.patch_size) // self.scale_factor) ** 2
+        return NativeVLMImagePatchifier.num_tokens_per_image(
+            self.model_type,
+            self.img_size,
+            self.v_img_size,
+            self.patch_size,
+            self.merge_size,
+            self.scale_factor,
+        )
 
     def _patchify_qwen3_5(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Convert normalised ``[B, 3, H, W]`` into Qwen3.5 spatiotemporal patches and ``grid_thw``."""
-        factor = self.patch_size * self.merge_size
-        h, w = x.shape[-2:]
-        rh = max(factor, ((h + factor - 1) // factor) * factor)
-        rw = max(factor, ((w + factor - 1) // factor) * factor)
-        if (rh, rw) != (h, w):
-            x = F.interpolate(x, size=(rh, rw), mode="bilinear", align_corners=False)  # [B, 3, rh, rw]
-        b, c, _, _ = x.shape
-        gh, gw = rh // self.patch_size, rw // self.patch_size
-        m, p, tp = self.merge_size, self.patch_size, self.temporal_patch_size
-        patches = x.reshape(b, c, gh // m, m, p, gw // m, m, p)  # [B, C, gh/m, m, p, gw/m, m, p]
-        patches = patches.permute(0, 2, 5, 3, 6, 1, 4, 7)  # [B, gh/m, gw/m, m, m, C, p, p]
-        flat = (
-            patches.unsqueeze(6)
-            .expand(-1, -1, -1, -1, -1, -1, tp, -1, -1)
-            .reshape(b * gh * gw, c * tp * p * p)
-        )  # [B*gh*gw, C*tp*p*p]
-        grid_thw = torch.tensor([[1, gh, gw]] * b, dtype=torch.long, device=x.device)  # [B, 3]
-        return flat, grid_thw
+        return NativeVLMImagePatchifier.patchify_qwen3_5(
+            x, self.patch_size, self.merge_size, self.temporal_patch_size
+        )
 
     def encode_images(self, images: torch.Tensor) -> torch.Tensor:
         """Encode ``[B, 3, H, W]`` or ``[B, N_cam, 3, H, W]`` into ``[B, N_tok, hidden_size]``."""
-        vit, _, _, _ = self._submodules()
-        vit_dtype = next(vit.parameters()).dtype
-        if images.dim() == 4:
-            images_cam = images.unsqueeze(1)  # [B, 1, 3, H, W]
-        else:
-            images_cam = images  # [B, N_cam, 3, H, W]
-        b, n_cam, c, h, w = images_cam.shape
-        flat_imgs = images_cam.reshape(b * n_cam, c, h, w)  # [B*N_cam, 3, H, W]
-        norm_imgs = (flat_imgs * self.scale + self.shift).to(vit_dtype)  # [B*N_cam, 3, H, W]
-
-        if self.model_type == "qwen3_5":
-            flat_patches, grid_thw = self._patchify_qwen3_5(norm_imgs)
-            out = self.model.get_image_features(flat_patches, grid_thw)
-        else:
-            resized = F.interpolate(
-                norm_imgs,
-                size=(self.v_img_size, self.v_img_size),
-                mode="bilinear",
-                align_corners=False,
-            )  # [B*N_cam, 3, S, S]
-            out = self.model.get_image_features(resized.unsqueeze(1))
-
-        feats = out.pooler_output if hasattr(out, "pooler_output") and out.pooler_output is not None else out
-        if isinstance(feats, (tuple, list)):
-            feats = torch.cat([t.reshape(-1, self.hidden_size) for t in feats], dim=0)  # [B*N_cam*P, H]
-        self.last_lifting_metrics = {}
-        return feats.reshape(b, -1, self.hidden_size).float()  # [B, N_cam*P, H]
+        return NativeVLMImagePatchifier.encode_images(self, images)
 
     def _text_decoder(self) -> nn.Module:
         core = self.model.model
@@ -281,34 +168,7 @@ class NativeVLMDecoder(nn.Module):
 
     def parameter_breakdown(self) -> list[tuple[str, int, int]]:
         """Return non-overlapping ``(name, total, trainable)`` rows for vision, projector, and LLM."""
-        vit, projector, _, _ = self._submodules()
-
-        def _count_unique(modules: list[nn.Module], seen: set[int]) -> tuple[int, int]:
-            total = 0
-            trainable = 0
-            for mod in modules:
-                for p in mod.parameters():
-                    pid = id(p)
-                    if pid in seen:
-                        continue
-                    seen.add(pid)
-                    n = p.numel()
-                    total += n
-                    if p.requires_grad:
-                        trainable += n
-            return total, trainable
-
-        seen: set[int] = set()
-        # Count projector first so Qwen3.5's nested `visual.merger` is not double-counted under ViT.
-        proj_total, proj_train = _count_unique([projector, self.to_llm, self.from_llm], seen)
-        vit_total, vit_train = _count_unique([vit], seen)
-        llm_total, llm_train = _count_unique([self], seen)
-
-        rows = [("vlm.vision_encoder", vit_total, vit_train)]
-        if proj_total > 0:
-            rows.append(("vlm.projector", proj_total, proj_train))
-        rows.append(("vlm.llm_backbone", llm_total, llm_train))
-        return rows
+        return NativeVLMFinetuneConfigurator.parameter_breakdown(self)
 
     def project_in(self, x: torch.Tensor) -> torch.Tensor:
         """``[..., emb_dim]`` -> ``[..., hidden_size]`` bridge into the VLM decoder."""

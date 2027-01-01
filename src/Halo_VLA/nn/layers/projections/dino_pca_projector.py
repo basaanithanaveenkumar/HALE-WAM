@@ -63,13 +63,10 @@ class DinoPcaProjector(nn.Module):
         return grouped.reshape(batch, groups, self.temporal_stack * channels, height, width)  # (B, G, s*C, H, W)
 
     def forward(self, features: Tensor) -> Tensor:
-        """Normalize and project ``(..., in_dim)`` features to ``(..., out_dim)`` PCA latents."""
-        # Step 1: layer-normalize along the DINO feature dimension.
-        normed = functional.layer_norm(features.float(), (self.in_dim,))  # (..., in_dim)
-        # Step 2: center by the fitted training-set mean.
-        centered = normed - self.mean.to(device=features.device, dtype=torch.float32)  # (..., in_dim)
-        # Step 3: project onto the orthonormal PCA basis.
-        projected = functional.linear(
-            centered, self.components.to(device=features.device, dtype=torch.float32)
-        )  # (..., out_dim)
-        return projected.to(dtype=features.dtype)  # (..., out_dim)
+        """Normalize and project ``[..., in_dim]`` features to ``[..., out_dim]`` PCA latents."""
+        normed = functional.layer_norm(features.float(), (self.in_dim,))  # [..., in_dim]
+        mean = self.mean.to(device=features.device, dtype=torch.float32)  # [in_dim]
+        centered = normed - mean  # [..., in_dim]
+        basis = self.components.to(device=features.device, dtype=torch.float32)  # [out_dim, in_dim]
+        projected = functional.linear(centered, basis)  # [..., out_dim]
+        return projected.to(dtype=features.dtype)  # [..., out_dim]

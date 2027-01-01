@@ -38,16 +38,11 @@ class ResidualConvBlock(nn.Module):
         self.out_act = nn.GELU()
 
     def forward(self, features: Tensor) -> Tensor:
-        """Refine ``features (B, in_channels, H, W)`` to ``(B, out_channels, H, W)``."""
-        # Step 1: first 3x3 conv + norm + GELU.
-        hidden = self.conv1(features)  # (B, out_C, H, W)
-        hidden = self.norm1(hidden)  # (B, out_C, H, W)
-        hidden = self.act1(hidden)  # (B, out_C, H, W)
-
-        # Step 2: second 3x3 conv + norm.
-        hidden = self.conv2(hidden)  # (B, out_C, H, W)
-        hidden = self.norm2(hidden)  # (B, out_C, H, W)
-
-        # Step 3: add residual shortcut and apply output activation.
-        residual = self.shortcut(features)  # (B, out_C, H, W)
-        return self.out_act(hidden + residual)  # (B, out_C, H, W)
+        """Refine ``features [B, in_channels, H, W]`` to ``[B, out_channels, H, W]``."""
+        hidden = self.conv1(features)  # [B, out_C, H, W] first 3x3 conv
+        hidden = self.norm1(hidden)  # [B, out_C, H, W] group norm
+        hidden = self.act1(hidden)  # [B, out_C, H, W] GELU
+        hidden = self.conv2(hidden)  # [B, out_C, H, W] second 3x3 conv
+        hidden = self.norm2(hidden)  # [B, out_C, H, W] group norm
+        residual = self.shortcut(features)  # [B, out_C, H, W] skip branch
+        return self.out_act(hidden + residual)  # [B, out_C, H, W] add & GELU

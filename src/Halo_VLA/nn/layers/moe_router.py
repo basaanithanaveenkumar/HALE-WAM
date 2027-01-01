@@ -32,24 +32,21 @@ class MoeRouter(nn.Module):
 
     def forward(self, tokens: Tensor) -> dict[str, Tensor]:
         """Compute top-k routing weights, expert indices, z-loss, and balance loss."""
-        # Step 1: compute router logits in fp32 (bypassing autocast) to prevent bf16 drift.
         with torch.amp.autocast(tokens.device.type, enabled=False):
-            logits = functional.linear(tokens.float(), self.gate.weight.float())  # (B, T, E)
-            # Step 2: compute router z-loss (mean squared logsumexp).
-            log_z = torch.logsumexp(logits, dim=-1)  # (B, T)
-            z_loss = (log_z * log_z).mean()  # ()
-            # Step 3: softmax probabilities and top-k selection.
-            probs = logits.softmax(dim=-1)  # (B, T, E)
-            top_vals, expert_index = torch.topk(probs, self.top_k, dim=-1)  # (B, T, K)
-            weights = top_vals / top_vals.sum(dim=-1, keepdim=True).clamp(min=1e-8)  # (B, T, K)
-            # Step 4: Switch-style load-balancing loss across experts.
-            mean_prob = probs.mean(dim=(0, 1))  # (E,)
-            one_hot = functional.one_hot(expert_index, num_classes=self.num_experts).float()  # (B, T, K, E)
-            load_frac = one_hot.mean(dim=(0, 1, 2))  # (E,)
-            balance_loss = float(self.num_experts) * (mean_prob * load_frac).sum()  # ()
+            logits = functional.linear(tokens.float(), self.gate.weight.float())  # [B, T, E] fp32 logits
+            log_z = torch.logsumexp(logits, dim=-1)  # [B, T] log partition
+            z_loss = (log_z * log_z).mean()  # [] router z-loss
+            probs = logits.softmax(dim=-1)  # [B, T, E] routing probabilities
+            top_vals, expert_index = torch.topk(probs, self.top_k, dim=-1)  # [B, T, K] top-k selection
+            denom = top_vals.sum(dim=-1, keepdim=True).clamp(min=1e-8)  # [B, T, 1] normalizer
+            weights = top_vals / denom  # [B, T, K] normalized weights
+            mean_prob = probs.mean(dim=(0, 1))  # [E] mean router prob
+            one_hot = functional.one_hot(expert_index, num_classes=self.num_experts).float()  # [B, T, K, E]
+            load_frac = one_hot.mean(dim=(0, 1, 2))  # [E] dispatched fraction
+            balance_loss = float(self.num_experts) * (mean_prob * load_frac).sum()  # [] Switch loss
         return {
-            "weights": weights.to(dtype=tokens.dtype),
-            "expert_index": expert_index,
-            "z_loss": z_loss,
-            "balance_loss": balance_loss,
+            "weights": weights.to(dtype=tokens.dtype),  # [B, T, K]
+            "expert_index": expert_index,  # [B, T, K]
+            "z_loss": z_loss,  # []
+            "balance_loss": balance_loss,  # []
         }

@@ -16,10 +16,9 @@ class SwigluExpert(nn.Module):
         self.down_proj = nn.Linear(hidden_dim, model_dim, bias=False)
 
     def forward(self, tokens: Tensor) -> Tensor:
-        """Apply SwiGLU transformation preserving ``(B, T, model_dim)``."""
-        # Step 1: project gate and value branches.
-        gate = functional.silu(self.gate_proj(tokens))  # (..., H)
-        value = self.up_proj(tokens)  # (..., H)
-        # Step 2: multiply element-wise and project back.
-        hidden = gate * value  # (..., H)
-        return self.down_proj(hidden)  # (..., D)
+        """Apply SwiGLU transformation preserving ``[B, T, model_dim]``."""
+        gate = self.gate_proj(tokens)  # [..., H] linear gate branch
+        gate = functional.silu(gate)  # [..., H] SiLU activation
+        value = self.up_proj(tokens)  # [..., H] linear value branch
+        hidden = gate * value  # [..., H] element-wise gating
+        return self.down_proj(hidden)  # [..., D] output projection

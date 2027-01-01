@@ -107,28 +107,28 @@ class ConvPatchDecoder(nn.Module):
         """Decode ``tokens [B, rows*cols, D]`` into ``[B, out_channels, height, width]``."""
         batch = tokens.shape[0]
         # Step 1: reshape token sequence into 2-D spatial grid and project channels.
-        grid = tokens.transpose(1, 2).reshape(batch, self.hidden_size, rows, cols)  # (B, D, r, c)
-        hidden = self.in_proj(grid)  # (B, c0, r, c)
+        grid = tokens.transpose(1, 2).reshape(batch, self.hidden_size, rows, cols)  # [B, D, r, c]
+        hidden = self.in_proj(grid)  # [B, c0, r, c]
 
         # Step 2: 3 upsampling + conv stages (DySample or bilinear).
         if self.upsample1 is not None and self.upsample2 is not None and self.upsample3 is not None:
-            hidden = self.upsample1(hidden)  # (B, c0, 2r, 2c)
-            hidden = self.stage1(hidden)  # (B, c1, 2r, 2c)
-            hidden = self.upsample2(hidden)  # (B, c1, 4r, 4c)
-            hidden = self.stage2(hidden)  # (B, c2, 4r, 4c)
-            hidden = self.upsample3(hidden, size=(height, width))  # (B, c2, H, W)
-            hidden = self.stage3(hidden)  # (B, c3, H, W)
+            hidden = self.upsample1(hidden)  # [B, c0, 2r, 2c]
+            hidden = self.stage1(hidden)  # [B, c1, 2r, 2c]
+            hidden = self.upsample2(hidden)  # [B, c1, 4r, 4c]
+            hidden = self.stage2(hidden)  # [B, c2, 4r, 4c]
+            hidden = self.upsample3(hidden, size=(height, width))  # [B, c2, H, W]
+            hidden = self.stage3(hidden)  # [B, c3, H, W]
         else:
-            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # (B, c0, 2r, 2c)
-            hidden = self.stage1(hidden)  # (B, c1, 2r, 2c)
-            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # (B, c1, 4r, 4c)
-            hidden = self.stage2(hidden)  # (B, c2, 4r, 4c)
-            hidden = F.interpolate(hidden, size=(height, width), mode="bilinear", align_corners=False)  # (B, c2, H, W)
-            hidden = self.stage3(hidden)  # (B, c3, H, W)
+            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # [B, c0, 2r, 2c]
+            hidden = self.stage1(hidden)  # [B, c1, 2r, 2c]
+            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # [B, c1, 4r, 4c]
+            hidden = self.stage2(hidden)  # [B, c2, 4r, 4c]
+            hidden = F.interpolate(hidden, size=(height, width), mode="bilinear", align_corners=False)  # [B, c2, H, W]
+            hidden = self.stage3(hidden)  # [B, c3, H, W]
 
         # Step 3: apply decoupled per-modality 3x3 output heads.
         if self.single_head is not None:
-            return self.single_head(hidden)  # (B, out_C, H, W)
+            return self.single_head(hidden)  # [B, out_C, H, W]
         ordered = sorted(self.modality_slices.items(), key=lambda kv: kv[1][0])
-        parts = [self.heads[name](hidden) for name, _ in ordered]  # list of (B, C_m, H, W)
-        return torch.cat(parts, dim=1)  # (B, out_C, H, W)
+        parts = [self.heads[name](hidden) for name, _ in ordered]  # list of [B, C_m, H, W]
+        return torch.cat(parts, dim=1)  # [B, out_C, H, W]

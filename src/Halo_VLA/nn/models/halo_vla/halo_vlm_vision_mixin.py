@@ -5,19 +5,17 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+from Halo_VLA.nn.models.halo_vla.halo_vlm_image_prefix_encoder import HaloVLMImagePrefixEncoder
+from Halo_VLA.nn.models.halo_vla.spatiotemporal_frame_context import SpatiotemporalFrameContext
 from Halo_VLA.nn.models.vision_encoders import (
     encode_features_and_spatial,
     encode_spatial_features,
 )
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import _frame_pos_embedding
 
 
 def mean_lifting_metrics(frame_metrics: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
     """Average per-frame lifting diagnostics across every frame in a multi-frame batch."""
-    if not frame_metrics:
-        return {}
-    keys = frame_metrics[0].keys()
-    return {k: torch.stack([m[k] for m in frame_metrics if k in m]).mean() for k in keys}
+    return SpatiotemporalFrameContext.mean_metrics(frame_metrics)
 
 
 def build_spatiotemporal_frame_context(
@@ -25,14 +23,7 @@ def build_spatiotemporal_frame_context(
     image_mask: torch.Tensor | None,
 ) -> torch.Tensor:
     """Preserve all spatial and temporal frame tokens ``[B, N * P, D]`` for DiT cross-attention."""
-    B, N, P, D = frame_tokens.shape
-    frame_ids = torch.arange(N, device=frame_tokens.device)
-    t_pos = _frame_pos_embedding(frame_ids, D).to(dtype=frame_tokens.dtype).view(1, N, 1, D)
-    seq = frame_tokens + t_pos  # [B, N, P, D]
-    if image_mask is not None:
-        mask = image_mask[:, :N].to(device=frame_tokens.device, dtype=frame_tokens.dtype)  # [B, N]
-        seq = seq * mask.view(B, N, 1, 1)  # [B, N, P, D]
-    return seq.reshape(B, N * P, D)  # [B, N * P, D]
+    return SpatiotemporalFrameContext.build(frame_tokens, image_mask)
 
 
 class HaloVLMVisionMixin:
@@ -135,52 +126,7 @@ class HaloVLMVisionMixin:
         self, images: torch.Tensor, num_images: int, intr: torch.Tensor | None, cam: torch.Tensor | None
     ) -> list[torch.Tensor]:
         """Encode ``num_images`` frames into projected token chunks using VLM, lifter, or ViT."""
-        all_img_proj: list[torch.Tensor] = []
-        frame_lifting_metrics: list[dict[str, torch.Tensor]] = []
-        if self.vlm is not None and num_images > 0:
-            for i in range(num_images):
-                all_img_proj.append(self.vlm.encode_images(images[:, i]))  # [B, tok, H_llm]
-                if self.vlm.last_lifting_metrics:
-                    frame_lifting_metrics.append(dict(self.vlm.last_lifting_metrics))
-        elif self.spatial_lifter is not None and num_images > 0:
-            n_cam = max(1, getattr(self.config, "num_cameras", 1))
-            if n_cam > 1 and num_images % n_cam == 0:
-                frames_per_cam = num_images // n_cam
-                for t_idx in range(frames_per_cam):
-                    idx = [c * frames_per_cam + t_idx for c in range(n_cam)]
-                    if self.raw_image_projector is not None:
-                        pairs = [encode_features_and_spatial(self.vit_vision_encoder, images[:, j]) for j in idx]
-                        raw_list = [tok for tok, _ in pairs]
-                        cam_feats = [sp for _, sp in pairs]
-                    else:
-                        raw_list = None
-                        cam_feats = [encode_spatial_features(self.vit_vision_encoder, images[:, j]) for j in idx]
-                    spatial = torch.stack(cam_feats, dim=1)  # [B, N_cam, C, H_f, W_f]
-                    lift_out = self.spatial_lifter(
-                        spatial,
-                        intrinsics=None if intr is None else intr[:, idx],
-                        cam_to_ego=None if cam is None else cam[:, idx],
-                    )
-                    all_img_proj.append(self._project_lifted(lift_out, raw_tokens=raw_list))
-                    if self.last_lifting_metrics:
-                        frame_lifting_metrics.append(dict(self.last_lifting_metrics))
-            else:
-                for i in range(num_images):
-                    all_img_proj.append(
-                        self._encode_lifted_single_frame(
-                            images[:, i],
-                            intrinsics=None if intr is None else intr[:, i : i + 1],
-                            cam_to_ego=None if cam is None else cam[:, i : i + 1],
-                        )
-                    )
-                    if self.last_lifting_metrics:
-                        frame_lifting_metrics.append(dict(self.last_lifting_metrics))
-        else:
-            for i in range(num_images):
-                feat_i = self.vit_vision_encoder(images[:, i])  # [B, num_patches, C]
-                all_img_proj.append(self.image_projector(feat_i))  # [B, num_patches, emb_dim]
-        self.last_lifting_metrics = mean_lifting_metrics(frame_lifting_metrics)
-        return all_img_proj
+        return HaloVLMImagePrefixEncoder.encode(self, images, num_images, intr, cam)
 
     def _embed_inputs(self, images, input_ids, states, calibration=None):
         """Build decoder input embeddings ``[B, N_img*P + L, W]`` before positional encoding."""

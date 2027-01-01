@@ -146,22 +146,22 @@ class NimbusTransformerBlock(nn.Module):
         """Run two gated MoT+MoE sub-layers over ``(B, T, model_dim)``."""
         batch, seq_len, _ = tokens.shape
         if modality_ids is None:
-            mod_ids = torch.zeros((batch, seq_len), dtype=torch.long, device=tokens.device)  # (B, T)
+            mod_ids = torch.zeros((batch, seq_len), dtype=torch.long, device=tokens.device)  # [B, T]
         elif modality_ids.dim() == 1:
-            mod_ids = modality_ids.unsqueeze(0).expand(batch, -1)  # (B, T)
+            mod_ids = modality_ids.unsqueeze(0).expand(batch, -1)  # [B, T]
         else:
-            mod_ids = modality_ids  # (B, T)
+            mod_ids = modality_ids  # [B, T]
 
-        hidden = tokens  # (B, T, D)
-        total_z = tokens.new_zeros((), dtype=torch.float32)  # ()
-        total_bal = tokens.new_zeros((), dtype=torch.float32)  # ()
+        hidden = tokens  # [B, T, D]
+        total_z = tokens.new_zeros((), dtype=torch.float32)  # []
+        total_bal = tokens.new_zeros((), dtype=torch.float32)  # []
         for sub_idx in range(2):
             # Step 1: gated MoT joint cross-modality self-attention.
-            attn_out = self._joint_mot_attention(hidden, mod_ids, sub_idx)  # (B, T, D)
-            hidden = hidden + self.attn_gates[sub_idx].to(hidden.dtype) * attn_out  # (B, T, D)
+            attn_out = self._joint_mot_attention(hidden, mod_ids, sub_idx)  # [B, T, D]
+            hidden = hidden + self.attn_gates[sub_idx].to(hidden.dtype) * attn_out  # [B, T, D]
             # Step 2: gated MoT-routed top-k MoE FFN.
-            moe_out, z_loss, bal_loss = self._apply_mot_moe(hidden, mod_ids, sub_idx)  # (B, T, D)
-            hidden = hidden + self.moe_gates[sub_idx].to(hidden.dtype) * moe_out  # (B, T, D)
-            total_z = total_z + z_loss  # ()
-            total_bal = total_bal + bal_loss  # ()
+            moe_out, z_loss, bal_loss = self._apply_mot_moe(hidden, mod_ids, sub_idx)  # [B, T, D]
+            hidden = hidden + self.moe_gates[sub_idx].to(hidden.dtype) * moe_out  # [B, T, D]
+            total_z = total_z + z_loss  # []
+            total_bal = total_bal + bal_loss  # []
         return {"output": hidden, "z_loss": total_z * 0.5, "balance_loss": total_bal * 0.5}

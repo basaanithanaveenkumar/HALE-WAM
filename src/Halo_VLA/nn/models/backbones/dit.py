@@ -11,13 +11,9 @@ from torch import nn
 
 from Halo_VLA.core.ports.port_spec import PortSpec
 from Halo_VLA.core.registry import MODELS
-from Halo_VLA.nn.blocks import DiTBlock, SpatialContextCrossAttention, TemporalDiTBlock
-from Halo_VLA.nn.blocks.heads import (
-    ConvPatchDecoder,
-    ModalityPixelHead,
-    RepaProjector,
-)
+from Halo_VLA.nn.blocks import DiTBlock
 from Halo_VLA.nn.layers.positional import ScalarTimestepEmbedder
+from Halo_VLA.nn.models.backbones.dit_initializer import DiTInitializer
 
 
 @MODELS.register_module(name="dit")
@@ -75,99 +71,40 @@ class DiT(nn.Module):
         self.final_norm = nn.LayerNorm(hidden_size, elementwise_affine=False, eps=1e-6)
         self.out_channels = config.dit_out_channels
         self.unpatch_embed = nn.Linear(hidden_size, patch_size * patch_size * self.out_channels)
-        self.dino_dim = int(getattr(config, "dit_dino_dim", 0))
-        self.dino_alignment = str(getattr(config, "dit_dino_alignment", "joint_flow"))
-        self.dino_embed: nn.Linear | None = None
-        self.dino_head: nn.Linear | None = None
-        self.repa_projector: RepaProjector | None = None
         self.repa_layer = max(0, self.depth // 2 - 1)
-        if self.dino_dim > 0 and self.dino_alignment == "repa":
-            self.repa_projector = RepaProjector(
-                hidden_size, self.dino_dim, bottleneck_dim=min(256, hidden_size)
-            )
-        elif self.dino_dim > 0:
-            self.dino_embed = nn.Linear(self.dino_dim, hidden_size)
-            self.dino_head = nn.Linear(hidden_size, self.dino_dim)
-
-        # Mid-stack bottleneck spatial+action cross-attention and 1-D temporal self-attention.
+        (
+            self.dino_dim,
+            self.dino_alignment,
+            self.dino_embed,
+            self.dino_head,
+            self.repa_projector,
+        ) = DiTInitializer.build_dino_heads(config, hidden_size)
         self.mid_attn_layer = max(0, self.depth // 2 - 1)
         self.last_intermediate_tokens: torch.Tensor | None = None
-        self.mid_spatial_cross_attn: SpatialContextCrossAttention | None = (
-            SpatialContextCrossAttention(
-                hidden_size,
-                config.emb_dim,
-                inner_dim=min(192, hidden_size),
-                dropout=dit_drop,
-            )
-            if bool(getattr(config, "dit_spatial_cross_attn", False))
-            else None
+        self.mid_spatial_cross_attn, self.mid_temporal_attn = DiTInitializer.build_mid_attention(
+            config, hidden_size, dit_drop
         )
-        self.mid_temporal_attn: TemporalDiTBlock | None = (
-            TemporalDiTBlock(
-                hidden_size,
-                inner_dim=min(192, hidden_size),
-                dropout=dit_drop,
-            )
-            if bool(getattr(config, "dit_temporal_attn", False))
-            else None
-        )
-
-        # Optional per-modality lightweight pixel refinement heads after unpatchification.
-        self.decoder_type = str(getattr(config, "dit_decoder_type", "patch_linear"))
-        raw_slices = dict(getattr(config, "dit_modality_slices", {}) or {})
-        self.modality_slices: dict[str, tuple[int, int]] = {
-            str(k): (int(v[0]), int(v[1])) for k, v in raw_slices.items()
-        }
-        self.conv_decoder: ConvPatchDecoder | None = None
-        self.modality_heads: nn.ModuleDict | None = None
-        if self.decoder_type == "conv_decoder":
-            self.conv_decoder = ConvPatchDecoder(
-                hidden_size,
-                self.out_channels,
-                modality_slices=self.modality_slices or None,
-                upsampler=str(getattr(config, "dit_upsampler", "bilinear")),
-            )
-        elif bool(getattr(config, "dit_modality_decoders", False)) and self.modality_slices:
-            self.modality_heads = nn.ModuleDict(
-                {
-                    name: ModalityPixelHead(stop - start, hidden_channels=32)
-                    for name, (start, stop) in self.modality_slices.items()
-                    if stop > start
-                }
-            )
-
+        (
+            self.decoder_type,
+            self.modality_slices,
+            self.conv_decoder,
+            self.modality_heads,
+        ) = DiTInitializer.build_pixel_decoder(config, hidden_size, self.out_channels)
         # Optional present-frame spatial feature highway (ControlNet/ReferenceNet style).
         self.spatial_highway_channels = int(getattr(config, "dit_spatial_highway_channels", 0))
         self.spatial_highway_embed: nn.Conv2d | None = None
         self.spatial_highway_gate: nn.Parameter | None = None
         if self.spatial_highway_channels > 0:
             self.spatial_highway_embed = nn.Conv2d(
-                self.spatial_highway_channels,
-                hidden_size,
-                kernel_size=patch_size,
-                stride=patch_size,
+                self.spatial_highway_channels, hidden_size, kernel_size=patch_size, stride=patch_size
             )
             gate_init = float(getattr(config, "dit_spatial_highway_gate_init", 0.0))
             self.spatial_highway_gate = nn.Parameter(torch.full((1,), gate_init))
         self.initialize_weights()
 
     def initialize_weights(self) -> None:
-        """Xavier for linears; zeros for the adaLN outputs (adaLN-Zero), gate bias and output layer."""
-        for module in self.modules():
-            if isinstance(module, nn.Linear):
-                nn.init.xavier_uniform_(module.weight)
-                if module.bias is not None:
-                    nn.init.constant_(module.bias, 0)
-        for block in self.blocks:
-            nn.init.constant_(block.adaLN_modulation[-1].weight, 0)
-            nn.init.constant_(block.adaLN_modulation[-1].bias, 0)
-        nn.init.constant_(self.context_gate.bias, 0)
-        # The interval starts with no effect: u(z, r, t) begins as the plain velocity at r.
-        nn.init.constant_(self.interval_embed.mlp[-1].weight, 0)
-        nn.init.constant_(self.interval_embed.mlp[-1].bias, 0)
-        nn.init.constant_(self.unpatch_embed.weight, 0)
-        if self.dino_head is not None:
-            nn.init.constant_(self.dino_head.weight, 0)
+        """Xavier for linears; zeros for adaLN-Zero outputs, gate bias, and output layer."""
+        DiTInitializer.apply_weights(self)
 
     def _positions(self, rows: int, cols: int) -> torch.Tensor:
         """The position table for a ``rows x cols`` patch grid, ``[1, rows*cols, D]``."""
@@ -201,27 +138,7 @@ class DiT(nn.Module):
         num_frames: int = 1,
         return_repa: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-        """Predict a velocity.
-
-        Args:
-            x: noisy input ``[B, C, H, W]`` at time ``t``.
-            t: timesteps ``[B]``: the start of the interval.
-            context: conditioning ``[B, emb_dim]`` or ``None``.
-            interval: interval lengths ``[B]``; ``None`` means 0, the instantaneous velocity.
-            x_dino: optional noisy DINOv2 patch tokens ``[B, N, dino_dim]`` at time ``t``.
-            x_highway: optional present-frame spatial tensor ``[B, C_hw, H, W]`` injected via a
-                gated residual highway.
-            context_tokens: optional unpooled spatial + action tokens ``[B, L_ctx, emb_dim]``
-                cross-attended at the DiT midpoint.
-            num_frames: predicted frame count ``F`` when ``B = batch_size * F`` for 1-D temporal
-                self-attention across frames.
-            return_repa: when ``True`` and ``repa_projector`` is configured, also return
-                intermediate REPA token projections ``[B, N, dino_dim]``.
-
-        Returns:
-            ``[B, out_C, H, W]``, ``(spatial, repa_proj)`` when ``return_repa``, or
-            ``(spatial [B, out_C, H, W], dino [B, N, dino_dim])`` when ``x_dino`` is provided.
-        """
+        """Predict velocity ``[B, out_C, H, W]`` (plus optional REPA or DINOv2 tokens)."""
         batch, _, height, width = x.shape
         p = self.patch_size
         # 1. Patchify and add positions (plus optional DINOv2 latent tokens and spatial highway).

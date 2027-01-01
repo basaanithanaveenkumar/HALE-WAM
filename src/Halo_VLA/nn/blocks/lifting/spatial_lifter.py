@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import math
-
 import torch
 import torch.nn as nn
 from lifting.geometry import Cameras, DepthBins, GridSpec
 from lifting.lifters import LIFTERS
 
+from .canonical_camera_rig import CanonicalCameraRig
 from .lifting_metrics import LiftingMetrics
 from .lifting_output import LiftingOutput
 
@@ -17,22 +16,7 @@ LIFTING_TECHNIQUES: tuple[str, ...] = ("none", *LIFTERS.names())
 
 
 class SpatialLifter(nn.Module):
-    """Wrap any ``Halos-lift`` 2D -> BEV/3D lifter as a drop-in HALE-WAM spatial module.
-
-    Args:
-        lifting_type: ``"none"`` or one of ``LIFTERS.names()``
-            (``alpamayo``, ``bevformer``, ``depth_warp``, ``lift_splat``, ``mlp_view``,
-            ``simple_bev``, ``tiim``, ``tpvformer``).
-        in_channels: channel width of incoming 2D vision features.
-        out_channels: channel width returned to the projector (defaults to ``in_channels``).
-        image_size: ``(H_px, W_px)`` of input RGB images.
-        feature_size: ``(H_f, W_f)`` of the 2D vision feature map.
-        num_cameras: number of simultaneous camera views per timestep.
-        lift_channels: internal lifter width (divisible by ``num_heads`` for attention lifters).
-        x_bounds, y_bounds, z_bounds: metric workspace bounds in ego coordinates (metres).
-        resolution: voxel grid ``(X, Y, Z)``; output token count is ``X * Y``.
-        num_layers, num_heads, depth_bins, default_fov_deg: lifter geometry hyper-parameters.
-    """
+    """Wrap any ``Halos-lift`` 2D -> BEV/3D lifter as a drop-in HALE-WAM spatial module."""
 
     def __init__(
         self,
@@ -125,24 +109,7 @@ class SpatialLifter(nn.Module):
         num_cameras: int, image_size: tuple[int, int], fov_deg: float
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Default robotics pinhole rig looking forward/downward across the workspace grid."""
-        h, w = image_size
-        f = 0.5 * w / math.tan(math.radians(fov_deg) / 2.0)
-        k = torch.tensor([[f, 0.0, w / 2.0], [0.0, f, h / 2.0], [0.0, 0.0, 1.0]])
-        intrinsics = k.expand(num_cameras, 3, 3).clone()
-
-        extrinsics = torch.zeros(num_cameras, 4, 4)
-        pitch = math.radians(15.0)
-        for i in range(num_cameras):
-            yaw = (i - (num_cameras - 1) / 2.0) * math.radians(25.0)
-            forward = torch.tensor(
-                [math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), -math.sin(pitch)]
-            )
-            right = torch.tensor([math.sin(yaw), -math.cos(yaw), 0.0])
-            down = torch.linalg.cross(forward, right)
-            extrinsics[i, :3, :3] = torch.stack([right, down, forward], dim=1)
-            extrinsics[i, :3, 3] = torch.tensor([0.0, 0.0, 0.35])
-            extrinsics[i, 3, 3] = 1.0
-        return intrinsics, extrinsics
+        return CanonicalCameraRig.build(num_cameras, image_size, fov_deg)
 
     def _build_cameras(
         self,
@@ -153,24 +120,19 @@ class SpatialLifter(nn.Module):
         intrinsics: torch.Tensor | None,
         cam_to_ego: torch.Tensor | None,
     ) -> Cameras:
-        # Measured geometry (dataset / GeoCalib) wins; the canonical rig is the last resort.
-        if intrinsics is None:
-            k = self._default_intrinsics
-            if k.size(0) != num_cameras:
-                k, _ = self._canonical_rig(num_cameras, self.image_size, self.default_fov_deg)
-                k = k.to(device=device, dtype=dtype)
-            intrinsics = k.unsqueeze(0).expand(batch_size, num_cameras, 3, 3).to(device=device, dtype=dtype)
-        else:
-            intrinsics = intrinsics.to(device=device, dtype=dtype)
-        if cam_to_ego is None:
-            p = self._default_cam_to_ego
-            if p.size(0) != num_cameras:
-                _, p = self._canonical_rig(num_cameras, self.image_size, self.default_fov_deg)
-                p = p.to(device=device, dtype=dtype)
-            cam_to_ego = p.unsqueeze(0).expand(batch_size, num_cameras, 4, 4).to(device=device, dtype=dtype)
-        else:
-            cam_to_ego = cam_to_ego.to(device=device, dtype=dtype)
-        return Cameras(intrinsics=intrinsics, cam_to_ego=cam_to_ego, image_size=self.image_size)
+        """Resolve ``Cameras`` preferring measured geometry over the canonical rig."""
+        return CanonicalCameraRig.resolve(
+            batch_size=batch_size,
+            num_cameras=num_cameras,
+            image_size=self.image_size,
+            fov_deg=self.default_fov_deg,
+            default_intrinsics=self._default_intrinsics,
+            default_cam_to_ego=self._default_cam_to_ego,
+            device=device,
+            dtype=dtype,
+            intrinsics=intrinsics,
+            cam_to_ego=cam_to_ego,
+        )
 
     def forward(
         self,
@@ -198,10 +160,8 @@ class SpatialLifter(nn.Module):
         flat = spatial_features.reshape(b * n_cam, c_in, h_f, w_f)  # [B*N, C_in, H_f, W_f]
         projected = self.in_proj(flat).view(b, n_cam, -1, h_f, w_f)  # [B, N, C_inner, H_f, W_f]
 
-        # 2. Sanitize projected features - replace NaN/Inf with zeros
+        # 2. Sanitize projected features and lift 2D -> 3D (tri-planes or BEV).
         projected = torch.nan_to_num(projected, nan=0.0, posinf=0.0, neginf=0.0)
-
-        # 2. Build camera geometry and lift 2D -> 3D (tri-planes or BEV).
         cameras = self._build_cameras(
             b, n_cam, projected.device, projected.dtype, intrinsics, cam_to_ego
         )
