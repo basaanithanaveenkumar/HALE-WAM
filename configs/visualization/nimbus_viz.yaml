@@ -1,3 +1,11 @@
 # Visualizer settings for Nimbus recipes (Section 9.1).
 enabled: true
 filename: nimbus_token_norms.png
+quadrant: true
+rollout_model_view: true
+world_model_action: true
+rollout_task: true
+attention_rollout: true
+every_epoch: true
+after_training: true
+max_videos: 4

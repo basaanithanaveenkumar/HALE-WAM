@@ -25,8 +25,7 @@ class RecipeCliRunner:
     ) -> dict[str, Any]:
         """Load and run ``config_path`` via ``RecipeLoader`` and ``PipelineRunner``."""
         resolved = RecipeLoader().load(config_path)  # load and validate upfront
-        root = output_root if output_root is not None else "outputs/recipes"  # default root
-        runner = PipelineRunner(resolved, output_root=root)  # build runner
+        runner = PipelineRunner(resolved, output_root=output_root)  # honor recipe output_root
         return runner.run(resume=resume, stages_filter=stages)  # execute pipeline
 
 

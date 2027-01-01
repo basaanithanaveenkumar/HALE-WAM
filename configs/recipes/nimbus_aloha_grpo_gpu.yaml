@@ -1,0 +1,6 @@
+# Helion-style full GPU Nimbus GRPO recipe on ALOHA (Section 9.4).
+base: nimbus_aloha_gpu.yaml
+overrides:
+  recipe_name: nimbus_aloha_grpo_gpu
+  output_root: outputs/runs/nimbus_aloha_grpo_gpu
+  stages.posttrain.training: nimbus_posttrain_grpo_aloha

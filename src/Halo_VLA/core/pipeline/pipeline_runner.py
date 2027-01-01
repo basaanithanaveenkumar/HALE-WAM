@@ -26,11 +26,15 @@ class PipelineRunner:
     def __init__(
         self,
         resolved_recipe: Mapping[str, Any],
-        output_root: str | Path = "outputs/recipes",
+        output_root: str | Path | None = None,
     ) -> None:
         """Store validated ``resolved_recipe`` and root directory for stage outputs."""
         self.resolved_recipe = dict(resolved_recipe)  # shallow copy root
-        self.output_root = Path(output_root)  # base output directory
+        if output_root is None:
+            configured_root = resolved_recipe.get("output_root") or "outputs/recipes"
+            self.output_root = Path(configured_root)  # recipe or default output directory
+        else:
+            self.output_root = Path(output_root)  # explicit caller override
         self.recipe_name = str(
             resolved_recipe.get("recipe_name") or resolved_recipe.get("name") or "recipe"
         )  # run namespace
@@ -410,6 +414,14 @@ class PipelineRunner:
         ckpt_ref = str(eval_cfg.get("checkpoint", "pretrain"))
         ckpt_path, stage_spec = self._resolve_eval_checkpoint(ckpt_ref)
         self.io_validator.check_inputs("evaluate", sdir, {"checkpoint": ckpt_path})
+        backend = str((stage_spec.get("training_spec") or {}).get("backend", ""))
+        if backend in GpuStageExecutor.SUPPORTED_BACKENDS:
+            metrics_path = sdir / "metrics.json"
+            payload = {"backend": backend, "checkpoint": str(ckpt_path), "delegated": True}
+            metrics_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            self.io_validator.check_outputs("evaluate", sdir, {"metrics": metrics_path})
+            logger.info("Evaluate delegated to GPU backend '{}' outputs for {}", backend, ckpt_path)
+            return {"delegated": True, "backend": backend, "metrics_path": str(metrics_path)}
         model = self.builder.build_model(stage_spec["model_spec"])
         self.load_init_weights(model, str(ckpt_path))  # load weights
         batch = self._make_synthetic_batch(eval_cfg.get("data_spec", {}), self.seed)
@@ -435,6 +447,13 @@ class PipelineRunner:
         ckpt_ref = str(eval_cfg.get("checkpoint", "pretrain"))
         ckpt_path, stage_spec = self._resolve_eval_checkpoint(ckpt_ref)
         self.io_validator.check_inputs("visualize", sdir, {"checkpoint": ckpt_path})
+        backend = str((stage_spec.get("training_spec") or {}).get("backend", ""))
+        if backend in GpuStageExecutor.SUPPORTED_BACKENDS:
+            manifest_path = sdir / "viz_manifest.json"
+            payload = {"backend": backend, "checkpoint": str(ckpt_path), "delegated": True}
+            manifest_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            logger.info("Visualize delegated to GPU backend '{}' outputs for {}", backend, ckpt_path)
+            return {"delegated": True, "backend": backend, "viz_manifest": str(manifest_path)}
         model = self.builder.build_model(stage_spec["model_spec"])
         self.load_init_weights(model, str(ckpt_path))
         batch = self._make_synthetic_batch(eval_cfg.get("data_spec", {}), self.seed)

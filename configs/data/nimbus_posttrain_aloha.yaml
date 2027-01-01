@@ -1,0 +1,8 @@
+# ALOHA hurdle_transfer MuJoCo RL environment metadata for posttraining and eval (Section 9.1).
+type: mujoco_rl
+scene:
+  model_path: mujoco_menagerie/aloha/scene.xml
+task:
+  kind: hurdle_transfer
+  max_steps: 120
+  success_height: 0.11

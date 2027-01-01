@@ -173,13 +173,25 @@ class RecipeLoader:
             configs_root = Path(saved_root)  # reuse root from saved snapshot
         else:
             configs_root = self._infer_configs_root(path)  # locate configs/ root
-        pipeline_name = str(resolved.get("pipeline", ""))  # required pipeline ref
-        if not pipeline_name:
+        raw_pipeline = resolved.get("pipeline")  # inline mapping or named pipeline ref
+        if isinstance(raw_pipeline, Mapping):
+            if not raw_pipeline:
+                raise ConfigSchemaError(
+                    f"Recipe '{path}' must declare a non-empty 'pipeline' mapping."
+                )
+            nested = raw_pipeline.get("pipeline")
+            if isinstance(nested, Mapping):
+                pipeline_spec = copy.deepcopy(dict(raw_pipeline))  # already wrapped
+            else:
+                pipeline_spec = {"pipeline": copy.deepcopy(dict(raw_pipeline))}  # normalize wrapper
+            self._validate_pipeline_dag(pipeline_spec)  # validate inline DAG
+        elif isinstance(raw_pipeline, str) and raw_pipeline.strip():
+            pipeline_spec = StrictYamlLoader.load_file(
+                self._resolve_yaml_ref(configs_root, "pipelines", raw_pipeline.strip())
+            )
+            self._validate_pipeline_dag(pipeline_spec)  # validate named DAG before running
+        else:
             raise ConfigSchemaError(f"Recipe '{path}' must declare a 'pipeline' field.")
-        pipeline_spec = StrictYamlLoader.load_file(
-            self._resolve_yaml_ref(configs_root, "pipelines", pipeline_name)
-        )
-        self._validate_pipeline_dag(pipeline_spec)  # validate DAG before running
         logging_name = str(resolved.get("logging", "default"))  # default logging config
         logging_spec = StrictYamlLoader.load_file(
             self._resolve_yaml_ref(configs_root, "logging", logging_name)
