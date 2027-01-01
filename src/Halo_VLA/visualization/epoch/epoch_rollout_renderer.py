@@ -176,7 +176,7 @@ class EpochRolloutRenderer:
         depth_frames = list(ep.get("depth_frames") or [])
         batch_gt_depth: list[np.ndarray] = []
         if not depth_frames and batch is not None and batch.get("future_geometry") is not None:
-            from Halo_VLA.visualization.showcase.depth_display import depth_to_display
+            from Halo_VLA.data.generation.geometry_encoding import depth_to_display
 
             cfg_d = getattr(model, "config", None)
             mean_d, std_d = tuple(getattr(cfg_d, "img_mean", (0.485, 0.456, 0.406))), tuple(getattr(cfg_d, "img_std", (0.229, 0.224, 0.225)))
