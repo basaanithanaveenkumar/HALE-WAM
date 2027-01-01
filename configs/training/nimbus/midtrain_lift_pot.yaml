@@ -33,7 +33,7 @@ model_overrides:
     dynamic_threshold_cm: 3.0
     visibility_tolerance_cm: 2.0
 train:
-  epochs: 16
+  epochs: 24
   batch_size: 1
   lr: 6.0e-5
   finetune_lr: 1.5e-5

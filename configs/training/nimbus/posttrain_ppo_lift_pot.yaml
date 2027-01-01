@@ -43,7 +43,7 @@ rl:
     use_world_model: false
     use_world_tokens: true
   ppo:
-    iterations: 40
+    iterations: 90
     episodes_per_iteration: 8
     epochs: 3
     batch_size: 150

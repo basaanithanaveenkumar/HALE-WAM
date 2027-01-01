@@ -7,8 +7,8 @@ vla:
     template: auto
     num_workers: 4
     max_seq_len: 400
-    max_episodes: 40
-    max_samples: 2400
+    max_episodes: 80
+    max_samples: 4800
     prediction_horizon_seconds: 3.0
     history_horizon_seconds: 1.0
     stride_horizon_seconds: 1.0
