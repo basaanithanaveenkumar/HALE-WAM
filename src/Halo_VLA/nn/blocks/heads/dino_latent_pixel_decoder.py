@@ -98,7 +98,7 @@ class DinoLatentPixelDecoder(nn.Module):
     ) -> Tensor:
         """Decode ``dino_grid [B, dino_dim, H_d, W_d]`` into ``[B, out_C, height, width]``."""
         # Step 1: project DINOv2 latent channels.
-        hidden = self.in_proj(dino_grid)  # (B, 256, H_d, W_d)
+        hidden = self.in_proj(dino_grid)  # [B, 256, H_d, W_d]
 
         # Step 2: 4 upsampling + conv stages (DySample or bilinear).
         mid_h, mid_w = max(1, height // 2), max(1, width // 2)
@@ -108,35 +108,35 @@ class DinoLatentPixelDecoder(nn.Module):
             and self.upsample3 is not None
             and self.upsample4 is not None
         ):
-            hidden = self.upsample1(hidden)  # (B, 256, 2H_d, 2W_d)
-            hidden = self.stage1(hidden)  # (B, 192, 2H_d, 2W_d)
-            hidden = self.upsample2(hidden)  # (B, 192, 4H_d, 4W_d)
-            hidden = self.stage2(hidden)  # (B, 128, 4H_d, 4W_d)
-            hidden = self.upsample3(hidden, size=(mid_h, mid_w))  # (B, 128, H/2, W/2)
-            hidden = self.stage3(hidden)  # (B, 64, H/2, W/2)
-            hidden = self.upsample4(hidden, size=(height, width))  # (B, 64, H, W)
-            hidden = self.stage4(hidden)  # (B, 48, H, W)
+            hidden = self.upsample1(hidden)  # [B, 256, 2H_d, 2W_d]
+            hidden = self.stage1(hidden)  # [B, 192, 2H_d, 2W_d]
+            hidden = self.upsample2(hidden)  # [B, 192, 4H_d, 4W_d]
+            hidden = self.stage2(hidden)  # [B, 128, 4H_d, 4W_d]
+            hidden = self.upsample3(hidden, size=(mid_h, mid_w))  # [B, 128, H/2, W/2]
+            hidden = self.stage3(hidden)  # [B, 64, H/2, W/2]
+            hidden = self.upsample4(hidden, size=(height, width))  # [B, 64, H, W]
+            hidden = self.stage4(hidden)  # [B, 48, H, W]
         else:
-            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # (B, 256, 2H_d, 2W_d)
-            hidden = self.stage1(hidden)  # (B, 192, 2H_d, 2W_d)
-            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # (B, 192, 4H_d, 4W_d)
-            hidden = self.stage2(hidden)  # (B, 128, 4H_d, 4W_d)
-            hidden = F.interpolate(hidden, size=(mid_h, mid_w), mode="bilinear", align_corners=False)  # (B, 128, H/2, W/2)
-            hidden = self.stage3(hidden)  # (B, 64, H/2, W/2)
-            hidden = F.interpolate(hidden, size=(height, width), mode="bilinear", align_corners=False)  # (B, 64, H, W)
-            hidden = self.stage4(hidden)  # (B, 48, H, W)
+            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # [B, 256, 2H_d, 2W_d]
+            hidden = self.stage1(hidden)  # [B, 192, 2H_d, 2W_d]
+            hidden = F.interpolate(hidden, scale_factor=2.0, mode="bilinear", align_corners=False)  # [B, 192, 4H_d, 4W_d]
+            hidden = self.stage2(hidden)  # [B, 128, 4H_d, 4W_d]
+            hidden = F.interpolate(hidden, size=(mid_h, mid_w), mode="bilinear", align_corners=False)  # [B, 128, H/2, W/2]
+            hidden = self.stage3(hidden)  # [B, 64, H/2, W/2]
+            hidden = F.interpolate(hidden, size=(height, width), mode="bilinear", align_corners=False)  # [B, 64, H, W]
+            hidden = self.stage4(hidden)  # [B, 48, H, W]
 
         # Step 3: optional gated I(t) spatial highway skip for fine texture preservation.
         if present_frame is not None and self.highway_stem is not None and self.highway_gate is not None:
-            hw_in = present_frame.to(dtype=hidden.dtype)  # (B, C_hw, H_in, W_in)
+            hw_in = present_frame.to(dtype=hidden.dtype)  # [B, C_hw, H_in, W_in]
             if hw_in.shape[-2:] != (height, width):
-                hw_in = F.interpolate(hw_in, size=(height, width), mode="bilinear", align_corners=False)  # (B, C_hw, H, W)
-            hw_feat = self.highway_stem(hw_in)  # (B, 48, H, W)
-            hidden = hidden + self.highway_gate.to(hidden.dtype) * hw_feat  # (B, 48, H, W)
+                hw_in = F.interpolate(hw_in, size=(height, width), mode="bilinear", align_corners=False)  # [B, C_hw, H, W]
+            hw_feat = self.highway_stem(hw_in)  # [B, 48, H, W]
+            hidden = hidden + self.highway_gate.to(hidden.dtype) * hw_feat  # [B, 48, H, W]
 
         # Step 4: decoupled per-modality 3x3 output heads.
         if self.single_head is not None:
-            return self.single_head(hidden)  # (B, out_C, H, W)
+            return self.single_head(hidden)  # [B, out_C, H, W]
         ordered = sorted(self.modality_slices.items(), key=lambda kv: kv[1][0])
-        parts = [self.heads[name](hidden) for name, _ in ordered]  # list of (B, C_m, H, W)
-        return torch.cat(parts, dim=1)  # (B, out_C, H, W)
+        parts = [self.heads[name](hidden) for name, _ in ordered]  # list of [B, C_m, H, W]
+        return torch.cat(parts, dim=1)  # [B, out_C, H, W]

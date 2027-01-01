@@ -97,10 +97,13 @@ class PretrainedLanguageDecoder(nn.Module):
     def forward(
         self, inputs_embeds: torch.Tensor, attention_mask: torch.Tensor, token_ids: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Run the LLM over the spliced sequence."""
+        """Run the LLM over the spliced sequence and project states back to ``emb_dim``."""
         dtype = self.llm.embedding_parameters()[0].dtype
-        out = self.llm(inputs_embeds=inputs_embeds.to(dtype), attention_mask=attention_mask, token_ids=token_ids)
-        hidden = out.hidden_states
+        embeds = inputs_embeds.to(dtype)  # [B, L, hidden_size]
+        out = self.llm(inputs_embeds=embeds, attention_mask=attention_mask, token_ids=token_ids)
+        hidden = out.hidden_states  # [B, L, hidden_size]
         if isinstance(self.from_llm, nn.Linear):
-            hidden = hidden.to(self.from_llm.weight.dtype)
-        return out.logits.float(), self.from_llm(hidden)
+            hidden = hidden.to(self.from_llm.weight.dtype)  # [B, L, hidden_size]
+        projected = self.from_llm(hidden)  # [B, L, emb_dim]
+        logits = out.logits.float()  # [B, L, vocab_size]
+        return logits, projected

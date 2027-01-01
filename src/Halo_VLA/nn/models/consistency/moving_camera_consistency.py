@@ -95,7 +95,8 @@ class MovingCameraConsistency(nn.Module):
         intrinsics: torch.Tensor,
         now_from_future: torch.Tensor,
     ) -> tuple[torch.Tensor, dict]:
-        """
+        """Compute moving-camera depth warp consistency loss per image.
+
         Args:
             depth_now: observed ``D(t)`` ``[B, 1, H, W]`` metres, 0 where missing.
             depth_future: predicted ``D_hat(t+k)`` ``[B, 1, H, W]`` metres.
@@ -107,15 +108,18 @@ class MovingCameraConsistency(nn.Module):
         """
         residual, keep, median = self.residual_map(
             depth_now, depth_future, intrinsics, now_from_future
-        )
+        )  # [B, 1, H, W], [B, 1, H, W], [B, 1, 1, 1]
         dtype = residual.dtype
-        fraction = keep.float().mean(dim=(1, 2, 3))
-        penalty = residual_penalty(residual, self.tolerance, self.delta)
-        per_image = (penalty * keep).sum(dim=(1, 2, 3)) / keep.sum(dim=(1, 2, 3)).clamp(min=1)
-        per_image = per_image * (fraction > self.min_valid_fraction).to(dtype)
-        mean_abs = (residual.abs() * keep).sum(dim=(1, 2, 3)) / keep.sum(dim=(1, 2, 3)).clamp(min=1)
+        keep_f = keep.float()  # [B, 1, H, W]
+        fraction = keep_f.mean(dim=(1, 2, 3))  # [B]
+        penalty = residual_penalty(residual, self.tolerance, self.delta)  # [B, 1, H, W]
+        valid_count = keep.sum(dim=(1, 2, 3)).clamp(min=1)  # [B]
+        per_image = (penalty * keep).sum(dim=(1, 2, 3)) / valid_count  # [B]
+        enough_overlap = (fraction > self.min_valid_fraction).to(dtype)  # [B]
+        per_image = per_image * enough_overlap  # [B]
+        mean_abs = (residual.abs() * keep).sum(dim=(1, 2, 3)) / valid_count  # [B]
         return per_image, {
             "valid_fraction": float(fraction.mean()),
             "median_residual_m": float(median.mean()),
-            "mean_abs_residual_cm": 100 * mean_abs.detach(),  # per image
+            "mean_abs_residual_cm": 100 * mean_abs.detach(),  # [B]
         }

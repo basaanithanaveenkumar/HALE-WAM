@@ -68,10 +68,10 @@ class NimbusTransformer(nn.Module):
     ) -> dict[str, Tensor | list[Tensor]]:
         """Process ``(B, T, input_dim)`` through ``num_loops`` shared MoT+MoE iterations."""
         # Step 1: project tokens into the internal working width and retain x0 for re-injection.
-        origin = self.in_proj(tokens)  # (B, T, D_in) -> (B, T, D_m)
-        hidden = origin  # (B, T, D_m)
-        total_z = tokens.new_zeros((), dtype=torch.float32)  # ()
-        total_bal = tokens.new_zeros((), dtype=torch.float32)  # ()
+        origin = self.in_proj(tokens)  # [B, T, D_m]
+        hidden = origin  # [B, T, D_m]
+        total_z = tokens.new_zeros((), dtype=torch.float32)  # []
+        total_bal = tokens.new_zeros((), dtype=torch.float32)  # []
         loop_norms: list[Tensor] = []
         detach_before = (
             max(0, self.num_loops - int(self.truncate_backprop_loops))
@@ -81,22 +81,22 @@ class NimbusTransformer(nn.Module):
 
         # Step 2: loop over the shared MoT+MoE block with input re-injection and loop embeddings.
         for loop_idx in range(self.num_loops):
-            loop_in = self.input_norm(hidden + origin) + self.loop_embed[loop_idx].to(hidden.dtype)  # (B, T, D_m)
+            loop_in = self.input_norm(hidden + origin) + self.loop_embed[loop_idx].to(hidden.dtype)  # [B, T, D_m]
             if loop_idx < detach_before:
                 with torch.no_grad():
                     block_out = self.shared_block(loop_in, modality_ids=modality_ids)
-                hidden = (hidden + block_out["output"]).detach()  # (B, T, D_m)
+                hidden = (hidden + block_out["output"]).detach()  # [B, T, D_m]
             else:
                 block_out = self.shared_block(loop_in, modality_ids=modality_ids)
-                hidden = hidden + block_out["output"]  # (B, T, D_m)
-                total_z = total_z + block_out["z_loss"]  # ()
-                total_bal = total_bal + block_out["balance_loss"]  # ()
+                hidden = hidden + block_out["output"]  # [B, T, D_m]
+                total_z = total_z + block_out["z_loss"]  # []
+                total_bal = total_bal + block_out["balance_loss"]  # []
             # Store detached 0-D tensor to avoid per-loop host-device .item() syncs.
             loop_norms.append(hidden.detach().float().norm())
 
         # Step 3: apply final RMSNorm and project back to input_dim.
-        normed = self.final_norm(hidden)  # (B, T, D_m)
-        output = self.out_proj(normed)  # (B, T, D_m) -> (B, T, D_in)
+        normed = self.final_norm(hidden)  # [B, T, D_m]
+        output = self.out_proj(normed)  # [B, T, D_in]
         denom = float(max(1, self.num_loops - detach_before))
         return {
             "output": output,

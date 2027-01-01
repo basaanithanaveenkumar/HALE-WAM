@@ -103,8 +103,9 @@ class HFVisionEncoder(nn.Module):
             return out.last_hidden_state.float()
 
     def forward(self, images: torch.Tensor) -> torch.Tensor:
-        """``(B, 3, H, W)`` -> ``(B, N_tokens, C)``."""
-        return self._run_tower(images)
+        """Encode RGB images into patch/sequence tokens ``[B, N_tokens, C]``."""
+        tokens = self._run_tower(images)  # [B, N_tokens, C]
+        return tokens  # [B, N_tokens, C]
 
     def forward_spatial(self, images: torch.Tensor) -> torch.Tensor:
         """``(B, 3, H, W)`` -> ``(B, C, H_f, W_f)`` spatial grid (drops CLS/register tokens)."""

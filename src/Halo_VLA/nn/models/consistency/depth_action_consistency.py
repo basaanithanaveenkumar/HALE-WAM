@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import torch
@@ -10,41 +9,17 @@ import torch.nn as nn
 
 from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
 from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree, TorchKinematics
+from Halo_VLA.nn.models.consistency.consistency_dataset_loader import ConsistencyDatasetLoader
 from Halo_VLA.nn.models.consistency.moving_camera_consistency import MovingCameraConsistency
 from Halo_VLA.nn.models.consistency.static_camera_consistency import StaticCameraConsistency
 
 
 class DepthActionConsistency(nn.Module):
-    """Ties the action head and the depth head together: for each predicted future frame of each
-    camera, the predicted depth must agree with the motion the predicted actions command.
+    """Ties the action head and predicted future depth across moving and static cameras.
 
-    Position-controlled arms are commanded slightly past where they should be, to hold against
-    gravity: the data's actions include ``gravity torque / stiffness``. Left in, the true actions
-    would sit about 4 cm from the realized motion (measured on ALOHA) and the loss would push the
-    action head away from them, so the dataset supplies those offsets and they are subtracted.
-
-    Timing: predicted frame ``f`` is ``(f + 1) * frame_stride`` steps ahead; the action that
-    commands that moment is chunk step ``(f + 1) * frame_stride - 1``. Frames beyond the chunk
-    are skipped.
-
-    Each camera uses the rule that fits its mount (:class:`CameraRig`): ``moving`` cameras the
-    depth warp of :class:`MovingCameraConsistency`, ``static`` ones the arm points of
-    :class:`StaticCameraConsistency`. Actions are absolute joint targets; forward kinematics turns
-    them into camera and link poses, so composing the chunk's steps is not needed.
-
-    Weight: 0 for ``warmup_steps`` training steps, then rising linearly to ``weight`` over
-    ``ramp_steps``; each sample is scaled by its flow time (noisier action estimates count less).
-
-    Args:
-        tree: the robot's kinematic tree (``meta/kinematics.npz`` of a replayed dataset).
-        rigs: the run's cameras, in the order the dataset stacks them.
-        frame_stride: steps between predicted frames.
-        chunk_size: actions per chunk.
-        weight, warmup_steps, ramp_steps: the schedule.
-        detach_depth: train only the action head with this term (recommended first).
-        tolerance, delta, dynamic_threshold, visibility_tolerance: see the two rules (metres).
-        action_scaler: the dataset's per-joint scaling; actions come from the model in scaled units
-            and are turned back into radians and metres here (``None``: already in joint units).
+    Subtracted gravity-compensation ``offsets`` prevent commanded-target bias. Predicted frame
+    ``f`` maps to chunk step ``(f + 1) * frame_stride - 1`` (unless overridden by
+    ``frame_action_steps``). Weight ramps linearly to ``weight`` after ``warmup_steps``.
     """
 
     def __init__(
@@ -82,10 +57,7 @@ class DepthActionConsistency(nn.Module):
         self.frame_stride, self.chunk_size = frame_stride, chunk_size
         self.frame_action_steps = tuple(frame_action_steps) if frame_action_steps is not None else None
         self.weight, self.warmup_steps, self.ramp_steps, self.detach_depth = (
-            weight,
-            warmup_steps,
-            ramp_steps,
-            detach_depth,
+            weight, warmup_steps, ramp_steps, detach_depth
         )
         self.moving = MovingCameraConsistency(tolerance, delta, dynamic_threshold)
         self.static = StaticCameraConsistency(
@@ -104,26 +76,11 @@ class DepthActionConsistency(nn.Module):
         chunk_size: int,
         **settings,
     ) -> DepthActionConsistency:
-        """Build from a dataset written by ``hale-wam-sim-replay``: its kinematic tree, camera rigs
-        and (when it exists) the per-joint scaling the training data uses.
-
-        Args:
-            camera_keys: the run's cameras, in the order the dataset stacks them.
-        """
-        root = Path(root)
-        rigs = {
-            r["key"]: CameraRig.from_dict(r)
-            for r in json.loads((root / "meta" / "cameras.json").read_text())
-        }
-        missing = [k for k in camera_keys if k not in rigs]
-        if missing:
-            raise ValueError(f"{root} has no camera {missing}; it has {sorted(rigs)}")
-        stats = root / "meta" / "joint_stats.json"
-        scaler = JointScaler.load(stats)[0] if stats.is_file() else None
-        tree = KinematicTree.load(root / "meta" / "kinematics.npz")
+        """Build from a dataset written by ``hale-wam-sim-replay``."""
+        tree, ordered_rigs, scaler = ConsistencyDatasetLoader.load(root, camera_keys)
         return cls(
             tree,
-            [rigs[k] for k in camera_keys],
+            ordered_rigs,
             frame_stride,
             chunk_size,
             action_scaler=scaler,
@@ -181,9 +138,9 @@ class DepthActionConsistency(nn.Module):
             return zero, {"consistency": 0.0}
         if self.detach_depth:
             depth_predicted = depth_predicted.detach()
-        actions = actions * self.action_std + self.action_mean  # back to radians and metres
+        actions = actions * self.action_std + self.action_mean  # [B, chunk, J]
         if self.action_mode == "delta":
-            actions = states[:, :1, :] + torch.cumsum(actions * self.action_scale, dim=1)
+            actions = states[:, :1, :] + torch.cumsum(actions * self.action_scale, dim=1)  # [B, chunk, J]
         losses, info = [], {}
         dtype = torch.float32
         for c, rig in enumerate(self.rigs):

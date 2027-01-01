@@ -43,21 +43,20 @@ class PixelUnshuffleProjector(nn.Module):
         )
 
     def forward(self, img_features: torch.Tensor) -> torch.Tensor:
-        """``img_features [B, N, V]`` -> ``[B, N_out, L]``."""
-        batch_size, token_count, channels = img_features.shape
+        """Merge square patch grids via 2x2 unshuffle or project narrow grids token-wise."""
+        batch_size, token_count, channels = img_features.shape  # [B, N, V]
         side = math.isqrt(token_count)
         factor = self.scale_factor
-        if (
+        can_merge = (
             side * side == token_count
             and side >= self.min_merge_side
             and side % factor == 0
-        ):
+        )
+        if can_merge:
             new_side = side // factor
-            grid = img_features.view(batch_size, side, side, channels)
-            merged = (
-                grid.view(batch_size, new_side, factor, new_side, factor, channels)
-                .permute(0, 1, 3, 2, 4, 5)
-                .reshape(batch_size, new_side * new_side, channels * (factor ** 2))
-            )
-            return self.merged_proj(merged)
-        return self.plain_proj(img_features)
+            grid = img_features.view(batch_size, side, side, channels)  # [B, S, S, V]
+            split = grid.view(batch_size, new_side, factor, new_side, factor, channels)  # [B, S/f, f, S/f, f, V]
+            perm = split.permute(0, 1, 3, 2, 4, 5)  # [B, S/f, S/f, f, f, V]
+            merged = perm.reshape(batch_size, new_side * new_side, channels * (factor ** 2))  # [B, N/f^2, V*f^2]
+            return self.merged_proj(merged)  # [B, N/f^2, L]
+        return self.plain_proj(img_features)  # [B, N, L]

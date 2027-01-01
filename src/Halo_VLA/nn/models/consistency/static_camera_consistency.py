@@ -75,11 +75,12 @@ class StaticCameraConsistency(nn.Module):
         world_from_camera: torch.Tensor,
         intrinsics: torch.Tensor,
     ) -> tuple[torch.Tensor, dict]:
-        """
+        """Compute static-camera arm-surface depth consistency loss per image.
+
         Args:
             depth_future: predicted ``D_hat(t+k)`` ``[B, 1, H, W]`` metres.
             points_predicted: arm points placed with the predicted joint positions ``[B, P, 3]``.
-            points_true: the same points placed with the true future joint positions.
+            points_true: the same points placed with the true future joint positions ``[B, P, 3]``.
             depth_true: the true ``D(t+k)`` ``[B, 1, H, W]``, for visibility only.
             world_from_camera, intrinsics: ``[B, 4, 4]`` and ``[B, 3, 3]``.
 
@@ -88,27 +89,30 @@ class StaticCameraConsistency(nn.Module):
         """
         h, w = depth_future.shape[-2:]
         dtype = depth_future.dtype
-        world_from_camera, intrinsics = world_from_camera.to(dtype), intrinsics.to(dtype)
-        with torch.no_grad():  # which points the camera sees, decided by the truth
-            uv_true, z_true = self.project(points_true.to(dtype), world_from_camera, intrinsics)
-            inside = (
-                (uv_true[..., 0] >= 0)
-                & (uv_true[..., 0] < w)
-                & (uv_true[..., 1] >= 0)
-                & (uv_true[..., 1] < h)
-            )
-            seen = self.sample(depth_true.to(dtype), uv_true)
-            visible = inside & (z_true > 0.05) & ((z_true - seen).abs() < self.visibility_tolerance)
-        uv, z = self.project(points_predicted.to(dtype), world_from_camera, intrinsics)
-        residual = z - self.sample(depth_future, uv)
-        with torch.no_grad():  # consensus: drop points that fell off the arm's outline
-            flat = torch.where(visible, residual, torch.full_like(residual, float("nan")))
-            median = torch.nanmedian(flat, dim=1).values.nan_to_num(0.0)[:, None]
-            visible = visible & ((residual - median).abs() < self.dynamic_threshold)
-        penalty = residual_penalty(residual, self.tolerance, self.delta)
-        per_image = (penalty * visible).sum(1) / visible.sum(1).clamp(min=1)
-        mean_abs = (residual.abs() * visible).sum(1) / visible.sum(1).clamp(min=1)
+        w_from_c = world_from_camera.to(dtype)  # [B, 4, 4]
+        cam_k = intrinsics.to(dtype)  # [B, 3, 3]
+        with torch.no_grad():  # visibility mask is determined by ground-truth geometry
+            uv_true, z_true = self.project(points_true.to(dtype), w_from_c, cam_k)  # [B, P, 2], [B, P]
+            in_x = (uv_true[..., 0] >= 0) & (uv_true[..., 0] < w)  # [B, P]
+            in_y = (uv_true[..., 1] >= 0) & (uv_true[..., 1] < h)  # [B, P]
+            inside = in_x & in_y  # [B, P]
+            seen = self.sample(depth_true.to(dtype), uv_true)  # [B, P]
+            near_true = (z_true - seen).abs() < self.visibility_tolerance  # [B, P]
+            visible = inside & (z_true > 0.05) & near_true  # [B, P]
+        uv, z = self.project(points_predicted.to(dtype), w_from_c, cam_k)  # [B, P, 2], [B, P]
+        sampled_depth = self.sample(depth_future, uv)  # [B, P]
+        residual = z - sampled_depth  # [B, P]
+        with torch.no_grad():  # consensus: drop points that fell off the arm outline
+            nan_fill = torch.full_like(residual, float("nan"))  # [B, P]
+            flat = torch.where(visible, residual, nan_fill)  # [B, P]
+            median = torch.nanmedian(flat, dim=1).values.nan_to_num(0.0)[:, None]  # [B, 1]
+            in_consensus = (residual - median).abs() < self.dynamic_threshold  # [B, P]
+            visible = visible & in_consensus  # [B, P]
+        penalty = residual_penalty(residual, self.tolerance, self.delta)  # [B, P]
+        vis_count = visible.sum(1).clamp(min=1)  # [B]
+        per_image = (penalty * visible).sum(1) / vis_count  # [B]
+        mean_abs = (residual.abs() * visible).sum(1) / vis_count  # [B]
         return per_image, {
             "visible_points": float(visible.float().sum(1).mean()),
-            "mean_abs_residual_cm": 100 * mean_abs.detach(),
+            "mean_abs_residual_cm": 100 * mean_abs.detach(),  # [B]
         }

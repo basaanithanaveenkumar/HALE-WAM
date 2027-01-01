@@ -3,7 +3,7 @@
 import torch
 
 from Halo_VLA.core.exceptions import ModelInputError
-from Halo_VLA.data.generation.geometry_encoding import decode_depth
+from Halo_VLA.nn.models.halo_vla.visual_prediction_unpacker import VisualPredictionUnpacker
 from Halo_VLA.nn.models.visual_prediction.observed_frame import last_observed_frame
 
 
@@ -103,25 +103,7 @@ class VisualPredictionMixin:
         image_mask: torch.Tensor | None = None,
         action_hiddens: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
-        """
-        Sample future RGB frames from the DiT head autoregressively.
-
-        Args:
-            past_rgb: [B, T, 3, H, W] or [B, 3, H, W]
-            visual_context_emb: [B, emb_dim], the third return of ``forward``; pooled from the
-                vision encoder when ``None``.
-            num_frames: number of future frames to generate (default: 3).
-            world_video_query_hiddens: [B, n_wv, emb_dim] optional - 4th return of
-                ``forward``; supplies per-frame DiT query conditioning.
-            num_ode_steps: MeanFlow steps per frame; ``config.dit_num_sample_steps`` when ``None``.
-
-            image_mask: ``[B, T]``, 1 for real frames; needed when ``past_rgb`` holds batch padding.
-
-        Returns:
-            one entry per target: ``"rgb"`` -> [B, num_frames, 3, H, W], normalised like
-            ``past_rgb``; ``"depth"`` -> [B, num_frames, 1, H, W] (metres); ``"normal"`` ->
-            [B, num_frames, 3, H, W]; {} if the world model is disabled.
-        """
+        """Sample future frames/geometry autoregressively from ``past_rgb [B, T, 3, H, W]``."""
         if self.meanflow_visual_predictor is None:
             return {}
 
@@ -152,32 +134,14 @@ class VisualPredictionMixin:
             present_frame=present_frame,
             action_hiddens=action_hiddens,
         )
-        preds_rgb = samples[:, :, : vp.rgb_channels] if vp.targets.has_rgb else None
-        preds_geometry = samples[:, :, vp.rgb_channels :]
-
-        result = {}
-        if preds_rgb is not None:
-            result["rgb"] = preds_rgb  # [B, num_frames, 3, H, W]
-        if vp.geometry_channels:
-            frames = preds_geometry  # [B, num_frames, G, H, W]
-            offset = vp.rgb_channels
-            if "depth" in vp.targets.names:
-                depth = vp.targets.slice("depth")
-                result["depth"] = decode_depth(frames[:, :, depth.start - offset : depth.stop - offset])  # metres
-            if "normal" in vp.targets.names:
-                normal = vp.targets.slice("normal")
-                result["normal"] = torch.nn.functional.normalize(
-                    frames[:, :, normal.start - offset : normal.stop - offset], dim=2
-                )
-            if "optical_flow" in vp.targets.names:
-                flow_slice = vp.targets.slice("optical_flow")
-                result["optical_flow"] = frames[:, :, flow_slice.start - offset : flow_slice.stop - offset]
-        if vp.ego_motion_head is not None:
-            cond = vp._create_all_frame_contexts(
-                visual_context_emb, num_frames, world_video_query_hiddens
-            )
-            result["ego_motion"] = vp.ego_motion_head(cond).view(past_rgb.size(0), num_frames, 6)
-        return result
+        return VisualPredictionUnpacker.unpack_autoregressive(
+            vp,
+            samples,
+            visual_context_emb=visual_context_emb,
+            num_frames=num_frames,
+            world_video_query_hiddens=world_video_query_hiddens,
+            batch_size=past_rgb.size(0),
+        )
 
     @torch.no_grad()
     def predict_n_depth_futures(
@@ -218,16 +182,4 @@ class VisualPredictionMixin:
             present_frame=present_frame,
             action_hiddens=action_hiddens,
         )
-        frames = raw["frames"]  # [B, N, F, C, H, W]
-        out: dict[str, torch.Tensor] = {}
-        if vp.targets.has_rgb:
-            out["rgb"] = frames[:, :, :, vp.targets.slice("rgb")]
-        if vp.targets.has_depth:
-            out["depth"] = decode_depth(frames[:, :, :, vp.targets.slice("depth")])
-        if vp.targets.has_normal:
-            out["normal"] = torch.nn.functional.normalize(frames[:, :, :, vp.targets.slice("normal")], dim=3)
-        if vp.targets.has_optical_flow:
-            out["optical_flow"] = frames[:, :, :, vp.targets.slice("optical_flow")]
-        if "ego_motion" in raw:
-            out["ego_motion"] = raw["ego_motion"]
-        return out
+        return VisualPredictionUnpacker.unpack_hypotheses(vp, raw)

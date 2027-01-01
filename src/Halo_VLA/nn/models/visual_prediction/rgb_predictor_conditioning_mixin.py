@@ -7,6 +7,7 @@ import math
 import torch
 
 from Halo_VLA.nn.models.visual_prediction.mean_flow import PairVelocityFn, VelocityFn
+from Halo_VLA.nn.models.visual_prediction.velocity_closure_builder import VelocityClosureBuilder
 
 
 def frame_pos_embedding(frame_indices: torch.Tensor, dim: int) -> torch.Tensor:
@@ -114,6 +115,26 @@ class RGBPredictorConditioningMixin:
             condition = torch.where(drop_flat.unsqueeze(1), null_vec, condition)
         return condition
 
+    def _flatten_context_tokens(
+        self,
+        text_emb: torch.Tensor,
+        num_frames: int,
+        per_frame_contexts: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Flatten per-frame or broadcast text embeddings to ``[B * num_frames, L_ctx, D]``."""
+        batch_size = text_emb.size(0)
+        flattened_batch = batch_size * num_frames
+        if per_frame_contexts is not None:
+            return per_frame_contexts[:, :num_frames].reshape(
+                flattened_batch, per_frame_contexts.size(2), -1
+            )
+        text_seq = text_emb.unsqueeze(1) if text_emb.dim() == 2 else text_emb
+        return (
+            text_seq.unsqueeze(1)
+            .expand(-1, num_frames, -1, -1)
+            .reshape(flattened_batch, text_seq.size(1), -1)
+        )
+
     def _build_spatial_action_tokens(
         self,
         text_emb: torch.Tensor,
@@ -123,20 +144,9 @@ class RGBPredictorConditioningMixin:
         action_hiddens: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Assemble unpooled spatial + action tokens ``[B * num_frames, L_ctx, emb_dim]``."""
-        batch_size = text_emb.size(0)
-        flattened_batch = batch_size * num_frames
-        if per_frame_contexts is not None:
-            seq = per_frame_contexts[:, :num_frames].reshape(
-                flattened_batch, per_frame_contexts.size(2), -1
-            )
-        else:
-            text_seq = text_emb.unsqueeze(1) if text_emb.dim() == 2 else text_emb
-            seq = (
-                text_seq.unsqueeze(1)
-                .expand(-1, num_frames, -1, -1)
-                .reshape(flattened_batch, text_seq.size(1), -1)
-            )
+        seq = self._flatten_context_tokens(text_emb, num_frames, per_frame_contexts)
         if action_hiddens is not None and action_hiddens.numel() > 0:
+            flattened_batch = text_emb.size(0) * num_frames
             act_seq = (
                 action_hiddens.unsqueeze(1)
                 .expand(-1, num_frames, -1, -1)
@@ -157,109 +167,29 @@ class RGBPredictorConditioningMixin:
         """Predict spatial bridge prior mean ``[B * num_frames, C, H, W]`` or ``None``."""
         if self.prior_head is None:
             return None
-        batch_size = text_emb.size(0)
-        flattened_batch = batch_size * num_frames
-        if per_frame_contexts is not None:
-            tok = per_frame_contexts[:, :num_frames].reshape(
-                flattened_batch, per_frame_contexts.size(2), -1
-            )
-        else:
-            text_seq = text_emb.unsqueeze(1) if text_emb.dim() == 2 else text_emb
-            tok = (
-                text_seq.unsqueeze(1)
-                .expand(-1, num_frames, -1, -1)
-                .reshape(flattened_batch, text_seq.size(1), -1)
-            )
+        tok = self._flatten_context_tokens(text_emb, num_frames, per_frame_contexts)
         return self.prior_head(tok, height, width)  # [B*F, C, H, W]
 
     def velocity_fn(
-        self,
-        cond: torch.Tensor,
-        cond_null: torch.Tensor | None = None,
-        guidance_scale: float = 1.0,
-        highway_frames: torch.Tensor | None = None,
-        context_tokens: torch.Tensor | None = None,
-        num_frames: int = 1,
+        self, cond: torch.Tensor, cond_null: torch.Tensor | None = None,
+        guidance_scale: float = 1.0, highway_frames: torch.Tensor | None = None,
+        context_tokens: torch.Tensor | None = None, num_frames: int = 1,
         repa_capture: dict[str, torch.Tensor] | None = None,
     ) -> VelocityFn:
         """Return ``u(z, r, t)`` for fixed conditioning ``cond [N, emb_dim]``."""
-
-        def velocity(z: torch.Tensor, r: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-            want_repa = (
-                repa_capture is not None
-                and self.dit_rgb.repa_projector is not None
-                and torch.is_grad_enabled()
-                and not torch._C._functorch.is_functorch_wrapped_tensor(z)
-            )
-            out = self.dit_rgb(
-                z,
-                r,
-                cond.to(z.dtype),
-                interval=t - r,
-                x_highway=highway_frames,
-                context_tokens=context_tokens,
-                num_frames=num_frames,
-                return_repa=want_repa,
-            )
-            if want_repa and isinstance(out, tuple):
-                conditional, repa_feat = out
-                repa_capture["feat"] = repa_feat
-            else:
-                conditional = out
-            if cond_null is None or guidance_scale <= 1.0:
-                return conditional
-            unconditional = self.dit_rgb(
-                z,
-                r,
-                cond_null.to(z.dtype),
-                interval=t - r,
-                x_highway=highway_frames,
-                context_tokens=context_tokens,
-                num_frames=num_frames,
-            )
-            return unconditional + guidance_scale * (conditional - unconditional)
-
-        return velocity
+        return VelocityClosureBuilder.build_velocity_fn(
+            self.dit_rgb, cond, cond_null=cond_null, guidance_scale=guidance_scale,
+            highway_frames=highway_frames, context_tokens=context_tokens,
+            num_frames=num_frames, repa_capture=repa_capture,
+        )
 
     def pair_velocity_fn(
-        self,
-        cond: torch.Tensor,
-        cond_null: torch.Tensor | None = None,
-        guidance_scale: float = 1.0,
-        highway_frames: torch.Tensor | None = None,
-        context_tokens: torch.Tensor | None = None,
-        num_frames: int = 1,
+        self, cond: torch.Tensor, cond_null: torch.Tensor | None = None,
+        guidance_scale: float = 1.0, highway_frames: torch.Tensor | None = None,
+        context_tokens: torch.Tensor | None = None, num_frames: int = 1,
     ) -> PairVelocityFn:
         """Return joint ``u(z_spatial, z_dino, r, t) -> (u_spatial, u_dino)``."""
-
-        def velocity(
-            z_s: torch.Tensor, z_d: torch.Tensor, r: torch.Tensor, t: torch.Tensor
-        ) -> tuple[torch.Tensor, torch.Tensor]:
-            cond_s, cond_d = self.dit_rgb(
-                z_s,
-                r,
-                cond.to(z_s.dtype),
-                interval=t - r,
-                x_dino=z_d,
-                x_highway=highway_frames,
-                context_tokens=context_tokens,
-                num_frames=num_frames,
-            )
-            if cond_null is None or guidance_scale <= 1.0:
-                return cond_s, cond_d
-            unc_s, unc_d = self.dit_rgb(
-                z_s,
-                r,
-                cond_null.to(z_s.dtype),
-                interval=t - r,
-                x_dino=z_d,
-                x_highway=highway_frames,
-                context_tokens=context_tokens,
-                num_frames=num_frames,
-            )
-            return (
-                unc_s + guidance_scale * (cond_s - unc_s),
-                unc_d + guidance_scale * (cond_d - unc_d),
-            )
-
-        return velocity
+        return VelocityClosureBuilder.build_pair_velocity_fn(
+            self.dit_rgb, cond, cond_null=cond_null, guidance_scale=guidance_scale,
+            highway_frames=highway_frames, context_tokens=context_tokens, num_frames=num_frames,
+        )
