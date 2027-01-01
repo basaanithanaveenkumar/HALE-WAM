@@ -1,5 +1,11 @@
 # Nimbus Qwen3.5-0.8B VLM-rewarded PPO posttraining for ALOHA hurdle_transfer (Section 9.1).
 backend: vlm_ppo
+hf_sync:
+  enabled: true
+  repo_id: naveenkumarbasaanitha/NAVIK
+  private: false
+  interval_hours: 2.0
+  sync_on_exit: true
 rl:
   variant: halo_vla_nimbus_ppo_aloha
   algorithm: ppo

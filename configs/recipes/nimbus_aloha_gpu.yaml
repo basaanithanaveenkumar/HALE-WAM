@@ -3,6 +3,12 @@ recipe_name: nimbus_aloha_gpu
 output_root: outputs/runs/nimbus_aloha_gpu
 logging: default
 seed: 42
+hf_sync:
+  enabled: true
+  repo_id: naveenkumarbasaanitha/NAVIK
+  private: false
+  interval_hours: 2.0
+  sync_on_exit: true
 pipeline:
   generate:   {enabled: false}
   preprocess: {enabled: true, after: [generate]}

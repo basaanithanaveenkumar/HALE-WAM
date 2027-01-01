@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import threading
 from pathlib import Path
+
+from loguru import logger
 
 from Halo_VLA.hub.checkpoint_publisher import CheckpointPublisher
 from Halo_VLA.hub.dataset_publisher import ROBOT_SPECS, DatasetPublisher
+from Halo_VLA.hub.navik_sync_config import DEFAULT_NAVIK_REPO_ID, NavikSyncConfig
+from Halo_VLA.hub.navik_sync_worker import NavikSyncWorker
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -27,11 +32,46 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ckpt.add_argument("--midtrain-dir", type=Path, default=Path("outputs/stages/midtrain"))
     ckpt.add_argument("--posttrain-dir", type=Path, default=Path("outputs/stages/posttrain"))
     ckpt.add_argument("--staging-dir", type=Path, default=Path("/tmp/hale_wam_hf_stage"))
+
+    navik = sub.add_parser("navik-sync", help="Continuously sync outputs/runs to the NAVIK HF repo.")
+    navik.add_argument("--watch", action="append", default=None, help="Directory to watch (repeatable).")
+    navik.add_argument("--repo-id", default=DEFAULT_NAVIK_REPO_ID)
+    navik.add_argument("--interval-hours", type=float, default=2.0)
+    navik.add_argument("--private", action="store_true", default=False)
+    navik.add_argument("--once", action="store_true", default=False)
     return parser.parse_args(argv)
 
 
+def _run_navik_sync(args: argparse.Namespace) -> None:
+    """Run one-shot or periodic NAVIK artifact sync from CLI options."""
+    watch_dirs = args.watch if args.watch else ["outputs", "runs"]  # default watched trees
+    cfg = NavikSyncConfig.from_mapping(
+        {
+            "repo_id": args.repo_id,
+            "private": args.private,
+            "interval_hours": args.interval_hours,
+            "enabled": True,
+            "sync_on_exit": True,
+        }
+    )
+    worker = NavikSyncWorker(cfg, watch_dirs=watch_dirs)  # incremental uploader
+    if args.once:
+        result = worker.sync_once()  # single foreground pass
+        logger.info("NAVIK one-shot sync finished: {}", result)
+        return
+    stop_event = threading.Event()  # graceful Ctrl-C signal
+    logger.info("Starting NAVIK sync loop (repo={}, watch={})", cfg.repo_id, watch_dirs)
+    try:
+        worker.sync_once()  # initial snapshot
+        while not stop_event.wait(timeout=cfg.interval_seconds):
+            worker.sync_once()  # periodic upload
+    except KeyboardInterrupt:
+        logger.info("NAVIK sync interrupted; performing final flush.")
+        worker.sync_once()  # final flush on exit
+
+
 def main(argv: list[str] | None = None) -> None:
-    """Dispatch dataset or checkpoint Hub upload."""
+    """Dispatch dataset, checkpoint, or NAVIK sync Hub upload."""
     args = parse_args(argv)
     if args.target == "datasets":
         DatasetPublisher().publish(
@@ -41,6 +81,9 @@ def main(argv: list[str] | None = None) -> None:
             push=args.push,
             card_only=args.card_only,
         )
+        return
+    if args.target == "navik-sync":
+        _run_navik_sync(args)
         return
     card = f"---\nlicense: mit\ntags:\n- hale-wam\n- vla\n- robotics\n---\n\n# {args.repo_id}\n\nMulti-stage HALE-WAM TPVFormer checkpoints and YAML configs.\n"
     CheckpointPublisher(args.repo_id).publish_stages(

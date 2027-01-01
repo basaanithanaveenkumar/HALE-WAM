@@ -1,5 +1,11 @@
 # End-to-end 40h GPU Nimbus recipe on RoboEval BimanualPanda lift_pot (Section 9.4).
 base: nimbus_qwen35_0_8b.yaml
+hf_sync:
+  enabled: true
+  repo_id: naveenkumarbasaanitha/NAVIK
+  private: false
+  interval_hours: 2.0
+  sync_on_exit: true
 overrides:
   recipe_name: nimbus_bimanual_panda
   stages.pretrain.data: nimbus_pretrain_mix

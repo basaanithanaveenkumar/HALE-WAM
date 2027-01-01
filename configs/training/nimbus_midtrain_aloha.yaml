@@ -134,7 +134,9 @@ vla:
       - val_rgb_psnr
     hf_sync:
       enabled: false
-      repo_id: null
+      repo_id: naveenkumarbasaanitha/NAVIK
+      private: false
+      interval_hours: 2.0
       push_every_epoch: false
   logging:
     log_every: 20
