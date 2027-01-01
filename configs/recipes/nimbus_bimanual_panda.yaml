@@ -1,0 +1,13 @@
+# End-to-end 40h GPU Nimbus recipe on RoboEval BimanualPanda lift_pot (Section 9.4).
+base: nimbus_qwen35_0_8b.yaml
+overrides:
+  recipe_name: nimbus_bimanual_panda
+  stages.pretrain.data: nimbus_pretrain_mix
+  stages.pretrain.training: nimbus_pretrain_gpu
+  stages.midtrain.data: roboeval_lift_pot
+  stages.midtrain.training: nimbus_midtrain_lift_pot
+  stages.midtrain.init_from: pretrain
+  stages.posttrain.data: roboeval_lift_pot
+  stages.posttrain.training: nimbus_posttrain_ppo_lift_pot
+  stages.posttrain.init_from: midtrain
+  evaluation.checkpoint: posttrain

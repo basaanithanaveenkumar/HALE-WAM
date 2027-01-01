@@ -66,7 +66,16 @@ class VLADataConfig(VLASection):
     max_episodes: int | None = Field(None, ge=1)  # optional cap on distinct episodes (e.g. 1 for smoke overfit)
     sim_cameras: list[str] = Field(default_factory=lambda: ["overhead_cam"])
     sim_predict_cameras: list[str] | None = None
-    sim_task: Literal["transfer", "hurdle_transfer", "multi_task"] = "transfer"
+    sim_task: Literal[
+        "transfer",
+        "hurdle_transfer",
+        "multi_task",
+        "lift_pot",
+        "lift_tray",
+        "pack_box",
+        "cube_handover",
+        "rotate_valve",
+    ] = "transfer"
     sim_num_tasks: int = Field(50, ge=1, le=100)
     #: Shared physical horizon (s) for both world-model future frames and action chunk; None = legacy frame_stride
     prediction_horizon_seconds: float | None = 3.0

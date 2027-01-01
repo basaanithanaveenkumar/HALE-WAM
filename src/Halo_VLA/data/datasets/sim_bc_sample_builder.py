@@ -21,9 +21,16 @@ from Halo_VLA.simulation.tasks.sim_task_spec import SimTaskSpec
 class SimBCSampleBuilder:
     """Packs windowed simulation episodes into training dicts and preview payloads."""
 
-    def __init__(self, cfg: HFStreamingConfig, cameras: tuple[str, ...]) -> None:
+    def __init__(
+        self,
+        cfg: HFStreamingConfig,
+        cameras: tuple[str, ...],
+        *,
+        embodiment: str = "simulation_bc",
+    ) -> None:
         self.cfg = cfg
         self.cameras = cameras
+        self.embodiment = embodiment
 
     def quantize_actions(self, act_seq: np.ndarray) -> np.ndarray:
         """Quantize normalized ``[-1, 1]`` actions into discrete token bin indices."""
@@ -96,7 +103,13 @@ class SimBCSampleBuilder:
         if sampler is not None:
             dt_steps = sampler.pred_frames / max(1, self.cfg.action_horizon)
             act_slice, act_valid_arr = compute_gt_chunk(
-                ep.ctrl_14, ep.action_scale, t, dt_steps, self.cfg.action_horizon, self.cfg.action_dim
+                ep.ctrl_14,
+                ep.action_scale,
+                t,
+                dt_steps,
+                self.cfg.action_horizon,
+                self.cfg.action_dim,
+                embodiment=self.embodiment,
             )
             actions, action_mask = torch.from_numpy(act_slice), torch.from_numpy(act_valid_arr).long()
         else:
@@ -145,7 +158,7 @@ class SimBCSampleBuilder:
             "labels": labels,
             "actions": actions,
             "action_mask": action_mask,
-            "action_dim_mask": EmbodimentSlots.mask("simulation_bc", self.cfg.action_dim),
+            "action_dim_mask": EmbodimentSlots.mask(self.embodiment, self.cfg.action_dim),
             "states": state_t,
             "state_mask": state_mask,
             "num_images": images.size(0),
@@ -184,7 +197,7 @@ class SimBCSampleBuilder:
             "action_scale": (
                 ep.action_scale.copy() if ep.action_scale is not None else np.ones(14, dtype=np.float32)
             ),
-            "action_dim_mask": EmbodimentSlots.mask("simulation_bc", self.cfg.action_dim).numpy(),
+            "action_dim_mask": EmbodimentSlots.mask(self.embodiment, self.cfg.action_dim).numpy(),
             "instruction": task_spec.instruction if task_spec is not None else default_task,
             "task": task_kind,
             "dataset_label": f"simulation_bc ({task_kind})",

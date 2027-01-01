@@ -14,6 +14,7 @@ from loguru import logger
 from Halo_VLA.core.errors.cycle_error import CycleError
 from Halo_VLA.core.errors.unknown_reference_error import UnknownReferenceError
 from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
+from Halo_VLA.core.pipeline.gpu_stage_executor import GpuStageExecutor
 from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
 from Halo_VLA.core.pipeline.stage_io_validator import StageIOValidator
 from Halo_VLA.core.registry import LOSSES, METRICS
@@ -341,6 +342,25 @@ class PipelineRunner:
         """Execute a training stage (``pretrain`` / ``midtrain`` / ``posttrain``)."""
         spec = self._resolved.get("stages", {}).get(stage, {})
         train_spec = spec.get("training_spec", {})
+        if str(train_spec.get("backend", "")) in GpuStageExecutor.SUPPORTED_BACKENDS:
+            init_ref = spec.get("init_from")
+            init_ckpt: Path | None = None
+            if init_ref is not None:
+                stages_map = self._resolved.get("stages", {}) or self.resolved_recipe.get("stages", {})
+                init_ckpt = (
+                    self.stage_dir(str(init_ref)) / "checkpoint.pt"
+                    if (init_ref in self.pipeline_entries or init_ref in stages_map)
+                    else Path(str(init_ref))
+                )
+            return GpuStageExecutor().run(
+                stage=stage,
+                stage_spec=spec,
+                sdir=sdir,
+                recipe_name=self.recipe_name,
+                stage_dir_fn=self.stage_dir,
+                init_ckpt=init_ckpt,
+                resume=resume,
+            )
         if resume is None:
             torch.manual_seed(self.seed)  # deterministic model initialization per recipe seed
         model = self.builder.build_model(spec["model_spec"])  # construct GraphModule
@@ -441,10 +461,17 @@ class PipelineRunner:
         logger.info("Visualize complete: {}", viz_path)
         return {"viz": str(viz_path)}
 
-    def run(self, resume: str | Path | None = None) -> dict[str, Any]:
-        """Execute stages in order, optionally resuming from a checkpoint path."""
+    def run(
+        self,
+        resume: str | Path | None = None,
+        stages_filter: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Execute stages in order, optionally resuming or filtering to specific stages."""
         summary: dict[str, Any] = {}  # per-stage results
+        allowed = set(stages_filter) if stages_filter else None
         for stage in self.stage_order():
+            if allowed is not None and stage not in allowed:
+                continue
             sdir = self.stage_dir(stage)
             sdir.mkdir(parents=True, exist_ok=True)  # ensure stage dir exists
             RecipeLoader().save_resolved(self.resolved_recipe, sdir / "resolved_recipe.yaml")

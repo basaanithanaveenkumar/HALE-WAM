@@ -21,12 +21,13 @@ class RecipeCliRunner:
         config_path: str | Path,
         resume: str | Path | None = None,
         output_root: str | Path | None = None,
+        stages: list[str] | None = None,
     ) -> dict[str, Any]:
         """Load and run ``config_path`` via ``RecipeLoader`` and ``PipelineRunner``."""
         resolved = RecipeLoader().load(config_path)  # load and validate upfront
         root = output_root if output_root is not None else "outputs/recipes"  # default root
         runner = PipelineRunner(resolved, output_root=root)  # build runner
-        return runner.run(resume=resume)  # execute pipeline
+        return runner.run(resume=resume, stages_filter=stages)  # execute pipeline
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -35,6 +36,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", required=True, help="Path to recipe YAML config.")
     parser.add_argument("--resume", default=None, help="Optional checkpoint path to resume from.")
     parser.add_argument("--output-root", default=None, help="Optional root directory for outputs.")
+    parser.add_argument(
+        "--stage",
+        action="append",
+        default=None,
+        help="Optional stage name to run (repeatable, e.g. --stage pretrain).",
+    )
     return parser
 
 
@@ -46,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
             config_path=args.config,
             resume=args.resume,
             output_root=args.output_root,
+            stages=args.stage,
         )
         return 0
     except (NodeError, FileNotFoundError, Exception) as exc:
