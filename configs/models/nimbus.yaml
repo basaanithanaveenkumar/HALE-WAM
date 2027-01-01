@@ -1,0 +1,143 @@
+# Nimbus default VLA sequential model config (Section 9.3).
+defaults:
+  model_dim: 32
+  vocab_size: 128
+  max_seq_len: 64
+  num_layers: 4
+  positional_encoding: {type: rope, theta: 10000.0}
+
+blocks:
+  vit_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: false
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: true
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  moe_layer:
+    base: dense_layer
+    overrides:
+      ops.ffn:
+        type: deepseek_moe
+        moe_hid_scale: 1.5
+        num_routed_experts: 4
+        num_shared_experts: 1
+        top_k: 2
+        router: {type: noisy_best_k, balancing: none}
+        dropout: 0.0
+
+models:
+  nimbus:
+    init: {type: normal, std: 0.02}
+    inputs:
+      images: {shape: [B, 3, 32, 32], dtype: floating}
+      input_ids: {shape: [B, S], dtype: int64}
+      attention_mask: {shape: [B, S], dtype: int64}
+      states: {shape: [B, 1, 4], dtype: floating}
+    sequence:
+      - name: patch_pos
+        type: patch_pos_embedding_block
+        img_size: 32
+        p_size: 8
+        in_chans: 3
+        emb_dim: 32
+        drop_fact: 0.0
+        inputs: {x: images}
+      - name: vision_layers
+        type: vit_layer
+        stack: 2
+        inputs: {inputs: patch_pos.tokens}
+      - name: vision_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: vision_layers.tokens}
+      - name: state_encoder
+        type: state_encoder
+        state_dim: 4
+        emb_dim: 32
+        state_hidden_dims: [32]
+        state_dropout: 0.0
+        state_use_layernorm: false
+        inputs: {state: states}
+      - name: sequence_splice
+        type: vla_sequence_splice_block
+        vocab_size: 128
+        emb_dim: 32
+        max_position_embeddings: 64
+        state_token_id: 12
+        image_token_id: 10
+        inputs:
+          vision_tokens: vision_norm.tokens
+          input_ids: input_ids
+          attention_mask: attention_mask
+          state_emb: state_encoder.state_emb
+      - name: causal_dense_layers
+        type: dense_layer
+        stack: 1
+        inputs:
+          inputs: sequence_splice.tokens
+          pad_mask: sequence_splice.pad_mask
+      - name: causal_moe_layers
+        type: moe_layer
+        stack: 1
+        inputs:
+          inputs: causal_dense_layers.tokens
+          pad_mask: sequence_splice.pad_mask
+      - name: final_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: causal_moe_layers.tokens}
+      - name: lm_head
+        type: lm_head
+        hidden_size: 32
+        vocab_size: 128
+        inputs: {final_states: final_norm.tokens}
+      - name: query_gather
+        type: vla_query_gather_block
+        emb_dim: 32
+        action_token_id: 11
+        world_video_token_id: 13
+        inputs:
+          tokens: final_norm.tokens
+          input_ids: input_ids
+    outputs:
+      logits: {from: lm_head.logits, shape: [B, T_all, 128], dtype: floating}
+      action_hiddens: {from: query_gather.action_hiddens, shape: [B, N_act, 32], dtype: floating, optional: true}
+      world_video_query_hiddens: {from: query_gather.world_video_query_hiddens, shape: [B, N_wv, 32], dtype: floating, optional: true}
+
+losses:
+  multitask:
+    type: halo_vlm_loss
+    inputs:
+      logits: model.logits
+      action_hiddens: model.action_hiddens
+      world_video_query_hiddens: model.world_video_query_hiddens
+      labels: batch.labels
+  total:
+    type: weighted_sum
+    inputs: {multitask: losses.multitask.output}
+    weights: {multitask: 1.0}
+
+metrics:
+  token_mse:
+    type: token_mse
+    inputs: {prediction: model.action_hiddens, target: batch.targets}

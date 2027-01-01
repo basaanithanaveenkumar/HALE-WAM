@@ -1,0 +1,32 @@
+# Deterministic synthetic CPU VLA dataset specification (Section 9.1).
+type: synthetic_vla
+num_samples: 8
+batch_size: 2
+seq_len: 12
+image_size: 32
+state_dim: 4
+model_dim: 32
+vocab_size: 128
+image_token_id: 10
+action_token_id: 11
+state_token_id: 12
+world_video_token_id: 13
+batch_fields:
+  images:
+    shape: [B, 3, 32, 32]
+    dtype: floating
+  input_ids:
+    shape: [B, S]
+    dtype: int64
+  attention_mask:
+    shape: [B, S]
+    dtype: int64
+  states:
+    shape: [B, 1, 4]
+    dtype: floating
+  labels:
+    shape: [B, S]
+    dtype: int64
+  targets:
+    shape: [B, 2, 32]
+    dtype: floating

@@ -1,0 +1,9 @@
+# Full multi-stage Nimbus pipeline topology (Section 9.1).
+pipeline:
+  generate:   {enabled: false}
+  preprocess: {enabled: true, after: [generate]}
+  pretrain:   {enabled: true, after: [preprocess]}
+  midtrain:   {enabled: true, after: [pretrain]}
+  posttrain:  {enabled: true, after: [midtrain]}
+  evaluate:   {enabled: true, after: [posttrain]}
+  visualize:  {enabled: true, after: [evaluate]}

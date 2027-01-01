@@ -1,0 +1,4 @@
+base: nimbus.yaml
+overrides:
+  recipe_name: nimbus_grpo
+  stages.posttrain.training: nimbus_posttrain_grpo

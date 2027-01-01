@@ -1,0 +1,6 @@
+base: nimbus.yaml
+overrides:
+  recipe_name: nimbus_smolvlm2_256m
+  stages.pretrain.model: nimbus_smolvlm2_256m
+  stages.midtrain.model: nimbus_smolvlm2_256m
+  stages.posttrain.model: nimbus_smolvlm2_256m

@@ -1,0 +1,20 @@
+# Nimbus multi-task loss config using registered cross_entropy, mse, weighted_sum (Section 9.1).
+losses:
+  lm_ce:
+    type: cross_entropy
+    inputs:
+      logits: model.logits
+      labels: batch.labels
+  action_mse:
+    type: mse
+    inputs:
+      prediction: model.action_hiddens
+      target: batch.targets
+  total:
+    type: weighted_sum
+    inputs:
+      lm_ce: losses.lm_ce.output
+      action_mse: losses.action_mse.output
+    weights:
+      lm_ce: 1.0
+      action_mse: 1.0

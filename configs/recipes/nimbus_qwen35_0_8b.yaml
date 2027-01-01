@@ -1,0 +1,6 @@
+base: nimbus.yaml
+overrides:
+  recipe_name: nimbus_qwen35_0_8b
+  stages.pretrain.model: nimbus_qwen35_0_8b
+  stages.midtrain.model: nimbus_qwen35_0_8b
+  stages.posttrain.model: nimbus_qwen35_0_8b

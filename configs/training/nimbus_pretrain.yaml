@@ -1,0 +1,6 @@
+# Lightweight CPU pretraining settings for Nimbus (Section 9.1).
+optimizer: adamw
+lr: 1.0e-3
+steps: 2
+save_every: 1
+trainable: all

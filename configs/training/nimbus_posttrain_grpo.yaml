@@ -1,0 +1,8 @@
+# Lightweight CPU GRPO posttraining settings for Nimbus (Section 9.1).
+algorithm: grpo
+bc_warm_start: false
+optimizer: adamw
+lr: 1.0e-3
+steps: 2
+save_every: 1
+trainable: all
