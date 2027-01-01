@@ -32,6 +32,7 @@ blocks:
 
 models:
   decoder_transformer_looped:
+    init: {type: normal, std: 0.02}
     direct_layers: [norm]
     inputs:
       inputs: {shape: [B, S, 32], dtype: floating, max_size: {S: 16}}

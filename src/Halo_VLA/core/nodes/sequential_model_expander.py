@@ -123,20 +123,31 @@ class SequentialModelExpander:
         return {**merged, **spec}
 
     @staticmethod
-    def _primary_ports(t_name: str, b_defs: Mapping[str, dict[str, Any]]) -> tuple[str, str]:
+    def _is_registered_block_alias(b_spec: Mapping[str, Any]) -> bool:
+        """Return True when a block definition aliases a registered block or layer type."""
+        b_type = b_spec.get("type")
+        if not isinstance(b_type, str) or "nodes" in b_spec or "sequence" in b_spec:
+            return False
+        return b_type in BLOCKS or b_type in LAYERS
+
+    @classmethod
+    def _primary_ports(cls, t_name: str, b_defs: Mapping[str, dict[str, Any]]) -> tuple[str, str]:
         """Return the primary ``(input_port, output_port)`` names for a sequence entry type."""
         if t_name in b_defs:
             sp = b_defs[t_name]
-            if sp.get("type") == "transformer_layer":
-                cls = BLOCKS.get("transformer_layer") if "transformer_layer" in BLOCKS else None
-                ip = getattr(cls, "input_ports", ()) if cls is not None else ()
-                op = getattr(cls, "output_ports", ()) if cls is not None else ()
-                return (ip[0].name if ip else "inputs"), (op[0].name if op else "tokens")
+            if cls._is_registered_block_alias(sp):
+                reg_type = str(sp["type"])
+                for reg in (BLOCKS, LAYERS):
+                    if reg_type in reg:
+                        mod_cls = reg.get(reg_type)
+                        ip = getattr(mod_cls, "input_ports", ())
+                        op = getattr(mod_cls, "output_ports", ())
+                        return (ip[0].name if ip else "inputs"), (op[0].name if op else "tokens")
             return next(iter(sp.get("inputs", {})), "tokens"), next(iter(sp.get("outputs", {})), "tokens")
         for reg in (BLOCKS, LAYERS):
             if t_name in reg:
-                cls = reg.get(t_name)
-                ip, op = getattr(cls, "input_ports", ()), getattr(cls, "output_ports", ())
+                mod_cls = reg.get(t_name)
+                ip, op = getattr(mod_cls, "input_ports", ()), getattr(mod_cls, "output_ports", ())
                 return (ip[0].name if ip else "tokens"), (op[0].name if op else "output")
         raise UnknownTypeError(f"Unknown sequence block/layer type '{t_name}'.")
 
@@ -222,12 +233,12 @@ class SequentialModelExpander:
             if not raw_in:
                 raw_in.setdefault(in_port, prev_out)
             node = {k: v for k, v in entry.items() if k not in _ENTRY_META}
-            is_tx_layer = n_type in b_defs and b_defs[n_type].get("type") == "transformer_layer"
+            is_alias = n_type in b_defs and self._is_registered_block_alias(b_defs[n_type])
             if n_type in b_defs and node:
                 raise ConfigSchemaError(f"Model '{m_name}.{n_name}': unknown keys {sorted(node)}.")
-            if is_tx_layer:
-                tx_cfg = {k: v for k, v in b_defs[n_type].items() if not k.startswith("_")}
-                node = {**tx_cfg, "inputs": raw_in}
+            if is_alias:
+                alias_cfg = {k: v for k, v in b_defs[n_type].items() if not k.startswith("_")}
+                node = {**alias_cfg, "inputs": raw_in}
             else:
                 node.update({"type": n_type, "inputs": raw_in})
             for key in _ENTRY_PASSTHROUGH:
@@ -270,6 +281,10 @@ class SequentialModelExpander:
             elif "sequence" in b_spec:
                 exp, uniq, eff = self._expand_sequence(b_name, b_spec, merged, counts)
                 merged[b_name], counts[b_name] = exp, (uniq, eff)
+            elif self._is_registered_block_alias(b_spec):
+                merged[b_name] = b_spec
+                is_layer = b_spec.get("type") in ("transformer_layer", "dit_block")
+                counts[b_name] = (1, 1) if is_layer else (0, 0)
             else:
                 merged[b_name] = b_spec
                 counts[b_name] = (1, 1) if "nodes" in b_spec else (0, 0)
