@@ -159,13 +159,6 @@ def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
     assert visual_ctx is not None and visual_ctx.shape == (1, 8, 32)
 
 
-def test_master_tpv_pretrain_config_has_context_window_2() -> None:
-    cfg = load_vla_config("configs/nimbus_tpv/pretrain.yaml")
-    assert cfg.model.world_model.context_window == 2
-    assert cfg.model.action.rt2_tokens.token_bins == 64
-    assert cfg.model.lifter.projector.choice == "pixel_unshuffle"
-
-
 def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
     from Halo_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
 
@@ -291,9 +284,20 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
 
 
 def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
+    from Halo_VLA.core.config.run_config import VLARunConfig
     from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
-    cfg = load_vla_config("configs/nimbus/midtrain.yaml")
+    cfg = VLARunConfig.model_validate(
+        {
+            "data": {
+                "sim_cameras": ["overhead_cam", "wrist_cam_left", "wrist_cam_right"],
+                "sim_predict_cameras": ["overhead_cam"],
+                "prediction_horizon_seconds": 3.0,
+                "stride_horizon_seconds": 1.0,
+                "history_horizon_seconds": 1.0,
+            }
+        }
+    )
     assert cfg.data.sim_cameras == ["overhead_cam", "wrist_cam_left", "wrist_cam_right"]
     assert cfg.data.sim_predict_cameras == ["overhead_cam"]
     assert cfg.train_arguments()["num_predict_frames"] == 6
@@ -325,29 +329,3 @@ def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
         depth_true=torch.ones(1, 1, 10, 1, 32, 32),
     )
     assert loss.item() == 0.0 and info["consistency"] == 0.0
-
-
-def test_tier_configs_inherit_model_dataset_training_while_master_stays_standalone() -> None:
-    from pathlib import Path
-    import yaml
-    from hale_core.config.load import load_yaml_tree
-    from Halo_VLA.cli.trace import _inheritance_chain
-
-    for master_yaml in sorted(Path("configs/nimbus").glob("*.yaml")):
-        raw = yaml.safe_load(master_yaml.read_text())
-        assert "inherits" not in raw and "_base_" not in raw, f"{master_yaml} must stay standalone"
-
-    for tier in ("pico", "nano", "base"):
-        for stage in ("pretrain", "midtrain"):
-            p = Path(f"configs/{tier}/{stage}.yaml")
-            raw = yaml.safe_load(p.read_text())
-            assert isinstance(raw.get("inherits"), list) and len(raw["inherits"]) == 3
-            assert len(_inheritance_chain(p)) == 4
-            cfg = load_vla_config(p)
-            assert cfg.variant == raw["variant"]
-        for rl_stage in ("ppo", "grpo"):
-            p = Path(f"configs/{tier}/{rl_stage}.yaml")
-            raw = yaml.safe_load(p.read_text())
-            assert isinstance(raw.get("inherits"), list)
-            rl_cfg = load_yaml_tree(p)
-            assert rl_cfg["algorithm"] == rl_stage

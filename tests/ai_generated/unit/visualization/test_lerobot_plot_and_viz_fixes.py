@@ -277,20 +277,6 @@ def test_bimanual_env_and_task_apply_gripper_offset() -> None:
     assert float(np.linalg.norm((t_right_1 - t_right_0) - np.array([0.02, 0.02, -0.015]))) < 0.0025
 
 
-def test_viz_gripper_init_offset_configs_for_midtrain_and_rl() -> None:
-    from hale_core.config.load import load_registered_config
-
-    import Halo_VLA.rl.config.vlm_ppo_config  # noqa: F401
-    from Halo_VLA.core.config.run_config import load_vla_config
-
-    mid_cfg = load_vla_config("configs/nimbus_smoke/midtrain.yaml")
-    assert tuple(mid_cfg.viz.gripper_init_offset) == (0.03, 0.0, 0.0)
-    assert tuple(mid_cfg.train_arguments()["vis_gripper_init_offset"]) == (0.03, 0.0, 0.0)
-
-    ppo_cfg = load_registered_config("configs/nimbus_smoke/ppo.yaml", schema="vlm_ppo")
-    assert tuple(ppo_cfg.viz.gripper_init_offset) == (0.02, 0.02, -0.015)
-
-
 def test_attention_rollout_uses_inference_frames_for_midtrain_and_dataset_for_pretrain(
     tmp_path, monkeypatch
 ) -> None:

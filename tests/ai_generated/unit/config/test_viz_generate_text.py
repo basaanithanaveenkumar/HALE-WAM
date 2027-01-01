@@ -14,14 +14,10 @@ def test_viz_generate_text_maps_to_vis_generate_text() -> None:
     assert run.train_arguments()["vis_generate_text"] is False
 
 
-def test_master_configs_generate_model_text_for_visualizations() -> None:
-    for name in ("base", "pretrain", "midtrain"):
-        args = parse_args(["--config", f"configs/nimbus/{name}.yaml"])
-        assert args.vis_generate_text is True, name
-
-
-def test_cli_can_disable_visualization_captions() -> None:
-    args = parse_args(["--config", "configs/nimbus/pretrain.yaml", "--no-vis_generate_text"])
+def test_cli_can_disable_visualization_captions(tmp_path) -> None:
+    cfg_path = tmp_path / "pretrain.yaml"
+    cfg_path.write_text("viz:\n  generate_text: true\n")
+    args = parse_args(["--config", str(cfg_path), "--no-vis_generate_text"])
     assert args.vis_generate_text is False
 
 

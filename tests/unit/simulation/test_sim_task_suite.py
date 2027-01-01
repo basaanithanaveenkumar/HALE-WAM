@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
 from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
 from Halo_VLA.simulation.config.env_config import EnvConfig
@@ -65,13 +64,3 @@ def test_scripted_expert_solves_extreme_offsets() -> None:
         for offset in (-0.015, 0.0, 0.015):
             expert = ScriptedExpert(env, offset, lift_height=spec.lift_height)
             assert len(expert.targets) > 0
-
-
-def test_midtrain_configs_enable_50_task_mixture() -> None:
-    master_cfg = load_vla_config("configs/nimbus/midtrain.yaml")
-    assert master_cfg.data.sim_task == "multi_task"
-    assert 1 <= master_cfg.data.sim_num_tasks <= 100
-
-    pico_cfg = load_vla_config("configs/pico/midtrain.yaml")
-    assert pico_cfg.data.sim_task == "multi_task"
-    assert pico_cfg.data.sim_num_tasks == 50

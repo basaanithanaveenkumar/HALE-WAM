@@ -138,25 +138,6 @@ def test_simulation_bc_horizon_alignment_10hz() -> None:
     assert sampler.future_indices(10, 100) == [15, 20, 25, 30, 35, 40]
 
 
-@pytest.mark.parametrize(
-    "config_path",
-    [
-        "configs/nimbus/pretrain.yaml",
-        "configs/nimbus/pretrain_mix.yaml",
-        "configs/nimbus/midtrain.yaml",
-    ],
-)
-def test_nimbus_configs_preserve_full_history_and_prediction_horizons(config_path: str) -> None:
-    args = parse_args(["--config", config_path])
-    cfg = ModelFactory(args).config()
-    assert cfg.world_model_context_window == 3
-    assert cfg.num_visual_predict_frames == 6
-    assert cfg.num_sample_frames == 3
-    assert cfg.history_horizon_seconds == pytest.approx(1.0)
-    assert cfg.prediction_horizon_seconds == pytest.approx(3.0)
-    assert cfg.world_model_fps == pytest.approx(2.0)
-
-
 def test_quadrant_and_model_view_films_preserve_all_6_frames_and_physical_time_labels(monkeypatch) -> None:
     captured_labels: list[str] = []
     orig_text = ImageDraw.ImageDraw.text

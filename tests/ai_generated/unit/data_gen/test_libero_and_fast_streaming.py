@@ -195,16 +195,3 @@ def test_pre_decode_worker_sharding_skips_other_workers_episodes() -> None:
         # Worker 1/2 owns odd episodes (1 and 3), yielding 2 samples from ep 1 (capped by worker_limit=2).
         assert len(got) == 2
         assert all(call.args[0][0]["episode_index"] % 2 == 1 for call in spy_windows.call_args_list)
-
-
-def test_libero_finetune_yaml_loads() -> None:
-    from pathlib import Path
-
-    from hale_core.config import load_registered_config
-
-    import Halo_VLA.core.config.run_config  # noqa: F401
-
-    cfg = load_registered_config(Path("configs/robots/libero_finetune.yaml"), schema="vla")
-    assert cfg.data.dataset == "libero"
-    assert cfg.data.hf_stream.libero_suite == "all"
-    assert cfg.data.num_workers == 4

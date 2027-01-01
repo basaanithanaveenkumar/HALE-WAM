@@ -1,6 +1,0 @@
-# Stage (pico): pretrain — inherits model, dataset, and training
-variant: halo_vla_pico_pretrain
-inherits:
-- ../model/pico.yaml
-- ../dataset/egocentric_pretrain.yaml
-- ../training/pretrain.yaml

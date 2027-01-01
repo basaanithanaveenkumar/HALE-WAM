@@ -75,46 +75,6 @@ def test_simulation_bc_max_episodes_caps_episodes() -> None:
     assert len(ds._episode_cache) == 1
 
 
-def test_all_nimbus_configs_standalone_stripped_and_smoke_ready() -> None:
-    nimbus_yamls = sorted(glob.glob("configs/nimbus*/*.yaml")) + ["configs/rl/vlm_ppo_nimbus.yaml"]
-    assert len(nimbus_yamls) >= 25
-    for path_str in nimbus_yamls:
-        raw = yaml.safe_load(Path(path_str).read_text())
-        assert "inherits" not in raw and "_base_" not in raw, path_str
-        if path_str.endswith(("ppo.yaml", "grpo.yaml")) or "vlm_ppo" in path_str:
-            cfg = load_registered_config(path_str, schema="vlm_ppo")
-            assert cfg.algorithm in ("ppo", "grpo")
-        else:
-            cfg = load_vla_config(path_str)
-            assert cfg.model.world_model.dit.cfg_dropout_prob == 0.0
-            targets = list(cfg.model.world_model.targets)
-            assert "normal" not in targets
-            assert "optical_flow" not in targets
-            assert "depth_residual" not in targets
-
-    qwen_pre = load_vla_config("configs/nimbus_qwen35_0_8B/pretrain.yaml")
-    qwen_mid = load_vla_config("configs/nimbus_qwen35_0_8B/midtrain.yaml")
-    qwen_ppo = load_registered_config("configs/nimbus_qwen35_0_8B/ppo.yaml", schema="vlm_ppo")
-    assert qwen_pre.model.llm.lora_r == 32
-    assert qwen_mid.model.llm.lora_r == 32
-    assert qwen_ppo.trunk.llm_lora_r == 84
-
-    for suite in ("nimbus_smoke", "nimbus_qwen35_0_8B_smoke"):
-        pre_smoke = load_vla_config(f"configs/{suite}/pretrain.yaml")
-        assert pre_smoke.data.max_episodes == 1
-        assert pre_smoke.viz.after_training is True
-        mid_smoke = load_vla_config(f"configs/{suite}/midtrain.yaml")
-        assert mid_smoke.data.max_episodes == 1
-        assert mid_smoke.data.sim_task == "transfer"
-        assert mid_smoke.data.sim_num_tasks == 1
-        assert mid_smoke.data.max_samples >= 28
-        assert mid_smoke.logging.gpu_monitor is True
-        ppo_smoke = load_registered_config(f"configs/{suite}/ppo.yaml", schema="vlm_ppo")
-        assert ppo_smoke.task.kind == "transfer"
-        assert ppo_smoke.ppo.iterations >= 8
-        assert ppo_smoke.gpu_monitor is True
-
-
 def test_smoke_run_summary_verifies_overfit_and_rl_success(tmp_path: Path) -> None:
     from Halo_VLA.evaluation.smoke_run_summary import SmokeRunSummary
 
@@ -149,22 +109,3 @@ def test_smoke_run_summary_verifies_overfit_and_rl_success(tmp_path: Path) -> No
     assert all(item.passed for item in summaries)
     assert "avg=85.0%" in summaries[0].gpu_line
     assert "VRAM=8.75/12.00 GiB" in summaries[0].gpu_line
-
-
-def test_all_vla_configs_set_finetune_lr_to_75_pct_adjacent_to_lr() -> None:
-    import pytest
-
-    checked = 0
-    for path in sorted(Path("configs").rglob("*.yaml")):
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict) or not isinstance(raw.get("train"), dict):
-            continue
-        lr_val = raw["train"].get("lr")
-        if lr_val is None:
-            continue
-        assert raw["train"]["finetune_lr"] == pytest.approx(0.75 * float(lr_val)), str(path)
-        lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
-        lr_idx = next(i for i, line in enumerate(lines) if line.startswith("lr:"))
-        assert lines[lr_idx + 1].startswith("finetune_lr:"), str(path)
-        checked += 1
-    assert checked >= 50

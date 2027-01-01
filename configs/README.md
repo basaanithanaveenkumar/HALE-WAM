@@ -1,44 +1,54 @@
 # HALE-WAM Config Map
 
-Every YAML file under `configs/` is validated by Pydantic (`StrictModel`). `configs/master/` and the other standalone presets remain self-contained, while the 3-stage tier folders (`pico/`, `nano/`, `base/`, `n_omni/`, `master_exp_lfm25_350m/`) inherit shared fragments from `configs/model/`, `configs/dataset/`, and `configs/training/`:
+All configuration under `configs/` follows the **Section 9.1** 12-directory modular layout. Each directory holds focused YAML node specs composed together by top-level recipes in `configs/recipes/`.
 
 ```text
 configs/
-├── base.yaml            # Canonical complete defaults (language_dream OFF, 9 frames @ 2fps = 4.5s, keep_last=1 best)
-├── model/               # Reusable model architecture fragments (pico, nano, base, n_omni, master_exp_lfm25_350m)
-├── dataset/             # Reusable dataset fragments (egocentric_pretrain, simulation_bc_midtrain)
-├── training/            # Reusable training fragments (pretrain, midtrain, ppo, grpo)
-├── master/              # 3-stage flagship pipeline (kept standalone): pretrain -> midtrain -> ppo / grpo (PE-Spatial-L14-448 + SLM4ALL-v1 135M, DiT 122M / Flow 60M)
-├── master_exp_lfm25_350m/ # Experimental non-commercial master copy using LiquidAI/LFM2.5-350M (LFM Open License)
-├── pico/                # 3-stage smallest pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + Qwen3.5-0.8B, DiT 43.1M / Flow 21.1M)
-├── nano/                # 3-stage compact pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + MiniCPM5-1B, DiT 20.5M / Flow 10.3M)
-├── base/                # 3-stage LoopLM pipeline: pretrain -> midtrain -> ppo / grpo (PE-Spatial-B16-512 86M + Ouro-1.4B, DiT 43.1M / Flow 21.1M)
-├── n_omni/              # 3-stage Omni pipeline: pretrain -> midtrain -> ppo / grpo (LFM3-Omni-2B native multimodal, DiT 43.1M / Flow 21.1M)
-├── rl/                  # Additional VLM-rewarded PPO/GRPO & MuJoCo Bimanual RL presets
-├── rl_mujoco/           # Standard MuJoCo continuous-control RL baseline (ppo/base.yaml)
-├── robots/              # Per-robot streaming & standalone configs (aloha_*, g1_*, libero_finetune.yaml)
-├── droid/               # DROID single-episode geometry/flow/MoT & comparison studies
-├── dual_system/         # Fast/slow dual-system presets (basic, lcb, dp_vla, hirt, robodual, dexvla, openhelix)
-├── vita/                # VITA-WAM latent flow-matching toy benchmarks
-├── examples/            # Focused backbone, lifting, projector, omni, MoT, SDE-flow & WebDataset recipes
-└── smoke/               # CPU/GPU smoke, overfit & explicit Language Dream configs
+├── layers/          # Primitive layer specs (attention.yaml, injection.yaml)
+├── blocks/          # Reusable block specs (decoder_blocks.yaml)
+├── models/          # Sequential model graphs (decoder_transformer.yaml, decoder_transformer_looped.yaml, dit.yaml, halo_vlm.yaml, ouro_looped.yaml, rgb_frame_predictor.yaml, vis_transformer.yaml)
+├── losses/          # Loss definitions (decoder_mse.yaml, dit_velocity_mse.yaml, halo_vlm_multitask.yaml, vis_transformer_mse.yaml)
+├── metrics/         # Metric sets (decoder_metrics.yaml, world_model_metrics.yaml)
+├── data/            # Dataset specs & license policy (decoder_synthetic.yaml, license_policy.yaml)
+├── processing/      # Preprocessing / transform specs (identity.yaml)
+├── training/        # Training loop hyperparameters (decoder_pretrain.yaml)
+├── visualization/   # Visualization specs (decoder_viz.yaml)
+├── logging/         # Logging configuration (default.yaml)
+├── pipelines/       # Execution stage graphs (decoder_prototype.yaml)
+└── recipes/         # End-to-end runnable recipes (decoder_transformer_prototype.yaml, decoder_transformer_variant.yaml, ouro_looped_prototype.yaml)
 ```
 
-## Directory Guide
+## Directory Roles
 
-| Path | Purpose | Run target / Command |
+| Directory | Purpose | Current Files |
 |---|---|---|
-| `configs/base.yaml` | Complete baseline defaults (`StrictModel`, `language_dream.enabled: false`, `num_predict_frames: 9`, `keep_last: 1`) | `--config configs/base.yaml` |
-| `configs/master/` | Flagship 3-stage recipe (`pretrain.yaml` -> `midtrain.yaml` -> `ppo.yaml` / `grpo.yaml`) | `make pretrain`, `make midtrain`, `make posttrain`, `make posttrain-grpo`, `make master` |
-| `configs/pico/` | Smallest edge 3-stage recipe (`pe_spatial_base` `86.4M` + `qwen3.5-0.8b`, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=pico`, `make midtrain TIER=pico`, `make posttrain TIER=pico` |
-| `configs/nano/` | Small edge 3-stage recipe (`pe_spatial_base` `86.4M` + `minicpm5-1b`, `10.3M` flow / `20.5M` DiT) | `make pretrain TIER=nano`, `make midtrain TIER=nano`, `make posttrain TIER=nano` |
-| `configs/base/` | Looped-LM 3-stage recipe (`pe_spatial_base` `86.4M` + `ouro-1.4b`, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=base`, `make midtrain TIER=base`, `make posttrain TIER=base` |
-| `configs/n_omni/` | Native Omni 3-stage recipe (`lfm3-omni-2b`, no lifting, `21.1M` flow / `43.1M` DiT) | `make pretrain TIER=n_omni`, `make midtrain TIER=n_omni`, `make posttrain TIER=n_omni` |
-| `configs/rl/` | Standalone VLM-rewarded PPO/GRPO presets (`vlm_ppo*.yaml`, `bimanual*.yaml`) | `make vlm-ppo-smoke` |
-| `configs/rl_mujoco/` | Standard MuJoCo PPO baseline (`base.yaml`) | `hale-wam-rl train --config configs/rl_mujoco/base.yaml` |
-| `configs/robots/` | Per-robot streaming, BC, tokens & consistency configs (`aloha_*`, `g1_*`, `libero_finetune.yaml`) | `hale-wam-train --config configs/robots/aloha_pretrain.yaml` |
-| `configs/droid/` | Single-episode geometry, MeanFlow, MoT & comparison benchmarks | `hale-wam-train --config configs/droid/droid_one_episode_geometry.yaml` |
-| `configs/examples/` | Focused recipes (`omni*.yaml`, `lfm3_*`, `mot.yaml`, `sde_flow_depth_only.yaml`, `halo_vla_*.yaml`) | `--config configs/examples/<name>.yaml` |
-| `configs/dual_system/` | Fast/slow dual-system presets (`lcb`, `dp_vla`, `hirt`, `robodual`, `openhelix`, ...) | `--config configs/dual_system/<preset>.yaml` |
-| `configs/vita/` | VITA-WAM benchmark & toy configs | `hale-wam-vita-toy --config configs/vita/toy.yaml` |
-| `configs/smoke/` | Overfit, single-sample & explicit Language Dream configs | `hale-wam-train --config configs/smoke/overfit.yaml` |
+| `configs/layers/` | Low-level layer building blocks | `attention.yaml`, `injection.yaml` |
+| `configs/blocks/` | Composed transformer/network blocks | `decoder_blocks.yaml` |
+| `configs/models/` | Full Section 9.3 sequential model definitions (`stack` / `loop` / `operation_order`) | `decoder_transformer.yaml`, `decoder_transformer_looped.yaml`, `dit.yaml`, `halo_vlm.yaml`, `ouro_looped.yaml`, `rgb_frame_predictor.yaml`, `vis_transformer.yaml` |
+| `configs/losses/` | Registered loss modules and weights | `decoder_mse.yaml`, `dit_velocity_mse.yaml`, `halo_vlm_multitask.yaml`, `vis_transformer_mse.yaml` |
+| `configs/metrics/` | Config-selected evaluation/training metrics (`METRICS` registry) | `decoder_metrics.yaml`, `world_model_metrics.yaml` |
+| `configs/data/` | Dataset definitions and strict licensing policy | `decoder_synthetic.yaml`, `license_policy.yaml` |
+| `configs/processing/` | Data preprocessing transforms | `identity.yaml` |
+| `configs/training/` | Optimizer, scheduler, batching, and precision settings | `decoder_pretrain.yaml` |
+| `configs/visualization/` | Output visualization definitions | `decoder_viz.yaml` |
+| `configs/logging/` | Console/file logging settings (`loguru`) | `default.yaml` |
+| `configs/pipelines/` | Multi-stage pipeline topology | `decoder_prototype.yaml` |
+| `configs/recipes/` | Complete runnable recipes referencing the directories above by name | `decoder_transformer_prototype.yaml`, `decoder_transformer_variant.yaml`, `ouro_looped_prototype.yaml` |
+
+## Running Recipes
+
+Recipes in `configs/recipes/` bind a `pipeline`, `logging` profile, `seed`, named `stages` (each selecting `model`, `data`, `processing`, `losses`, `metrics`, `training`, and optional `init_from`), `evaluation`, and `visualization` entries. They are loaded and validated upfront by `RecipeLoader` and executed via `PipelineRunner`:
+
+```bash
+python -m Halo_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml
+```
+
+Optional flags: `--resume <checkpoint_path>` and `--output-root <dir>` (defaults to `outputs/recipes`).
+
+## Commercial Permissive License Policy
+
+`configs/data/license_policy.yaml` enforces the repository's strict commercial permissive licensing policy for training datasets (via `LicensePolicy` / `LicenseFilter`):
+
+- **Allowed (zero-restriction):** `cc0`, `public-domain`, `mit`, `apache-2.0`, `bsd-2-clause`, `bsd-3-clause`, `isc`, `unlicense`, `0bsd`, `zlib`, `pddl`
+- **Allowed with attribution tracking (`NOTICE.md`):** `odc-by`, `cc-by-4.0`
+- **Strictly denied:** `nc`, `non-commercial`, `sa`, `share-alike`, `gpl`, `agpl`, `lgpl`, `gated`, `unknown` (as well as empty or unrecognized licenses)
