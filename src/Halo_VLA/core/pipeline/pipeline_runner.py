@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,8 @@ from Halo_VLA.core.pipeline.gpu_stage_executor import GpuStageExecutor
 from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
 from Halo_VLA.core.pipeline.stage_io_validator import StageIOValidator
 from Halo_VLA.core.registry import LOSSES, METRICS
+from Halo_VLA.hub.navik_background_sync import NavikBackgroundSync
+from Halo_VLA.hub.navik_sync_config import NavikSyncConfig
 
 
 class PipelineRunner:
@@ -480,6 +484,19 @@ class PipelineRunner:
         logger.info("Visualize complete: {}", viz_path)
         return {"viz": str(viz_path)}
 
+    def _build_navik_sync_config(self) -> NavikSyncConfig:
+        """Resolve background HF Hub sync config, defaulting disabled when absent."""
+        raw_sync = self.resolved_recipe.get("hf_sync")  # optional recipe block
+        if isinstance(raw_sync, Mapping):
+            sync_cfg = NavikSyncConfig.from_mapping(raw_sync)  # validate explicit config
+        else:
+            env_enabled = os.environ.get("NAVIK_HF_SYNC") == "1"  # explicit opt-in via env
+            sync_cfg = NavikSyncConfig(enabled=env_enabled)  # disabled by default offline
+        if sync_cfg.enabled and not sync_cfg.path_in_repo_prefix:
+            prefix = f"runs/{self.recipe_name}"  # isolate artifacts by recipe name
+            sync_cfg = dataclasses.replace(sync_cfg, path_in_repo_prefix=prefix)
+        return sync_cfg  # resolved immutable config
+
     def run(
         self,
         resume: str | Path | None = None,
@@ -488,25 +505,28 @@ class PipelineRunner:
         """Execute stages in order, optionally resuming or filtering to specific stages."""
         summary: dict[str, Any] = {}  # per-stage results
         allowed = set(stages_filter) if stages_filter else None
-        for stage in self.stage_order():
-            if allowed is not None and stage not in allowed:
-                continue
-            sdir = self.stage_dir(stage)
-            sdir.mkdir(parents=True, exist_ok=True)  # ensure stage dir exists
-            RecipeLoader().save_resolved(self.resolved_recipe, sdir / "resolved_recipe.yaml")
-            sink_id = logger.add(str(sdir / "train.log"), level="INFO")  # stage log file
-            try:
-                if stage == "preprocess":
-                    summary[stage] = self._run_preprocess(sdir)
-                elif stage in ("pretrain", "midtrain", "posttrain"):
-                    summary[stage] = self._run_train_stage(stage, sdir, resume)
-                elif stage == "evaluate":
-                    summary[stage] = self._run_evaluate(sdir)
-                elif stage == "visualize":
-                    summary[stage] = self._run_visualize(sdir)
-                else:
-                    logger.info("Skipping unsupported stage '{}'", stage)
-                    summary[stage] = {"skipped": True}
-            finally:
-                logger.remove(sink_id)  # always detach sink
+        sync_cfg = self._build_navik_sync_config()  # resolve NAVIK HF sync settings
+        watch_dirs = [self.output_root / self.recipe_name]  # recipe output directory
+        with NavikBackgroundSync(sync_cfg, watch_dirs=watch_dirs):
+            for stage in self.stage_order():
+                if allowed is not None and stage not in allowed:
+                    continue
+                sdir = self.stage_dir(stage)
+                sdir.mkdir(parents=True, exist_ok=True)  # ensure stage dir exists
+                RecipeLoader().save_resolved(self.resolved_recipe, sdir / "resolved_recipe.yaml")
+                sink_id = logger.add(str(sdir / "train.log"), level="INFO")  # stage log file
+                try:
+                    if stage == "preprocess":
+                        summary[stage] = self._run_preprocess(sdir)
+                    elif stage in ("pretrain", "midtrain", "posttrain"):
+                        summary[stage] = self._run_train_stage(stage, sdir, resume)
+                    elif stage == "evaluate":
+                        summary[stage] = self._run_evaluate(sdir)
+                    elif stage == "visualize":
+                        summary[stage] = self._run_visualize(sdir)
+                    else:
+                        logger.info("Skipping unsupported stage '{}'", stage)
+                        summary[stage] = {"skipped": True}
+                finally:
+                    logger.remove(sink_id)  # always detach sink
         return summary

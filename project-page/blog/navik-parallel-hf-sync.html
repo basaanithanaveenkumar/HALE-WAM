@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NAVIK Parallel Hugging Face Sync · HALE-WAM</title>
+  <meta name="description" content="Spawn-process background syncing of checkpoints, configs, TensorBoard logs, and rollout animations to the public NAVIK Hugging Face model repository every 2 hours.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../report/report.css">
+  <link rel="stylesheet" href="./blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="./">All posts</a>
+      <a href="../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Training Infrastructure · Parallel HF Sync</p>
+    <h1>NAVIK: <em>Parallel Background Sync</em> to Hugging Face Hub</h1>
+    <p class="dek">How HALE-WAM mirrors checkpoints, configs, TensorBoard event files, logs, and rollout GIFs to <code>naveenkumarbasaanitha/NAVIK</code> every 2 hours in a spawned daemon process without slowing or crashing GPU training.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Hub &amp; pipeline runner</span><span>4 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#artifacts">Synced artifacts</a></li>
+        <li><a href="#staging">Atomic staging</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Multi-day GPU runs produce checkpoints, resolved YAML configs, TensorBoard event streams, and animated rollouts on ephemeral cloud disks. Uploading inline inside the training loop stalls forward/backward passes, risks CUDA fork deadlocks, and turns a transient Hugging Face network blip into a fatal training crash. Waiting until the end of a 40-hour run risks losing everything if a spot instance is preempted.</p>
+
+      <h2 id="what">What</h2>
+      <p>HALE-WAM adds a three-module parallel sync stack under <code>src/Halo_VLA/hub/</code> targeting the public repository <code>naveenkumarbasaanitha/NAVIK</code> (<em>&ldquo;NAVIK &mdash; Sailor, Navigator: Planning a Path Through the World&rdquo;</em>):</p>
+      <ul>
+        <li><b><code>NavikSyncConfig</code>:</b> immutable dataclass validated via <code>from_mapping()</code> with public-by-default uploads (<code>private: false</code>), a 2-hour cadence (<code>interval_hours: 2.0</code> / <code>interval_seconds: 7200.0</code>), and clean error messages for empty repo IDs or non-positive intervals.</li>
+        <li><b><code>NavikSyncWorker</code>:</b> incremental uploader that tracks <code>(st_mtime_ns, st_size)</code> signatures in <code>.navik_sync_state.json</code>, ensures the repo and MIT model card exist once per session, stages deltas in an isolated temp directory, and catches all upload exceptions so training never aborts.</li>
+        <li><b><code>NavikBackgroundSync</code>:</b> context manager that launches <code>_run_sync_loop</code> inside a daemon process using <code>multiprocessing.get_context("spawn")</code> (CUDA-safe, never <code>fork</code>), waking every 2 hours and running one final flush when training exits.</li>
+      </ul>
+      <p>The stack integrates automatically into <code>PipelineRunner.run()</code> (disabled by default when <code>hf_sync</code> is absent so offline CPU tests never touch the network, unless <code>NAVIK_HF_SYNC=1</code> is set) and exposes a standalone CLI command:</p>
+      <pre><code>hale-wam-publish navik-sync --watch outputs --watch runs --interval-hours 2.0</code></pre>
+
+      <h2 id="artifacts">Included artifacts</h2>
+      <ul>
+        <li><b>Weights &amp; configs:</b> <code>*.pt</code>, <code>*.safetensors</code>, <code>*.yaml</code>, <code>*.yml</code>, <code>*.json</code></li>
+        <li><b>Logs &amp; telemetry:</b> <code>*.log</code>, <code>*tfevents*</code></li>
+        <li><b>Visualizations:</b> <code>*.gif</code>, <code>*.mp4</code>, <code>*.png</code></li>
+        <li><b>Always ignored:</b> <code>*.tmp</code>, <code>*.lock</code>, <code>*.pyc</code>, <code>*__pycache__*</code>, and <code>*.navik_sync_state.json</code></li>
+      </ul>
+
+      <h2 id="staging">Atomic staging &amp; fault isolation</h2>
+      <p>Before calling <code>HfApi.upload_folder()</code>, the worker copies every new or modified file into a fresh <code>tempfile.TemporaryDirectory(prefix="navik_stage_")</code> snapshot. That way, live training writes to a checkpoint or <code>train.log</code> never mutate bytes mid-upload. Only after <code>upload_folder()</code> succeeds does the worker atomically replace <code>.navik_sync_state.json</code> using a temporary file in the same directory plus <code>os.replace()</code>. Any network timeout, rate limit, or auth error is logged via <code>loguru</code> as a warning and retried on the next scheduled wake.</p>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>2-hour exposure window:</b> Between scheduled wakes, up to two hours of progress lives only on the local machine until the next tick or clean shutdown flush (use <code>--once</code> or a shorter <code>interval_hours</code> if running on short spot nodes).</li>
+        <li><b>No live mid-write file locking:</b> If a large checkpoint is actively being written when the timer fires, the snapshot captures the file in its current state; HALE-WAM's own checkpoint writers mitigate this by writing atomically.</li>
+        <li><b>Hard kills skip final flush:</b> A <code>SIGKILL</code> or sudden host loss bypasses <code>__exit__</code>, so only previously completed syncs are guaranteed on Hugging Face Hub.</li>
+        <li><b>Requires HF credentials:</b> Authentication uses standard Hugging Face environment tokens (<code>HF_TOKEN</code> / cached login); without credentials, uploads fail gracefully with warnings while training continues uninterrupted.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>
