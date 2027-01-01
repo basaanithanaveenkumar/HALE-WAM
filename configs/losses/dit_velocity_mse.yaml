@@ -1,0 +1,13 @@
+# Standalone MSE velocity loss config for DiT and RGBFramePredictor (Section 9.3).
+losses:
+  velocity_mse:
+    type: mse
+    inputs:
+      prediction: model.velocity
+      target: batch.targets
+  total:
+    type: weighted_sum
+    inputs:
+      velocity_mse: losses.velocity_mse.output
+    weights:
+      velocity_mse: 1.0

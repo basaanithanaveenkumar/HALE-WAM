@@ -1,76 +1,121 @@
 defaults:
   model_dim: 32
-  max_seq_len: 64
   vocab_size: 128
+  max_seq_len: 64
+  num_layers: 4
+  positional_encoding: {type: rope, theta: 10000.0}
+
+blocks:
+  vit_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: false
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  dense_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: true
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
+  moe_layer:
+    base: dense_layer
+    overrides:
+      ops.ffn:
+        type: deepseek_moe
+        moe_hid_scale: 1.5
+        num_routed_experts: 4
+        num_shared_experts: 1
+        top_k: 2
+        router: {type: noisy_best_k, balancing: none}
+        dropout: 0.0
 
 models:
   halo_vlm:
-    type: halo_vlm
-    settings:
-      img_size: 32
-      patch_size: 8
-      in_chans: 3
-      emb_dim: 32
-      vocab_size: 128
-      max_position_embeddings: 64
-      vision_encoder: vit
-      lifting_type: none
-      llm_backbone: null
-      vit_num_layers: 2
-      vit_num_heads: 4
-      vit_mlp_dim: 64
-      vit_drop: 0.0
-      dec_num_layers: 2
-      dec_num_heads: 4
-      dec_mlp_dim: 64
-      dec_drop: 0.0
-      use_moe: false
-      use_mot: false
-      gradient_checkpointing: false
-      action_decoding: flow
-      action_dim: 4
-      action_chunk_size: 4
-      state_dim: 4
-      flow_hidden_dim: 32
-      flow_time_embed_dim: 32
-      flow_num_layers: 1
-      flow_num_heads: 4
-      flow_mlp_ratio: 2.0
-      flow_dropout: 0.0
-      enable_visual_dit: true
-      num_visual_predict_frames: 2
-      world_model_targets: [rgb]
-      dino_precompute: true
-      dit_hidden_size: 48
-      dit_patch_size: 4
-      dit_in_channels: 3
-      dit_out_channels: 3
-      dit_max_resolution: 16
-      dit_num_heads: 4
-      dit_depth: 2
-      dit_mlp_ratio: 2.0
-      dit_dropout: 0.0
-      dit_time_freq_dim: 32
-      dit_spatial_cross_attn: false
-      dit_temporal_attn: false
-      dit_spatial_highway_channels: 0
-      dit_decoder_type: patch_linear
-      dit_modality_decoders: false
-      image_token_id: 10
-      action_token_id: 11
-      state_token_id: 12
-      world_video_token_id: 13
+    init: {type: normal, std: 0.02}
     inputs:
-      images: {shape: [B, N, 3, 32, 32], dtype: floating}
+      images: {shape: [B, 3, 32, 32], dtype: floating}
       input_ids: {shape: [B, S], dtype: int64}
       attention_mask: {shape: [B, S], dtype: int64}
-      states: {shape: [B, 4], dtype: floating}
-      image_mask: {shape: [B, N], dtype: floating, optional: true}
+      states: {shape: [B, 1, 4], dtype: floating}
+    sequence:
+      - name: patch_pos
+        type: patch_pos_embedding_block
+        img_size: 32
+        p_size: 8
+        in_chans: 3
+        emb_dim: 32
+        drop_fact: 0.0
+        inputs: {x: images}
+      - name: vision_layers
+        type: vit_layer
+        stack: 2
+        inputs: {inputs: patch_pos.tokens}
+      - name: vision_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: vision_layers.tokens}
+      - name: state_encoder
+        type: state_encoder
+        state_dim: 4
+        emb_dim: 32
+        state_hidden_dims: [32]
+        state_dropout: 0.0
+        state_use_layernorm: false
+        inputs: {state: states}
+      - name: sequence_splice
+        type: vla_sequence_splice_block
+        vocab_size: 128
+        emb_dim: 32
+        max_position_embeddings: 64
+        state_token_id: 12
+        image_token_id: 10
+        inputs:
+          vision_tokens: vision_norm.tokens
+          input_ids: input_ids
+          attention_mask: attention_mask
+          state_emb: state_encoder.state_emb
+      - name: causal_layers
+        type: dense_layer
+        stack: 2
+        inputs:
+          inputs: sequence_splice.tokens
+          pad_mask: sequence_splice.pad_mask
+      - name: final_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: causal_layers.tokens}
+      - name: lm_head
+        type: lm_head
+        hidden_size: 32
+        vocab_size: 128
+        inputs: {final_states: final_norm.tokens}
+      - name: query_gather
+        type: vla_query_gather_block
+        emb_dim: 32
+        action_token_id: 11
+        world_video_token_id: 13
+        inputs:
+          tokens: final_norm.tokens
+          input_ids: input_ids
     outputs:
-      logits: {shape: [B, T, 128], dtype: floating}
-      action_hiddens: {shape: [B, A, 32], dtype: floating}
-      visual_context_emb: {shape: [B, C, 32], dtype: floating}
-      world_video_query_hiddens: {shape: [B, W, 32], dtype: floating}
+      logits: {from: lm_head.logits, shape: [B, T_all, 128], dtype: floating}
+      action_hiddens: {from: query_gather.action_hiddens, shape: [B, N_act, 32], dtype: floating, optional: true}
+      world_video_query_hiddens: {from: query_gather.world_video_query_hiddens, shape: [B, N_wv, 32], dtype: floating, optional: true}
 
 losses:
   multitask:
@@ -78,7 +123,6 @@ losses:
     inputs:
       logits: model.logits
       action_hiddens: model.action_hiddens
-      visual_context_emb: model.visual_context_emb
       world_video_query_hiddens: model.world_video_query_hiddens
       labels: batch.labels
   total:

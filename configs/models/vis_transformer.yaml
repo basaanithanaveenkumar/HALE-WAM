@@ -2,22 +2,44 @@ defaults:
   model_dim: 32
   num_layers: 2
 
+blocks:
+  vit_layer:
+    type: transformer_layer
+    operation_order: [norm, self_attn, norm, ffn]
+    ops:
+      norm: {type: layer_norm, eps: 1.0e-5}
+      self_attn:
+        type: multi_head_attention
+        num_heads: 4
+        is_causal: false
+        dropout: 0.0
+      ffn: {type: feed_forward, hidden_dim: 64, dropout: 0.0}
+
 models:
   vis_transformer:
-    type: vis_transformer
-    settings:
-      img_size: 32
-      p_size: 8
-      in_chans: 3
-      emb_dim: 32
-      num_layers: 2
-      num_heads: 4
-      mlp_dim: 64
-      drop_fact: 0.0
+    init: {type: normal, std: 0.02}
     inputs:
       x: {shape: [B, 3, 32, 32], dtype: floating}
+    sequence:
+      - name: patch_pos
+        type: patch_pos_embedding_block
+        img_size: 32
+        p_size: 8
+        in_chans: 3
+        emb_dim: 32
+        drop_fact: 0.0
+        inputs: {x: x}
+      - name: layers
+        type: vit_layer
+        stack: 2
+        inputs: {inputs: patch_pos.tokens}
+      - name: output_norm
+        type: output_norm
+        model_dim: 32
+        eps: 1.0e-5
+        inputs: {tokens: layers.tokens}
     outputs:
-      tokens: {shape: [B, 16, 32], dtype: floating}
+      tokens: {from: output_norm.tokens, shape: [B, 16, 32], dtype: floating}
 
 losses:
   reconstruction:

@@ -249,3 +249,127 @@ remaining_models_migration:
     module: Halo_VLA.metrics.quality.world_model_psnr_metric
     registry: METRICS
     registry_name: world_model_psnr
+
+sequential_models_refactor:
+  status: "Section 10.0 Step 3 (Interface Definition)"
+  key_mapper:
+    CheckpointKeyMapper:
+      module: Halo_VLA.core.nodes.checkpoint_key_mapper
+      supported_models:
+        - vis_transformer
+        - dit
+        - rgb_frame_predictor
+        - halo_vlm
+      methods:
+        - map_state_dict
+        - unmap_state_dict
+        - map_checkpoint_file
+    cli_script: scripts/map_section9_checkpoint_keys.py
+  new_sequential_blocks:
+    PatchPosEmbeddingBlock:
+      module: Halo_VLA.nn.blocks.embeddings.patch_pos_embedding_block
+      registry: BLOCKS
+      registry_name: patch_pos_embedding_block
+      ports:
+        inputs: ["x: [B, C, H, W] (floating)"]
+        outputs: ["tokens: [B, P, D] (floating)"]
+    TokenEmbeddingBlock:
+      module: Halo_VLA.nn.blocks.embeddings.token_embedding_block
+      registry: BLOCKS
+      registry_name: token_embedding_block
+      ports:
+        inputs: ["token_ids: [B, T] (int64)"]
+        outputs: ["tokens: [B, T, D] (floating)"]
+    OutputNormBlock:
+      module: Halo_VLA.nn.blocks.normalization.output_norm_block
+      registry: BLOCKS
+      registry_name: output_norm
+      ports:
+        inputs: ["tokens: [B, T, D] (floating)"]
+        outputs: ["tokens: [B, T, D] (floating)"]
+    DiTPatchEmbedBlock:
+      module: Halo_VLA.nn.blocks.dit.dit_patch_embed_block
+      registry: BLOCKS
+      registry_name: dit_patch_embed_block
+      ports:
+        inputs: ["x: [B, C, H, W] (floating)"]
+        outputs: ["tokens: [B, N, D] (floating)"]
+    DiTConditioningBlock:
+      module: Halo_VLA.nn.blocks.dit.dit_conditioning_block
+      registry: BLOCKS
+      registry_name: dit_conditioning_block
+      ports:
+        inputs:
+          - "t: [B] (floating)"
+          - "context: [B, D_ctx] (floating, optional)"
+          - "interval: [B] (floating, optional)"
+        outputs: ["cond: [B, D] (floating)"]
+    DiTUnpatchHead:
+      module: Halo_VLA.nn.blocks.dit.dit_unpatch_head
+      registry: BLOCKS
+      registry_name: dit_unpatch_head
+      ports:
+        inputs: ["tokens: [B, N, D] (floating)"]
+        outputs: ["velocity: [B, C_out, H, W] (floating)"]
+    WorldConditioningBlock:
+      module: Halo_VLA.nn.blocks.visual_prediction.world_conditioning_block
+      registry: BLOCKS
+      registry_name: world_conditioning_block
+      ports:
+        inputs: ["text_emb: [..., D] (floating)"]
+        outputs: ["context: [B, D] (floating)"]
+    VlaSequenceSpliceBlock:
+      module: Halo_VLA.nn.blocks.halo_vla.vla_sequence_splice_block
+      registry: BLOCKS
+      registry_name: vla_sequence_splice_block
+      ports:
+        inputs:
+          - "vision_tokens: [B, P, D] (floating)"
+          - "input_ids: [B, S] (int64)"
+          - "attention_mask: [B, S] (int64)"
+          - "state_emb: [..., D] (floating)"
+        outputs:
+          - "tokens: [B, T_all, D] (floating)"
+          - "pad_mask: [B, T_all] (bool)"
+    VlaQueryGatherBlock:
+      module: Halo_VLA.nn.blocks.halo_vla.vla_query_gather_block
+      registry: BLOCKS
+      registry_name: vla_query_gather_block
+      ports:
+        inputs:
+          - "tokens: [B, T_all, D] (floating)"
+          - "input_ids: [B, S] (int64)"
+        outputs:
+          - "action_hiddens: [B, N_act, D] (floating, optional)"
+          - "world_video_query_hiddens: [B, N_wv, D] (floating, optional)"
+  legacy_to_sequential_key_maps:
+    vis_transformer:
+      "pos_embed": "patch_pos.pos_embed"
+      "patch_emb.*": "patch_pos.patch_emb.*"
+      "transformer.{i}.*": "layers.{i}.*"
+      "lay_norm.*": "output_norm.norm.*"
+    dit:
+      "pos_embed": "patch_embed.pos_embed"
+      "patch_embed.*": "patch_embed.patch_embed.*"
+      "time_embed.*": "cond.time_embed.*"
+      "interval_embed.*": "cond.interval_embed.*"
+      "context_embed.*": "cond.context_embed.*"
+      "context_gate.*": "cond.context_gate.*"
+      "blocks.{i}.*": "blocks.{i}.*"
+      "final_norm.*": "head.final_norm.*"
+      "unpatch_embed.*": "head.unpatch_embed.*"
+    rgb_frame_predictor:
+      "world_action_tokens": "world_cond.world_action_tokens"
+      "cfg_null_context": "world_cond.cfg_null_context"
+      "text_action_cross_attn.*": "world_cond.text_action_cross_attn.*"
+      "dit_rgb.*": "dit_rgb.*"
+      "prior_head.*": "prior_head.*"
+    halo_vlm:
+      "vit_vision_encoder.*": "vision_encoder.*"
+      "image_projector.*": "image_projector.*"
+      "state_encoder.*": "state_encoder.*"
+      "token_embedding.*": "sequence_splice.token_embedding.*"
+      "causal_decoder.*": "causal_decoder.*"
+      "lm_head.*": "lm_head.*"
+      "flow_matching_action_decoder.*": "flow_action_decoder.*"
+      "meanflow_visual_predictor.*": "world_predictor.*"

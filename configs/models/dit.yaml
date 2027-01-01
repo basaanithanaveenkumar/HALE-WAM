@@ -3,33 +3,49 @@ defaults:
   hidden_size: 48
   num_layers: 2
 
+blocks:
+  dit_layer:
+    type: dit_block
+    hidden_size: 48
+    num_heads: 4
+    mlp_ratio: 2.0
+    dropout: 0.0
+
 models:
   dit:
-    type: dit
-    settings:
-      emb_dim: 32
-      dit_hidden_size: 48
-      dit_patch_size: 4
-      dit_in_channels: 3
-      dit_out_channels: 3
-      dit_max_resolution: 16
-      dit_num_heads: 4
-      dit_depth: 2
-      dit_mlp_ratio: 2.0
-      dit_dropout: 0.0
-      dit_time_freq_dim: 32
-      dit_spatial_cross_attn: false
-      dit_temporal_attn: false
-      dit_spatial_highway_channels: 0
-      dit_decoder_type: patch_linear
-      dit_modality_decoders: false
+    init: {type: normal, std: 0.02}
     inputs:
       x: {shape: [B, 3, 16, 16], dtype: floating}
       t: {shape: [B], dtype: floating}
       context: {shape: [B, 32], dtype: floating, optional: true}
       interval: {shape: [B], dtype: floating, optional: true}
+    sequence:
+      - name: patch_embed
+        type: dit_patch_embed_block
+        in_channels: 3
+        hidden_size: 48
+        patch_size: 4
+        max_resolution: 16
+        inputs: {x: x}
+      - name: cond
+        type: dit_conditioning_block
+        hidden_size: 48
+        emb_dim: 32
+        time_freq_dim: 32
+        inputs: {t: t, context: context, interval: interval}
+      - name: blocks
+        type: dit_layer
+        stack: 2
+        inputs: {x: patch_embed.tokens, c: cond.cond}
+      - name: head
+        type: dit_unpatch_head
+        hidden_size: 48
+        out_channels: 3
+        patch_size: 4
+        resolution: 16
+        inputs: {tokens: blocks.tokens}
     outputs:
-      velocity: {shape: [B, 3, 16, 16], dtype: floating}
+      velocity: {from: head.velocity, shape: [B, 3, 16, 16], dtype: floating}
 
 losses:
   velocity_mse:
