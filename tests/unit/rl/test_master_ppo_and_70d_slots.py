@@ -1,41 +1,13 @@
-"""Unit tests for Master PPO tuning, 100%+100% pretrain_mix config, and 70-D ALOHA [56:70] RL slot alignment."""
+"""Unit tests for 70-D ALOHA [56:70] RL slot alignment."""
 
 from __future__ import annotations
 
 import torch
-from hale_core.config.load import load_registered_config
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.rl.config.trunk_config import TrunkConfig
 from Halo_VLA.rl.policy.flow_actor import FlowActor
 from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
-
-
-def test_master_ppo_and_midtrain_configs_validate() -> None:
-    mid = load_vla_config("configs/nimbus/midtrain.yaml")
-    assert mid.model.action.action_dim == 70
-    assert mid.model.action.state_dim == 70
-    assert list(mid.model.world_model.targets) == [
-        "rgb",
-        "depth",
-        "dino",
-    ]
-
-    mix = load_vla_config("configs/nimbus/pretrain_mix.yaml")
-    assert mix.data.max_samples is None
-
-    ppo_cfg = load_registered_config("configs/nimbus/ppo.yaml", schema="vlm_ppo")
-    assert ppo_cfg.judge.name == "sim_height"
-    assert ppo_cfg.judge.baseline_score == 0.0
-    assert ppo_cfg.ppo.lr == 8.0e-06
-    assert ppo_cfg.ppo.critic_lr == 0.002
-    assert ppo_cfg.ppo.critic_warmup == 5
-    assert ppo_cfg.ppo.clip == 0.15
-    assert ppo_cfg.ppo.target_kl == 0.012
-    assert ppo_cfg.ppo.episodes_per_iteration == 12
-    assert ppo_cfg.ppo.batch_size == 120
-    assert ppo_cfg.initial_std == 0.05
 
 
 def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:

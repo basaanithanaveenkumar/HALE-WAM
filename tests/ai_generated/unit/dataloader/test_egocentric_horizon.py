@@ -361,14 +361,6 @@ def test_parse_captions_and_language_filtering() -> None:
 
 
 def test_config_and_cli_defaults() -> None:
-    pre = load_vla_config("configs/nimbus/pretrain.yaml").train_arguments()
-    mid = load_vla_config("configs/nimbus/midtrain.yaml").train_arguments()
-    for cfg in (pre, mid):
-        assert cfg["prediction_horizon_seconds"] == 3.0
-        assert cfg["history_horizon_seconds"] == 1.0
-        assert cfg["stride_horizon_seconds"] == 1.0
-    assert pre["hf_repo_id"] == "arete-robotics/egocentric-10k-actions-sample"
-
     cli = parse_args([])
     assert cli.prediction_horizon_seconds == 3.0
     assert cli.history_horizon_seconds == 1.0

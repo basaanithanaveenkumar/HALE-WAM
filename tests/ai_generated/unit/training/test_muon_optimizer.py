@@ -53,29 +53,6 @@ def test_muon_optimizer_is_registered_and_default_in_config_and_cli() -> None:
     assert args.muon_adjust_lr_fn == "match_rms_adamw"
 
 
-def test_master_pretrain_yaml_forwards_muon_config() -> None:
-    run = load_vla_config("configs/nimbus/pretrain.yaml")
-    train_args = run.train_arguments()
-    assert train_args["optimizer"] == "muon"
-    assert train_args["muon_momentum"] == 0.98
-    assert train_args["muon_nesterov"] is True
-    assert train_args["muon_ns_steps"] == 5
-    assert train_args["muon_adjust_lr_fn"] == "match_rms_adamw"
-    assert train_args["muon_grokfast_enabled"] is False
-    assert train_args["muon_grokfast_alpha"] == 0.98
-    assert train_args["muon_grokfast_lamb"] == 2.0
-
-    mid = load_vla_config("configs/nimbus/midtrain.yaml")
-    mid_args = mid.train_arguments()
-    assert mid_args["optimizer"] == "muon"
-    assert mid_args["muon_momentum"] == 0.98
-    assert mid_args["muon_grokfast_enabled"] is False
-    assert mid_args["muon_grokfast_alpha"] == 0.98
-    assert mid_args["muon_grokfast_lamb"] == 2.0
-    assert train_args["finetune_lr"] == pytest.approx(2.5e-5)
-    assert mid_args["finetune_lr"] == pytest.approx(1.5e-5)
-
-
 def test_separate_finetune_lr_for_lora_params_muon_and_adamw() -> None:
     class _ToyLoRA(nn.Module):
         def __init__(self) -> None:

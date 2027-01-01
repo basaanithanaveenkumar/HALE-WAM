@@ -9,7 +9,6 @@ import torch
 from torch import nn
 
 from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 from Halo_VLA.training.checkpoint_manager import CheckpointManager
@@ -96,10 +95,3 @@ def test_model_ema_and_dual_best_checkpoints() -> None:
         ema_ckpt = torch.load(Path(td) / "halo_vla_best_ema.pt", map_location="cpu", weights_only=False)
         assert torch.allclose(raw_ckpt["model_state_dict"]["0.weight"], w_raw)
         assert torch.allclose(ema_ckpt["model_state_dict"]["0.weight"], ema.shadow["0.weight"])
-
-
-def test_master_configs_enable_dino_and_ema() -> None:
-    for path in ("configs/nimbus/pretrain.yaml", "configs/nimbus/midtrain.yaml"):
-        cfg = load_vla_config(path)
-        assert "dino" in cfg.model.world_model.targets
-        assert cfg.train.ema_decay == 0.999

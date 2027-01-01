@@ -112,8 +112,24 @@ def test_training_logger_logs_loss_tensors_without_autograd_warning() -> None:
         records.step(1, 0, 1, 0, out, 1e-4, torch.zeros(1, 3, 2, 2))
 
 
-def test_model_factory_logs_grouped_summary_instead_of_raw_dict() -> None:
-    args = parse_args(["--config", "configs/nimbus/pretrain.yaml"])
+def test_model_factory_logs_grouped_summary_instead_of_raw_dict(tmp_path) -> None:
+    import yaml
+
+    cfg_path = tmp_path / "pretrain.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "model": {
+                    "action": {
+                        "halo_flow": {
+                            "hidden_dim": 256,
+                        }
+                    }
+                }
+            }
+        )
+    )
+    args = parse_args(["--config", str(cfg_path)])
     messages: list[str] = []
     sink_id = logger.add(lambda msg: messages.append(str(msg)), level="INFO")
     try:

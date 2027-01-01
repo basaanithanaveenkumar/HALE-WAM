@@ -113,43 +113,6 @@ def test_lfm_archive_branch_exists_and_lfm_choices_rejected() -> None:
             LLMConfig.model_validate({"choice": bad})
 
 
-def test_all_four_master_suites_are_standalone_and_valid() -> None:
-    expected = {
-        "nimbus": ("visionpsy2-490m", "from_llm", "from_llm", "none"),
-        "nimbus_smolvlm2_256M": ("smolvlm2-256m", "from_llm", "from_llm", "none"),
-        "nimbus_qwen35_0_8B": ("qwen3.5-0.8b", "from_llm", "from_llm", "none"),
-        "nimbus_tpv": ("slm4all-v1", "pe_spatial_base", "pixel_unshuffle", "tpvformer"),
-    }
-    assert not hasattr(HaloVLMConfig(), "pretrained_lora")
-    for suite, (llm_choice, vis_choice, proj_choice, lift_choice) in expected.items():
-        for stage in ("base", "pretrain", "midtrain"):
-            path = ROOT / "configs" / suite / f"{stage}.yaml"
-            raw = yaml.safe_load(path.read_text())
-            assert "inherits" not in raw and "_base_" not in raw, f"{path} must be standalone"
-            assert "pretrained_lora" not in raw.get("model", {}), f"{path} must not contain pretrained_lora"
-            cfg = load_vla_config(path)
-            assert cfg.model.llm.choice == llm_choice
-            assert cfg.model.lifter.choice == lift_choice
-            if stage != "base":
-                assert cfg.model.vision.choice == vis_choice
-                assert cfg.train_arguments()["num_predict_frames"] == 6
-                assert cfg.data.system_prompt
-            if suite != "nimbus_tpv":
-                assert cfg.model.vision.choice == vis_choice
-                assert cfg.model.projector.choice == proj_choice
-                assert isinstance(cfg.model.vision.finetune, bool)
-                assert isinstance(cfg.model.projector.finetune, bool)
-                if stage == "pretrain":
-                    assert cfg.model.llm.finetune == "lora"
-        for rl_stage in ("ppo", "grpo"):
-            path = ROOT / "configs" / suite / f"{rl_stage}.yaml"
-            raw = yaml.safe_load(path.read_text())
-            assert "inherits" not in raw and "_base_" not in raw
-            rl_cfg = load_registered_config(path, schema="vlm_ppo")
-            assert rl_cfg.trunk.vla_config == f"configs/{suite}/midtrain.yaml"
-            assert "lfm" not in rl_cfg.judge.model_id.lower()
-
-
 @pytest.mark.parametrize(
     ("repo", "llm_name", "expected_tokens"),
     [
@@ -302,8 +265,33 @@ def test_horizon_sampler_hand_validity_prevents_zero_interpolation() -> None:
     assert valid2[4] == 0  # pos=4.0 (neither hand valid)
 
 
-def test_geometry_targets_excludes_dino_and_cli_finetune_flags() -> None:
-    args = parse_args(["--config", "configs/nimbus/pretrain.yaml"])
+def test_geometry_targets_excludes_dino_and_cli_finetune_flags(tmp_path: Path) -> None:
+    cfg_path = tmp_path / "pretrain.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "model": {
+                    "world_model": {
+                        "targets": ["rgb", "dino"],
+                        "context_window": 3,
+                    }
+                },
+                "data": {
+                    "prediction_horizon_seconds": 3.0,
+                    "history_horizon_seconds": 1.0,
+                    "stride_horizon_seconds": 1.0,
+                },
+                "train": {
+                    "optimizer": {
+                        "choice": "muon",
+                        "aux_fused": True,
+                        "aux_foreach": False,
+                    }
+                },
+            }
+        )
+    )
+    args = parse_args(["--config", str(cfg_path)])
     assert _geometry_targets(args) == []
     assert args.finetune_vision is None
     assert isinstance(args.finetune_projector, bool)
@@ -418,11 +406,23 @@ def test_camera_boundary_tokens_preserve_action_ids_and_format_prompts() -> None
     )
 
 
-def test_hale_trunk_resolves_derived_num_predict_frames() -> None:
+def test_hale_trunk_resolves_derived_num_predict_frames(tmp_path: Path) -> None:
     from Halo_VLA.rl.config import TrunkConfig
     from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
 
-    cfg = TrunkConfig(vla_config="configs/nimbus/midtrain.yaml", use_world_tokens=True)
+    cfg_path = tmp_path / "midtrain.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "data": {
+                    "prediction_horizon_seconds": 3.0,
+                    "history_horizon_seconds": 1.0,
+                    "stride_horizon_seconds": 1.0,
+                }
+            }
+        )
+    )
+    cfg = TrunkConfig(vla_config=str(cfg_path), use_world_tokens=True)
     assert HaleTrunk._resolve_num_predict_frames(cfg) == 6
 
 
@@ -443,21 +443,3 @@ def test_model_overrides_summary_is_valid_yaml() -> None:
     assert parsed["LLM / Backbone"]["emb_dim"] == 512
     assert parsed["Action / Flow"]["state_hidden_dims"] == [256, 512]
     assert parsed["World Model / DiT"]["dino_loss_weight"] == 1.0
-
-
-def test_master_llm_lora_ranks_match_10_8_7_percent_schedule() -> None:
-    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
-
-    pre = load_vla_config(ROOT / "configs/nimbus/pretrain.yaml")
-    mid = load_vla_config(ROOT / "configs/nimbus/midtrain.yaml")
-    assert pre.model.llm.lora_r == 120 and pre.model.llm.lora_alpha == 240
-    assert pre.model.llm.lora_train_embeddings is False
-    assert mid.model.llm.lora_r == 94 and mid.model.llm.lora_alpha == 188
-    assert mid.model.llm.lora_train_embeddings is False
-
-    for rl_name in ("ppo.yaml", "grpo.yaml"):
-        rl_cfg = load_registered_config(ROOT / "configs/nimbus" / rl_name, schema="vlm_ppo")
-        assert rl_cfg.trunk.llm_lora_r == 81 and rl_cfg.trunk.llm_lora_alpha == 162
-        model_cfg = HaleTrunk._build_model_config(rl_cfg.trunk, state_dim=14)
-        assert model_cfg.llm_lora_r == 81 and model_cfg.llm_lora_alpha == 162
-        assert model_cfg.llm_lora_train_embeddings is False

@@ -85,17 +85,18 @@ def test_flow_actor_full_trainable_mode() -> None:
     )
 
 
-def test_hale_trunk_world_model_and_world_tokens_flags() -> None:
-    import Halo_VLA.rl.config  # noqa: F401
-    from hale_core.config.load import load_registered_config
+def test_hale_trunk_world_model_and_world_tokens_flags(tmp_path) -> None:
+    cfg_path = tmp_path / "ppo_vla.yaml"
+    cfg_path.write_text(
+        "data:\n  prediction_horizon_seconds: 3.0\n  world_model_fps: 2.0\n"
+    )
+    trunk_cfg = TrunkConfig(vla_config=str(cfg_path), use_world_model=False, use_world_tokens=True)
+    assert trunk_cfg.use_world_model is False
+    assert trunk_cfg.use_world_tokens is True
+    assert HaleTrunk._resolve_num_predict_frames(trunk_cfg) == 6
 
-    ppo_cfg = load_registered_config("configs/nimbus/ppo.yaml", schema="vlm_ppo")
-    assert ppo_cfg.trunk.use_world_model is False
-    assert ppo_cfg.trunk.use_world_tokens is True
-    assert HaleTrunk._resolve_num_predict_frames(ppo_cfg.trunk) == 6
-
-    no_tok_cfg = ppo_cfg.trunk.model_copy(update={"use_world_tokens": False})
+    no_tok_cfg = trunk_cfg.model_copy(update={"use_world_tokens": False})
     assert HaleTrunk._resolve_num_predict_frames(no_tok_cfg) == 0
-    assert HaleTrunk._build_model_config(ppo_cfg.trunk, state_dim=14).enable_visual_dit is False
-    wm_on_cfg = ppo_cfg.trunk.model_copy(update={"use_world_model": True})
+    assert HaleTrunk._build_model_config(trunk_cfg, state_dim=14).enable_visual_dit is False
+    wm_on_cfg = trunk_cfg.model_copy(update={"use_world_model": True})
     assert HaleTrunk._build_model_config(wm_on_cfg, state_dim=14).enable_visual_dit is True

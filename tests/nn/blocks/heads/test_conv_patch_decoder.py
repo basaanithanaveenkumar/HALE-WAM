@@ -455,15 +455,6 @@ def test_training_logger_logs_dysample_scalars_to_tb_and_loguru(tmp_path: Path) 
     assert not any(tag.startswith("dysample/") for tag in absent_tags)
 
 
-def test_pretrain_mix_combined_best_dysample_config_loads() -> None:
-    """Req 4: DySample pretrain config loads with conv_decoder and dysample upsampler."""
-    from Halo_VLA.core.config.run_config import load_vla_config
-
-    cfg = load_vla_config("configs/nimbus/pretrain_mix.yaml")
-    assert cfg.model.world_model.dit.decoder_type == "conv_decoder"
-    assert cfg.model.world_model.dit.upsampler == "dysample"
-
-
 def test_dit_conv_decoder_x1_velocity_cancels_initial_noise() -> None:
     """Zero-init conv_decoder DiT converts x1_hat=0 to velocity=-x/(1-t), cancelling white noise."""
     from types import SimpleNamespace

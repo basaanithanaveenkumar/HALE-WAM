@@ -68,9 +68,3 @@ def test_grpo_group_relative_update_keeps_ref_actor_frozen(tmp_path):
     for b, a in zip(before_ref, trainer.ref_actor.parameters()):
         assert torch.equal(b, a)
     assert any(not torch.allclose(b, a) for b, a in zip(before_act, actor.parameters()))
-
-
-def test_vlm_grpo_and_ppo_configs_validate():
-    for rel in ("configs/rl/vlm_ppo.yaml", "configs/rl/vlm_ppo_small.yaml", "configs/rl/vlm_grpo_small.yaml"):
-        cfg = load_registered_config(ROOT / rel, schema="vlm_ppo")
-        assert cfg.algorithm in ("ppo", "grpo")

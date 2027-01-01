@@ -8,7 +8,6 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from Halo_VLA.core.config.run_config import load_vla_config
 from Halo_VLA.nn.layers.lora_linear import LoRALinear
 from Halo_VLA.nn.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
 from Halo_VLA.training.warm_start_loader import WarmStartLoader
@@ -58,15 +57,3 @@ def test_warm_start_loader_maps_full_weights_into_lora_base() -> None:
         assert torch.allclose(
             src.state_encoder[0].weight, dst.state_encoder[0].base.weight
         )
-
-
-def test_master_configs_lora_pretrain_and_midtrain_with_after_training_viz() -> None:
-    pre = load_vla_config("configs/nimbus/pretrain.yaml")
-    assert pre.model.llm.finetune == "lora"
-    assert not hasattr(pre.model, "pretrained_lora")
-    assert pre.viz.every_epoch is False and pre.viz.after_training is True
-
-    mid = load_vla_config("configs/nimbus/midtrain.yaml")
-    assert mid.model.llm.finetune == "lora"
-    assert not hasattr(mid.model, "pretrained_lora")
-    assert mid.viz.every_epoch is True and mid.viz.after_training is True

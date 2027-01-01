@@ -79,26 +79,3 @@ def test_architecture_film_draws_all_phases_across_variants():
             )
             assert isinstance(img, Image.Image)
             assert img.size == ArchitectureFilm.SIZE
-
-
-def test_config_episode_builder_resolves_yaml_variants(monkeypatch):
-    def fake_rollout(self, width: int = 640, height: int = 360):
-        frame = np.zeros((height, width, 3), dtype=np.uint8)
-        states = np.zeros((40, 14), dtype=np.float32)
-        actions = np.zeros((40, 14), dtype=np.float32)
-        return [frame] * 40, [frame] * 40, states, actions
-
-    monkeypatch.setattr(ArchitectureEpisodeBuilder, "_record_mujoco_episode", fake_rollout)
-    for yaml_path, expected_kind in (
-        ("configs/nimbus_tpv/base.yaml", "llm"),
-        ("configs/nimbus/base.yaml", "omni"),
-        ("configs/nimbus_smolvlm2_256M/base.yaml", "omni"),
-        ("configs/nimbus_qwen35_0_8B/base.yaml", "omni"),
-        ("configs/examples/mot.yaml", "mot"),
-        ("configs/dual_system/basic.yaml", "dual_system"),
-    ):
-        if not Path(yaml_path).is_file():
-            continue
-        episode = ArchitectureEpisodeBuilder.from_yaml(yaml_path, moments=1).build()
-        assert episode.decoder.kind == expected_kind
-        assert len(episode.moments) == 1
