@@ -118,8 +118,12 @@ class PipelineRunner:
             logger.info("init_from='{}' loaded all weights cleanly from {}", init_from, ckpt_path)
         return (missing, unexpected)
 
-    def _make_synthetic_batch(self, data_spec: Mapping[str, Any], seed: int) -> dict[str, torch.Tensor]:
+    def _make_synthetic_batch(
+        self, data_spec: Mapping[str, Any], seed: int
+    ) -> dict[str, torch.Tensor]:
         """Generate a deterministic CPU synthetic batch from ``data_spec``."""
+        if str(data_spec.get("type", "")) == "synthetic_vla":
+            return self._make_synthetic_vla_batch(data_spec, seed)  # VLA multimodal batch
         gen = torch.Generator(device="cpu").manual_seed(seed)  # fixed-seed generator
         batch_size = int(data_spec.get("batch_size", 4))  # B
         seq_len = int(data_spec.get("seq_len", 6))  # S
@@ -128,6 +132,137 @@ class PipelineRunner:
         targets = torch.randn((batch_size, seq_len, model_dim), generator=gen)  # [B, S, D]
         pad_mask = torch.zeros((batch_size, seq_len), dtype=torch.bool)  # [B, S]
         return {"inputs": inputs, "targets": targets, "pad_mask": pad_mask}
+
+    @staticmethod
+    def _make_synthetic_vla_batch(
+        data_spec: Mapping[str, Any], seed: int
+    ) -> dict[str, torch.Tensor]:
+        """Generate a deterministic CPU synthetic VLA batch with special token slots."""
+        gen = torch.Generator(device="cpu").manual_seed(seed)  # fixed-seed generator
+        batch_size = int(data_spec.get("batch_size", 2))  # B
+        seq_len = int(data_spec.get("seq_len", 12))  # S
+        image_size = int(data_spec.get("image_size", 32))  # H = W
+        state_dim = int(data_spec.get("state_dim", 4))  # state width
+        model_dim = int(data_spec.get("model_dim", 32))  # D
+        vocab_size = int(data_spec.get("vocab_size", 128))  # V
+        img_id = int(data_spec.get("image_token_id", 10))  # image placeholder
+        act_id = int(data_spec.get("action_token_id", 11))  # action query token
+        state_id = int(data_spec.get("state_token_id", 12))  # state placeholder
+        wv_id = int(data_spec.get("world_video_token_id", 13))  # world-video query
+        special_ids = {img_id, act_id, state_id, wv_id}
+        text_pool = [i for i in range(vocab_size) if i not in special_ids]  # valid text IDs
+        row_tokens = [img_id, img_id, state_id]  # image (x2) + state (x1)
+        row_tokens.extend(text_pool[: max(seq_len - 7, 0)])  # deterministic text tokens
+        row_tokens.extend([act_id, act_id, wv_id, wv_id])  # action (x2) + world-video (x2)
+        row_tokens = row_tokens[:seq_len]  # ensure exact length S
+        input_ids = torch.tensor(row_tokens, dtype=torch.int64).unsqueeze(0).repeat(batch_size, 1)  # [B, S]
+        attention_mask = torch.ones((batch_size, seq_len), dtype=torch.int64)  # [B, S]
+        images = torch.randn((batch_size, 3, image_size, image_size), generator=gen)  # [B, 3, H, W]
+        states = torch.randn((batch_size, 1, state_dim), generator=gen)  # [B, 1, state_dim]
+        labels = torch.randint(0, vocab_size, (batch_size, seq_len), generator=gen, dtype=torch.int64)  # [B, S]
+        targets = torch.randn((batch_size, 2, model_dim), generator=gen)  # [B, 2, D]
+        return {
+            "images": images,
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+            "states": states,
+            "labels": labels,
+            "targets": targets,
+        }
+
+    @staticmethod
+    def _forward_model(model: nn.Module, batch: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        """Dispatch either VLA or decoder inputs into ``model``."""
+        if "images" in batch:
+            return model(
+                images=batch["images"],
+                input_ids=batch["input_ids"],
+                attention_mask=batch["attention_mask"],
+                states=batch["states"],
+            )
+        return model(inputs=batch["inputs"], pad_mask=batch["pad_mask"])
+
+    @staticmethod
+    def _align_labels(labels: torch.Tensor, target_len: int) -> torch.Tensor:
+        """Deterministically repeat or slice ``labels [B, S]`` to match ``target_len``."""
+        seq_len = int(labels.size(1))  # original length S
+        if seq_len == target_len:
+            return labels  # exact match
+        if seq_len > target_len:
+            return labels[:, :target_len]  # truncate excess
+        repeats = (target_len + seq_len - 1) // seq_len  # ceiling repeat factor
+        return labels.repeat(1, repeats)[:, :target_len]  # deterministic tile + slice
+
+    @staticmethod
+    def _resolve_loss_ref(
+        ref: str,
+        out: Mapping[str, torch.Tensor],
+        batch: Mapping[str, torch.Tensor],
+        terms: Mapping[str, torch.Tensor],
+    ) -> torch.Tensor:
+        """Resolve a ``model.*``, ``batch.*``, or ``losses.*`` reference to a tensor."""
+        if ref.startswith("model."):
+            return out[ref.removeprefix("model.")]  # model output tensor
+        if ref.startswith("batch."):
+            return batch[ref.removeprefix("batch.")]  # batch field tensor
+        if ref.startswith("losses."):
+            name = ref.removeprefix("losses.").split(".", 1)[0]  # upstream loss name
+            return terms[name]
+        raise UnknownReferenceError(f"Unsupported loss input reference: '{ref}'.")
+
+    @staticmethod
+    def _compute_output_loss(
+        losses_cfg: Mapping[str, Any],
+        out: Mapping[str, torch.Tensor],
+        batch: Mapping[str, torch.Tensor],
+    ) -> torch.Tensor:
+        """Compute training loss strictly from registered ``LOSSES`` declared in ``losses_cfg``."""
+        if "tokens" in out:
+            return PipelineRunner._eval_loss(losses_cfg, out["tokens"], batch["targets"])
+        computed: dict[str, torch.Tensor] = {}  # evaluated leaf loss terms
+        total_cfg: Mapping[str, Any] | None = None
+        for loss_group in losses_cfg.values():
+            raw_losses = loss_group.get("losses", loss_group) if isinstance(loss_group, Mapping) else {}
+            for name, entry in raw_losses.items():
+                if not isinstance(entry, Mapping):
+                    continue
+                loss_type = str(entry.get("type", ""))  # registered LOSSES name
+                if loss_type == "weighted_sum":
+                    total_cfg = entry  # defer combination until leaf terms run
+                    continue
+                loss_fn = LOSSES.get(loss_type)()  # instantiate registered loss
+                raw_inputs = entry.get("inputs", {}) or {}
+                kwargs = {
+                    k: PipelineRunner._resolve_loss_ref(str(v), out, batch, computed)
+                    for k, v in raw_inputs.items()
+                }
+                if "logits" in kwargs and "labels" in kwargs:
+                    target_len = int(kwargs["logits"].size(1))  # T_all after vision splice
+                    kwargs["labels"] = PipelineRunner._align_labels(kwargs["labels"], target_len)
+                computed[str(name)] = loss_fn(**kwargs)  # []
+        if total_cfg is not None:
+            weights = dict(total_cfg.get("weights", {}) or {})
+            term_inputs = {
+                str(k): PipelineRunner._resolve_loss_ref(str(v), out, batch, computed)
+                for k, v in (total_cfg.get("inputs", {}) or {}).items()
+            }
+            return LOSSES.get("weighted_sum")(weights=weights)(**term_inputs)  # []
+        if computed:
+            return sum(computed.values())  # type: ignore[return-value]
+        raise UnknownReferenceError("No loss entries configured in losses_cfg.")
+
+    @staticmethod
+    def _select_eval_tensors(
+        out: Mapping[str, torch.Tensor], batch: Mapping[str, torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Select ``(prediction, target)`` tensors for metrics computation."""
+        if "tokens" in out:
+            return (out["tokens"], batch["targets"])  # decoder path
+        action_hiddens = out.get("action_hiddens")  # optional [B, N_act, D]
+        if action_hiddens is not None and "targets" in batch:
+            return (action_hiddens, batch["targets"])  # VLA action head path
+        logits = out["logits"]  # fallback [B, T_all, V]
+        return (logits, torch.zeros_like(logits))
 
     @staticmethod
     def _build_optimizer(model: nn.Module, train_spec: Mapping[str, Any]) -> torch.optim.Optimizer:
@@ -206,6 +341,8 @@ class PipelineRunner:
         """Execute a training stage (``pretrain`` / ``midtrain`` / ``posttrain``)."""
         spec = self._resolved.get("stages", {}).get(stage, {})
         train_spec = spec.get("training_spec", {})
+        if resume is None:
+            torch.manual_seed(self.seed)  # deterministic model initialization per recipe seed
         model = self.builder.build_model(spec["model_spec"])  # construct GraphModule
         opt = self._build_optimizer(model, train_spec)  # construct optimizer
         start_step = 0
@@ -224,8 +361,8 @@ class PipelineRunner:
         model.train()
         for step in range(start_step, start_step + total_steps):
             opt.zero_grad()  # clear gradients
-            out = model(inputs=batch["inputs"], pad_mask=batch["pad_mask"])  # forward
-            loss = self._eval_loss(spec.get("losses_spec", {}), out["tokens"], batch["targets"])
+            out = self._forward_model(model, batch)  # forward
+            loss = self._compute_output_loss(spec.get("losses_spec", {}), out, batch)
             loss.backward()  # backprop
             opt.step()  # optimizer step
             last_loss = float(loss.detach().item())
@@ -258,8 +395,9 @@ class PipelineRunner:
         batch = self._make_synthetic_batch(eval_cfg.get("data_spec", {}), self.seed)
         model.eval()
         with torch.no_grad():
-            out = model(inputs=batch["inputs"], pad_mask=batch["pad_mask"])  # forward
-            scores = self._eval_metrics(eval_cfg.get("metrics_spec", {}), out["tokens"], batch["targets"])
+            out = self._forward_model(model, batch)  # forward
+            pred, target = self._select_eval_tensors(out, batch)
+            scores = self._eval_metrics(eval_cfg.get("metrics_spec", {}), pred, target)
         metrics_path = sdir / "metrics.json"
         metrics_path.write_text(json.dumps(scores, indent=2), encoding="utf-8")  # save metrics
         self.io_validator.check_outputs("evaluate", sdir, {"metrics": metrics_path})
@@ -282,7 +420,13 @@ class PipelineRunner:
         batch = self._make_synthetic_batch(eval_cfg.get("data_spec", {}), self.seed)
         model.eval()
         with torch.no_grad():
-            tokens = model(inputs=batch["inputs"], pad_mask=batch["pad_mask"])["tokens"]
+            out = self._forward_model(model, batch)  # forward
+            if "tokens" in out:
+                tokens = out["tokens"]  # [B, S, D]
+            elif out.get("action_hiddens") is not None:
+                tokens = out["action_hiddens"]  # [B, N_act, D]
+            else:
+                tokens = out["logits"]  # [B, T_all, V]
         norms = tokens.norm(dim=-1).mean(dim=0).cpu().numpy()  # [S]
         viz_path = sdir / "viz.png"
         fig, ax = plt.subplots(figsize=(5, 3))

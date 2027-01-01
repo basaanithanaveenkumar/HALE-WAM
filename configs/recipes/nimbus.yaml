@@ -1,0 +1,35 @@
+recipe_name: nimbus
+pipeline: nimbus_full
+logging: default
+seed: 42
+stages:
+  pretrain:
+    model: nimbus
+    data: nimbus_synthetic
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_pretrain
+    init_from: null
+  midtrain:
+    model: nimbus
+    data: nimbus_synthetic
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_midtrain
+    init_from: pretrain
+  posttrain:
+    model: nimbus
+    data: nimbus_synthetic
+    processing: identity
+    losses: [nimbus_multitask]
+    metrics: [nimbus_metrics]
+    training: nimbus_posttrain_ppo
+    init_from: midtrain
+evaluation:
+  checkpoint: posttrain
+  data: nimbus_synthetic
+  processing: identity
+  metrics: [nimbus_metrics]
+visualization: [nimbus_viz]

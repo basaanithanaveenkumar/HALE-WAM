@@ -1,0 +1,13 @@
+# Metrics selection config for Nimbus recipes (Section 9.1).
+metrics:
+  token_mse:
+    type: token_mse
+    inputs:
+      prediction: model.action_hiddens
+      target: batch.targets
+
+console:
+  - token_mse
+
+tensorboard:
+  - token_mse

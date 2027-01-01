@@ -1,0 +1,6 @@
+base: nimbus.yaml
+overrides:
+  recipe_name: nimbus_tpv
+  stages.pretrain.model: nimbus_tpv
+  stages.midtrain.model: nimbus_tpv
+  stages.posttrain.model: nimbus_tpv
