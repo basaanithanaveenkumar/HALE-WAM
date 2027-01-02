@@ -103,6 +103,14 @@ class NavikVLMConfig:
     # The VLA's special tokens (<image>, <halo_action>, <state>, <halo_world_video>) are new to
     # a pretrained vocabulary; their embeddings must be learned, so train embeddings by default.
     llm_lora_train_embeddings: bool = True
+    llm_molora_enabled: bool = False
+    llm_molora_num_experts: int = 4
+    llm_molora_top_k: int = 2
+    llm_molora_routing: str = "top_k"
+    llm_molora_router_temp: float = 1.0
+    llm_molora_router_noise: float = 0.0
+    llm_molora_balance_loss_weight: float = 0.01
+    llm_molora_z_loss_weight: float = 0.001
     llm_dtype: str = "bfloat16"
     llm_gradient_checkpointing: bool = False
     llm_attn_implementation: str | None = "sdpa"   # Gemma 2/3/4: "eager" (logit soft-capping)
@@ -306,6 +314,32 @@ class NavikVLMConfig:
             raise NavikVLAConfigError("lifting_share_image_features requires lifting_type != 'none'")
         if self.llm_finetune not in ("lora", "full", "frozen"):
             raise NavikVLAConfigError(f"llm_finetune must be lora, full or frozen, got {self.llm_finetune!r}")
+        if self.llm_molora_enabled and self.llm_finetune != "lora":
+            raise NavikVLAConfigError(
+                f"llm_molora_enabled=True requires llm_finetune='lora', got {self.llm_finetune!r}"
+            )
+        if self.llm_molora_num_experts < 1:
+            raise NavikVLAConfigError(
+                f"llm_molora_num_experts must be >= 1, got {self.llm_molora_num_experts}"
+            )
+        if not (1 <= self.llm_molora_top_k <= self.llm_molora_num_experts):
+            raise NavikVLAConfigError(
+                f"llm_molora_top_k ({self.llm_molora_top_k}) must be in [1, {self.llm_molora_num_experts}]"
+            )
+        if self.llm_molora_routing not in ("top_k", "soft"):
+            raise NavikVLAConfigError(
+                f"llm_molora_routing must be 'top_k' or 'soft', got {self.llm_molora_routing!r}"
+            )
+        if self.llm_molora_router_temp <= 0.0:
+            raise NavikVLAConfigError(
+                f"llm_molora_router_temp must be > 0, got {self.llm_molora_router_temp}"
+            )
+        if self.llm_molora_router_noise < 0.0:
+            raise NavikVLAConfigError(
+                f"llm_molora_router_noise must be >= 0, got {self.llm_molora_router_noise}"
+            )
+        if self.llm_molora_balance_loss_weight < 0.0 or self.llm_molora_z_loss_weight < 0.0:
+            raise NavikVLAConfigError("llm_molora aux loss weights must be >= 0")
         if self.action_decoding not in ("flow", "tokens", "both"):
             raise NavikVLAConfigError(
                 f"action_decoding must be flow, tokens or both, got {self.action_decoding!r}"

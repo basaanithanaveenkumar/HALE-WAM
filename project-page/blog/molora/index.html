@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mixture of LoRAs (MoLoRA) · HALE-WAM</title>
+  <meta name="description" content="Optional input-routed Mixture of LoRAs (MoLoRA) adapter behind model.llm.molora_enabled: why it helps multi-task runs, when plain LoRA is better, and how to toggle it safely.">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../report/report.css">
+  <link rel="stylesheet" href="../blog.css">
+</head>
+<body class="report">
+  <header class="report-top">
+    <a href="../../" aria-label="HALE-WAM project page">← HALE-WAM</a>
+    <nav aria-label="Blog links">
+      <a href="../">All posts</a>
+      <a href="../../report/">Technical report</a>
+      <a href="https://github.com/basaanithanaveenkumar/HALE-WAM">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="cover">
+    <p class="kicker">Track 01 · Adapters &amp; Efficiency</p>
+    <h1>Mixture of LoRAs (<em>MoLoRA</em>): Input-Routed Adaptation</h1>
+    <p class="dek">Adding an optional, disabled-by-default <code>MoLoRALinear</code> layer and router behind <code>model.llm.molora_enabled</code> so multi-task runs can specialize adapters per token without changing single-task LoRA.</p>
+    <p class="byline"><span><b>B A NaveenKumar</b></span><span>Adapters &amp; LLM trunk</span><span>5 min read</span></p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#why">Why</a></li>
+        <li><a href="#what">What</a></li>
+        <li><a href="#math">Plain LoRA vs. MoLoRA</a></li>
+        <li><a href="#enable">How to enable</a></li>
+        <li><a href="#compare">When to use which</a></li>
+        <li><a href="#limits">Honest limits</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <h2 id="why">Why</h2>
+      <p>Plain LoRA applies one low-rank update <code>&Delta;W = BA</code> to every token. On a single narrow manipulation task that is usually ideal: simple, fast, and mergeable into the base weight <code>W</code>. When training data spans heterogeneous tasks, embodiments, or modalities, a single adapter can hit interference where raising the rank alone stops helping.</p>
+
+      <h2 id="what">What</h2>
+      <p>HALE-WAM now includes a clean PyTorch <code>MoLoRALinear</code> layer (registered as <code>molora_linear</code> in <code>LAYERS</code>) and <code>MoLoRAAdapter</code> injector, gated behind <code>model.llm.molora_enabled: false</code> by default so existing single-task configs and checkpoints behave identically:</p>
+      <ul>
+        <li><b><code>src/Navik_VLA/nn/layers/molora_linear.py</code>:</b> wraps any frozen <code>nn.Linear</code> with <code>K</code> low-rank adapter pairs (<code>lora_a</code> scaled by <code>1 / sqrt(d_in)</code>, zero-initialized <code>lora_b</code> so initial output matches <code>base(x)</code> exactly) plus a bias-free linear router.</li>
+        <li><b>Routing modes:</b> supports both <code>top_k</code> (sparse softmax over the top <code>k</code> experts per token) and <code>soft</code> (dense softmax over all <code>K</code> experts), with configurable <code>router_temp</code> and training-only Gaussian <code>router_noise</code>.</li>
+        <li><b>Collapse monitoring &amp; aux losses:</b> records fp32-computed Switch load-balancing loss (<code>last_balance_loss</code>), router z-loss (<code>last_z_loss</code>), and detached per-expert load fractions (<code>last_expert_usage</code>). <code>NavikVLATrainingStep</code> adds weighted aux losses only when <code>llm_molora_enabled</code> is true.</li>
+        <li><b><code>src/Navik_VLA/nn/models/molora_adapter.py</code>:</b> recursively wraps resolved target <code>nn.Linear</code> leaves (skipping <code>nn.MultiheadAttention.out_proj</code>), collects mean aux losses, and reports expert usage summaries.</li>
+      </ul>
+
+      <h2 id="math">Plain LoRA vs. MoLoRA</h2>
+      <pre><code>Plain LoRA:  y = Wx + (alpha / r) * B @ A @ x
+MoLoRA:      y = Wx + sum_i g_i(x) * (alpha / r) * B_i @ A_i @ x
+             g(x) = softmax(W_g x / temp)   # soft or top-k</code></pre>
+      <p>If <code>g</code> were constant, summing <code>K</code> rank-<code>r</code> matrices would collapse into one matrix of rank at most <code>Kr</code>. The expressivity comes from <b><code>g(x)</code> depending on the input token</b>, making the adapter branch nonlinear and input-conditioned.</p>
+
+      <h2 id="enable">How to enable</h2>
+      <p>Set the flag under <code>model.llm</code> in any standalone or recipe YAML (or pass <code>--llm_molora_enabled</code> on the CLI):</p>
+      <pre><code>model:
+  llm:
+    finetune: lora
+    lora_r: 8
+    lora_alpha: 16
+    molora_enabled: true
+    molora_num_experts: 4
+    molora_top_k: 2
+    molora_routing: top_k          # top_k | soft
+    molora_router_temp: 1.0
+    molora_router_noise: 0.0
+    molora_balance_loss_weight: 0.01
+    molora_z_loss_weight: 0.001</code></pre>
+      <p>Leaving <code>molora_enabled: false</code> (the default) uses the unchanged PEFT LoRA path with zero runtime overhead.</p>
+
+      <h2 id="compare">When to use which</h2>
+      <ul>
+        <li><b>Use plain LoRA</b> for one task/domain, small datasets, tight latency budgets, or when you want to merge adapters directly into <code>W</code> for inference.</li>
+        <li><b>Try MoLoRA</b> for multi-task or multi-modal mixtures, continual adaptation, or when raising plain LoRA rank has plateaued.</li>
+        <li><b>Fair ablation rule:</b> compare MoLoRA against plain LoRA at both rank <code>kr</code> (matched active compute) and rank <code>Kr</code> (matched parameter count) before claiming a win.</li>
+      </ul>
+
+      <h2 id="limits">Honest limits</h2>
+      <ul>
+        <li><b>No sparse token-dispatch kernel yet:</b> this readable reference implementation evaluates all <code>K</code> adapters with <code>torch.einsum</code> and masks with <code>g</code>, so <code>top_k</code> improves specialization and capacity without reducing FLOPs.</li>
+        <li><b>Cannot merge into <code>W</code>:</b> because router weights depend on input <code>x</code>, MoLoRA adapters remain separate at inference time (saved directly inside <code>model_state_dict</code>).</li>
+        <li><b>Router collapse risk:</b> balanced aggregate usage alone does not prove experts specialized per task; monitor per-task routing entropy and adjust <code>router_temp</code>, <code>router_noise</code>, or <code>molora_balance_loss_weight</code> if needed.</li>
+        <li><b>No new benchmark numbers yet:</b> this PR wires and unit-tests the optional layer without changing the active single-task <code>BimanualPanda</code> run.</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

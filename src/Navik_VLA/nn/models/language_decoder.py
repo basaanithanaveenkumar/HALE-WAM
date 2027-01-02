@@ -8,6 +8,7 @@ import torch.nn as nn
 from Navik_VLA.core.config.tokens import get_universal_special_tokens
 from Navik_VLA.nn.models.llm_registry import register_hale_wam_llms
 from Navik_VLA.nn.models.lora_targets import resolve_lora_target_modules
+from Navik_VLA.nn.models.molora_adapter import MoLoRAAdapter
 
 
 class PretrainedLanguageDecoder(nn.Module):
@@ -47,17 +48,43 @@ class PretrainedLanguageDecoder(nn.Module):
         raw_target = getattr(config, "llm_lora_target", None)
         if raw_target is None:
             raw_target = getattr(config, "llm_lora_target_modules", None)
-        if backbone_cfg.finetune == "lora" and raw_target is not None:
+        molora_enabled = bool(getattr(config, "llm_molora_enabled", False))
+        if backbone_cfg.finetune == "lora" and molora_enabled:
             resolved_targets = resolve_lora_target_modules(
                 raw_target,
                 model=backbone.base,
                 default_targets=backbone.default_lora_targets(),
             )
-            backbone_cfg = backbone_cfg.model_copy(
-                update={"lora": backbone_cfg.lora.model_copy(update={"target_modules": resolved_targets})}
+            frozen_cfg = backbone_cfg.model_copy(update={"finetune": "frozen"})
+            configure_finetuning(backbone, frozen_cfg)
+            MoLoRAAdapter.apply(
+                backbone.base,
+                target_modules=resolved_targets,
+                num_experts=int(getattr(config, "llm_molora_num_experts", 4)),
+                r=int(config.llm_lora_r),
+                top_k=int(getattr(config, "llm_molora_top_k", 2)),
+                alpha=int(config.llm_lora_alpha),
+                dropout=float(config.llm_lora_dropout),
+                routing=str(getattr(config, "llm_molora_routing", "top_k")),
+                router_temp=float(getattr(config, "llm_molora_router_temp", 1.0)),
+                router_noise=float(getattr(config, "llm_molora_router_noise", 0.0)),
             )
-
-        configure_finetuning(backbone, backbone_cfg)
+            train_emb = bool(getattr(config, "llm_lora_train_embeddings", True))
+            backbone.base.get_input_embeddings().weight.requires_grad_(train_emb)
+            lm_head = getattr(backbone.base, "lm_head", None)
+            if lm_head is not None and hasattr(lm_head, "weight"):
+                lm_head.weight.requires_grad_(train_emb)
+        else:
+            if backbone_cfg.finetune == "lora" and raw_target is not None:
+                resolved_targets = resolve_lora_target_modules(
+                    raw_target,
+                    model=backbone.base,
+                    default_targets=backbone.default_lora_targets(),
+                )
+                backbone_cfg = backbone_cfg.model_copy(
+                    update={"lora": backbone_cfg.lora.model_copy(update={"target_modules": resolved_targets})}
+                )
+            configure_finetuning(backbone, backbone_cfg)
         self.llm = backbone
         ids = dict(zip(tokens, token_ids, strict=True))
         # 2. Write the resolved ids back into config so dataloaders and heads agree.

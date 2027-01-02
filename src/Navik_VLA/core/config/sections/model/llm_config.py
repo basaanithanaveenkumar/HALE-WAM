@@ -30,6 +30,14 @@ _LORA_FIELDS: frozenset[str] = frozenset({
     "lora_target",
     "lora_target_modules",
     "lora_train_embeddings",
+    "molora_enabled",
+    "molora_num_experts",
+    "molora_top_k",
+    "molora_routing",
+    "molora_router_temp",
+    "molora_router_noise",
+    "molora_balance_loss_weight",
+    "molora_z_loss_weight",
 })
 
 
@@ -44,6 +52,14 @@ class LLMConfig(VLASection):
         "lora_alpha": "llm_lora_alpha",
         "lora_dropout": "llm_lora_dropout",
         "lora_target": "llm_lora_target",
+        "molora_enabled": "llm_molora_enabled",
+        "molora_num_experts": "llm_molora_num_experts",
+        "molora_top_k": "llm_molora_top_k",
+        "molora_routing": "llm_molora_routing",
+        "molora_router_temp": "llm_molora_router_temp",
+        "molora_router_noise": "llm_molora_router_noise",
+        "molora_balance_loss_weight": "llm_molora_balance_loss_weight",
+        "molora_z_loss_weight": "llm_molora_z_loss_weight",
         "gradient_checkpointing": "llm_gradient_checkpointing",
         "attn_implementation": "llm_attn_implementation",
     }
@@ -77,6 +93,15 @@ class LLMConfig(VLASection):
     lora_target: str | list[str] | None = None
     lora_target_modules: list[str] | None = None
     lora_train_embeddings: bool = True
+    #: optional Mixture of LoRAs (MoLoRA) routing over K low-rank adapters (disabled by default)
+    molora_enabled: bool = False
+    molora_num_experts: int = Field(4, ge=1)
+    molora_top_k: int = Field(2, ge=1)
+    molora_routing: Literal["top_k", "soft"] = "top_k"
+    molora_router_temp: float = Field(1.0, gt=0.0)
+    molora_router_noise: float = Field(0.0, ge=0.0)
+    molora_balance_loss_weight: float = Field(0.01, ge=0.0)
+    molora_z_loss_weight: float = Field(0.001, ge=0.0)
     #: recompute pretrained LLM activations during backward pass
     gradient_checkpointing: bool = False
     #: attention backend (use eager for Gemma)
@@ -133,6 +158,11 @@ class LLMConfig(VLASection):
         if self.lora_target is not None and self.lora_target_modules is not None:
             raise NavikVLAConfigError(
                 "specify either model.llm.lora_target or model.llm.lora_target_modules, not both"
+            )
+        if self.molora_top_k > self.molora_num_experts:
+            raise NavikVLAConfigError(
+                f"model.llm.molora_top_k ({self.molora_top_k}) cannot exceed "
+                f"molora_num_experts ({self.molora_num_experts})"
             )
         return self
 

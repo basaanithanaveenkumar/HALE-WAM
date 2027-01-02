@@ -57,6 +57,15 @@ class ModelArgGroup:
         llm.add_argument("--llm_lora_target", default=None,
                          help="LoRA target modules (LLaMA-Factory style: 'all', 'attention', 'mlp', "
                               "'default', or comma-separated names like 'q_proj,v_proj')")
+        llm.add_argument("--llm_molora_enabled", default=False, action=argparse.BooleanOptionalAction,
+                         help="enable Mixture of LoRAs (MoLoRA) input-routed adapters (default: false)")
+        llm.add_argument("--llm_molora_num_experts", type=int, default=4)
+        llm.add_argument("--llm_molora_top_k", type=int, default=2)
+        llm.add_argument("--llm_molora_routing", default="top_k", choices=("top_k", "soft"))
+        llm.add_argument("--llm_molora_router_temp", type=float, default=1.0)
+        llm.add_argument("--llm_molora_router_noise", type=float, default=0.0)
+        llm.add_argument("--llm_molora_balance_loss_weight", type=float, default=0.01)
+        llm.add_argument("--llm_molora_z_loss_weight", type=float, default=0.001)
         llm.add_argument("--llm_freeze_embeddings", action="store_true",
                          help="keep token embeddings / LM head frozen (default: trained, so the VLA's new "
                               "special tokens are learned)")

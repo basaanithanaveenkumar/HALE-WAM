@@ -102,6 +102,16 @@ class ModelFactory:
         config.llm_lora_dropout = args.llm_lora_dropout
         config.llm_lora_target = getattr(args, "llm_lora_target", None)
         config.llm_lora_train_embeddings = not args.llm_freeze_embeddings
+        config.llm_molora_enabled = bool(getattr(args, "llm_molora_enabled", False))
+        config.llm_molora_num_experts = int(getattr(args, "llm_molora_num_experts", 4))
+        config.llm_molora_top_k = int(getattr(args, "llm_molora_top_k", 2))
+        config.llm_molora_routing = str(getattr(args, "llm_molora_routing", "top_k"))
+        config.llm_molora_router_temp = float(getattr(args, "llm_molora_router_temp", 1.0))
+        config.llm_molora_router_noise = float(getattr(args, "llm_molora_router_noise", 0.0))
+        config.llm_molora_balance_loss_weight = float(
+            getattr(args, "llm_molora_balance_loss_weight", 0.01)
+        )
+        config.llm_molora_z_loss_weight = float(getattr(args, "llm_molora_z_loss_weight", 0.001))
         config.llm_dtype = args.llm_dtype
         config.llm_gradient_checkpointing = args.llm_gradient_checkpointing
         config.llm_attn_implementation = args.llm_attn_implementation

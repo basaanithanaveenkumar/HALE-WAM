@@ -73,7 +73,7 @@
 
   <div class="layout" style="display:block">
     <div class="topic-bar" role="group" aria-label="Filter by recipe track">
-      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (29)</button>
+      <button type="button" class="chip" data-topic="all" aria-pressed="true">All posts (30)</button>
       <button type="button" class="chip" data-topic="trunk" aria-pressed="false">01 · Trunk &amp; Backbones</button>
       <button type="button" class="chip" data-topic="samplers" aria-pressed="false">02 · Vision &amp; Samplers</button>
       <button type="button" class="chip" data-topic="geometry" aria-pressed="false">03 · 3-D &amp; Consistency</button>
@@ -100,6 +100,14 @@
           <p>One sequence routing vision, language, actions, and imagined frames.</p>
         </div>
         <div class="posts">
+          <a class="post" href="./molora/">
+            <img src="../assets/hale_wam_droid.webp" alt="Input-routed Mixture of LoRAs adapter inside HALE-WAM LLM backbone" loading="lazy">
+            <div class="body">
+              <small>Adapters · 5 min</small>
+              <b>Mixture of LoRAs (MoLoRA): input-routed adaptation</b>
+              Optional top-k and soft routed low-rank experts behind <code>molora_enabled</code>, Switch balance + z-loss, and when plain LoRA wins.
+            </div>
+          </a>
           <a class="post" href="./precomputed-dino-multicam-tokens-and-from-llm/">
             <img src="./precomputed-dino-multicam-tokens-and-from-llm/figures/dino_and_multicam.svg" alt="Precomputed DINOv2 disk cache releasing VRAM and multi-camera boundary tokens" loading="lazy">
             <div class="body">

@@ -9,6 +9,7 @@ from Navik_VLA.nn.layers.injection.concat_projection import ConcatProjection
 from Navik_VLA.nn.layers.injection.gated_interpolation import GatedInterpolation
 from Navik_VLA.nn.layers.injection.normalized_add import NormalizedAdd
 from Navik_VLA.nn.layers.lora_linear import LoRALinear
+from Navik_VLA.nn.layers.molora_linear import MoLoRALinear
 from Navik_VLA.nn.layers.moe_router import MoeRouter
 from Navik_VLA.nn.layers.normalization.l2_norm_layer import L2NormLayer
 from Navik_VLA.nn.layers.normalization.layer_norm_layer import LayerNormLayer
@@ -28,6 +29,7 @@ for _name, _cls in (
     ("patch_embedding", PatchEmb),
     ("ego_motion_embedder", EgoMotionEmbedder),
     ("lora_linear", LoRALinear),
+    ("molora_linear", MoLoRALinear),
     ("moe_router", MoeRouter),
     ("swiglu_expert", SwigluExpert),
     ("dino_pca_projector", DinoPcaProjector),
@@ -61,6 +63,7 @@ __all__ = [
     "HeadAttn",
     "LearnedPositionalEncoding",
     "LoRALinear",
+    "MoLoRALinear",
     "MultiHeadAttn",
     "PatchEmb",
     "QKNormAttention",
