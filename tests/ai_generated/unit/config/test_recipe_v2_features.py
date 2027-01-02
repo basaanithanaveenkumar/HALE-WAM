@@ -6,15 +6,15 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
-from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.nn.models.consistency import DepthActionConsistency
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
-from Halo_VLA.training.checkpoint_manager import CheckpointManager
-from Halo_VLA.training.training_step import HaloVLATrainingStep
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
+from Navik_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
+from Navik_VLA.nn.models.consistency import DepthActionConsistency
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.training.checkpoint_manager import CheckpointManager
+from Navik_VLA.training.training_step import NavikVLATrainingStep
 
 
 class _TinyTokenizer:
@@ -96,24 +96,24 @@ def test_checkpoint_manager_keeps_only_best_when_keep_last_1(tmp_path: Path) -> 
 
     with torch.no_grad():
         model.weight.fill_(1.0)
-    mgr.save(1, 10, HaloVLMConfig(), model, opt, sched, scaler, metric=5.0)
-    assert (tmp_path / "halo_vla_best.pt").is_file()
-    assert not list(tmp_path.glob("halo_vla_epoch*.pt"))
+    mgr.save(1, 10, NavikVLMConfig(), model, opt, sched, scaler, metric=5.0)
+    assert (tmp_path / "navik_vla_best.pt").is_file()
+    assert not list(tmp_path.glob("navik_vla_epoch*.pt"))
 
     with torch.no_grad():
         model.weight.fill_(2.0)
-    mgr.save(2, 20, HaloVLMConfig(), model, opt, sched, scaler, metric=3.0)
-    best = torch.load(tmp_path / "halo_vla_best.pt", map_location="cpu", weights_only=False)
+    mgr.save(2, 20, NavikVLMConfig(), model, opt, sched, scaler, metric=3.0)
+    best = torch.load(tmp_path / "navik_vla_best.pt", map_location="cpu", weights_only=False)
     assert best["epoch"] == 2
     assert float(best["model_state_dict"]["weight"][0, 0]) == 2.0
 
     with torch.no_grad():
         model.weight.fill_(9.0)
-    mgr.save(3, 30, HaloVLMConfig(), model, opt, sched, scaler, metric=4.0)
-    best_after = torch.load(tmp_path / "halo_vla_best.pt", map_location="cpu", weights_only=False)
+    mgr.save(3, 30, NavikVLMConfig(), model, opt, sched, scaler, metric=4.0)
+    best_after = torch.load(tmp_path / "navik_vla_best.pt", map_location="cpu", weights_only=False)
     assert best_after["epoch"] == 2
     assert float(best_after["model_state_dict"]["weight"][0, 0]) == 2.0
-    assert list(tmp_path.glob("*.pt")) == [tmp_path / "halo_vla_best.pt"]
+    assert list(tmp_path.glob("*.pt")) == [tmp_path / "navik_vla_best.pt"]
 
 
 def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(monkeypatch) -> None:
@@ -121,7 +121,7 @@ def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(m
 
     # Inject minimal tokenizer binding without HF Hub network calls.
     def _setup(self, tokenizer) -> None:
-        from Halo_VLA.core.prompts import get_prompt_template
+        from Navik_VLA.core.prompts import get_prompt_template
 
         self.tokenizer = tok
         self.pad_token_id = 0
@@ -158,7 +158,7 @@ def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(m
     assert batch["joint_offsets"].shape == (1, 5, 14)
     assert torch.isfinite(batch["future_geometry"]).all()
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,
@@ -191,7 +191,7 @@ def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(m
         depth_action_consistency_enabled=True,
         gradient_checkpointing=False,
     )
-    model = HaloVLM(cfg).train()
+    model = NavikVLM(cfg).train()
     tree, rigs, action_scale = loader.dataset.consistency_metadata(32)
     consistency = DepthActionConsistency(
         tree,
@@ -203,7 +203,7 @@ def test_simulation_bc_emits_depth_normals_flow_egomotion_and_consistency_step(m
         action_mode="delta",
         action_scale=action_scale,
     )
-    step = HaloVLATrainingStep(model, consistency=consistency)
+    step = NavikVLATrainingStep(model, consistency=consistency)
     out = step(batch)
     assert torch.isfinite(out.total)
     assert "loss_depth_action" in out.vis_sub
@@ -250,7 +250,7 @@ model:
     choice: none
 """
     )
-    def_cfg = HaloVLMConfig()
+    def_cfg = NavikVLMConfig()
     trunk_cfg = TrunkConfig(vla_config=str(cfg_path), img_size=32)
     prompt = (
         torch.tensor([def_cfg.image_token_id, def_cfg.state_token_id, def_cfg.action_token_id]),

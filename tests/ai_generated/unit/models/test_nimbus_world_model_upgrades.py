@@ -10,22 +10,22 @@ import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.nn.blocks.heads import LatentSpatialPrior
-from Halo_VLA.visualization.showcase.frame_sampler import (
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.nn.blocks.heads import LatentSpatialPrior
+from Navik_VLA.visualization.showcase.frame_sampler import (
     sample_frames_and_depth,
     sample_frames_with_steps,
 )
 
 _NN_UPGRADE_FILES = [
-    Path("src/Halo_VLA/nn/heads/repa_projector.py"),
-    Path("src/Halo_VLA/nn/heads/modality_pixel_head.py"),
-    Path("src/Halo_VLA/nn/heads/latent_spatial_prior.py"),
-    Path("src/Halo_VLA/nn/blocks/spatial_context_cross_attn.py"),
-    Path("src/Halo_VLA/nn/blocks/temporal_dit_block.py"),
+    Path("src/Navik_VLA/nn/heads/repa_projector.py"),
+    Path("src/Navik_VLA/nn/heads/modality_pixel_head.py"),
+    Path("src/Navik_VLA/nn/heads/latent_spatial_prior.py"),
+    Path("src/Navik_VLA/nn/blocks/spatial_context_cross_attn.py"),
+    Path("src/Navik_VLA/nn/blocks/temporal_dit_block.py"),
 ]
 _FORBIDDEN_NN_IMPORTS = ("models", "training", "dual_system", "simulation", "rl")
 
@@ -37,11 +37,11 @@ def test_nn_upgrade_modules_respect_layer_purity() -> None:
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
                 for forbidden in _FORBIDDEN_NN_IMPORTS:
-                    assert f"Halo_VLA.{forbidden}" not in node.module, f"{rel} imports {node.module}"
+                    assert f"Navik_VLA.{forbidden}" not in node.module, f"{rel} imports {node.module}"
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     for forbidden in _FORBIDDEN_NN_IMPORTS:
-                        assert f"Halo_VLA.{forbidden}" not in alias.name, f"{rel} imports {alias.name}"
+                        assert f"Navik_VLA.{forbidden}" not in alias.name, f"{rel} imports {alias.name}"
 
 
 def test_upgraded_dit_supports_torch_func_jvp_and_backward() -> None:
@@ -123,7 +123,7 @@ def test_meanflow_warmup_and_bridge_prior_shapes() -> None:
 
 
 def test_joint_dino_inference_keeps_dino_stream_when_encoder_unloaded(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=16,
         patch_size=8,
         emb_dim=32,
@@ -161,7 +161,7 @@ def test_joint_dino_inference_keeps_dino_stream_when_encoder_unloaded(monkeypatc
 
 
 def test_spatial_highway_stays_fixed_to_present_frame_at_inference(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=16,
         patch_size=8,
         emb_dim=32,
@@ -205,7 +205,7 @@ def test_spatial_highway_stays_fixed_to_present_frame_at_inference(monkeypatch: 
 
 
 def test_compute_loss_repa_bridge_prior_and_cfg_zero_dropout() -> None:
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=16,
         patch_size=8,
         emb_dim=32,

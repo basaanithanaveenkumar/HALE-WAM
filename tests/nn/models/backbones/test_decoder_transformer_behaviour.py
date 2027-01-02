@@ -7,12 +7,12 @@ import copy
 import pytest
 import torch
 
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.ports.port_validator import PortValidator
-from Halo_VLA.nn.layers.positional.rotary_positional_encoding import (
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.ports.port_validator import PortValidator
+from Navik_VLA.nn.layers.positional.rotary_positional_encoding import (
     RotaryPositionalEncoding,
 )
-from Halo_VLA.nn.models.backbones.decoder_transformer import DecoderTransformer
+from Navik_VLA.nn.models.backbones.decoder_transformer import DecoderTransformer
 
 
 def _make_dense_decoder(

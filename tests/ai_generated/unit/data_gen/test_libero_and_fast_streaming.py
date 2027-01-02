@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from Halo_VLA.data.datasets.hf_streaming import (
+from Navik_VLA.data.datasets.hf_streaming import (
     LIBERO_SUITE_REPOS,
     ROBOT_DEFAULT_REPOS,
     HFStreamingConfig,
@@ -17,8 +17,8 @@ from Halo_VLA.data.datasets.hf_streaming import (
     build_hf_streaming_dataloader,
     build_libero_streaming_dataloader,
 )
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.training.train_dataloaders import build_train_dataloader
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.training.train_dataloaders import build_train_dataloader
 
 
 class _CountingTokenizer:
@@ -188,7 +188,7 @@ def test_pre_decode_worker_sharding_skips_other_workers_episodes() -> None:
 
     with (
         patch("datasets.load_dataset", return_value=iter(rows)),
-        patch("Halo_VLA.data.datasets.hf_streaming.libero_dataset.get_worker_info", return_value=_FakeWorker()),
+        patch("Navik_VLA.data.datasets.hf_streaming.libero_dataset.get_worker_info", return_value=_FakeWorker()),
         patch.object(ds, "_episode_windows", wraps=ds._episode_windows) as spy_windows,
     ):
         got = list(ds)

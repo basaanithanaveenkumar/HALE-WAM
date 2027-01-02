@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.simulation.config.env_config import EnvConfig
-from Halo_VLA.simulation.config.scene_config import SceneConfig
-from Halo_VLA.simulation.config.task_config import TaskConfig
-from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, HurdleTransferTask
+from Navik_VLA.simulation.config.env_config import EnvConfig
+from Navik_VLA.simulation.config.scene_config import SceneConfig
+from Navik_VLA.simulation.config.task_config import TaskConfig
+from Navik_VLA.simulation.tasks import MANIPULATION_TASKS, HurdleTransferTask
 
 
 def test_hurdle_transfer_registered_and_builds_barrier() -> None:

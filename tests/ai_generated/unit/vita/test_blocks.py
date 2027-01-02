@@ -3,8 +3,8 @@
 import pytest
 import torch
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.nn.blocks.vita import (
+from Navik_VLA.core.exceptions import NavikVLAConfigError, ModelInputError
+from Navik_VLA.nn.blocks.vita import (
     ActionEncoder,
     QKNormAttention,
     SourceQFormer,
@@ -90,7 +90,7 @@ def test_action_encoder_rejects_another_chunk_shape():
 
 def test_released_decoder_shape_and_wrong_channel_list():
     assert TemporalActionDecoder(32, 7, 512)(torch.randn(2, 512)).shape == (2, 32, 7)
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         TemporalActionDecoder(32, 7, 8, channels=(16, 16))
 
 

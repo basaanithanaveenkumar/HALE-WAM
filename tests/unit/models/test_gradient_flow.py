@@ -1,13 +1,13 @@
-"""End-to-end gradient flow and single-sample overfit tests for HaloVLM, ACT Flow, and DiT world model."""
+"""End-to-end gradient flow and single-sample overfit tests for NavikVLM, ACT Flow, and DiT world model."""
 
 from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.nn.models.navik_vla.flow_action_head_mixin import FlowActionHeadMixin
+from Navik_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
 
 def _assert_live_grad(tensor: torch.Tensor | None, label: str) -> float:
@@ -19,8 +19,8 @@ def _assert_live_grad(tensor: torch.Tensor | None, label: str) -> float:
     return mag
 
 
-def _build_tiny_vlm() -> HaloVLM:
-    cfg = HaloVLMConfig(
+def _build_tiny_vlm() -> NavikVLM:
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,
@@ -53,7 +53,7 @@ def _build_tiny_vlm() -> HaloVLM:
         meanflow_warmup_steps=100,
         ego_motion_enabled=True,
     )
-    return HaloVLM(cfg)
+    return NavikVLM(cfg)
 
 
 def test_gradient_flow_reaches_all_input_layers() -> None:

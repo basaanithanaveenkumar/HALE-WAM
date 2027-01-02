@@ -1,4 +1,4 @@
-"""Unit tests for ``Halo_VLA.hub.checkpoint_publisher.CheckpointPublisher``."""
+"""Unit tests for ``Navik_VLA.hub.checkpoint_publisher.CheckpointPublisher``."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from unittest.mock import MagicMock
 import pytest
 from huggingface_hub.utils import EntryNotFoundError, RepositoryNotFoundError
 
-from Halo_VLA.hub import checkpoint_publisher as cp_mod
-from Halo_VLA.hub.checkpoint_publisher import (
+from Navik_VLA.hub import checkpoint_publisher as cp_mod
+from Navik_VLA.hub.checkpoint_publisher import (
     BEST_METRIC_FILE,
     DEFAULT_REPO_ID,
     CheckpointPublisher,

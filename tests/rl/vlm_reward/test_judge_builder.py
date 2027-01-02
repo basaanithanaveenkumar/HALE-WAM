@@ -6,14 +6,14 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.rl.config.judge_config import JudgeConfig
-from Halo_VLA.rl.vlm_reward import REWARD_JUDGES
-from Halo_VLA.rl.vlm_reward.gemini_reward_judge import (
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.rl.config.judge_config import JudgeConfig
+from Navik_VLA.rl.vlm_reward import REWARD_JUDGES
+from Navik_VLA.rl.vlm_reward.gemini_reward_judge import (
     DEFAULT_MODEL,
     GeminiRewardJudge,
 )
-from Halo_VLA.rl.vlm_reward.judge_builder import JudgeBuilder
+from Navik_VLA.rl.vlm_reward.judge_builder import JudgeBuilder
 
 
 class TestJudgeConfigDefaults:
@@ -73,7 +73,7 @@ class TestJudgeBuilder:
 
         with (
             patch(
-                "Halo_VLA.rl.vlm_reward.judge_builder.VlmModel",
+                "Navik_VLA.rl.vlm_reward.judge_builder.VlmModel",
                 side_effect=AssertionError("VlmModel must not be loaded for gemini_rating"),
             ),
             patch.object(GeminiRewardJudge, "__init__", spy_init),
@@ -104,7 +104,7 @@ class TestJudgeBuilder:
 
         with (
             patch(
-                "Halo_VLA.rl.vlm_reward.judge_builder.VlmModel",
+                "Navik_VLA.rl.vlm_reward.judge_builder.VlmModel",
                 side_effect=AssertionError("VlmModel must not be loaded for gemini_rating"),
             ),
             patch.object(GeminiRewardJudge, "__init__", spy_init),
@@ -119,7 +119,7 @@ class TestJudgeBuilder:
     ) -> None:
         monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
         cfg = JudgeConfig(name="gemini_rating", model_id="smolvlm2_256m")
-        with pytest.raises(HaloVLAConfigError):
+        with pytest.raises(NavikVLAConfigError):
             JudgeBuilder().build(cfg, instruction="lift the bar", device="cpu")
 
     def test_build_gemini_rating_missing_key_raises(
@@ -128,16 +128,16 @@ class TestJudgeBuilder:
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
         cfg = JudgeConfig(name="gemini_rating", model_id="gemini-2.5-flash")
         with patch(
-            "Halo_VLA.rl.vlm_reward.judge_builder.VlmModel",
+            "Navik_VLA.rl.vlm_reward.judge_builder.VlmModel",
             side_effect=AssertionError("VlmModel must not be loaded for gemini_rating"),
         ):
-            with pytest.raises(HaloVLAConfigError, match=r"export GEMINI_API_KEY="):
+            with pytest.raises(NavikVLAConfigError, match=r"export GEMINI_API_KEY="):
                 JudgeBuilder().build(cfg, instruction="lift the bar", device="cpu")
 
     def test_build_sim_height_without_loading_vlm_model(self) -> None:
         cfg = JudgeConfig(name="sim_height")
         with patch(
-            "Halo_VLA.rl.vlm_reward.judge_builder.VlmModel",
+            "Navik_VLA.rl.vlm_reward.judge_builder.VlmModel",
             side_effect=AssertionError("VlmModel must not be loaded for sim_height"),
         ):
             judge = JudgeBuilder().build(cfg, instruction="lift the bar", device="cpu")
@@ -148,5 +148,5 @@ class TestJudgeBuilder:
 
     def test_build_unknown_judge_raises_config_error(self) -> None:
         cfg = JudgeConfig(name="nonexistent_judge_name")
-        with pytest.raises(HaloVLAConfigError):
+        with pytest.raises(NavikVLAConfigError):
             JudgeBuilder().build(cfg, instruction="lift the bar", device="cpu")

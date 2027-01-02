@@ -85,9 +85,9 @@ hale-wam-train --config configs/base.yaml --device cpu --max_samples 1 --epochs 
 | Experiment | Command (`hale-wam-train --config ...`) | Needs |
 |---|---|---|
 | Mixture of Transformers decoder | `configs/examples/mot.yaml` | |
-| Q-Former projector | `configs/examples/halo_vla_qformer.yaml` | |
-| Gated cross-attention projector | `configs/examples/halo_vla_gated_xattn.yaml` | |
-| Larger flow head, longer schedule | `configs/examples/halo_vla_flow_matching.yaml` | batch 32: a large GPU |
+| Q-Former projector | `configs/examples/navik_vla_qformer.yaml` | |
+| Gated cross-attention projector | `configs/examples/navik_vla_gated_xattn.yaml` | |
+| Larger flow head, longer schedule | `configs/examples/navik_vla_flow_matching.yaml` | batch 32: a large GPU |
 | Dual-system VLA | `configs/dual_system/openhelix.yaml` (also `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`, `dexvla`) | |
 | Pretrained LLM decoder | `configs/examples/llm_qwen3_5_4b_base.yaml` (also `llm_gemma4_e4b`, `llm_cosmos_reason2_2b`) | `uv pip install -e '.[finetune]'`, model download |
 | WebDataset shards | `configs/examples/webdataset.yaml` | `uv pip install -e '.[webdataset]'`, a DROID clone |
@@ -111,7 +111,7 @@ train:
 hale-wam-train --config configs/my_run.yaml
 ```
 
-Command-line flags override the YAML, and `--model_option KEY=VALUE` sets any `HaloVLMConfig`
+Command-line flags override the YAML, and `--model_option KEY=VALUE` sets any `NavikVLMConfig`
 field. Unknown YAML keys are rejected at load time.
 
 ## Local robot datasets
@@ -127,7 +127,7 @@ hale-wam-train --config configs/base.yaml --dataset droid --droid_data_root /pat
 
 ## Outputs, resuming and evaluation
 
-A run writes `halo_vla_epoch<N>.pt` and `run_config.yaml` (the resolved config) to the checkpoint
+A run writes `navik_vla_epoch<N>.pt` and `run_config.yaml` (the resolved config) to the checkpoint
 directory, GIFs to `<ckpt_dir>/vis_epoch<N>_step<M>/` and TensorBoard logs to `runs/`.
 `train.checkpoint.every_n_steps` (`--save_every`) counts optimizer steps: a checkpoint is written
 at the end of the epoch in which they pass, and after the last epoch.
@@ -135,13 +135,13 @@ at the end of the epoch in which they pass, and after the last epoch.
 ```bash
 # resume: --epochs is the new total
 hale-wam-train --config configs/smoke/overfit.yaml \
-  --resume checkpoints/halo_vla_epoch20.pt --epochs 21
+  --resume checkpoints/navik_vla_epoch20.pt --epochs 21
 
 # losses, perplexity and action MSE over the whole EO subset
-hale-wam-infer --checkpoint checkpoints/halo_vla_epoch20.pt --mode dataset
+hale-wam-infer --checkpoint checkpoints/navik_vla_epoch20.pt --mode dataset
 
 # animation of what the model predicts for an EO sample (GIF and MP4)
-hale-wam-showcase --checkpoint checkpoints/halo_vla_epoch5.pt --output outputs/showcase/run
+hale-wam-showcase --checkpoint checkpoints/navik_vla_epoch5.pt --output outputs/showcase/run
 
 # animation that explains MeanFlow on a 2-D toy
 hale-wam-meanflow-film --output outputs/showcase/meanflow

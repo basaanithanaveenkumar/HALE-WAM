@@ -5,8 +5,8 @@ MUJOCO_GL ?= egl
 export MUJOCO_GL
 TIER ?= nimbus
 CONFIG ?= configs/$(TIER)/base.yaml
-PRETRAIN_CKPT ?= outputs/experiments/$(TIER)_pretrain/halo_vla_best.pt
-MIDTRAIN_CKPT ?= outputs/experiments/$(TIER)_midtrain/halo_vla_best.pt
+PRETRAIN_CKPT ?= outputs/experiments/$(TIER)_pretrain/navik_vla_best.pt
+MIDTRAIN_CKPT ?= outputs/experiments/$(TIER)_midtrain/navik_vla_best.pt
 
 .PHONY: help install-scripts trace pretrain midtrain nimbus master nimbus-smoke posttrain posttrain-grpo vlm-ppo vlm-ppo-small vlm-ppo-smoke test lint
 
@@ -30,7 +30,7 @@ install-scripts:
 	uv pip install --python .venv/bin/python -e . --no-deps
 
 trace:
-	$(UV_RUN) python -m Halo_VLA.cli.trace $(CONFIG)
+	$(UV_RUN) python -m Navik_VLA.cli.trace $(CONFIG)
 
 pretrain:
 	$(UV_RUN) hale-wam-train --config configs/$(TIER)/pretrain.yaml --llm_dtype $(LLM_DTYPE)
@@ -73,4 +73,4 @@ test:
 	$(UV_RUN) pytest tests/ai_generated -q -m "not slow"
 
 lint:
-	$(UV_RUN) ruff check --ignore N999,N812,N806 src/Halo_VLA tests/ai_generated
+	$(UV_RUN) ruff check --ignore N999,N812,N806 src/Navik_VLA tests/ai_generated

@@ -90,7 +90,7 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
 
 ## HALE-WAM project rules
 
-- Project/CLI suite is **HALE-WAM** (`hale-wam-*`), while the Python package name remains `Halo_VLA` (`src/Halo_VLA/`) so checkpoints, imports (`from Halo_VLA...`), and CLI entry points stay compatible per Section 8.
+- Project/CLI suite is **HALE-WAM** (`hale-wam-*`), while the Python package name remains `Navik_VLA` (`src/Navik_VLA/`) so checkpoints, imports (`from Navik_VLA...`), and CLI entry points stay compatible per Section 8.
 - Push to `main` only when the user explicitly asks.
 - Code style: one class per file, SOLID, docstrings, step-by-step `forward` with a shape comment on every tensor line, and one understandable operation per line with concise inline comments:
   ```python
@@ -103,7 +103,7 @@ When this spec conflicts with Simplicity First, keep the logic simple and keep t
 - Metrics: every metric must be registered in `METRICS` and selected in the YAML config, explicitly choosing which metrics are logged (console / `train.log`) and which are logged to TensorBoard.
 - Commercial-use only licenses & data: use ONLY permissively licensed code, pretrained weights, and datasets that allow unrestricted commercial use with no caveats (**MIT, Apache-2.0, BSD, CC0**). Enforced via `configs/data/license_policy.yaml` and programmatic `LicensePolicy`/`LicenseFilter`. Never use or default to non-commercial (`CC BY-NC`, `CC BY-NC-SA`), copyleft (`GPL`/`AGPL`), share-alike (`CC-BY-SA`), or custom/gated commercial-restricted datasets or weights (e.g., use `arete-robotics/egocentric-10k-actions-sample` Apache-2.0, `RoboCOIN/*` Apache-2.0, `cadene/droid_1.0.1` Apache-2.0, `HuggingFaceVLA/libero` Apache-2.0 — never `arete-robotics/egocentric-10k-actions` or `airoa-org/airoa-moma`).
 - Training & RL defaults: LoRA-only VLM adaptation paired with the Muon optimizer (`match_rms_adamw`), `BimanualPanda` + RoboEval and ALOHA simulation, and direct RL post-training with `bc_warm_start: false`.
-- Layers: `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` never imports `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Halo_VLA.simulation`. Keep `dual_system`, `simulation`, `rl`, and `hub` intact.
+- Layers: `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` never imports `training`, `dual_system`, `simulation`, or `rl`; `rl` contains only RL algorithms/policies/rewards/pipelines and imports simulation environments from `Navik_VLA.simulation`. Keep `dual_system`, `simulation`, `rl`, and `hub` intact.
 - Use loguru for logging, validated YAML configs (`configs/` — standalone `StrictModel` configs until Section 9 migration, then `configs/recipes/` with `base:`/`overrides:`), registries for every component listed in item 14, and MIT/Apache libraries only.
 - Commands, layout and testing notes: see `.claude/skills/hale-wam-dev/SKILL.md` (and `.agents/skills/hale-wam-dev/SKILL.md` for Antigravity).
 
@@ -166,7 +166,7 @@ Include the spec answers, get my approval once, then proceed through all package
 Ask again before regenerating visualizations or changing compatibility.
 
 # 2. Target structure
-Top-level packages, inside src/<package>/ (`Halo_VLA`):
+Top-level packages, inside src/<package>/ (`Navik_VLA`):
 
 core/            registry, builder, config loading, base interfaces
 nn/
@@ -216,7 +216,7 @@ Structure rules:
 - **No folder/module stuttering:** Never repeat the package/folder name in the `.py` filename or class path (write `losses/objectives/cross_entropy.py`, not `losses/objectives/objective_cross_entropy_loss.py`; write `rl/config/ppo.py`, not `rl/config/rl_config_ppo_config.py`; avoid `foo/foo.py` unless it is the sole entry module).
 - **Never shadow stdlib or third-party modules:** Never name a `.py` file or package `types.py`, `typing.py`, `logging.py`, `io.py`, `math.py`, `random.py`, `json.py`, `copy.py`, `time.py`, `os.py`, `sys.py`, `torch.py`, `numpy.py`, or `config.py` if it conflicts with a sibling package.
 - **Banned dumping-ground module names:** Never create `utils.py`, `helpers.py`, `common.py`, `misc.py`, `tools.py`, `shared.py`, `stuff.py`, `fixes.py`, or `tmp*.py` (nor throwaway variables like `x1`, `tmp`, `out2`).
-- **1-to-1 mirrored test modules:** `src/Halo_VLA/<pkg>/<module>.py` -> `tests/<pkg>/test_<module>.py`. Never bundle unrelated tests into `test_*_and_*_fixes.py`.
+- **1-to-1 mirrored test modules:** `src/Navik_VLA/<pkg>/<module>.py` -> `tests/<pkg>/test_<module>.py`. Never bundle unrelated tests into `test_*_and_*_fixes.py`.
 - **Clean `__init__.py` exports:** `__init__.py` contains only lightweight re-exports and `__all__` (no heavy logic or side-effecting imports).
 - **Config files, identifiers & compatibility:** Short lowercase `snake_case` `.yaml` config files (`midtrain.yaml`, `cross_entropy.yaml`); `PascalCase` classes, verb `snake_case` functions, descriptive variables (`input_tokens`, `num_heads`), `is_`/`has_`/`use_` booleans, one term per concept across the repo; rename existing modules only during an approved refactor (Section 8 compatibility rules still apply).
 
@@ -254,7 +254,7 @@ import math
 
 from torch import Tensor, nn
 
-from Halo_VLA.core.registry import LAYERS
+from Navik_VLA.core.registry import LAYERS
 
 
 @LAYERS.register("grouped_query_attention")
@@ -483,8 +483,8 @@ metrics:
 
 ### Sequential model definition (required format)
 Every model config MUST follow the sequential pattern adapted from the Helion reference
-example below (`halo_vla_backbone.yaml`). Copy the pattern; names and numbers belong to
-the specific `Halo_VLA` model family.
+example below (`navik_vla_backbone.yaml`). Copy the pattern; names and numbers belong to
+the specific `Navik_VLA` model family.
 
 1. `defaults` holds values shared by many nodes: `model_dim`, `vocab_size`,
    `max_seq_len`, `num_layers` and `positional_encoding`.
@@ -499,7 +499,7 @@ the specific `Halo_VLA` model family.
 7. Losses are in `configs/losses/` and must read every model output.
 
 ```yaml
-# configs/models/halo_vla_backbone.yaml (illustrative pattern for Halo_VLA)
+# configs/models/navik_vla_backbone.yaml (illustrative pattern for Navik_VLA)
 defaults:
   model_dim: 1024
   vocab_size: 65536
@@ -664,7 +664,7 @@ overrides:
   seed: 7
   stages.posttrain.training: <other_training>
 ```
-- One command runs a recipe: `python -m Halo_VLA.cli.run --config <recipe path>`.
+- One command runs a recipe: `python -m Navik_VLA.cli.run --config <recipe path>`.
 - Only this entry point reads recipes and assembles the run.
 - Each stage sets its own trainable and frozen parts in its training config.
 - Stage outputs go to `<output_root>/<recipe_name>/<stage>/`. A stage name in `init_from`

@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.losses from the Wave 2 public API specification."""
+"""Unit tests for Navik_VLA.losses from the Wave 2 public API specification."""
 
 import ast
 import subprocess
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-import Halo_VLA.losses as losses_pkg
-from Halo_VLA.core.registry import LOSSES, RegistryError
-from Halo_VLA.losses import (
+import Navik_VLA.losses as losses_pkg
+from Navik_VLA.core.registry import LOSSES, RegistryError
+from Navik_VLA.losses import (
     GeometryLoss,
     MultiScaleDerivativeLoss,
     OpticalFlowLoss,
@@ -43,19 +43,19 @@ def _dummy_loss() -> float:
 
 
 def _has_training_import(module_path: Path, halo_root: Path) -> bool:
-    """Return True if module_path contains any AST import from Halo_VLA.training."""
+    """Return True if module_path contains any AST import from Navik_VLA.training."""
     tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
-    pkg = ["Halo_VLA", *module_path.relative_to(halo_root).parts[:-1]]
+    pkg = ["Navik_VLA", *module_path.relative_to(halo_root).parts[:-1]]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            if any(a.name.split(".")[:2] == ["Halo_VLA", "training"] for a in node.names):
+            if any(a.name.split(".")[:2] == ["Navik_VLA", "training"] for a in node.names):
                 return True
         elif isinstance(node, ast.ImportFrom):
             base = pkg[: max(0, len(pkg) - node.level + 1)] if node.level else []
             parts = [*base, *(node.module.split(".") if node.module else [])]
-            if parts[:2] == ["Halo_VLA", "training"]:
+            if parts[:2] == ["Navik_VLA", "training"]:
                 return True
-            if parts == ["Halo_VLA"] and any(a.name == "training" for a in node.names):
+            if parts == ["Navik_VLA"] and any(a.name == "training" for a in node.names):
                 return True
     return False
 
@@ -102,11 +102,11 @@ def test_losses_registry_rejects_duplicates_and_unknown_names() -> None:
 
 
 def test_fresh_import_registers_losses_without_importing_training() -> None:
-    """Spec 1 / Section 3: fresh Halo_VLA.losses import registers all 6 and skips training."""
+    """Spec 1 / Section 3: fresh Navik_VLA.losses import registers all 6 and skips training."""
     script = (
         "import sys\n"
-        "import Halo_VLA.losses as losses\n"
-        "from Halo_VLA.core.registry import LOSSES\n"
+        "import Navik_VLA.losses as losses\n"
+        "from Navik_VLA.core.registry import LOSSES\n"
         "mapping = {\n"
         "    'geometry_loss': 'GeometryLoss',\n"
         "    'multi_scale_derivative_loss': 'MultiScaleDerivativeLoss',\n"
@@ -117,7 +117,7 @@ def test_fresh_import_registers_losses_without_importing_training() -> None:
         "}\n"
         "for key, attr in mapping.items():\n"
         "    assert LOSSES.get(key) is getattr(losses, attr), key\n"
-        "bad = [m for m in sys.modules if m.split('.')[:2] == ['Halo_VLA', 'training']]\n"
+        "bad = [m for m in sys.modules if m.split('.')[:2] == ['Navik_VLA', 'training']]\n"
         "assert not bad, f'Unexpected training imports: {bad}'\n"
     )
     completed = subprocess.run(
@@ -130,7 +130,7 @@ def test_fresh_import_registers_losses_without_importing_training() -> None:
 
 
 def test_losses_package_ast_has_no_training_imports() -> None:
-    """Spec 1 / Section 3: no file inside Halo_VLA/losses/ imports from Halo_VLA.training."""
+    """Spec 1 / Section 3: no file inside Navik_VLA/losses/ imports from Navik_VLA.training."""
     losses_dir = Path(losses_pkg.__file__).resolve().parent
     py_files = sorted(losses_dir.rglob("*.py"))
     assert py_files
@@ -139,7 +139,7 @@ def test_losses_package_ast_has_no_training_imports() -> None:
 
 
 def test_losses_directory_layout_follows_structure_spec() -> None:
-    """Section 2: Halo_VLA/losses/ contains only __init__.py and allowed non-empty subfolders."""
+    """Section 2: Navik_VLA/losses/ contains only __init__.py and allowed non-empty subfolders."""
     losses_dir = Path(losses_pkg.__file__).resolve().parent
     allowed_subdirs = {"objectives", "regularizers", "composite"}
     for entry in losses_dir.iterdir():

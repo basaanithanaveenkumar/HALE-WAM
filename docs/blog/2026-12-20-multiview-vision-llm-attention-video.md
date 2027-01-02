@@ -10,7 +10,7 @@ Scalar losses and depth residuals tell us *whether* a robot policy is improving,
 
 ## What
 
-We added **`AttentionRolloutVideo`** ([attention_rollout_video.py](../../src/Halo_VLA/visualization/attention_rollout_video.py)), a post-training visualization generator wired into `lean_trainer.py` alongside `EpochVisualizer` and `StageProgressionFilm`:
+We added **`AttentionRolloutVideo`** ([attention_rollout_video.py](../../src/Navik_VLA/visualization/attention_rollout_video.py)), a post-training visualization generator wired into `lean_trainer.py` alongside `EpochVisualizer` and `StageProgressionFilm`:
 
 - Generates **`attention_rollout.gif`** (and **`.mp4`** when `ffmpeg` is available) automatically at the end of training with zero overhead during training epochs.
 - Shows a top text banner containing `Stage | Dataset | Frame t/T`, the decoded **Prompt**, and the model's **Reasoning / Answer**.

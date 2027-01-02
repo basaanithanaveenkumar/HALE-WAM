@@ -3,8 +3,8 @@ import json
 import numpy as np
 import pytest
 
-from Halo_VLA.data.action_tokens import ActionTokenizer, RoundTripReport
-from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Navik_VLA.data.action_tokens import ActionTokenizer, RoundTripReport
+from Navik_VLA.core.exceptions import NavikVLAConfigError
 
 
 def test_round_trip_is_within_half_a_bin_inside_the_bounds():
@@ -41,9 +41,9 @@ def test_bad_input_is_rejected():
         tokenizer.encode(np.zeros((3, 5)))
     with pytest.raises(ValueError):
         tokenizer.decode(np.array([[0, 256]]))
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         ActionTokenizer.load("missing.json")
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         ActionTokenizer.fit(np.zeros((0, 2)))
 
 

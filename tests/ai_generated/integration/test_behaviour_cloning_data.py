@@ -13,8 +13,8 @@ pytestmark = pytest.mark.skipif(not DATA.is_dir(), reason="ALOHA dataset not pre
 
 @pytest.fixture(scope="module")
 def dataset(tmp_path_factory):
-    from Halo_VLA.data.datasets.droid_dataset import DROIDDataset
-    from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
+    from Navik_VLA.data.datasets.droid_dataset import DROIDDataset
+    from Navik_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
 
     config = DROIDConfig(
         data_root=str(DATA),
@@ -42,14 +42,14 @@ def test_every_moment_is_used_including_the_first(dataset):
 
 
 def test_policy_builds_the_same_inputs_as_training(dataset, tmp_path):
-    from Halo_VLA.core.config import HaloVLMConfig
-    from Halo_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
-    from Halo_VLA.evaluation.rollout import ChunkPolicy
+    from Navik_VLA.core.config import NavikVLMConfig
+    from Navik_VLA.data.datasets.droid_dataset.joint_scaler import JointScaler
+    from Navik_VLA.evaluation.rollout import ChunkPolicy
 
     stats = tmp_path / "stats.json"
     JointScaler.save(stats, dataset.action_scaler, dataset.state_scaler)
     model = torch.nn.Module()
-    model.config = HaloVLMConfig(img_size=224, num_visual_predict_frames=5)  # the real config class
+    model.config = NavikVLMConfig(img_size=224, num_visual_predict_frames=5)  # the real config class
     policy = ChunkPolicy(model, stats, tokenizer=dataset.tokenizer)
 
     t, episode = 20, dataset.episodes[0]
@@ -64,7 +64,7 @@ def test_policy_builds_the_same_inputs_as_training(dataset, tmp_path):
 
 
 def test_configs_parse_with_the_bc_options():
-    from Halo_VLA.training.train_arg_parser import parse_args
+    from Navik_VLA.training.train_arg_parser import parse_args
 
     for name, dim in (("aloha_bimanual", 14), ("g1_humanoid", 29)):
         args = parse_args(["--config", str(ROOT / "configs" / f"{name}_bc.yaml")])

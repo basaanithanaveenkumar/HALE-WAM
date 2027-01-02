@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image, ImageDraw
 
-from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
-from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
-from Halo_VLA.visualization.rollout.run_label import RunLabel
-from Halo_VLA.visualization.rollout.task_film import GAP, SIZE, TaskFilm
-from Halo_VLA.visualization.showcase.film_writer import FilmWriter
+from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer
+from Navik_VLA.visualization.rollout.episode_recording import EpisodeRecording
+from Navik_VLA.visualization.rollout.run_label import RunLabel
+from Navik_VLA.visualization.rollout.task_film import GAP, SIZE, TaskFilm
+from Navik_VLA.visualization.showcase.film_writer import FilmWriter
 
 
 class _FakeSceneCamera:
@@ -72,7 +72,7 @@ def test_task_film_single_title_full_width_and_instruction_fits() -> None:
 
 
 def test_epoch_visualizer_renders_individual_before_and_after_gifs(tmp_path: Path, monkeypatch) -> None:
-    from Halo_VLA.visualization import epoch_visualizer as ev_mod
+    from Navik_VLA.visualization import epoch_visualizer as ev_mod
 
     rec_before = _make_recording()
     rec_after = _make_recording()
@@ -104,9 +104,9 @@ def test_epoch_visualizer_renders_individual_before_and_after_gifs(tmp_path: Pat
 
 def test_dataset_model_view_uses_action_curve_view_and_dataset_truth_label() -> None:
     from dataclasses import replace
-    from Halo_VLA.visualization.rollout.action_curve_view import ActionCurveView
-    from Halo_VLA.visualization.rollout.model_view_film import ModelViewFilm
-    from Halo_VLA.visualization.rollout.replan import Replan
+    from Navik_VLA.visualization.rollout.action_curve_view import ActionCurveView
+    from Navik_VLA.visualization.rollout.model_view_film import ModelViewFilm
+    from Navik_VLA.visualization.rollout.replan import Replan
 
     base = _make_recording("Stack the cup")
     rec = replace(

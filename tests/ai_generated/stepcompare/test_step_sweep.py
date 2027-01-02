@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from Halo_VLA.visualization.stepcompare.image_metrics import ImageMetrics
-from Halo_VLA.visualization.stepcompare.step_sweep import StepSweep
+from Navik_VLA.visualization.stepcompare.image_metrics import ImageMetrics
+from Navik_VLA.visualization.stepcompare.step_sweep import StepSweep
 
 
 def test_psnr_of_known_error():
@@ -26,7 +26,7 @@ def test_matching_steps():
 
 
 def scene(flow, mean):
-    from Halo_VLA.visualization.stepcompare.sweep_scene import SweepScene
+    from Navik_VLA.visualization.stepcompare.sweep_scene import SweepScene
     return SweepScene(make(flow, mean), "note")
 
 

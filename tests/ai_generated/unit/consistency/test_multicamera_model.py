@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.models.visual_prediction.observed_frame import last_frame_per_camera
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Navik_VLA.nn.models.visual_prediction.observed_frame import last_frame_per_camera
 
 
 def test_last_frame_per_camera_picks_each_cameras_newest_frame():
@@ -16,14 +16,14 @@ def test_last_frame_per_camera_picks_each_cameras_newest_frame():
 
 
 def test_several_cameras_need_geometry_only_targets_and_a_matching_frame_count():
-    with pytest.raises(HaloVLAConfigError, match="without rgb"):
-        HaloVLMConfig(
+    with pytest.raises(NavikVLAConfigError, match="without rgb"):
+        NavikVLMConfig(
             num_cameras=2, world_model_targets=("rgb", "depth"), num_visual_predict_frames=10
         )
-    with pytest.raises(HaloVLAConfigError, match="multiple"):
-        HaloVLMConfig(num_cameras=3, world_model_targets=("depth",), num_visual_predict_frames=5)
+    with pytest.raises(NavikVLAConfigError, match="multiple"):
+        NavikVLMConfig(num_cameras=3, world_model_targets=("depth",), num_visual_predict_frames=5)
     assert (
-        HaloVLMConfig(
+        NavikVLMConfig(
             num_cameras=3, world_model_targets=("depth",), num_visual_predict_frames=15
         ).num_cameras
         == 3
@@ -31,7 +31,7 @@ def test_several_cameras_need_geometry_only_targets_and_a_matching_frame_count()
 
 
 def test_each_camera_frame_is_anchored_on_that_cameras_last_frame():
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         world_model_targets=("depth",),
         dit_depth=1,
         dit_hidden_size=32,

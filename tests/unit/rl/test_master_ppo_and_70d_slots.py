@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.flow_actor import FlowActor
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.flow_actor import FlowActor
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
 
 def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         img_size=32,
         patch_size=16,
@@ -33,9 +33,9 @@ def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:
         flow_time_embed_dim=16,
         gradient_checkpointing=False,
     )
-    from Halo_VLA.nn.models.halo_vla import HaloVLM
+    from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-    vlm = HaloVLM(cfg)
+    vlm = NavikVLM(cfg)
     trunk = HaleTrunk(TrunkConfig(), state_dim=14, prompt=(torch.tensor([2, vlm.config.state_token_id, vlm.config.action_token_id]), torch.ones(3, dtype=torch.long)), vlm=vlm)
     actor = FlowActor(trunk, act_dim=14, initial_std=0.05)
 
@@ -57,9 +57,9 @@ def test_flow_actor_reads_aloha_56_70_slot_when_action_dim_is_70() -> None:
 
 
 def test_hale_trunk_maps_27d_env_state_into_14d_aloha_layout() -> None:
-    from Halo_VLA.nn.models.halo_vla import HaloVLM
+    from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         img_size=32,
         patch_size=16,
@@ -81,7 +81,7 @@ def test_hale_trunk_maps_27d_env_state_into_14d_aloha_layout() -> None:
         flow_time_embed_dim=16,
         gradient_checkpointing=False,
     )
-    vlm = HaloVLM(cfg)
+    vlm = NavikVLM(cfg)
     captured: list[torch.Tensor] = []
     orig_encode = vlm.state_encoder.forward
 

@@ -16,7 +16,7 @@ from typing import Any
 
 import yaml
 
-from Halo_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.core.config.run_config import load_vla_config
 
 STAGE_A_ARMS = ("patch_linear", "conv_decoder", "dino_latent_decoder")
 ALL_ARMS = (
@@ -121,7 +121,7 @@ def _clone_arm(winner: str, arm_name: str, mutate_fn, *, config_prefix: str, exp
     base_cfg = yaml.safe_load((CONFIG_ROOT / f"{config_prefix}_{winner}.yaml").read_text())
     cfg = copy.deepcopy(base_cfg)
     out_dir = f"outputs/experiments/{exp_prefix}_{arm_name}"
-    cfg["variant"] = f"halo_vla_{exp_prefix}_{arm_name}"
+    cfg["variant"] = f"navik_vla_{exp_prefix}_{arm_name}"
     cfg["model"]["world_model"]["ego_motion_enabled"] = False
     cfg["train"]["checkpoint"]["dir"] = out_dir
     cfg["logging"]["tensorboard_dir"] = f"{out_dir}/tb"

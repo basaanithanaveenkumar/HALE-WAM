@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
-from Halo_VLA.visualization.rollout.replan import Replan
-from Halo_VLA.visualization.rollout.run_label import RunLabel
-from Halo_VLA.visualization.rollout.world_model_action_film import WorldModelActionFilm
+from Navik_VLA.visualization.rollout.episode_recording import EpisodeRecording
+from Navik_VLA.visualization.rollout.replan import Replan
+from Navik_VLA.visualization.rollout.run_label import RunLabel
+from Navik_VLA.visualization.rollout.world_model_action_film import WorldModelActionFilm
 
 
 def test_world_model_action_film_dataset_replay_badge() -> None:

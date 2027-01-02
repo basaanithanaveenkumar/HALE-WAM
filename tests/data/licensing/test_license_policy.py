@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.errors import LicenseViolationError
-from Halo_VLA.data.licensing.license_policy import LicensePolicy
+from Navik_VLA.core.errors import LicenseViolationError
+from Navik_VLA.data.licensing.license_policy import LicensePolicy
 
 POLICY_PATH = (
     Path(__file__).resolve().parents[3] / "configs" / "data" / "license_policy.yaml"

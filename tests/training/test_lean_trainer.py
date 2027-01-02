@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from Halo_VLA.training.lean_trainer import _prepare_dataloaders
+from Navik_VLA.training.lean_trainer import _prepare_dataloaders
 
 
 class _FakeSourceDataset(Dataset):
@@ -85,8 +85,8 @@ def test_prepare_dataloaders_passes_config_and_device_to_webdataset() -> None:
     )
 
     with (
-        patch("Halo_VLA.training.lean_trainer.build_train_dataloader", return_value=base_loader),
-        patch("Halo_VLA.training.lean_trainer.WebDatasetCliOptions.prepare_loader", return_value=wrapped_loader) as mock_prep,
+        patch("Navik_VLA.training.lean_trainer.build_train_dataloader", return_value=base_loader),
+        patch("Navik_VLA.training.lean_trainer.WebDatasetCliOptions.prepare_loader", return_value=wrapped_loader) as mock_prep,
     ):
         train_loader, _val, _tok, _label, returned_source = _prepare_dataloaders(
             args, MagicMock(), config, session
@@ -107,7 +107,7 @@ def test_prepare_dataloaders_passes_config_and_device_to_webdataset() -> None:
 
 def test_evaluator_consumes_embedded_shard_teacher_targets() -> None:
     """``VLAEvaluator.run`` forwards embedded shard teacher tensors directly to ``step``."""
-    from Halo_VLA.training.evaluator import VLAEvaluator
+    from Navik_VLA.training.evaluator import VLAEvaluator
 
     seen_batches: list[dict] = []
 

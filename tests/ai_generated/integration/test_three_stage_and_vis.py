@@ -7,20 +7,20 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.metrics.performance.inference_vla_wrapper import InferenceHaloVLMWrapper
-from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
-from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.metrics.performance.inference_vla_wrapper import InferenceNavikVLMWrapper
+from Navik_VLA.metrics.diagnostics.param_count import log_module_parameters
+from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 ROOT = Path(__file__).resolve().parents[3]
 ALOHA_XML = ROOT / "mujoco_menagerie" / "aloha" / "scene.xml"
 ALT_XML = ROOT / "ext_pkgs" / "mujoco_menagerie" / "aloha" / "scene.xml"
 
 
-def _tiny_vla() -> tuple[HaloVLM, HaloVLMConfig]:
-    cfg = HaloVLMConfig(
+def _tiny_vla() -> tuple[NavikVLM, NavikVLMConfig]:
+    cfg = NavikVLMConfig(
         emb_dim=64,
         img_size=64,
         patch_size=16,
@@ -42,7 +42,7 @@ def _tiny_vla() -> tuple[HaloVLM, HaloVLMConfig]:
         depth_action_consistency_enabled=False,
         gradient_checkpointing=False,
     )
-    return HaloVLM(cfg).eval(), cfg
+    return NavikVLM(cfg).eval(), cfg
 
 
 def test_inference_wrapper_and_parameter_summary():
@@ -51,7 +51,7 @@ def test_inference_wrapper_and_parameter_summary():
     assert "non_trainable" in stats["TOTAL"]
     assert stats["TOTAL"]["total"] == stats["TOTAL"]["trainable"] + stats["TOTAL"]["non_trainable"]
 
-    wrapper = InferenceHaloVLMWrapper(model, include_world_model=False)
+    wrapper = InferenceNavikVLMWrapper(model, include_world_model=False)
     ids = torch.tensor([[cfg.image_token_id, cfg.state_token_id, cfg.action_token_id]])
     actions, _ = wrapper(torch.randn(1, 1, 3, 64, 64), ids, torch.ones_like(ids), torch.randn(1, 1, 14))
     assert actions.shape == (1, 1, 16, 14)
@@ -93,10 +93,10 @@ def test_simulation_bc_loader_and_epoch_visualizer(tmp_path):
 
 @pytest.mark.skipif(not (ALOHA_XML.is_file() or ALT_XML.is_file()), reason="ALOHA XML missing")
 def test_bimanual_actor_renders_three_default_gifs(tmp_path):
-    from Halo_VLA.rl.policy.actor import Actor
-    from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
-    from Halo_VLA.simulation.config.env_config import EnvConfig
-    from Halo_VLA.simulation.config.scene_config import SceneConfig
+    from Navik_VLA.rl.policy.actor import Actor
+    from Navik_VLA.simulation.bimanual.bimanual_env import BimanualEnv
+    from Navik_VLA.simulation.config.env_config import EnvConfig
+    from Navik_VLA.simulation.config.scene_config import SceneConfig
 
     actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
     bc_actor = Actor(BimanualEnv.OBS_DIM, BimanualEnv.ACT_DIM)
@@ -172,7 +172,7 @@ def test_pretrain_depth_world_model_animates_all_three_gifs(tmp_path):
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained("HuggingFaceTB/cosmo2-tokenizer")
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=64,
         img_size=32,
         patch_size=16,
@@ -209,7 +209,7 @@ def test_pretrain_depth_world_model_animates_all_three_gifs(tmp_path):
     cfg.action_token_id = tokenizer.convert_tokens_to_ids("<halo_action>")
     cfg.world_video_token_id = tokenizer.convert_tokens_to_ids("<halo_world_video>")
     cfg.vocab_size = max(cfg.vocab_size, len(tokenizer))
-    model = HaloVLM(cfg).eval()
+    model = NavikVLM(cfg).eval()
     prompt = "<|im_start|>user\n<image> <image> <image> <state> Sort beads.<|im_end|>\n<|im_start|>assistant\n<halo_world_video><|im_end|>"
     enc = tokenizer(prompt, return_tensors="pt")
     batch = {

@@ -23,7 +23,7 @@ tags:
 [![Project Page](https://img.shields.io/badge/Project%20Page-live-C8102E)](https://basaanithanaveenkumar.github.io/HALE-WAM/)
 [![Precision](https://img.shields.io/badge/Precision-BF16%20%2F%20Muon-0f766e.svg)](#training-procedure)
 
-**HALE-WAM** (`Halo_VLA`) is an open, MIT-licensed PyTorch Vision-Language-Action and World-Action Model uniting language reasoning, flow-matching continuous control, and MeanFlow RGB+Depth world modeling across multi-embodiment robotics.
+**HALE-WAM** (`Navik_VLA`) is an open, MIT-licensed PyTorch Vision-Language-Action and World-Action Model uniting language reasoning, flow-matching continuous control, and MeanFlow RGB+Depth world modeling across multi-embodiment robotics.
 
 Instead of training separate vision, planning, and dynamics models, HALE-WAM interleaves multi-camera RGB frames, proprioceptive state, instructions, 24 `<halo_world_video>` tokens, and 4 `<halo_action>` query tokens in a single causal sequence adapted with **LoRA-only** weights and the **Muon** optimizer.
 
@@ -86,7 +86,7 @@ hale-wam-train --config configs/nimbus/pretrain_mix.yaml
 
 # Stage 2 — Midtrain
 hale-wam-train --config configs/nimbus/midtrain.yaml \
-  --init_from outputs/experiments/nimbus_pretrain_mix/halo_vla_best.pt
+  --init_from outputs/experiments/nimbus_pretrain_mix/navik_vla_best.pt
 
 # Stage 4 — Direct RL post-training (bc_warm_start: false)
 hale-wam-vlm-ppo all --config configs/roboeval/ppo.yaml
@@ -96,11 +96,11 @@ hale-wam-vlm-ppo all --config configs/roboeval/ppo.yaml
 
 ```python
 import torch
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-cfg = HaloVLMConfig(world_model_targets=("rgb", "depth"))
-model = HaloVLM(cfg).eval()
+cfg = NavikVLMConfig(world_model_targets=("rgb", "depth"))
+model = NavikVLM(cfg).eval()
 ```
 
 ---

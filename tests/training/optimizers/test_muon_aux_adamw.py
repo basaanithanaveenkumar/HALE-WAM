@@ -1,6 +1,6 @@
 """Tests for muon_aux_adamw parameter classifiers and Muon/Aux AdamW splitting.
 
-1-to-1 mirrored tests for ``src/Halo_VLA/training/optimizers/muon_aux_adamw.py``:
+1-to-1 mirrored tests for ``src/Navik_VLA/training/optimizers/muon_aux_adamw.py``:
 - ``is_pretrained_backbone_parameter``
 - ``is_nimbus_parameter`` (including rejecting substring-only matches)
 - ``split_muon_parameters_with_finetune``
@@ -12,7 +12,7 @@ import pytest
 import torch
 from torch import nn
 
-from Halo_VLA.training.optimizers.muon_aux_adamw import (
+from Navik_VLA.training.optimizers.muon_aux_adamw import (
     is_nimbus_parameter,
     is_pretrained_backbone_parameter,
     split_muon_parameters_with_finetune,

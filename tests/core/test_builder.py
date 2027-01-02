@@ -1,11 +1,11 @@
-"""Unit tests for Halo_VLA.core.builder from the Wave 1 public API specification."""
+"""Unit tests for Navik_VLA.core.builder from the Wave 1 public API specification."""
 
 import pytest
 import torch
 from torch import Tensor, nn
 
-from Halo_VLA.core.builder import build_from_config
-from Halo_VLA.core.registry import NamedRegistry, RegistryError
+from Navik_VLA.core.builder import build_from_config
+from Navik_VLA.core.registry import NamedRegistry, RegistryError
 
 
 class AffineLayer(nn.Module):

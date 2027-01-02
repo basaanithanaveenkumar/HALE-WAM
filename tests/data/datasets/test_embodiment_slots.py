@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.data.datasets.embodiment_slots import EmbodimentSlots
+from Navik_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
 EXPECTED_SLICES: list[tuple[str, int, int]] = [
     ("bimanual_panda", 54, 70),

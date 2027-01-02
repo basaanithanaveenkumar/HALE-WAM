@@ -9,26 +9,26 @@ import pytest
 import torch
 import torch.nn as nn
 
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.errors.cycle_error import CycleError
-from Halo_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
-from Halo_VLA.core.errors.duplicate_name_error import DuplicateNameError
-from Halo_VLA.core.errors.hierarchy_error import HierarchyError
-from Halo_VLA.core.errors.missing_input_error import MissingInputError
-from Halo_VLA.core.errors.node_error import NodeError
-from Halo_VLA.core.errors.output_contract_error import OutputContractError
-from Halo_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
-from Halo_VLA.core.errors.unexpected_input_error import UnexpectedInputError
-from Halo_VLA.core.errors.unknown_reference_error import UnknownReferenceError
-from Halo_VLA.core.errors.unknown_type_error import UnknownTypeError
-from Halo_VLA.core.nodes.graph_module import GraphModule
-from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.ports.port_validator import PortValidator
-from Halo_VLA.nn.layers.positional.rotary_positional_encoding import (
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.errors.cycle_error import CycleError
+from Navik_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
+from Navik_VLA.core.errors.duplicate_name_error import DuplicateNameError
+from Navik_VLA.core.errors.hierarchy_error import HierarchyError
+from Navik_VLA.core.errors.missing_input_error import MissingInputError
+from Navik_VLA.core.errors.node_error import NodeError
+from Navik_VLA.core.errors.output_contract_error import OutputContractError
+from Navik_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
+from Navik_VLA.core.errors.unexpected_input_error import UnexpectedInputError
+from Navik_VLA.core.errors.unknown_reference_error import UnknownReferenceError
+from Navik_VLA.core.errors.unknown_type_error import UnknownTypeError
+from Navik_VLA.core.nodes.graph_module import GraphModule
+from Navik_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.ports.port_validator import PortValidator
+from Navik_VLA.nn.layers.positional.rotary_positional_encoding import (
     RotaryPositionalEncoding,
 )
-from Halo_VLA.nn.models.backbones.decoder_transformer import DecoderTransformer
+from Navik_VLA.nn.models.backbones.decoder_transformer import DecoderTransformer
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DECODER_YAML = REPO_ROOT / "configs" / "models" / "decoder_transformer.yaml"

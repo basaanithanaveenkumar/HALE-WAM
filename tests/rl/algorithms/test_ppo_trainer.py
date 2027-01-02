@@ -18,11 +18,11 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
-from Halo_VLA.rl.config.ppo_config import PPOConfig
-from Halo_VLA.rl.policy.actor import Actor
-from Halo_VLA.rl.policy.critic import Critic
-from Halo_VLA.rl.rollout.episode import Episode
+from Navik_VLA.rl.algorithms.ppo_trainer import PPOTrainer
+from Navik_VLA.rl.config.ppo_config import PPOConfig
+from Navik_VLA.rl.policy.actor import Actor
+from Navik_VLA.rl.policy.critic import Critic
+from Navik_VLA.rl.rollout.episode import Episode
 
 
 class _UnusedPool:

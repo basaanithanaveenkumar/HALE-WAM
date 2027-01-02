@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.rl.config.judge_config import JudgeConfig
-from Halo_VLA.rl.vlm_reward import REWARD_JUDGES, SimHeightJudge, VlmRatingJudge, VlmYesNoJudge
-from Halo_VLA.rl.vlm_reward.judge_builder import JudgeBuilder
-from Halo_VLA.rl.vlm_reward.judge_fidelity import JudgeFidelity
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.rl.config.judge_config import JudgeConfig
+from Navik_VLA.rl.vlm_reward import REWARD_JUDGES, SimHeightJudge, VlmRatingJudge, VlmYesNoJudge
+from Navik_VLA.rl.vlm_reward.judge_builder import JudgeBuilder
+from Navik_VLA.rl.vlm_reward.judge_fidelity import JudgeFidelity
 
 DARK = np.zeros((4, 4, 3), np.uint8)
 BRIGHT = np.full((4, 4, 3), 255, np.uint8)
@@ -36,12 +36,12 @@ def test_registry_and_builder():
     assert {"vlm_rating", "vlm_yes_no", "sim_height"} <= set(REWARD_JUDGES.keys())
     judge = JudgeBuilder().build(JudgeConfig(name="sim_height"), "lift", "cpu")
     assert isinstance(judge, SimHeightJudge)
-    with pytest.raises(HaloVLAConfigError, match="unknown reward judge"):
+    with pytest.raises(NavikVLAConfigError, match="unknown reward judge"):
         JudgeBuilder().build(JudgeConfig(name="nope"), "lift", "cpu")
 
 
 def test_vlm_model_aliases_resolve_to_hub_ids():
-    from Halo_VLA.rl.vlm_reward.vlm_models import VLM_MODELS, resolve_model_id
+    from Navik_VLA.rl.vlm_reward.vlm_models import VLM_MODELS, resolve_model_id
 
     assert resolve_model_id("smolvlm2_256m") == "HuggingFaceTB/SmolVLM2-256M-Video-Instruct"
     assert resolve_model_id("visionpsy2-490m") == "qvac/VisionPsy2-490M"

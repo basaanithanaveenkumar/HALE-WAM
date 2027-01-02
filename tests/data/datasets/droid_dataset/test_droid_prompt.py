@@ -1,4 +1,4 @@
-"""Unit tests for ``Halo_VLA.data.datasets.droid_dataset.droid_prompt.DroidPromptMixin``."""
+"""Unit tests for ``Navik_VLA.data.datasets.droid_dataset.droid_prompt.DroidPromptMixin``."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from Halo_VLA.core.config.tokens import get_all_custom_tokens
-from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Navik_VLA.core.config.tokens import get_all_custom_tokens
+from Navik_VLA.rl.policy.prompt_encoder import PromptEncoder
 
 
 class _FakeTokenizer:

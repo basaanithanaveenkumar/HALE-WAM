@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from Halo_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
-from Halo_VLA.simulation.robots.bimanual_panda_expert import BimanualPandaExpert
+from Navik_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+from Navik_VLA.simulation.robots.bimanual_panda_expert import BimanualPandaExpert
 
 
 def test_class_constants() -> None:

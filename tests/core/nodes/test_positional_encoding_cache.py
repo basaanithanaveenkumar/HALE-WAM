@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.nodes.positional_encoding_cache import PositionalEncodingCache
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.nodes.positional_encoding_cache import PositionalEncodingCache
 
 
 def test_get_or_create_deduplicates_identical_key() -> None:

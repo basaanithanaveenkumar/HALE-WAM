@@ -7,12 +7,12 @@ import random
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.core.config.sections.data.temporal_curriculum_config import (
+from Navik_VLA.core.config.sections.data.temporal_curriculum_config import (
     TemporalCurriculumConfig,
 )
-from Halo_VLA.core.registry import SCHEDULES
-from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.data.datasets.temporal_curriculum import TemporalCurriculum
+from Navik_VLA.core.registry import SCHEDULES
+from Navik_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Navik_VLA.data.datasets.temporal_curriculum import TemporalCurriculum
 
 
 def test_temporal_curriculum_registered() -> None:

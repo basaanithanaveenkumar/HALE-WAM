@@ -7,7 +7,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from Halo_VLA.simulation.robots.bimanual_panda_env import (
+from Navik_VLA.simulation.robots.bimanual_panda_env import (
     ACT_DIM,
     STATE_DIM,
     BimanualPandaEnv,

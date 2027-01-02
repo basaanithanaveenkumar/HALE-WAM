@@ -2,9 +2,9 @@ import numpy as np
 import torch
 from PIL import Image
 
-from Halo_VLA.visualization.rollout import EpisodeRecorder, HandPathView, ModelViewFilm, RunLabel
-from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
-from Halo_VLA.visualization.rollout.replan import Replan
+from Navik_VLA.visualization.rollout import EpisodeRecorder, HandPathView, ModelViewFilm, RunLabel
+from Navik_VLA.visualization.rollout.episode_recording import EpisodeRecording
+from Navik_VLA.visualization.rollout.replan import Replan
 
 FRAME = np.zeros((224, 224, 3), np.uint8)
 
@@ -92,7 +92,7 @@ def test_model_view_plays_history_and_future_frames_as_video():
 
 
 def test_rollout_evaluator_enables_model_view_by_default(tmp_path, monkeypatch):
-    from Halo_VLA.evaluation.rollout.rollout_evaluator import RolloutEvaluator
+    from Navik_VLA.evaluation.rollout.rollout_evaluator import RolloutEvaluator
 
     class StubBackend(FakeBackend):
         task_names = ["push"]

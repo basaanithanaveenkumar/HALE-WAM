@@ -1,4 +1,4 @@
-"""Unit tests for ``Halo_VLA.rl.policy.prompt_encoder.PromptEncoder``."""
+"""Unit tests for ``Navik_VLA.rl.policy.prompt_encoder.PromptEncoder``."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 import torch
 
-from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Navik_VLA.rl.policy.prompt_encoder import PromptEncoder
 
 # Match angle-bracket tags individually so contiguous special tokens never merge.
 _TOKEN_RE = re.compile(r"<[^>\s]+>|[^<\s]+|<\S*")

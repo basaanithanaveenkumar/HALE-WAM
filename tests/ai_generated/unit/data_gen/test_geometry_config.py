@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.training.train_dataloaders import _check_geometry_labels, _geometry_targets
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.training.train_dataloaders import _check_geometry_labels, _geometry_targets
 
 CONFIGS = Path(__file__).parents[4] / "configs"
 
@@ -42,7 +42,7 @@ def test_rgb_runs_never_build_labels():
 
 
 def test_geometry_on_data_without_labels_is_refused():
-    with pytest.raises(HaloVLAConfigError, match="world_model.targets"):
+    with pytest.raises(NavikVLAConfigError, match="world_model.targets"):
         _check_geometry_labels(args_for("base.yaml", "--world_model_targets", "depth", "normal"))
     _check_geometry_labels(args_for("droid/droid_one_episode.yaml"))  # labels configured: fine
 

@@ -1,6 +1,6 @@
 # HALE-WAM documentation
 
-HALE-WAM (Halo-VLA world-action model) is one transformer that **perceives** camera frames and
+HALE-WAM (Navik-VLA world-action model) is one transformer that **perceives** camera frames and
 robot state, **reasons** in language, **acts** with a flow-matching action head and
 **imagines** future frames with a DiT world model.
 
@@ -10,7 +10,7 @@ robot state, **reasons** in language, **acts** with a flow-matching action head 
 | [Running experiments](experiments.md) | base config, DROID run, variants, your own config, flags |
 | [Mixture of Transformers](mixture_of_transformers.md) | the three-expert decoder |
 | [Architecture](architecture.md) | Mermaid diagrams: system, token routing, flow head, DiT conditioning, training step |
-| [Configuration](configuration.md) | `HaloVLMConfig` fields and training flags |
+| [Configuration](configuration.md) | `NavikVLMConfig` fields and training flags |
 | [Pretrained LLM backbones](llm_backbone.md) | LoRA/frozen/full, LFM3, measured parameter counts |
 | [LFM3-Omni-2B](omni_backbone.md) | one any-to-any backbone, pre-projector lifting, measured smoke checks |
 | [Vision encoders, lifters, LoRA & templates](vision_and_lifting.md) | full reference of all 13 vision encoder keys/sub-variants, all 8 Halos-lift lifters, `lora_target: all`, `PromptTemplate`, and `resume` vs `init_from` |

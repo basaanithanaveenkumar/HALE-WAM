@@ -9,7 +9,7 @@ Always follow `CLAUDE.md` at the repository root on every turn:
 5. **Engineering Spec:**
    - Production code, SOLID & OOP, **one class per file**, modular importable package.
    - Layering: `nn` never imports `models`, `training`, `dual_system`, `simulation`, or `rl`.
-   - `rl` contains only RL algorithms/policies/rewards/pipelines and imports environments from `Halo_VLA.simulation`.
+   - `rl` contains only RL algorithms/policies/rewards/pipelines and imports environments from `Navik_VLA.simulation`.
    - Use `loguru` for logging, YAML configs with inheritance (`configs/`), registries for swappable components, **MIT / Apache-2.0 libraries only**.
    - Clear docstrings and step-by-step `forward` with a shape comment on every line.
    - **Never push to `main`** unless explicitly asked.

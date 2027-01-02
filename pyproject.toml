@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "halo-vla"
+name = "navik-vla"
 version = "0.1.0"
 description = "HALE-WAM: a compact vision-language-action world model"
 readme = "README.md"
@@ -77,37 +77,37 @@ spatial = ["timm>=1.0"]
 config = ["hale-blocks"]
 
 [project.scripts]
-hale-wam-train = "Halo_VLA.cli.train:main"
-hale-wam-bimanual = "Halo_VLA.cli.bimanual:main"
-hale-wam-vlm-ppo = "Halo_VLA.cli.vlm_ppo:main"
-hale-wam-rollout = "Halo_VLA.cli.rollout:main"
-hale-wam-rollout-film = "Halo_VLA.cli.rollout_film:main"
-hale-wam-action-tokens = "Halo_VLA.cli.action_tokens:main"
-hale-wam-infer = "Halo_VLA.cli.inference:main"
-hale-wam-dream = "Halo_VLA.cli.dream:main"
-hale-wam-moma-episodes = "Halo_VLA.cli.moma_episodes:main"
-hale-wam-profile = "Halo_VLA.cli.profile:main"
-hale-wam-showcase = "Halo_VLA.cli.showcase:main"
-hale-wam-step-compare = "Halo_VLA.cli.step_compare:main"
-hale-wam-step-study = "Halo_VLA.cli.step_study:main"
-hale-wam-teacher-benchmark = "Halo_VLA.cli.teacher_benchmark:main"
-hale-wam-sim-replay = "Halo_VLA.cli.sim_replay:main"
-hale-wam-consistency-dry-run = "Halo_VLA.cli.consistency_dry_run:main"
-hale-wam-geometry-study = "Halo_VLA.cli.geometry_study:main"
-hale-wam-meanflow-film = "Halo_VLA.cli.meanflow_film:main"
-hale-wam-vita-toy = "Halo_VLA.cli.vita_toy:main"
-hale-wam-droid-compare = "Halo_VLA.cli.droid_compare:main"
-hale-wam-publish = "Halo_VLA.cli.publish:main"
+hale-wam-train = "Navik_VLA.cli.train:main"
+hale-wam-bimanual = "Navik_VLA.cli.bimanual:main"
+hale-wam-vlm-ppo = "Navik_VLA.cli.vlm_ppo:main"
+hale-wam-rollout = "Navik_VLA.cli.rollout:main"
+hale-wam-rollout-film = "Navik_VLA.cli.rollout_film:main"
+hale-wam-action-tokens = "Navik_VLA.cli.action_tokens:main"
+hale-wam-infer = "Navik_VLA.cli.inference:main"
+hale-wam-dream = "Navik_VLA.cli.dream:main"
+hale-wam-moma-episodes = "Navik_VLA.cli.moma_episodes:main"
+hale-wam-profile = "Navik_VLA.cli.profile:main"
+hale-wam-showcase = "Navik_VLA.cli.showcase:main"
+hale-wam-step-compare = "Navik_VLA.cli.step_compare:main"
+hale-wam-step-study = "Navik_VLA.cli.step_study:main"
+hale-wam-teacher-benchmark = "Navik_VLA.cli.teacher_benchmark:main"
+hale-wam-sim-replay = "Navik_VLA.cli.sim_replay:main"
+hale-wam-consistency-dry-run = "Navik_VLA.cli.consistency_dry_run:main"
+hale-wam-geometry-study = "Navik_VLA.cli.geometry_study:main"
+hale-wam-meanflow-film = "Navik_VLA.cli.meanflow_film:main"
+hale-wam-vita-toy = "Navik_VLA.cli.vita_toy:main"
+hale-wam-droid-compare = "Navik_VLA.cli.droid_compare:main"
+hale-wam-publish = "Navik_VLA.cli.publish:main"
 
 [project.urls]
 Repository = "https://github.com/basaanithanaveenkumar/HALE-WAM"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["Halo_VLA*"]
+include = ["Navik_VLA*"]
 
 [tool.setuptools.package-data]
-"Halo_VLA.core.config" = ["special_tokens.json"]
+"Navik_VLA.core.config" = ["special_tokens.json"]
 
 [tool.black]
 line-length = 100

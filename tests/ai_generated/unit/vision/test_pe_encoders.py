@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.sections.vision.vision_config import VisionConfig
-from Halo_VLA.nn.models.vision_encoders import (
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.sections.vision.vision_config import VisionConfig
+from Navik_VLA.nn.models.vision_encoders import (
     DEFAULT_PE_ENCODERS,
     VISION_ENCODERS,
     build_vision_encoder,
@@ -51,7 +51,7 @@ def test_all_twelve_pe_variants_registered_and_validated() -> None:
 def test_pe_encoders_auto_resize_and_emit_spatial_maps(
     encoder_key: str, expected_dim: int, expected_grid: tuple[int, int]
 ) -> None:
-    cfg = HaloVLMConfig(vision_encoder=encoder_key, vision_pretrained=False, img_size=224)
+    cfg = NavikVLMConfig(vision_encoder=encoder_key, vision_pretrained=False, img_size=224)
     encoder, info = build_vision_encoder(cfg)
     x = torch.randn(1, 3, 224, 224)
     tokens, spatial = encode_features_and_spatial(encoder, x)

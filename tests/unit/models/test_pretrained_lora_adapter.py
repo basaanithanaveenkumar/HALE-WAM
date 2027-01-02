@@ -8,9 +8,9 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from Halo_VLA.nn.layers.lora_linear import LoRALinear
-from Halo_VLA.nn.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
-from Halo_VLA.training.warm_start_loader import WarmStartLoader
+from Navik_VLA.nn.layers.lora_linear import LoRALinear
+from Navik_VLA.nn.models.navik_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
+from Navik_VLA.training.warm_start_loader import WarmStartLoader
 
 
 class _DummyPretrainedVLA(nn.Module):

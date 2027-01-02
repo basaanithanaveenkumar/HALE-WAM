@@ -3,11 +3,11 @@
 import numpy as np
 import torch
 
-from Halo_VLA.data.action_tokens import ActionTokenizer, ActionTokenVocab
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.evaluation.action_token_decoder import ActionTokenDecoder
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.training.training_step import HaloVLATrainingStep
+from Navik_VLA.data.action_tokens import ActionTokenizer, ActionTokenVocab
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.evaluation.action_token_decoder import ActionTokenDecoder
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.training.training_step import NavikVLATrainingStep
 
 TINY = dict(
     emb_dim=64,
@@ -30,8 +30,8 @@ TINY = dict(
 
 def test_tokens_only_step_uses_the_language_loss_and_decodes_actions():
     torch.manual_seed(0)
-    config = HaloVLMConfig(**TINY, action_decoding="tokens", action_token_bins=8)
-    model = HaloVLM(config)
+    config = NavikVLMConfig(**TINY, action_decoding="tokens", action_token_bins=8)
+    model = NavikVLM(config)
     vocab = ActionTokenVocab(8)
     # prompt: <image> <state> word <halo_action> then 2 steps x 2 values of action tokens
     prompt = [config.image_token_id, config.state_token_id, 7, config.action_token_id]
@@ -49,7 +49,7 @@ def test_tokens_only_step_uses_the_language_loss_and_decodes_actions():
         "states": torch.zeros(1, 1, 2),
         "image_mask": torch.ones(1, 1, dtype=torch.long),
     }
-    step = HaloVLATrainingStep(model)
+    step = NavikVLATrainingStep(model)
     optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
     losses = []
     for _ in range(60):

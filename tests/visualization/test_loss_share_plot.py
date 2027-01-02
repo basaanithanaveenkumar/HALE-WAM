@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.visualization.loss_share_plot import LossSharePlot
+from Navik_VLA.visualization.loss_share_plot import LossSharePlot
 
 
 def _fmt_main_line(

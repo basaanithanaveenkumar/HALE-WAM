@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from Halo_VLA.rl.vlm_reward.judge_fidelity import JudgeFidelity
-from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
+from Navik_VLA.rl.vlm_reward.judge_fidelity import JudgeFidelity
+from Navik_VLA.rl.vlm_reward.reward_judge import RewardJudge
 
 
 class _FakeRenderer:

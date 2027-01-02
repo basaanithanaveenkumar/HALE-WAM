@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.core.device from the Wave 1 public API specification."""
+"""Unit tests for Navik_VLA.core.device from the Wave 1 public API specification."""
 
 import random
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.core.device import (
+from Navik_VLA.core.device import (
     DeviceError,
     device_summary,
     get_device,

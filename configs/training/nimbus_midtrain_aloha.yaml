@@ -1,7 +1,7 @@
 # Nimbus Qwen3.5-0.8B GPU ALOHA multi-task midtraining settings (Section 9.1, lean_trainer).
 backend: lean_trainer
 vla:
-  variant: halo_vla_nimbus_midtrain_aloha
+  variant: navik_vla_nimbus_midtrain_aloha
   device: null
   model:
     latent_dim: 512

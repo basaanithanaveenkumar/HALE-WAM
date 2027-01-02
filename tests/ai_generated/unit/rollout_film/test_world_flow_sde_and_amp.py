@@ -6,19 +6,19 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
-from Halo_VLA.nn.blocks.kinematics.kinematic_tree import HINGE
-from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.blocks.heads import EgoMotionHead, FlowActionDecoder
-from Halo_VLA.rl.policy import SDEFlowPolicy
-from Halo_VLA.training.lean_trainer import resolve_amp_dtype
-from Halo_VLA.visualization.showcase.image_conversion import to_rgb
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.consistency.multi_hypothesis_consistency import MultiHypothesisDepthConsistency
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.nn.blocks.kinematics import CameraRig, KinematicTree
+from Navik_VLA.nn.blocks.kinematics.kinematic_tree import HINGE
+from Navik_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Navik_VLA.nn.blocks.heads import EgoMotionHead, FlowActionDecoder
+from Navik_VLA.rl.policy import SDEFlowPolicy
+from Navik_VLA.training.lean_trainer import resolve_amp_dtype
+from Navik_VLA.visualization.showcase.image_conversion import to_rgb
 
 
-def _mini_config(**overrides) -> HaloVLMConfig:
+def _mini_config(**overrides) -> NavikVLMConfig:
     defaults = dict(
         emb_dim=32,
         vit_num_layers=1,
@@ -45,7 +45,7 @@ def _mini_config(**overrides) -> HaloVLMConfig:
         gradient_checkpointing=False,
     )
     defaults.update(overrides)
-    return HaloVLMConfig(**defaults)
+    return NavikVLMConfig(**defaults)
 
 
 def test_world_model_depth_optical_flow_and_ego_motion_omit_rgb_normals():
@@ -57,7 +57,7 @@ def test_world_model_depth_optical_flow_and_ego_motion_omit_rgb_normals():
     assert targets.channels == 3  # depth(1) + optical_flow(2)
 
     cfg = _mini_config(world_model_targets=("depth", "optical_flow"), ego_motion_enabled=True)
-    model = HaloVLM(cfg)
+    model = NavikVLM(cfg)
     assert model.meanflow_visual_predictor.ego_motion_head is not None
     assert model.meanflow_visual_predictor.optical_flow_loss is not None
     assert model.meanflow_visual_predictor.geometry_loss.has_normal is False
@@ -125,7 +125,7 @@ def test_sde_flow_sampler_trajectories_probs_and_ppo_gradient():
     assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in policy.parameters())
 
 
-def test_halo_vlm_sde_action_sampling_and_multi_hypothesis_consistency():
+def test_navik_vlm_sde_action_sampling_and_multi_hypothesis_consistency():
     cfg = _mini_config(
         world_model_targets=("depth",),
         flow_sde_enabled=True,
@@ -133,7 +133,7 @@ def test_halo_vlm_sde_action_sampling_and_multi_hypothesis_consistency():
         flow_num_trajectories=3,
         world_model_num_depth_hypotheses=3,
     )
-    model = HaloVLM(cfg)
+    model = NavikVLM(cfg)
     img = torch.randn(1, 2, 3, 32, 32)
     ids = torch.tensor([[1, cfg.image_token_id, cfg.state_token_id, cfg.action_token_id]])
     mask = torch.ones_like(ids)
@@ -191,7 +191,7 @@ def test_halo_vlm_sde_action_sampling_and_multi_hypothesis_consistency():
         flow_num_trajectories=3,
     )
     assert cfg_default_depth.world_model_num_depth_hypotheses == 1
-    model_d1 = HaloVLM(cfg_default_depth)
+    model_d1 = NavikVLM(cfg_default_depth)
     _, ah1, ctx1, q1 = model_d1(img, ids, mask, st)
     depth_only_default = model_d1.predict_n_depth_futures(img, ctx1, num_frames=2, world_video_query_hiddens=q1)
     assert depth_only_default["depth"].shape == (1, 1, 2, 1, 32, 32)

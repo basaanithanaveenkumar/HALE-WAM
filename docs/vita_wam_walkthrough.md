@@ -58,12 +58,12 @@ The model has six parts. The snippets below are shortened to show the idea. Runn
 
 | Part | Here |
 |---|---|
-| Q-Former (`z0`) | [`nn/vita/source_qformer.py`](../src/Halo_VLA/nn/vita/source_qformer.py), [`source_block.py`](../src/Halo_VLA/nn/vita/source_block.py) |
-| Action autoencoder (`z1`) | [`nn/vita/action_encoder.py`](../src/Halo_VLA/nn/vita/action_encoder.py), [`action_decoder.py`](../src/Halo_VLA/nn/vita/action_decoder.py) |
-| Action transformer | [`nn/vita/velocity_network.py`](../src/Halo_VLA/nn/vita/velocity_network.py), [`velocity_block.py`](../src/Halo_VLA/nn/vita/velocity_block.py) |
-| Path, loss weighting, sampler | [`nn/vita/latent_flow.py`](../src/Halo_VLA/nn/vita/latent_flow.py) |
-| Losses and the policy | [`models/vita/`](../src/Halo_VLA/models/vita) |
-| Toy task, training, scoring | [`dataloader/toy_dots/`](../src/Halo_VLA/dataloader/toy_dots), [`training/vita_toy_trainer.py`](../src/Halo_VLA/training/vita_toy_trainer.py), [`vita_toy_evaluator.py`](../src/Halo_VLA/training/vita_toy_evaluator.py) |
+| Q-Former (`z0`) | [`nn/vita/source_qformer.py`](../src/Navik_VLA/nn/vita/source_qformer.py), [`source_block.py`](../src/Navik_VLA/nn/vita/source_block.py) |
+| Action autoencoder (`z1`) | [`nn/vita/action_encoder.py`](../src/Navik_VLA/nn/vita/action_encoder.py), [`action_decoder.py`](../src/Navik_VLA/nn/vita/action_decoder.py) |
+| Action transformer | [`nn/vita/velocity_network.py`](../src/Navik_VLA/nn/vita/velocity_network.py), [`velocity_block.py`](../src/Navik_VLA/nn/vita/velocity_block.py) |
+| Path, loss weighting, sampler | [`nn/vita/latent_flow.py`](../src/Navik_VLA/nn/vita/latent_flow.py) |
+| Losses and the policy | [`models/vita/`](../src/Navik_VLA/models/vita) |
+| Toy task, training, scoring | [`dataloader/toy_dots/`](../src/Navik_VLA/dataloader/toy_dots), [`training/vita_toy_trainer.py`](../src/Navik_VLA/training/vita_toy_trainer.py), [`vita_toy_evaluator.py`](../src/Navik_VLA/training/vita_toy_evaluator.py) |
 
 A shape such as `[B, 98, 3072]` means: a batch of B examples, each with 98 items, each item a list of 3072 numbers.
 

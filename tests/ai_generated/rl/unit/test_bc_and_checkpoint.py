@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.core.exceptions import CheckpointNotFoundError
-from Halo_VLA.rl.bc.bc_trainer import BCTrainer
-from Halo_VLA.rl.config.bc_config import BCConfig
-from Halo_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
-from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
+from Navik_VLA.core.exceptions import CheckpointNotFoundError
+from Navik_VLA.rl.bc.bc_trainer import BCTrainer
+from Navik_VLA.rl.config.bc_config import BCConfig
+from Navik_VLA.rl.policy.policy_checkpoint import PolicyCheckpoint
+from Navik_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
 
 
 def test_bc_fits_and_checkpoint_round_trips(tmp_path):

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.pipeline.stage_io_validator import StageIOValidator
+from Navik_VLA.core.pipeline.stage_io_validator import StageIOValidator
 
 
 class TestStageIOValidator:

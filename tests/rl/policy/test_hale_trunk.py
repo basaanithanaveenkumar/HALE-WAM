@@ -1,4 +1,4 @@
-"""Unit tests for ``Halo_VLA.rl.policy.hale_trunk.HaleTrunk``."""
+"""Unit tests for ``Navik_VLA.rl.policy.hale_trunk.HaleTrunk``."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import pytest
 import torch
 from torch import nn
 
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
 
-class _FakeHaloVLM(nn.Module):
-    """Minimal offline ``HaloVLM`` stand-in returning deterministic multi-query hidden states."""
+class _FakeNavikVLM(nn.Module):
+    """Minimal offline ``NavikVLM`` stand-in returning deterministic multi-query hidden states."""
 
     def __init__(
         self,
@@ -72,9 +72,9 @@ def _make_trunk(
     state_dim: int = 3,
     num_queries: int = 4,
     return_none_hidden: bool = False,
-) -> tuple[HaleTrunk, _FakeHaloVLM]:
-    """Create a CPU ``HaleTrunk`` wired to ``_FakeHaloVLM`` and a pre-encoded prompt."""
-    fake_vlm = _FakeHaloVLM(
+) -> tuple[HaleTrunk, _FakeNavikVLM]:
+    """Create a CPU ``HaleTrunk`` wired to ``_FakeNavikVLM`` and a pre-encoded prompt."""
+    fake_vlm = _FakeNavikVLM(
         emb_dim=emb_dim,
         state_dim=state_dim,
         num_queries=num_queries,
@@ -143,15 +143,15 @@ def test_build_model_config_preserves_multi_token_counts(
             )
 
     monkeypatch.setattr(
-        "Halo_VLA.core.config.run_config.load_vla_config",
+        "Navik_VLA.core.config.run_config.load_vla_config",
         lambda *args, **kwargs: fake_vla_cfg,
     )
     monkeypatch.setattr(
-        "Halo_VLA.training.train_arg_parser.parse_args",
+        "Navik_VLA.training.train_arg_parser.parse_args",
         lambda *args, **kwargs: fake_args,
     )
     monkeypatch.setattr(
-        "Halo_VLA.training.model_factory.ModelFactory",
+        "Navik_VLA.training.model_factory.ModelFactory",
         _FakeModelFactory,
     )
 

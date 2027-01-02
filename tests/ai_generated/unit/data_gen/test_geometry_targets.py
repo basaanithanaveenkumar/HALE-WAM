@@ -3,8 +3,8 @@
 import pytest
 import torch
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
 
 
 def test_layout_follows_a_fixed_order_whatever_the_order_given():
@@ -29,5 +29,5 @@ def test_flow_weights_down_weight_rgb_only_next_to_geometry():
 
 @pytest.mark.parametrize("bad", [[], ["depth", "depth"], ["thermal"]])
 def test_invalid_targets(bad):
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         WorldModelTargets(bad)

@@ -6,8 +6,8 @@ import pytest
 import torch
 from torch import nn
 
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
-from Halo_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS
+from Navik_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
 
 
 def test_residual_conv_block_registered_in_blocks_only() -> None:

@@ -10,11 +10,11 @@ import yaml
 from hale_core.config.load import load_registered_config
 from loguru import logger
 
-import Halo_VLA.rl.config.vlm_ppo_config  # noqa: F401
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
+import Navik_VLA.rl.config.vlm_ppo_config  # noqa: F401
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+from Navik_VLA.logging_utils.gpu_utilization_monitor import GpuUtilizationMonitor
 
 
 def test_gpu_utilization_monitor_detects_gaps_logs_table_and_exports_json(tmp_path: Path) -> None:
@@ -76,7 +76,7 @@ def test_simulation_bc_max_episodes_caps_episodes() -> None:
 
 
 def test_smoke_run_summary_verifies_overfit_and_rl_success(tmp_path: Path) -> None:
-    from Halo_VLA.evaluation.smoke_run_summary import SmokeRunSummary
+    from Navik_VLA.evaluation.smoke_run_summary import SmokeRunSummary
 
     pre = tmp_path / "nimbus_smoke_pretrain"
     mid = tmp_path / "nimbus_smoke_midtrain"

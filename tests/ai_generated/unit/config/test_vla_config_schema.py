@@ -1,12 +1,12 @@
-"""Unit tests for the strict single-choice ``VLARunConfig`` schema and ``HaloVLAConfigError`` rules."""
+"""Unit tests for the strict single-choice ``VLARunConfig`` schema and ``NavikVLAConfigError`` rules."""
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.core.config.run_config import VLARunConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Navik_VLA.core.config.run_config import VLARunConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
 
 
 def _valid_llm_model() -> dict:
@@ -24,7 +24,7 @@ def _valid_llm_model() -> dict:
 
 
 def _assert_config_error(model_dict: dict, match: str | None = None) -> None:
-    with pytest.raises((HaloVLAConfigError, ValidationError)) as exc:
+    with pytest.raises((NavikVLAConfigError, ValidationError)) as exc:
         VLARunConfig.model_validate({"variant": "test", "model": model_dict})
     if match is not None:
         assert match in str(exc.value), str(exc.value)

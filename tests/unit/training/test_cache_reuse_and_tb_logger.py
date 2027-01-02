@@ -9,7 +9,7 @@ import torch
 from torch import nn
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from Halo_VLA.training.training_logger import TrainingLogger
+from Navik_VLA.training.training_logger import TrainingLogger
 
 
 def test_training_logger_omits_param_norm_and_param_std_and_logs_config(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_training_logger_prints_and_logs_all_world_model_target_losses(tmp_path:
 
 
 def test_meanflow_reports_per_channel_mse_unweighted() -> None:
-    from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+    from Navik_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
 
     torch.manual_seed(0)
     mf = MeanFlow(ratio=0.0)

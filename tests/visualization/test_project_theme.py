@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.visualization.project_theme.ProjectPageTheme."""
+"""Unit tests for Navik_VLA.visualization.project_theme.ProjectPageTheme."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 from PIL import Image
 import pytest
 
-from Halo_VLA.visualization.project_theme import ProjectPageTheme
+from Navik_VLA.visualization.project_theme import ProjectPageTheme
 
 HEX_COLOR_PATTERN = re.compile(r"^#[0-9a-f]{6}$")
 

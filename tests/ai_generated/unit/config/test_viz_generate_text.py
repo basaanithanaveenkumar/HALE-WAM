@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from Halo_VLA.core.config.run_config import VLARunConfig
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
-from Halo_VLA.visualization.showcase.prediction_collector import PredictionCollector
+from Navik_VLA.core.config.run_config import VLARunConfig
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer
+from Navik_VLA.visualization.showcase.prediction_collector import PredictionCollector
 
 
 def test_viz_generate_text_maps_to_vis_generate_text() -> None:

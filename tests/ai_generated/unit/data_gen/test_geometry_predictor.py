@@ -5,13 +5,13 @@ import pickle
 import pytest
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError, ModelInputError
+from Navik_VLA.nn.models.visual_prediction import VisualDiTPredictor
 
 
 def build(targets):
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         world_model_targets=tuple(targets),
         dit_depth=1,
         dit_hidden_size=32,
@@ -44,7 +44,7 @@ def loss(model, with_labels=True):
 
 
 def test_default_is_depth_and_normals():
-    assert HaloVLMConfig().world_model_targets == ("depth", "normal")
+    assert NavikVLMConfig().world_model_targets == ("depth", "normal")
 
 
 @pytest.mark.parametrize(
@@ -100,25 +100,25 @@ def test_without_rgb_every_frame_is_conditioned_on_the_observed_frame():
 
 def test_old_checkpoint_configs_keep_their_meaning():
     for geometry, expected in ((False, ("rgb",)), (True, ("rgb", "depth", "normal"))):
-        config = HaloVLMConfig()
+        config = NavikVLMConfig()
         state = dict(config.__dict__)
         del state["world_model_targets"]
         state["world_model_geometry"] = geometry
-        old = HaloVLMConfig.__new__(HaloVLMConfig)
+        old = NavikVLMConfig.__new__(NavikVLMConfig)
         old.__setstate__(state)
         assert old.world_model_targets == expected
         assert pickle.loads(pickle.dumps(old)).world_model_targets == expected
 
 
 def test_bad_targets_are_rejected():
-    with pytest.raises(HaloVLAConfigError):
-        HaloVLMConfig(world_model_targets=())
-    with pytest.raises(HaloVLAConfigError):
-        HaloVLMConfig(world_model_targets=("depth", "infrared"))
+    with pytest.raises(NavikVLAConfigError):
+        NavikVLMConfig(world_model_targets=())
+    with pytest.raises(NavikVLAConfigError):
+        NavikVLMConfig(world_model_targets=("depth", "infrared"))
 
 
 def test_showcase_sampler_draws_a_geometry_only_model_as_a_picture():
-    from Halo_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
+    from Navik_VLA.visualization.showcase.frame_sampler import sample_frames_with_steps
 
     model = build(["depth", "normal"]).eval()
     states = sample_frames_with_steps(

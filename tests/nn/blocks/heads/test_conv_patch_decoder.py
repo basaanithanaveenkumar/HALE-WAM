@@ -12,12 +12,12 @@ from loguru import logger
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
-from Halo_VLA.nn.blocks.heads.conv_patch_decoder import ConvPatchDecoder
-from Halo_VLA.nn.layers.upsampling.dy_sample import DySample
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.training.training_logger import TrainingLogger
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
+from Navik_VLA.nn.blocks.heads.conv_patch_decoder import ConvPatchDecoder
+from Navik_VLA.nn.layers.upsampling.dy_sample import DySample
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.training.training_logger import TrainingLogger
 
 
 def _head_convs_for_slices(
@@ -61,9 +61,9 @@ def _snapshot_dysample_stats(
     ]
 
 
-def _make_conv_decoder_config() -> HaloVLMConfig:
-    """Build a minimal HaloVLMConfig using conv_decoder and MeanFlow JVP."""
-    return HaloVLMConfig(
+def _make_conv_decoder_config() -> NavikVLMConfig:
+    """Build a minimal NavikVLMConfig using conv_decoder and MeanFlow JVP."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,
@@ -459,8 +459,8 @@ def test_dit_conv_decoder_x1_velocity_cancels_initial_noise() -> None:
     """Zero-init conv_decoder DiT converts x1_hat=0 to velocity=-x/(1-t), cancelling white noise."""
     from types import SimpleNamespace
 
-    from Halo_VLA.nn.models.backbones.dit import DiT
-    from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+    from Navik_VLA.nn.models.backbones.dit import DiT
+    from Navik_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
 
     cfg = SimpleNamespace(
         dit_in_channels=3,

@@ -12,11 +12,11 @@ MODEL = ROOT / "mujoco_menagerie" / "aloha" / "scene.xml"
 pytest.importorskip("mujoco")
 pytestmark = pytest.mark.skipif(not MODEL.is_file(), reason="mujoco_menagerie/aloha not downloaded")
 
-from Halo_VLA.cli.bimanual import main  # noqa: E402
-from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv  # noqa: E402
-from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert  # noqa: E402
-from Halo_VLA.simulation.config.env_config import EnvConfig  # noqa: E402
-from Halo_VLA.simulation.config.scene_config import SceneConfig  # noqa: E402
+from Navik_VLA.cli.bimanual import main  # noqa: E402
+from Navik_VLA.simulation.bimanual.bimanual_env import BimanualEnv  # noqa: E402
+from Navik_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert  # noqa: E402
+from Navik_VLA.simulation.config.env_config import EnvConfig  # noqa: E402
+from Navik_VLA.simulation.config.scene_config import SceneConfig  # noqa: E402
 
 
 @pytest.mark.parametrize("offset_seed", [0, 1, 2])

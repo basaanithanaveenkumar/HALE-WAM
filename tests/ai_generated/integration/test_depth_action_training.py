@@ -9,17 +9,17 @@ import torch
 sys.path.insert(0, str(Path(__file__).parents[1] / "unit" / "consistency"))
 from tiny_robot import build  # noqa: E402
 
-from Halo_VLA.core.config import HaloVLMConfig  # noqa: E402
-from Halo_VLA.nn.models.consistency import DepthActionConsistency  # noqa: E402
-from Halo_VLA.nn.models.halo_vla import HaloVLM  # noqa: E402
-from Halo_VLA.nn.blocks.kinematics import CameraRig  # noqa: E402
-from Halo_VLA.training.training_step import HaloVLATrainingStep  # noqa: E402
+from Navik_VLA.core.config import NavikVLMConfig  # noqa: E402
+from Navik_VLA.nn.models.consistency import DepthActionConsistency  # noqa: E402
+from Navik_VLA.nn.models.navik_vla import NavikVLM  # noqa: E402
+from Navik_VLA.nn.blocks.kinematics import CameraRig  # noqa: E402
+from Navik_VLA.training.training_step import NavikVLATrainingStep  # noqa: E402
 
 SIZE, FRAMES, CHUNK = 32, 2, 6
 
 
 def build_model(cameras: int):
-    config = HaloVLMConfig(
+    config = NavikVLMConfig(
         emb_dim=64,
         vit_num_layers=1,
         vit_num_heads=2,
@@ -44,7 +44,7 @@ def build_model(cameras: int):
         dit_max_resolution=SIZE,
     )
     config.img_mean, config.img_std = (0.5,) * 3, (0.5,) * 3
-    return HaloVLM(config)
+    return NavikVLM(config)
 
 
 def build_batch(model, cameras: int):
@@ -109,7 +109,7 @@ def grad_sum(module) -> float:
 def step_only_consistency(cameras: int, detach: bool):
     torch.manual_seed(0)
     model = build_model(cameras)
-    step = HaloVLATrainingStep(
+    step = NavikVLATrainingStep(
         model,
         action_loss_weight=0.0,
         visual_loss_weight=0.0,
@@ -139,5 +139,5 @@ def test_with_detach_off_the_depth_head_learns_from_it_too():
 def test_a_step_without_the_term_is_unchanged():
     torch.manual_seed(0)
     model = build_model(1)
-    out = HaloVLATrainingStep(model)(build_batch(model, 1))
+    out = NavikVLATrainingStep(model)(build_batch(model, 1))
     assert "loss_depth_action" not in out.vis_sub and torch.isfinite(out.total)

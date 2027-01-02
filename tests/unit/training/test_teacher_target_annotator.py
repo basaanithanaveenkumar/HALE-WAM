@@ -13,13 +13,13 @@ import torch
 from hale_core.data.webdataset import SampleCodec
 from torch.utils.data import DataLoader
 
-import Halo_VLA.training.teacher_target_annotator as annotator_mod
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.data.datasets.eo_dataset.eo_io import eo_collate_fn
-from Halo_VLA.data.generation.geometry_encoding import LOG_DEPTH_SCALE, encode_depth
-from Halo_VLA.training.teacher_target_annotator import TeacherTargetAnnotator
-from Halo_VLA.training.webdataset_cli import WebDatasetCliOptions
+import Navik_VLA.training.teacher_target_annotator as annotator_mod
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.data.datasets.eo_dataset.eo_io import eo_collate_fn
+from Navik_VLA.data.generation.geometry_encoding import LOG_DEPTH_SCALE, encode_depth
+from Navik_VLA.training.teacher_target_annotator import TeacherTargetAnnotator
+from Navik_VLA.training.webdataset_cli import WebDatasetCliOptions
 
 
 class _FakeDinoEncoder:
@@ -425,7 +425,7 @@ def test_webdataset_fingerprint_changes_with_teacher_settings_and_split() -> Non
         model_overrides={},
         model_option=[],
     )
-    base_cfg = HaloVLMConfig(
+    base_cfg = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb", "depth", "dino"),
         dino_model_name="vit_small_patch14_dinov2",
@@ -437,13 +437,13 @@ def test_webdataset_fingerprint_changes_with_teacher_settings_and_split() -> Non
     assert fp_base == fp_repeat  # deterministic hash
 
     # 1. Changing world_model_targets changes the fingerprint.
-    cfg_targets = HaloVLMConfig(
+    cfg_targets = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb", "dino"),
         dino_model_name="vit_small_patch14_dinov2",
         dit_patch_size=8,
     )
-    cfg_rgb_only = HaloVLMConfig(
+    cfg_rgb_only = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb",),
         dino_model_name="vit_small_patch14_dinov2",
@@ -456,7 +456,7 @@ def test_webdataset_fingerprint_changes_with_teacher_settings_and_split() -> Non
     assert fp_rgb_only != fp_targets
 
     # 2. Changing dino_model_name changes the fingerprint.
-    cfg_dino_model = HaloVLMConfig(
+    cfg_dino_model = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb", "depth", "dino"),
         dino_model_name="vit_base_patch14_dinov2",
@@ -466,7 +466,7 @@ def test_webdataset_fingerprint_changes_with_teacher_settings_and_split() -> Non
     assert fp_dino_model != fp_base
 
     # 3. Changing dit_patch_size changes the fingerprint.
-    cfg_patch = HaloVLMConfig(
+    cfg_patch = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb", "depth", "dino"),
         dino_model_name="vit_small_patch14_dinov2",
@@ -481,29 +481,29 @@ def test_webdataset_fingerprint_changes_with_teacher_settings_and_split() -> Non
 
 
 def test_prepare_loader_requires_webdataset_when_teacher_targets_enabled() -> None:
-    """Req (f): prepare_loader raises HaloVLAConfigError when teachers are enabled and webdataset is False."""
+    """Req (f): prepare_loader raises NavikVLAConfigError when teachers are enabled and webdataset is False."""
     dummy_loader = DataLoader([_make_sample(img_size=32, num_future=2)], batch_size=1)
     args = argparse.Namespace(webdataset=False, dataset="egocentric")
-    teacher_cfg = HaloVLMConfig(
+    teacher_cfg = NavikVLMConfig(
         enable_visual_dit=True,
         world_model_targets=("rgb", "depth", "dino"),
     )
 
-    with pytest.raises(HaloVLAConfigError, match="webdataset"):
+    with pytest.raises(NavikVLAConfigError, match="webdataset"):
         WebDatasetCliOptions.prepare_loader(dummy_loader, args, config=teacher_cfg)
 
     # RGB-only (no teacher targets) still passes through unchanged when webdataset is False.
-    rgb_only_cfg = HaloVLMConfig(enable_visual_dit=True, world_model_targets=("rgb",))
+    rgb_only_cfg = NavikVLMConfig(enable_visual_dit=True, world_model_targets=("rgb",))
     returned = WebDatasetCliOptions.prepare_loader(dummy_loader, args, config=rgb_only_cfg)
     assert returned is dummy_loader
 
     # Visual DiT disabled also passes through unchanged.
-    no_dit_cfg = HaloVLMConfig(enable_visual_dit=False, world_model_targets=("rgb", "depth", "dino"))
+    no_dit_cfg = NavikVLMConfig(enable_visual_dit=False, world_model_targets=("rgb", "depth", "dino"))
     returned_no_dit = WebDatasetCliOptions.prepare_loader(dummy_loader, args, config=no_dit_cfg)
     assert returned_no_dit is dummy_loader
 
 
 def test_legacy_separate_teacher_cache_modules_are_removed() -> None:
     """Req (g): legacy DinoTargetCache and DA3DepthCache modules no longer exist."""
-    assert importlib.util.find_spec("Halo_VLA.nn.models.visual_prediction.dino_target_cache") is None
-    assert importlib.util.find_spec("Halo_VLA.data.generation.geometry.da3_depth_cache") is None
+    assert importlib.util.find_spec("Navik_VLA.nn.models.visual_prediction.dino_target_cache") is None
+    assert importlib.util.find_spec("Navik_VLA.data.generation.geometry.da3_depth_cache") is None

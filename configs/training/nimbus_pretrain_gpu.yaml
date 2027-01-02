@@ -1,7 +1,7 @@
 # Nimbus Qwen3.5-0.8B GPU pretraining settings (Section 9.1, lean_trainer backend).
 backend: lean_trainer
 vla:
-  variant: halo_vla_nimbus_pretrain_gpu
+  variant: navik_vla_nimbus_pretrain_gpu
   device: null
   model:
     latent_dim: 512

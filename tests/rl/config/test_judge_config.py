@@ -1,11 +1,11 @@
-"""Unit tests for ``Halo_VLA.rl.config.judge_config.JudgeConfig``."""
+"""Unit tests for ``Navik_VLA.rl.config.judge_config.JudgeConfig``."""
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from Halo_VLA.rl.config.judge_config import JudgeConfig
+from Navik_VLA.rl.config.judge_config import JudgeConfig
 
 
 def test_judge_config_defaults() -> None:

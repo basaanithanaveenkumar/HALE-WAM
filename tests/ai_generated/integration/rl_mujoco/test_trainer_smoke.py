@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.cli.rl_mujoco import main
-from Halo_VLA.rl.algorithms import AlgorithmConfig, OnPolicyAlgorithm
-from Halo_VLA.rl.registry import ALGORITHMS
+from Navik_VLA.cli.rl_mujoco import main
+from Navik_VLA.rl.algorithms import AlgorithmConfig, OnPolicyAlgorithm
+from Navik_VLA.rl.registry import ALGORITHMS
 
 pytest.importorskip("gymnasium.envs.mujoco")
 BASE = Path(__file__).parents[4] / "configs" / "rl_mujoco" / "base.yaml"
@@ -68,9 +68,9 @@ def test_train_then_eval_from_the_command_line(tmp_path, capsys):
 
 
 def test_unknown_algorithm_is_a_config_error(tmp_path):
-    from Halo_VLA.core.exceptions import HaloVLAConfigError
+    from Navik_VLA.core.exceptions import NavikVLAConfigError
 
-    with pytest.raises(HaloVLAConfigError, match="registered algorithms"):
+    with pytest.raises(NavikVLAConfigError, match="registered algorithms"):
         main(
             [
                 "train",

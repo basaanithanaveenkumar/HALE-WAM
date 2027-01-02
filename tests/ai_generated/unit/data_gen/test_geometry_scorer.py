@@ -2,9 +2,9 @@
 
 import torch
 
-from Halo_VLA.data.generation.geometry_encoding import encode_depth
-from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.visualization.geometrystudy import GeometryScorer
+from Navik_VLA.data.generation.geometry_encoding import encode_depth
+from Navik_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Navik_VLA.visualization.geometrystudy import GeometryScorer
 
 SEVEN = WorldModelTargets(["rgb", "depth", "normal"])
 

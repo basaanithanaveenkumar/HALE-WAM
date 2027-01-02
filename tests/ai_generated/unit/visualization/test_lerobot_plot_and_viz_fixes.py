@@ -5,11 +5,11 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
-from Halo_VLA.visualization.rollout.lerobot_action_plot import LeRobotActionChunkPlot
-from Halo_VLA.visualization.rollout.model_view_film import WIDTH
-from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
-from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
+from Navik_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
+from Navik_VLA.visualization.rollout.lerobot_action_plot import LeRobotActionChunkPlot
+from Navik_VLA.visualization.rollout.model_view_film import WIDTH
+from Navik_VLA.visualization.showcase.prediction import ShowcasePrediction
+from Navik_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 
 
 def test_lerobot_action_chunk_plot_renders_non_blank_uint8_panel() -> None:
@@ -101,9 +101,9 @@ def test_lerobot_select_dims_prefers_active_gt_over_zero_padded_noise() -> None:
 
 
 def test_world_model_action_film_renders_rgb_depth_and_action_chunks() -> None:
-    from Halo_VLA.visualization.rollout import RunLabel, WorldModelActionFilm
-    from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
-    from Halo_VLA.visualization.rollout.replan import Replan
+    from Navik_VLA.visualization.rollout import RunLabel, WorldModelActionFilm
+    from Navik_VLA.visualization.rollout.episode_recording import EpisodeRecording
+    from Navik_VLA.visualization.rollout.replan import Replan
 
     rgb = np.full((64, 64, 3), 110, dtype=np.uint8)
     depth = np.full((64, 64, 3), 170, dtype=np.uint8)
@@ -145,8 +145,8 @@ def test_world_model_action_film_renders_rgb_depth_and_action_chunks() -> None:
 
 
 def test_simulation_bc_horizon_packs_aloha_56_70_and_sample_episode() -> None:
-    from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
-    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+    from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+    from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = HFStreamingConfig(
         img_size=32,
@@ -175,7 +175,7 @@ def test_simulation_bc_horizon_packs_aloha_56_70_and_sample_episode() -> None:
 def test_stage_progression_resizes_mismatched_height_without_black_padding(tmp_path) -> None:
     from PIL import Image
 
-    from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+    from Navik_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
 
     f_small = np.full((224, 224, 3), 200, dtype=np.uint8)
     f_big = np.full((448, 448, 3), 180, dtype=np.uint8)
@@ -192,9 +192,9 @@ def test_stage_progression_resizes_mismatched_height_without_black_padding(tmp_p
 
 
 def test_ppo_zero_reward_batch_zeroes_advantages() -> None:
-    from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
-    from Halo_VLA.rl.config.ppo_config import PPOConfig
-    from Halo_VLA.rl.rollout.episode import Episode
+    from Navik_VLA.rl.algorithms.ppo_trainer import PPOTrainer
+    from Navik_VLA.rl.config.ppo_config import PPOConfig
+    from Navik_VLA.rl.rollout.episode import Episode
 
     actor = torch.nn.Linear(4, 2)
     critic = torch.nn.Sequential(torch.nn.Linear(4, 8), torch.nn.Tanh(), torch.nn.Linear(8, 1))
@@ -214,7 +214,7 @@ def test_ppo_zero_reward_batch_zeroes_advantages() -> None:
 
 
 def test_prompt_encoder_simulation_bc_style() -> None:
-    from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
+    from Navik_VLA.rl.policy.prompt_encoder import PromptEncoder
 
     enc = PromptEncoder("dummy-tok", 224, tokenizer=_TinyTokenizer())
     user_body, asst_body = enc._build_text(
@@ -248,11 +248,11 @@ class _TinyTokenizer:
 
 
 def test_bimanual_env_and_task_apply_gripper_offset() -> None:
-    from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
-    from Halo_VLA.simulation.config.env_config import EnvConfig
-    from Halo_VLA.simulation.config.scene_config import SceneConfig
-    from Halo_VLA.simulation.config.task_config import TaskConfig
-    from Halo_VLA.simulation.tasks.transfer_task import TransferTask
+    from Navik_VLA.simulation.bimanual.bimanual_env import BimanualEnv
+    from Navik_VLA.simulation.config.env_config import EnvConfig
+    from Navik_VLA.simulation.config.scene_config import SceneConfig
+    from Navik_VLA.simulation.config.task_config import TaskConfig
+    from Navik_VLA.simulation.tasks.transfer_task import TransferTask
 
     env = BimanualEnv(SceneConfig(), EnvConfig())
     env.reset(np.random.default_rng(42))
@@ -280,8 +280,8 @@ def test_bimanual_env_and_task_apply_gripper_offset() -> None:
 def test_attention_rollout_uses_inference_frames_for_midtrain_and_dataset_for_pretrain(
     tmp_path, monkeypatch
 ) -> None:
-    from Halo_VLA.visualization import attention_rollout_video as arv_mod
-    from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
+    from Navik_VLA.visualization import attention_rollout_video as arv_mod
+    from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer
 
     captured: list[tuple[str, list[np.ndarray] | None, str | None]] = []
 
@@ -334,8 +334,8 @@ def test_attention_rollout_uses_inference_frames_for_midtrain_and_dataset_for_pr
 
 
 def test_flow_data_prediction_masks_inactive_dims_and_overfits_cleanly() -> None:
-    from Halo_VLA.nn.models.halo_vla.flow_action_head_mixin import FlowActionHeadMixin
-    from Halo_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
+    from Navik_VLA.nn.models.navik_vla.flow_action_head_mixin import FlowActionHeadMixin
+    from Navik_VLA.nn.blocks.heads.flow_action_decoder import FlowActionDecoder
 
     class _Head(FlowActionHeadMixin):
         def __init__(self) -> None:

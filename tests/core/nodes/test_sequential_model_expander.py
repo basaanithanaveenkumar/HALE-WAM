@@ -5,10 +5,10 @@ import pytest
 import torch.nn as nn
 from torch import Tensor
 
-from Halo_VLA.core.errors import ConfigSchemaError, CycleError
-from Halo_VLA.core.nodes.sequential_model_expander import SequentialModelExpander
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.registry import BLOCKS
+from Navik_VLA.core.errors import ConfigSchemaError, CycleError
+from Navik_VLA.core.nodes.sequential_model_expander import SequentialModelExpander
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.registry import BLOCKS
 
 
 @BLOCKS.register_module(name="_t2_sme_block")

@@ -5,9 +5,9 @@ import math
 import pytest
 import torch
 
-import Halo_VLA.metrics as metrics_pkg
-from Halo_VLA.core.registry import METRICS
-from Halo_VLA.metrics.quality.action_horizon_error_metric import ActionHorizonErrorMetric
+import Navik_VLA.metrics as metrics_pkg
+from Navik_VLA.core.registry import METRICS
+from Navik_VLA.metrics.quality.action_horizon_error_metric import ActionHorizonErrorMetric
 
 
 def test_registration_inheritance_and_name() -> None:

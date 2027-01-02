@@ -1,4 +1,4 @@
-"""Tests for Halo_VLA.hub.navik_sync_config."""
+"""Tests for Navik_VLA.hub.navik_sync_config."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from Halo_VLA.hub.navik_sync_config import (
+from Navik_VLA.hub.navik_sync_config import (
     DEFAULT_NAVIK_REPO_ID,
     NAVIK_TAGLINE,
     NavikSyncConfig,

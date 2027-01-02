@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 
 
-def _make_dino_latent_flow_config(*, temporal_stack: int = 1) -> HaloVLMConfig:
-    """Build a minimal HaloVLMConfig configured for dino_latent_flow."""
-    return HaloVLMConfig(
+def _make_dino_latent_flow_config(*, temporal_stack: int = 1) -> NavikVLMConfig:
+    """Build a minimal NavikVLMConfig configured for dino_latent_flow."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,

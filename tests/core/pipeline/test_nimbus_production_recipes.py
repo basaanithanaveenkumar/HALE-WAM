@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 import yaml
 
-from Halo_VLA.core.errors import ConfigSchemaError, CycleError
-from Halo_VLA.core.pipeline.pipeline_runner import PipelineRunner
-from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
-from Halo_VLA.data.licensing.license_policy import LicensePolicy
+from Navik_VLA.core.errors import ConfigSchemaError, CycleError
+from Navik_VLA.core.pipeline.pipeline_runner import PipelineRunner
+from Navik_VLA.core.pipeline.recipe_loader import RecipeLoader
+from Navik_VLA.data.licensing.license_policy import LicensePolicy
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RECIPES_DIR = REPO_ROOT / "configs" / "recipes"

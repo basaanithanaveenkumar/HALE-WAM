@@ -2,12 +2,12 @@
 
 A run is configured in two layers:
 
-* **YAML run configs** (`configs/*.yaml`, schema `src/Halo_VLA/config/run_config.py::VLARunConfig`). Each
+* **YAML run configs** (`configs/*.yaml`, schema `src/Navik_VLA/config/run_config.py::VLARunConfig`). Each
   standalone YAML uses explicit single-choice `choice:` blocks (`model.vision`, `model.projector`,
   `model.lifter`, `model.llm`, `model.action`, `model.world_model`, `model.consistency`,
   `model.dual_system`) without `inherits:`. `hale-wam-train --config <yaml>` reads one, and
   command-line flags override it.
-* **`HaloVLMConfig`** (`src/Halo_VLA/config/model_config.py`), the model dataclass every run builds. YAML keys
+* **`NavikVLMConfig`** (`src/Navik_VLA/config/model_config.py`), the model dataclass every run builds. YAML keys
   without a CLI flag (architecture sizes) are set on it directly, as is `--model_option KEY=VALUE`.
 
 ## YAML run configs
@@ -23,7 +23,7 @@ hale-wam-train --config configs/examples/llm_qwen3_5_4b_base.yaml --epochs 20
 variant: my_run
 device: cuda
 model:
-  latent_dim: 512                 # shared VLA latent width (maps to HaloVLMConfig.emb_dim)
+  latent_dim: 512                 # shared VLA latent width (maps to NavikVLMConfig.emb_dim)
   vision:   {choice: siglip, image_size: 224}
   projector: {choice: qformer, qformer: {num_queries: 32}}
   lifter:   {choice: none}
@@ -41,14 +41,14 @@ viz:    {every_n_steps: 100}
 
 | section | contents | reaches |
 |---|---|---|
-| `model` | `latent_dim` (`emb_dim`) plus single-choice slots: `vision` (`halo_vit` / pretrained / `none`), `projector` (`mlp` / `qformer` / `gated_cross_attention` / `none`), `lifter`, `llm` (`halo_decoder` / `halo_mot` / HF / Omni), `action` (`halo_flow` / `rt2_tokens` / `both`), `world_model` (`meanflow_dit` / `none`), `consistency` (`depth_action` / `none`), `dual_system` | CLI flags + `HaloVLMConfig` |
+| `model` | `latent_dim` (`emb_dim`) plus single-choice slots: `vision` (`halo_vit` / pretrained / `none`), `projector` (`mlp` / `qformer` / `gated_cross_attention` / `none`), `lifter`, `llm` (`halo_decoder` / `halo_mot` / HF / Omni), `action` (`halo_flow` / `rt2_tokens` / `both`), `world_model` (`meanflow_dit` / `none`), `consistency` (`depth_action` / `none`), `dual_system` | CLI flags + `NavikVLMConfig` |
 | `train` | epochs, batch size, optimiser, `resume`, `checkpoint`, `nproc` | CLI flags |
 | `data` | `dataset` (`eo` / `moma` / `droid`), `droid` (also `normalize`, `frame_cache_dir`, `all_moments`: [behaviour cloning](behaviour_cloning.md)), `moma`, `webdataset` | CLI flags |
 | `eval`, `logging`, `viz` | validation split, TensorBoard, training GIFs | CLI flags |
 
 Rules:
 
-* **Single choice & strict validation.** Every slot under `model` picks one `choice`. Unknown keys, unknown backbones, inactive sibling blocks (e.g. `halo_decoder` alongside `lfm3-1.7b-base`, or `halo_vit` alongside `fastvit_t8`), `depth_action` consistency without `depth` in `world_model.targets`, and invalid dual-system combinations fail immediately with `HaloVLAConfigError`.
+* **Single choice & strict validation.** Every slot under `model` picks one `choice`. Unknown keys, unknown backbones, inactive sibling blocks (e.g. `halo_decoder` alongside `lfm3-1.7b-base`, or `halo_vit` alongside `fastvit_t8`), `depth_action` consistency without `depth` in `world_model.targets`, and invalid dual-system combinations fail immediately with `NavikVLAConfigError`.
 * **Precedence.** Only active keys set in the YAML are forwarded; command-line flags override the YAML.
 * **`model.llm`.** Pick `halo_decoder` (from-scratch causal transformer + optional MoE), `halo_mot` (Mixture of Transformers), or any registered pretrained LLM / Omni (`lfm3-1.7b-base`, `lfm3-1.7b`, `lfm3-omni-2b`, `qwen3.5-4b-base`, etc.).
 * **`model.dual_system`.** `choice` (`none`, `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`, `dexvla`, `openhelix`, `custom`) plus preset overrides. `--dual_system_option` flags merge on top. See `docs/dual_system.md`.
@@ -61,15 +61,15 @@ Shipped configs:
 | `configs/base.yaml` | every field with its default |
 | `configs/smoke/overfit.yaml` | small model, 16 samples, no DiT: smoke test |
 | `configs/smoke/overfit_world_model.yaml` | the same with a small DiT: smoke test of the world model |
-| `configs/examples/halo_vla_qformer.yaml`, `halo_vla_gated_xattn.yaml` | Q-Former / gated cross-attention projectors |
-| `configs/examples/halo_vla_flow_matching.yaml` | larger flow head, longer schedule, validation |
+| `configs/examples/navik_vla_qformer.yaml`, `navik_vla_gated_xattn.yaml` | Q-Former / gated cross-attention projectors |
+| `configs/examples/navik_vla_flow_matching.yaml` | larger flow head, longer schedule, validation |
 | `configs/dual_system/{basic,lcb,dp_vla,hirt,robodual,dexvla,openhelix,custom_middle_layer}.yaml` | dual-system presets |
 | `configs/examples/llm_qwen3_5_4b_base.yaml`, `llm_gemma4_e4b.yaml`, `llm_cosmos_reason2_2b.yaml` | 2026 LLM backbones (multimodal text towers) |
 | `configs/examples/webdataset.yaml` | DDP training from WebDataset shards |
 
 Needs HaleBlocks: `uv sync --extra config`.
 
-## `HaloVLMConfig`
+## `NavikVLMConfig`
 
 ### Backbone
 
@@ -131,7 +131,7 @@ Needs HaleBlocks: `uv sync --extra config`.
 | `--save_every`, `--keep_ckpts`, `--ckpt_dir` | 100, 3, `checkpoints` | `--save_every` counts optimizer steps |
 | `--tensorboard_dir`, `--vis_every` | `runs`, 10 | logging |
 | `--config` | - | YAML run config (above); flags override it |
-| `--model_option KEY=VALUE` | - | set any `HaloVLMConfig` field (repeatable) |
+| `--model_option KEY=VALUE` | - | set any `NavikVLMConfig` field (repeatable) |
 | `--vision_encoder`, `--projector_type`, `--num_query_tokens` | `vit`, `mlp`, - | vision tower / projector |
 | `--llm_backbone`, `--llm_finetune`, `--llm_lora_r`, `--llm_attn_implementation` | -, `lora`, 16, `sdpa` | pretrained LLM decoder (`docs/llm_backbone.md`) |
 | `--dual_system`, `--dual_system_option KEY=VALUE` | `none` | dual-system VLA (`docs/dual_system.md`) |

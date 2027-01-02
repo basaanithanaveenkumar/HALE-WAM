@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.core.config.tokens import get_all_custom_tokens
+from Navik_VLA.core.config.tokens import get_all_custom_tokens
 
 
 class FakeTokenizer:

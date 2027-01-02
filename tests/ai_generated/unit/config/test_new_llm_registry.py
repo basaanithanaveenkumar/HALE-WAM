@@ -7,17 +7,17 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.overrides import apply_model_overrides
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.nn.models.llm_registry import (
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.overrides import apply_model_overrides
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.nn.models.llm_registry import (
     LLAMA_MLP_TARGETS,
     TRUST_REMOTE_CODE_BACKBONES,
     register_hale_wam_llms,
 )
-from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.blocks.heads import FlowActionDecoder
-from Halo_VLA.core.prompts.template_registry import resolve_template_name
+from Navik_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Navik_VLA.nn.blocks.heads import FlowActionDecoder
+from Navik_VLA.core.prompts.template_registry import resolve_template_name
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 
@@ -45,7 +45,7 @@ def test_new_backbones_registered_with_expected_metadata(name: str, expected: tu
     assert tuple(spec.lora_targets) == LLAMA_MLP_TARGETS
     assert (name in TRUST_REMOTE_CODE_BACKBONES) is needs_trust
 
-    cfg = HaloVLMConfig(llm_backbone=name)
+    cfg = NavikVLMConfig(llm_backbone=name)
     assert cfg.llm_backbone_config().trust_remote_code is needs_trust
     assert resolve_template_name("auto", llm_backbone=name) == expected_tpl
 
@@ -58,7 +58,7 @@ def test_tier_stage_configs_exist_and_keep_half_flow_ratio(tier: str, stage: str
     run = load_vla_config(path)
 
     # Check the meanflow_visual_predictor vs flow_matching_action_decoder ratio is ~0.50 across tiers.
-    cfg = HaloVLMConfig()
+    cfg = NavikVLMConfig()
     apply_model_overrides(cfg, run.model_overrides())
     visual = VisualDiTPredictor(cfg, num_predict_frames=cfg.num_visual_predict_frames)
     flow = FlowActionDecoder(
@@ -79,7 +79,7 @@ def test_tier_stage_configs_exist_and_keep_half_flow_ratio(tier: str, stage: str
 def test_ouro_compat_wrappers_adapt_mask_kwargs_and_hidden_states() -> None:
     from types import SimpleNamespace
 
-    from Halo_VLA.nn.models.ouro_backbone import _compute_default_rope_parameters, _wrap_causal_mask_fn, _patch_ouro_module
+    from Navik_VLA.nn.models.ouro_backbone import _compute_default_rope_parameters, _wrap_causal_mask_fn, _patch_ouro_module
 
     # 1. Default RoPE initializer computes standard half-head_dim inverse frequencies.
     cfg = SimpleNamespace(rope_theta=10000.0, partial_rotary_factor=1.0, head_dim=64, hidden_size=128, num_attention_heads=2)

@@ -8,9 +8,9 @@ import torch
 from peft import LoraConfig, get_peft_model
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
-from Halo_VLA.training.warm_start_loader import WarmStartLoader
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.training.lora_checkpoint import LoRACheckpoint
+from Navik_VLA.training.warm_start_loader import WarmStartLoader
 
 
 class _TinyLM(nn.Module):
@@ -36,7 +36,7 @@ class _TinyVLA(nn.Module):
         super().__init__()
         self.language = _TinyLanguageWrapper(r=r, alpha=alpha, dim=dim)
         self.head = nn.Linear(dim, dim, bias=False)
-        self.config = HaloVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
+        self.config = NavikVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.head(self.language.model(x))
@@ -66,7 +66,7 @@ def test_three_stage_lora_merge_and_rewrap_different_ranks(tmp_path: Path) -> No
 
     s1_dir = tmp_path / "pretrain"
     s1_dir.mkdir()
-    s1_ckpt = s1_dir / "halo_vla_best.pt"
+    s1_ckpt = s1_dir / "navik_vla_best.pt"
     torch.save({"model_state_dict": LoRACheckpoint.extract_base_state_dict(s1), "config": s1.config}, s1_ckpt)
     s1_lora = LoRACheckpoint.save_adapter(s1, s1_dir)
     assert s1_lora is not None and (s1_lora / "adapter_config.json").is_file()
@@ -86,7 +86,7 @@ def test_three_stage_lora_merge_and_rewrap_different_ranks(tmp_path: Path) -> No
 
     s2_dir = tmp_path / "midtrain"
     s2_dir.mkdir()
-    s2_ckpt = s2_dir / "halo_vla_best.pt"
+    s2_ckpt = s2_dir / "navik_vla_best.pt"
     torch.save({"model_state_dict": LoRACheckpoint.extract_base_state_dict(s2), "config": s2.config}, s2_ckpt)
     s2_lora = LoRACheckpoint.save_adapter(s2, s2_dir)
     assert s2_lora is not None and (s2_lora / "adapter_config.json").is_file()

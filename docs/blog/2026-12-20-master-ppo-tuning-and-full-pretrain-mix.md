@@ -21,7 +21,7 @@ Two problems blocked clean end-to-end training across all three Master stages (`
 
 ```text
 midtrain (70-D checkpoint)
-   ├── state [14] ──► EmbodimentSlots.pack("aloha", 70) ──► [56:70] ──► HaloVLM state_encoder (70-D)
+   ├── state [14] ──► EmbodimentSlots.pack("aloha", 70) ──► [56:70] ──► NavikVLM state_encoder (70-D)
    └── FlowActor chunk [B, 16, 70] ──► [:, 0, 56:70] ──► 14-D ALOHA control ──► MuJoCo hurdle_transfer
 ```
 

@@ -8,16 +8,16 @@ import torch
 from hale_core.config import load_registered_config
 from PIL import Image
 
-from Halo_VLA.core.config.tokens import get_token_id
-from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401  (registers the schema)
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
-from Halo_VLA.rl.policy.prompt_encoder import PromptEncoder
-from Halo_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
-from Halo_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
-from Halo_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
-from Halo_VLA.visualization.vlm_ppo.reward_film import RewardFilm
-from Halo_VLA.visualization.vlm_ppo.training_plot import TrainingPlot
+from Navik_VLA.core.config.tokens import get_token_id
+from Navik_VLA.rl.config import VlmPpoConfig  # noqa: F401  (registers the schema)
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.rl.policy.prompt_encoder import PromptEncoder
+from Navik_VLA.rl.vlm_reward.judged_episode import JudgedEpisode
+from Navik_VLA.visualization.vlm_ppo.fidelity_plot import FidelityPlot
+from Navik_VLA.visualization.vlm_ppo.quadrant_film import QuadrantFilm
+from Navik_VLA.visualization.vlm_ppo.reward_film import RewardFilm
+from Navik_VLA.visualization.vlm_ppo.training_plot import TrainingPlot
 
 ROOT = Path(__file__).resolve().parents[4]
 SMALL = TrunkConfig(img_size=32, emb_dim=64, num_layers=1, num_heads=4)
@@ -30,7 +30,7 @@ def test_every_shipped_config_loads():
 
 
 def test_prompt_has_one_image_state_and_action_slot(tokenizer):
-    from Halo_VLA.simulation.config.task_config import TaskConfig
+    from Navik_VLA.simulation.config.task_config import TaskConfig
 
     for instruction in ("Lift the bar.", TaskConfig().instruction):
         ids, mask = PromptEncoder("unused", 32, tokenizer).encode(instruction)
@@ -82,7 +82,7 @@ def test_pictures_are_written(tmp_path):
 def test_vlm_ppo_visualize_defaults_to_quadrant_only(tmp_path):
     from types import SimpleNamespace
 
-    from Halo_VLA.cli.vlm_ppo import parse_args, run
+    from Navik_VLA.cli.vlm_ppo import parse_args, run
 
     assert parse_args(["visualize"]).all_plots is False
     assert parse_args(["visualize", "--all_plots"]).all_plots is True

@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 import yaml
 
-from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
-from Halo_VLA.data.licensing.license_policy import LicensePolicy
+from Navik_VLA.core.pipeline.recipe_loader import RecipeLoader
+from Navik_VLA.data.licensing.license_policy import LicensePolicy
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 CONFIGS_DIR: Path = REPO_ROOT / "configs"

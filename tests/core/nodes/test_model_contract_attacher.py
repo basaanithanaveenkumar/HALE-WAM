@@ -6,10 +6,10 @@ import pytest
 import torch
 import torch.nn as nn
 
-from Halo_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
-from Halo_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
-from Halo_VLA.core.nodes.model_contract_attacher import ModelContractAttacher
-from Halo_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
+from Navik_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
+from Navik_VLA.core.nodes.model_contract_attacher import ModelContractAttacher
+from Navik_VLA.core.ports.port_spec import PortSpec
 
 
 class _LeafContractModule(nn.Module):

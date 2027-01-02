@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.logging_utils from the Wave 1 public API specification."""
+"""Unit tests for Navik_VLA.logging_utils from the Wave 1 public API specification."""
 
 import logging as stdlib_logging
 import random
@@ -11,9 +11,9 @@ from loguru import logger
 from pydantic import ValidationError
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from Halo_VLA.logging_utils.logging_config import LoggingConfig, load_logging_config
-from Halo_VLA.logging_utils.logging_setup import configure_logging, log_run_metadata
-from Halo_VLA.logging_utils.tensorboard_logger import TensorBoardLogger
+from Navik_VLA.logging_utils.logging_config import LoggingConfig, load_logging_config
+from Navik_VLA.logging_utils.logging_setup import configure_logging, log_run_metadata
+from Navik_VLA.logging_utils.tensorboard_logger import TensorBoardLogger
 
 
 @pytest.fixture(autouse=True)

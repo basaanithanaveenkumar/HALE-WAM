@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.cli.step_compare import main, parse_steps
-from Halo_VLA.core.exceptions import HaloVLAConfigError
+from Navik_VLA.cli.step_compare import main, parse_steps
+from Navik_VLA.core.exceptions import NavikVLAConfigError
 
 ROOT = Path(__file__).resolve().parents[3]
-CHECKPOINT = ROOT / "outputs/experiments/droid_with_mot/halo_vla_epoch250.pt"
+CHECKPOINT = ROOT / "outputs/experiments/droid_with_mot/navik_vla_epoch250.pt"
 DATA = ROOT / "outputs/data/droid_one_episode"
 
 
@@ -18,7 +18,7 @@ def test_parse_steps_sorts_and_dedupes():
 
 @pytest.mark.parametrize("text", ["", "a,b", "0,2", "1,64", "1,100"])
 def test_parse_steps_rejects_bad_lists(text):
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         parse_steps(text, 64)
 
 

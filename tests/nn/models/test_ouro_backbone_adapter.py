@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 import torch
 
-from Halo_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
-from Halo_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
-from Halo_VLA.core.nodes.model_contract_attacher import ModelContractAttacher
-from Halo_VLA.core.registry import MODELS
-from Halo_VLA.nn.models.ouro_backbone_adapter import OuroBackboneAdapter
+from Navik_VLA.core.errors.dtype_mismatch_error import DTypeMismatchError
+from Navik_VLA.core.errors.shape_mismatch_error import ShapeMismatchError
+from Navik_VLA.core.nodes.model_contract_attacher import ModelContractAttacher
+from Navik_VLA.core.registry import MODELS
+from Navik_VLA.nn.models.ouro_backbone_adapter import OuroBackboneAdapter
 
 
 class TestOuroBackboneAdapter:

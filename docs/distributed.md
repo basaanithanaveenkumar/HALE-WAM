@@ -1,6 +1,6 @@
 # Distributed training: DDP and WebDataset
 
-DistributedDataParallel is the default. The runtime lives in `src/Halo_VLA/training/`.
+DistributedDataParallel is the default. The runtime lives in `src/Navik_VLA/training/`.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
 hale-wam-train --config configs/base.yaml                 # every visible CUDA GPU
 hale-wam-train --config configs/base.yaml --nproc 2       # two processes
 CUDA_VISIBLE_DEVICES=0 hale-wam-train --config configs/base.yaml   # one GPU, no DDP
-torchrun --nproc_per_node 4 -m Halo_VLA.cli.train --config configs/base.yaml   # torchrun / multi-node
+torchrun --nproc_per_node 4 -m Navik_VLA.cli.train --config configs/base.yaml   # torchrun / multi-node
 hale-wam-train --config configs/smoke/overfit.yaml --device cpu --nproc 2   # DDP over Gloo, for testing
 ```
 
@@ -32,7 +32,7 @@ If `torchrun` hangs on a laptop whose hostname does not resolve, add `--master_a
 | `train_lean` | `training/lean_trainer.py` | the whole run, readable top to bottom |
 | `DDPLauncher` | `training/ddp_launcher.py` | decides the number of processes and starts them |
 | `DDPSession` | `training/ddp_session.py` | process group (NCCL on CUDA, Gloo on CPU), `DistributedSampler` shard, epoch averages |
-| `HaloVLATrainingStep` | `training/training_step/` | model forward and all losses in one `forward`, so DDP sees every parameter |
+| `NavikVLATrainingStep` | `training/training_step/` | model forward and all losses in one `forward`, so DDP sees every parameter |
 | `CheckpointManager` | `training/checkpoint_manager.py` | save, prune, resume |
 | `WebDatasetCliOptions` | `training/webdataset_cli.py` | `--webdataset*` flags to HaleBlocks' shard stream |
 

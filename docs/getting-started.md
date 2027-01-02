@@ -12,11 +12,11 @@ uv pip install -e .
 
 ```python
 import torch
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
+from Navik_VLA.config import NavikVLMConfig
+from Navik_VLA.models.navik_vla import NavikVLM
 
-c = HaloVLMConfig()
-m = HaloVLM(c).eval()
+c = NavikVLMConfig()
+m = NavikVLM(c).eval()
 ids = torch.tensor([[c.image_token_id, c.image_token_id, 1, 2, c.state_token_id, 3,
                      c.action_token_id, c.world_video_token_id]])
 with torch.no_grad():

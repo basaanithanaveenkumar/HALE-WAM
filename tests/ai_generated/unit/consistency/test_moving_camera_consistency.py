@@ -5,7 +5,7 @@ import math
 import pytest
 import torch
 
-from Halo_VLA.nn.models.consistency import MovingCameraConsistency
+from Navik_VLA.nn.models.consistency import MovingCameraConsistency
 
 
 def rotation(rotvec):

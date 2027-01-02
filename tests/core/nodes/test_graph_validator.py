@@ -5,7 +5,7 @@ import pytest
 import torch.nn as nn
 from torch import Tensor
 
-from Halo_VLA.core.errors import (
+from Navik_VLA.core.errors import (
     ConfigSchemaError,
     CycleError,
     DTypeMismatchError,
@@ -17,9 +17,9 @@ from Halo_VLA.core.errors import (
     UnknownReferenceError,
     UnknownTypeError,
 )
-from Halo_VLA.core.nodes.graph_validator import GraphValidator
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
+from Navik_VLA.core.nodes.graph_validator import GraphValidator
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS
 
 
 @LAYERS.register_module(name="_t2_gv_layer_float")

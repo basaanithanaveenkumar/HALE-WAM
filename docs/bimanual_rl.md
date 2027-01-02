@@ -3,7 +3,7 @@
 Both ALOHA arms pick a bar off the left stand and place it on the right stand, in MuJoCo on CPU.
 The reward is sparse: 1 when the bar rests on the goal stand and both grippers have let go.
 
-This module (`Halo_VLA.rl.bimanual`) is separate from the HALE-WAM model and shares no weights
+This module (`Navik_VLA.rl.bimanual`) is separate from the HALE-WAM model and shares no weights
 with it.
 
 ## How it fits together
@@ -64,7 +64,7 @@ hale-wam-bimanual rl --workers 4                            # 4. PPO from bc.pt 
 hale-wam-bimanual eval --ckpt outputs/bimanual/rl.pt --workers 4   # 5. score the RL policy
 ```
 
-If the command is not found, use `python -m Halo_VLA.cli.bimanual` instead. Step 4 also prints
+If the command is not found, use `python -m Navik_VLA.cli.bimanual` instead. Step 4 also prints
 the before and after scores on the same evaluation episodes.
 
 For a quick check that every stage works, add `--config configs/rl/bimanual_smoke.yaml`. Its

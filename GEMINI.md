@@ -1,6 +1,6 @@
 # GEMINI.md — Antigravity Always-On Spec for HALE-WAM
 
-Antigravity only auto-loads `GEMINI.md` and `AGENTS.md` (capped at `24 KB` each) and does NOT auto-load `CLAUDE.md`. This file mirrors every mandatory gate from `CLAUDE.md` Sections 1–11 so every Antigravity turn enforces them by default. The project/CLI suite is **HALE-WAM** (`hale-wam-*`); the Python package remains `Halo_VLA` (`src/Halo_VLA/`).
+Antigravity only auto-loads `GEMINI.md` and `AGENTS.md` (capped at `24 KB` each) and does NOT auto-load `CLAUDE.md`. This file mirrors every mandatory gate from `CLAUDE.md` Sections 1–11 so every Antigravity turn enforces them by default. The project/CLI suite is **HALE-WAM** (`hale-wam-*`); the Python package remains `Navik_VLA` (`src/Navik_VLA/`).
 
 ## 1. Behavioral Guidelines (Sections 1–4)
 1. **Think Before Coding:** State assumptions explicitly. If multiple interpretations exist, present them — never pick silently. Say when a simpler approach exists. Stop and ask when anything is unclear. **Ask questions one by one — never group multiple questions into a single message.**
@@ -21,13 +21,13 @@ Antigravity only auto-loads `GEMINI.md` and `AGENTS.md` (capped at `24 KB` each)
 ## 3. Architecture, Style & Naming (Sections 5–7)
 - **Strict Layer Separation:**
   - `nn/layers` never imports `nn/blocks` or `nn/models`; `nn/blocks` never imports `nn/models`; `nn` / `losses` / `metrics` never import `training`, `dual_system`, `simulation`, or `rl`.
-  - `Halo_VLA.simulation`: all MuJoCo environments, tasks, scripted experts, IK, datagen, `BimanualPanda` + RoboEval / ALOHA tasks, and `MenagerieAssets`.
-  - `Halo_VLA.rl`: strictly RL algorithms (`PPOTrainer`, `GRPOTrainer`, `AdvantageEstimator`), BC trainers, actor/critic/trunk policies, rollout buffers, normalization, and VLM reward judges (`bc_warm_start: false` by default).
-  - `Halo_VLA.hub`: Hugging Face dataset and checkpoint/config publishers (`hale-wam-publish`).
+  - `Navik_VLA.simulation`: all MuJoCo environments, tasks, scripted experts, IK, datagen, `BimanualPanda` + RoboEval / ALOHA tasks, and `MenagerieAssets`.
+  - `Navik_VLA.rl`: strictly RL algorithms (`PPOTrainer`, `GRPOTrainer`, `AdvantageEstimator`), BC trainers, actor/critic/trunk policies, rollout buffers, normalization, and VLM reward judges (`bc_warm_start: false` by default).
+  - `Navik_VLA.hub`: Hugging Face dataset and checkpoint/config publishers (`hale-wam-publish`).
   - Keep `dual_system`, `simulation`, `rl`, and `hub` intact through refactoring and Section 9 migration.
 - **Training Defaults:** LoRA-only VLM adaptation paired with the Muon optimizer (`match_rms_adamw`), EMA weights, and BF16 precision.
 - **Modularity:** One class per file, SOLID/OOP, target `<200` lines/file and `<40` lines/function, no circular imports.
-- **1-to-1 Naming & Mirrored Tests:** Lowercase `snake_case` (1–4 words) matching the single class (`OptimizerFactory` -> `optimizer_factory.py`). No parent-folder stuttering, no `_and_`/`_fixes`/`_patch`/`_temp`/`utils`/`helpers`/`common`/`v2`. Mirror tests 1-to-1: `src/Halo_VLA/<pkg>/<module>.py` -> `tests/<pkg>/test_<module>.py`.
+- **1-to-1 Naming & Mirrored Tests:** Lowercase `snake_case` (1–4 words) matching the single class (`OptimizerFactory` -> `optimizer_factory.py`). No parent-folder stuttering, no `_and_`/`_fixes`/`_patch`/`_temp`/`utils`/`helpers`/`common`/`v2`. Mirror tests 1-to-1: `src/Navik_VLA/<pkg>/<module>.py` -> `tests/<pkg>/test_<module>.py`.
 - **Step-by-Step Readable Code:** One clear operation per line with concise inline comments explaining each step; shape comments on every tensor line inside `forward()`; type hints and docstrings on all public classes and functions:
   ```python
   g = self.gate(x)      # linear

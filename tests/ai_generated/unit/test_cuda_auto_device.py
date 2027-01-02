@@ -10,22 +10,22 @@ import torch
 from hale_core.config.load import load_yaml_tree, validate_config
 from torch.utils.data import DataLoader, IterableDataset
 
-from Halo_VLA.data.camera import GeoCalibEstimator
-from Halo_VLA.cli.profile import parse_args as parse_profile_args
-from Halo_VLA.core.config.sections.benchmark import DroidCompareConfig
-from Halo_VLA.core.config.sections.vita import VitaToyConfig
-from Halo_VLA.data.datasets.hf_streaming import _dataloader_perf_kwargs
-from Halo_VLA.core.device import resolve_device
-from Halo_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
-from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
-from Halo_VLA.rl.bc.bc_trainer import BCTrainer
-from Halo_VLA.rl.config import BCConfig, GRPOConfig, PPOConfig, RLConfigReader
-from Halo_VLA.rl.rollout import Episode
-from Halo_VLA.simulation.assets import MenagerieAssets
-from Halo_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
-from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer, _default_device
-from Halo_VLA.visualization.meanflow.ring_of_blobs import RingOfBlobs
-from Halo_VLA.visualization.meanflow.toy_flows import ToyFlows
+from Navik_VLA.data.camera import GeoCalibEstimator
+from Navik_VLA.cli.profile import parse_args as parse_profile_args
+from Navik_VLA.core.config.sections.benchmark import DroidCompareConfig
+from Navik_VLA.core.config.sections.vita import VitaToyConfig
+from Navik_VLA.data.datasets.hf_streaming import _dataloader_perf_kwargs
+from Navik_VLA.core.device import resolve_device
+from Navik_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
+from Navik_VLA.rl.algorithms.ppo_trainer import PPOTrainer
+from Navik_VLA.rl.bc.bc_trainer import BCTrainer
+from Navik_VLA.rl.config import BCConfig, GRPOConfig, PPOConfig, RLConfigReader
+from Navik_VLA.rl.rollout import Episode
+from Navik_VLA.simulation.assets import MenagerieAssets
+from Navik_VLA.simulation.bimanual.datagen.demo_dataset import DemoDataset
+from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer, _default_device
+from Navik_VLA.visualization.meanflow.ring_of_blobs import RingOfBlobs
+from Navik_VLA.visualization.meanflow.toy_flows import ToyFlows
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -79,7 +79,7 @@ def test_geocalib_falls_back_to_cpu_on_forked_cuda_error(monkeypatch) -> None:
                 )
             return self
 
-    monkeypatch.setattr("Halo_VLA.data.camera.geocalib_estimator.resolve_device", lambda _: torch.device("cuda"))
+    monkeypatch.setattr("Navik_VLA.data.camera.geocalib_estimator.resolve_device", lambda _: torch.device("cuda"))
     fake = _ForkFailingModel()
     estimator = GeoCalibEstimator(weights="pinhole", device=None, model=fake)
     assert estimator.device.type == "cpu"
@@ -174,7 +174,7 @@ def test_epoch_visualizer_captures_aloha_baseline_headless() -> None:
 def test_dit_block_jvp_avoids_multi_gb_allocation() -> None:
     from torch.nn.attention import SDPBackend, sdpa_kernel
 
-    from Halo_VLA.nn.blocks.dit_block import DiTBlock
+    from Navik_VLA.nn.blocks.dit_block import DiTBlock
 
     block = DiTBlock(hidden_size=1024, num_heads=16, mlp_ratio=4.0, dropout=0.0).cuda().eval()
     x = torch.randn(5, 196, 1024, device="cuda")
@@ -192,7 +192,7 @@ def test_dit_block_jvp_avoids_multi_gb_allocation() -> None:
 
 
 def test_session_calibration_cache_runs_once_per_session() -> None:
-    from Halo_VLA.data.camera import CameraCalibration, SessionCalibrationCache
+    from Navik_VLA.data.camera import CameraCalibration, SessionCalibrationCache
 
     class _CountingEstimator:
         def __init__(self) -> None:
@@ -245,7 +245,7 @@ def test_session_calibration_cache_runs_once_per_session() -> None:
 
 
 def test_session_calibration_cache_precalibrates_and_releases_before_training() -> None:
-    from Halo_VLA.data.camera import CameraCalibration, SessionCalibrationCache
+    from Navik_VLA.data.camera import CameraCalibration, SessionCalibrationCache
 
     class _CountingEstimator:
         def __init__(self) -> None:
@@ -295,8 +295,8 @@ def test_session_calibration_cache_precalibrates_and_releases_before_training() 
 
 
 def test_egocentric_dataset_defers_geocalib_when_disabled_in_workers() -> None:
-    from Halo_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
-    from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+    from Navik_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
+    from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
 
     ds = object.__new__(StreamingEgocentricDataset)
     ds.cfg = HFStreamingConfig(
