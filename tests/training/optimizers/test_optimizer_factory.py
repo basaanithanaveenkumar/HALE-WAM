@@ -26,13 +26,13 @@ import pytest
 import torch
 from torch import nn
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.training.optimizers.muon_aux_adamw import (
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.training.optimizers.muon_aux_adamw import (
     MuonWithAuxAdamW,
     is_pretrained_backbone_parameter,
     split_muon_parameters_with_finetune,
 )
-from Halo_VLA.training.optimizers.optimizer_factory import OptimizerFactory
+from Navik_VLA.training.optimizers.optimizer_factory import OptimizerFactory
 
 
 def _make_args(**overrides: Any) -> SimpleNamespace:
@@ -286,8 +286,8 @@ def test_finetune_lr_none_with_no_pretrained_or_lora_trainable() -> None:
 
 
 def test_unsupported_optimizer_raises_config_error() -> None:
-    """Invalid input: unknown optimizer name raises HaloVLAConfigError."""
+    """Invalid input: unknown optimizer name raises NavikVLAConfigError."""
     model = _DummyVLA()
     args = _make_args(optimizer="nonexistent_opt")
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         OptimizerFactory.build(model, list(model.parameters()), args)

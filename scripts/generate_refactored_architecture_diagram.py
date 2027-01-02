@@ -117,7 +117,7 @@ def main() -> None:
 
     # Title & subtitle
     ax.text(0.5, 0.945, "HALE-WAM Refactored Package Architecture", ha="center", va="center", fontsize=22, fontweight="bold", color="#1E293B")
-    ax.text(0.5, 0.905, "Modular, Registry-Driven src/Halo_VLA/ Layout with Strict Layer Isolation (Sections 1–8 + 9.7 Logging)", ha="center", va="center", fontsize=11.5, color="#475569")
+    ax.text(0.5, 0.905, "Modular, Registry-Driven src/Navik_VLA/ Layout with Strict Layer Isolation (Sections 1–8 + 9.7 Logging)", ha="center", va="center", fontsize=11.5, color="#475569")
 
     # Column headers
     headers = [
@@ -163,7 +163,7 @@ def main() -> None:
     # nn/models/
     _card(ax, 0.26, 0.14, 0.19, 0.165, fc="#EFF6FF", ec="#3B82F6", shadow=False, zorder=3)
     ax.text(0.355, 0.275, "nn/models/", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#0F172A", zorder=5)
-    ax.text(0.355, 0.228, "HaloVLM · DiT · DecoderTransformer\nMoT · VITA · Omni · VisionEncoders", ha="center", va="center", fontsize=7.9, color="#334155", linespacing=1.4, zorder=5)
+    ax.text(0.355, 0.228, "NavikVLM · DiT · DecoderTransformer\nMoT · VITA · Omni · VisionEncoders", ha="center", va="center", fontsize=7.9, color="#334155", linespacing=1.4, zorder=5)
     _pill(ax, 0.355, 0.17, 0.125, 0.032, "MODELS (7)", fc="#1D4ED8", fontsize=7.8)
 
     # Downward arrows inside nn/
@@ -230,7 +230,7 @@ def main() -> None:
     ax.text(
         0.5,
         0.032,
-        "Refactored src/Halo_VLA/ layout  ·  Sections 1–8 + 9.7 logging  ·  12 registries  ·  0 print() calls  ·  0.000e+00 numerical diff  ·  21 CLI entry points",
+        "Refactored src/Navik_VLA/ layout  ·  Sections 1–8 + 9.7 logging  ·  12 registries  ·  0 print() calls  ·  0.000e+00 numerical diff  ·  21 CLI entry points",
         ha="center",
         va="center",
         fontsize=9.2,

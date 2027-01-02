@@ -1,12 +1,12 @@
-"""Tests for Halo_VLA.hub.navik_sync_worker."""
+"""Tests for Navik_VLA.hub.navik_sync_worker."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from Halo_VLA.hub.navik_sync_config import NAVIK_TAGLINE, NavikSyncConfig
-from Halo_VLA.hub.navik_sync_worker import NavikSyncWorker
+from Navik_VLA.hub.navik_sync_config import NAVIK_TAGLINE, NavikSyncConfig
+from Navik_VLA.hub.navik_sync_worker import NavikSyncWorker
 
 
 class _FakeHfApi:

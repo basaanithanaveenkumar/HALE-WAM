@@ -19,7 +19,7 @@ Workspace skill reference: `.agents/skills/hale-wam-dev/SKILL.md` and `.claude/s
   h = g * u             # gating: element-wise multiply
   return self.down(h)   # linear
   ```
-- **HALE-WAM Architecture Defaults:** Keep `Halo_VLA` package name (`hale-wam-*` CLIs), LoRA-only adaptation with Muon optimizer, `BimanualPanda` + RoboEval / ALOHA simulation, `bc_warm_start: false`, and `dual_system`/`simulation`/`rl`/`hub` intact.
+- **HALE-WAM Architecture Defaults:** Keep `Navik_VLA` package name (`hale-wam-*` CLIs), LoRA-only adaptation with Muon optimizer, `BimanualPanda` + RoboEval / ALOHA simulation, `bc_warm_start: false`, and `dual_system`/`simulation`/`rl`/`hub` intact.
 - **Registered, Config-Selected Metrics:** Every metric must be registered in `METRICS` and selected in the YAML config (console/`train.log` vs TensorBoard).
 - **Default Visualizations:** Every epoch/checkpoint and RL run writes animated `quadrant.gif`, `rollout_model_view.gif`, `world_model_action.gif`, `rollout_task.gif`, and `attention_rollout.{gif,mp4}` on the dataset actually trained on.
 - **Commercial Permissive Data & Library Licensing Policy:** Enforced via `configs/data/license_policy.yaml` and programmatic `LicensePolicy`/`LicenseFilter`. Allowed (`allowed_licenses`): `cc0`, `public-domain`, `0bsd`, `mit`, `apache-2.0`, `bsd-2-clause`, `bsd-3-clause`, `isc`, `unlicense`, `zlib`, `pddl`, plus `attribution_required` (`odc-by`, `cc-by-4.0`) recorded in `NOTICE.md`. Strictly forbidden in training mixes: `CC-BY-NC*`, `CC-BY-SA*`, `GPL*`, `AGPL*`, `LGPL*`, empty/unknown, or gated non-commercial terms. Dependencies must be `MIT`, `Apache-2.0`, `BSD-2/3-Clause`, `PSF-2.0`, or `ISC`.

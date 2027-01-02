@@ -11,7 +11,7 @@ flowchart LR
     T[text] --> W[LanguageWindowGenerator<br/>8-word chunks, windows of 8+5]
     W --> P[LanguagePromptBuilder<br/>blank image, context text, 5 slots, next words]
     W --> R[TextFrameRenderer<br/>next 5 chunks typed on white]
-    P --> M[HaloVLM decoder]
+    P --> M[NavikVLM decoder]
     M -->|next-token loss| L[words]
     M -->|slot states| D[DiT, MeanFlow]
     R -->|target| D
@@ -55,7 +55,7 @@ hale-wam-train --config configs/smoke/language_dream.yaml            # a real ru
 hale-wam-train --config configs/smoke/language_dream_streaming.yaml  # on a stream
 
 # dream a continuation from a checkpoint: prints the words, saves the pictures
-hale-wam-dream --checkpoint checkpoints/halo_vla_epoch5.pt \
+hale-wam-dream --checkpoint checkpoints/navik_vla_epoch5.pt \
     --text "One day, a little girl named Lily found a needle in her room." --output dream.png
 ```
 
@@ -66,7 +66,7 @@ Hugging Face text dataset), `text_column`, `split`, `streaming`, `words_per_fram
 
 ## Code
 
-`src/Halo_VLA/dataloader/language_dataset/`: `LanguageWindowGenerator`,
+`src/Navik_VLA/dataloader/language_dataset/`: `LanguageWindowGenerator`,
 `LanguagePromptBuilder`, `LanguageSampleBuilder`, `TextFrameRenderer`, `LanguageDataset`,
 `StreamingLanguageDataset`, `build_language_dataloader`. `inference/language_dreamer.py` and
 `cli/dream.py` do the dreaming. Pictures use Pillow's built-in scalable font (Pillow 10.1+).

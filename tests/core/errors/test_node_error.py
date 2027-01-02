@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from Halo_VLA.core.errors import (
+from Navik_VLA.core.errors import (
     ConfigSchemaError,
     CycleError,
     DTypeMismatchError,
@@ -18,7 +18,7 @@ from Halo_VLA.core.errors import (
     UnknownReferenceError,
     UnknownTypeError,
 )
-from Halo_VLA.core.errors.node_error import NodeError as DirectNodeError
+from Navik_VLA.core.errors.node_error import NodeError as DirectNodeError
 
 ALL_SUBCLASSES = [
     ConfigSchemaError,

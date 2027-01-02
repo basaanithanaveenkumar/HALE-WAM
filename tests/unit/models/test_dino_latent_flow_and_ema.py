@@ -8,11 +8,11 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.training.checkpoint_manager import CheckpointManager
-from Halo_VLA.training.model_ema import ModelEMA
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Navik_VLA.training.checkpoint_manager import CheckpointManager
+from Navik_VLA.training.model_ema import ModelEMA
 
 
 def test_world_model_targets_supports_dino_alongside_spatial() -> None:
@@ -26,7 +26,7 @@ def test_world_model_targets_supports_dino_alongside_spatial() -> None:
 
 
 def test_dit_and_meanflow_joint_dino_loss_and_sample() -> None:
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=16,
         emb_dim=64,
@@ -91,7 +91,7 @@ def test_model_ema_and_dual_best_checkpoints() -> None:
     with tempfile.TemporaryDirectory() as td:
         mgr = CheckpointManager(Path(td), keep_last=1)
         mgr.save(1, 1, {"test": True}, model, opt, sched, scaler, metric=0.5, ema=ema)
-        raw_ckpt = torch.load(Path(td) / "halo_vla_best.pt", map_location="cpu", weights_only=False)
-        ema_ckpt = torch.load(Path(td) / "halo_vla_best_ema.pt", map_location="cpu", weights_only=False)
+        raw_ckpt = torch.load(Path(td) / "navik_vla_best.pt", map_location="cpu", weights_only=False)
+        ema_ckpt = torch.load(Path(td) / "navik_vla_best_ema.pt", map_location="cpu", weights_only=False)
         assert torch.allclose(raw_ckpt["model_state_dict"]["0.weight"], w_raw)
         assert torch.allclose(ema_ckpt["model_state_dict"]["0.weight"], ema.shadow["0.weight"])

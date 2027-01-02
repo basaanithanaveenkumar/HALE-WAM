@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.visualization.rollout.lerobot_action_plot import LeRobotActionChunkPlot
-from Halo_VLA.visualization.rollout.model_view_film import BOXES, HEIGHT, WIDTH
-from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
-from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
+from Navik_VLA.visualization.rollout.lerobot_action_plot import LeRobotActionChunkPlot
+from Navik_VLA.visualization.rollout.model_view_film import BOXES, HEIGHT, WIDTH
+from Navik_VLA.visualization.showcase.prediction import ShowcasePrediction
+from Navik_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 
 
 def test_batch_quadrant_film_renders_2x2_frames() -> None:

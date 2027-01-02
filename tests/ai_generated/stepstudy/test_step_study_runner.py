@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.visualization.stepstudy.step_study_runner import StepStudyRunner
-from Halo_VLA.visualization.stepstudy.study_arm import StudyArm
-from Halo_VLA.visualization.stepstudy.study_result import StudyResult
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.visualization.stepstudy.step_study_runner import StepStudyRunner
+from Navik_VLA.visualization.stepstudy.study_arm import StudyArm
+from Navik_VLA.visualization.stepstudy.study_result import StudyResult
 
 
 def velocity(z, r, t):
@@ -52,7 +52,7 @@ def test_save_and_load(result, tmp_path):
 
 
 def test_rejects_steps_that_reach_the_reference():
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         StepStudyRunner(arms(), (1, 64), seeds=1, reference_steps=64, device=torch.device("cpu"))
 
 

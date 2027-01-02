@@ -1,12 +1,12 @@
 # Vision Encoders, Sub-Variants, Spatial Lifting, LoRA Targets & Prompt Templates
 
-This reference documents every vision backbone, spatial lifter, LLaMA-Factory-style `lora_target` option, prompt template, and checkpoint resume flow implemented in **HALE-WAM** (`Halo_VLA`) and **Halos-lift** (`lifting`).
+This reference documents every vision backbone, spatial lifter, LLaMA-Factory-style `lora_target` option, prompt template, and checkpoint resume flow implemented in **HALE-WAM** (`Navik_VLA`) and **Halos-lift** (`lifting`).
 
 ---
 
 ## 1. Vision Encoders (`VISION_ENCODERS`)
 
-All registered encoders live in [`src/Halo_VLA/models/vision_encoders/vision_encoder_registry.py`](../src/Halo_VLA/models/vision_encoders/vision_encoder_registry.py) and implement two contracts via `encode_features_and_spatial(encoder, images)`:
+All registered encoders live in [`src/Navik_VLA/models/vision_encoders/vision_encoder_registry.py`](../src/Navik_VLA/models/vision_encoders/vision_encoder_registry.py) and implement two contracts via `encode_features_and_spatial(encoder, images)`:
 
 - **2-D sequence tokens:** `[B, N_2d, C]` for direct projection (`mlp`, `qformer`, `gated_cross_attention`) and optional `share_image_features`.
 - **2-D spatial grid:** `[B, C, H_f, W_f]` consumed by `SpatialLifter` for 2-D → BEV/Tri-Plane lifting.
@@ -54,7 +54,7 @@ pixel_out = img * (std_ds / std_hf) + (mean_ds - mean_hf) / std_hf
 
 ## 2. Spatial Lifting Techniques (`LIFTING_TECHNIQUES` / `Halos-lift`)
 
-All 8 spatial lifters from `Halos-lift` (`~/Music/Halos-lift`) plus `"none"` are exposed via [`SpatialLifter`](../src/Halo_VLA/nn/lifting/spatial_lifter.py):
+All 8 spatial lifters from `Halos-lift` (`~/Music/Halos-lift`) plus `"none"` are exposed via [`SpatialLifter`](../src/Navik_VLA/nn/lifting/spatial_lifter.py):
 
 ```mermaid
 flowchart LR
@@ -83,7 +83,7 @@ flowchart LR
 
 ### `model.llm.lora_target`
 
-Configured in YAML (`configs/master/*.yaml`) or CLI (`--llm_lora_target`), resolved by [`resolve_lora_target_modules`](../src/Halo_VLA/models/lora_targets.py):
+Configured in YAML (`configs/master/*.yaml`) or CLI (`--llm_lora_target`), resolved by [`resolve_lora_target_modules`](../src/Navik_VLA/models/lora_targets.py):
 
 - `all` / `all-linear`: automatically discovers every `nn.Linear` leaf layer in the LLM (excluding `lm_head` & `embed_tokens`, which remain governed by `lora_train_embeddings`).
 - `attention` / `attn`: expands to `["q_proj", "k_proj", "v_proj", "o_proj"]`.
@@ -93,7 +93,7 @@ Configured in YAML (`configs/master/*.yaml`) or CLI (`--llm_lora_target`), resol
 
 ### `data.template` / `--prompt_template`
 
-Declarative prompt registry in [`src/Halo_VLA/prompts/`](../src/Halo_VLA/prompts/template_registry.py) shared across **all** dataloaders (`eo`, `hf_stream`, `egocentric`, `libero`, `simulation_bc`, `droid`, `moma`), interactive CLI, and `EpochVisualizer`:
+Declarative prompt registry in [`src/Navik_VLA/prompts/`](../src/Navik_VLA/prompts/template_registry.py) shared across **all** dataloaders (`eo`, `hf_stream`, `egocentric`, `libero`, `simulation_bc`, `droid`, `moma`), interactive CLI, and `EpochVisualizer`:
 
 - Choices: `auto`, `lfm3`, `chatml`, `qwen`, `default`, `llama3`, `gemma`, `mistral`, `alpaca`, `vicuna`, `plain`.
 - `auto` infers the template directly from `model.llm.choice` (`lfm3-*` → `lfm3`, `qwen*`/`sa2va*` → `qwen`, `minicpm5*`/`ouro*`/`slm4all*` → `chatml`, `llama*` → `llama3`, `gemma*` → `gemma`, `mistral*`/`ministral*` → `mistral`).
@@ -102,11 +102,11 @@ Declarative prompt registry in [`src/Halo_VLA/prompts/`](../src/Halo_VLA/prompts
 
 ## 4. Curated LLM Backbones & Tier Sizing (`master` / `base` / `nano` / `pico` / `n_omni`)
 
-Additional Apache-2.0 LLM families registered in [`src/Halo_VLA/models/llm_registry.py`](../src/Halo_VLA/models/llm_registry.py):
+Additional Apache-2.0 LLM families registered in [`src/Navik_VLA/models/llm_registry.py`](../src/Navik_VLA/models/llm_registry.py):
 
 - **OpenBMB MiniCPM5 (`minicpm5-1b`, `minicpm5-2b`):** `openbmb/MiniCPM5-1B` (`1.08B`) and `openbmb/MiniCPM5-2B` (`2.52B`), dense GQA Llama-architecture backbones (`Apache-2.0`).
-- **ByteDance Ouro LoopLMs (`ouro-1.4b`, `ouro-1.4b-thinking`, `ouro-2.6b`, `ouro-2.6b-thinking`):** recurrent-depth Looped Language Models (`24` layers × `4` UT steps, `Apache-2.0`, loaded via [`load_ouro_backbone`](../src/Halo_VLA/models/ouro_backbone.py) with `transformers` v5 `pad_token_id` + RoPE/mask compatibility).
-- **ByteDance Sa2VA (`sa2va-1b`, `sa2va-4b`):** `ByteDance/Sa2VA-1B` / `Sa2VA-4B` (`Apache-2.0`); [`load_sa2va_text_backbone`](../src/Halo_VLA/models/sa2va_text_tower.py) extracts the Qwen2 text tower directly from `llm_config` + `language_model.*` safetensors.
+- **ByteDance Ouro LoopLMs (`ouro-1.4b`, `ouro-1.4b-thinking`, `ouro-2.6b`, `ouro-2.6b-thinking`):** recurrent-depth Looped Language Models (`24` layers × `4` UT steps, `Apache-2.0`, loaded via [`load_ouro_backbone`](../src/Navik_VLA/models/ouro_backbone.py) with `transformers` v5 `pad_token_id` + RoPE/mask compatibility).
+- **ByteDance Sa2VA (`sa2va-1b`, `sa2va-4b`):** `ByteDance/Sa2VA-1B` / `Sa2VA-4B` (`Apache-2.0`); [`load_sa2va_text_backbone`](../src/Navik_VLA/models/sa2va_text_tower.py) extracts the Qwen2 text tower directly from `llm_config` + `language_model.*` safetensors.
 
 Every tier folder (`pretrain.yaml`, `midtrain.yaml`, `finetune.yaml`) maintains `flow_matching_action_decoder ≈ 0.50 × meanflow_visual_predictor`:
 
@@ -122,5 +122,5 @@ Every tier folder (`pretrain.yaml`, `midtrain.yaml`, `finetune.yaml`) maintains 
 
 ## 5. Resume vs. Cross-Stage Warm Start
 
-- **`train.resume` / `--resume path/to/halo_vla_epochN.pt`**: Exact intra-stage resume via [`CheckpointManager.resume`](../src/Halo_VLA/training/checkpoint_manager.py#L63-L102). Restores `model_state_dict`, `optimizer_state_dict`, `scheduler_state_dict`, `scaler_state_dict`, `global_step`, and starts at `epoch + 1`. Guards `pos_encoding` and `flow_prediction` consistency. Checkpoints are saved atomically at the end of epochs when `save_every` optimizer steps have elapsed and on the final epoch.
-- **`train.init_from` / `--init_from path/to/stage_ckpt.pt`**: Cross-stage warm-start via [`WarmStartLoader`](../src/Halo_VLA/utils/warm_start_loader.py) with fresh optimizer/scheduler (`epoch = 1`), transferring matching weights + slicing shared DiT modalities (e.g. `rgb` → `rgb + depth`) while cleanly skipping shape-mismatched adapters (e.g. `20`-D egocentric hands → `14`-D ALOHA).
+- **`train.resume` / `--resume path/to/navik_vla_epochN.pt`**: Exact intra-stage resume via [`CheckpointManager.resume`](../src/Navik_VLA/training/checkpoint_manager.py#L63-L102). Restores `model_state_dict`, `optimizer_state_dict`, `scheduler_state_dict`, `scaler_state_dict`, `global_step`, and starts at `epoch + 1`. Guards `pos_encoding` and `flow_prediction` consistency. Checkpoints are saved atomically at the end of epochs when `save_every` optimizer steps have elapsed and on the final epoch.
+- **`train.init_from` / `--init_from path/to/stage_ckpt.pt`**: Cross-stage warm-start via [`WarmStartLoader`](../src/Navik_VLA/utils/warm_start_loader.py) with fresh optimizer/scheduler (`epoch = 1`), transferring matching weights + slicing shared DiT modalities (e.g. `rgb` → `rgb + depth`) while cleanly skipping shape-mismatched adapters (e.g. `20`-D egocentric hands → `14`-D ALOHA).

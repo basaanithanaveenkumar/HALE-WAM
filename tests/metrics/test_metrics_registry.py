@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.metrics from the Wave 3 public API specification."""
+"""Unit tests for Navik_VLA.metrics from the Wave 3 public API specification."""
 
 import ast
 import math
@@ -11,9 +11,9 @@ import pytest
 import torch
 from torch import nn
 
-import Halo_VLA.metrics as metrics_pkg
-from Halo_VLA.core.registry import METRICS, RegistryError
-from Halo_VLA.metrics import (
+import Navik_VLA.metrics as metrics_pkg
+from Navik_VLA.core.registry import METRICS, RegistryError
+from Navik_VLA.metrics import (
     ActionChunkAccuracyMetric,
     ActionL1Metric,
     ActionMSEMetric,
@@ -41,19 +41,19 @@ def _checked_dict(res: dict[str, float]) -> dict[str, float]:
 
 
 def _has_training_import(module_path: Path, halo_root: Path) -> bool:
-    """Return True if module_path contains any AST import from Halo_VLA.training."""
+    """Return True if module_path contains any AST import from Navik_VLA.training."""
     tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
-    pkg = ["Halo_VLA", *module_path.relative_to(halo_root).parts[:-1]]
+    pkg = ["Navik_VLA", *module_path.relative_to(halo_root).parts[:-1]]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            if any(a.name.split(".")[:2] == ["Halo_VLA", "training"] for a in node.names):
+            if any(a.name.split(".")[:2] == ["Navik_VLA", "training"] for a in node.names):
                 return True
         elif isinstance(node, ast.ImportFrom):
             base = pkg[: max(0, len(pkg) - node.level + 1)] if node.level else []
             parts = [*base, *(node.module.split(".") if node.module else [])]
-            if parts[:2] == ["Halo_VLA", "training"]:
+            if parts[:2] == ["Navik_VLA", "training"]:
                 return True
-            if parts == ["Halo_VLA"] and any(a.name == "training" for a in node.names):
+            if parts == ["Navik_VLA"] and any(a.name == "training" for a in node.names):
                 return True
     return False
 
@@ -75,9 +75,9 @@ def test_metrics_import_isolation_and_directory_layout() -> None:
     """Spec 2 / Section 2 & 3: fresh import registers all 6, skips training, obeys layout."""
     keys = tuple(EXPECTED_METRICS.keys())
     script = (
-        "import sys\nimport Halo_VLA.metrics\nfrom Halo_VLA.core.registry import METRICS\n"
+        "import sys\nimport Navik_VLA.metrics\nfrom Navik_VLA.core.registry import METRICS\n"
         f"assert all(METRICS.get(k) is not None for k in {keys!r})\n"
-        "assert not [m for m in sys.modules if m.split('.')[:2] == ['Halo_VLA', 'training']]\n"
+        "assert not [m for m in sys.modules if m.split('.')[:2] == ['Navik_VLA', 'training']]\n"
     )
     proc = subprocess.run([sys.executable, "-c", script], check=False, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr

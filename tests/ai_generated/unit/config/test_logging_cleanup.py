@@ -9,16 +9,16 @@ import warnings
 import pytest
 from loguru import logger
 
-import Halo_VLA
-from Halo_VLA.core.config.overrides import format_model_overrides_summary
-from Halo_VLA.training.model_factory import ModelFactory
-from Halo_VLA.training.train_arg_parser import parse_args
+import Navik_VLA
+from Navik_VLA.core.config.overrides import format_model_overrides_summary
+from Navik_VLA.training.model_factory import ModelFactory
+from Navik_VLA.training.train_arg_parser import parse_args
 
 
-def test_halo_vla_default_log_level_hides_registry_debug_spam() -> None:
+def test_navik_vla_default_log_level_hides_registry_debug_spam() -> None:
     prev = os.environ.pop("HALE_LOG_LEVEL", None)
     try:
-        Halo_VLA.configure_runtime_logging()
+        Navik_VLA.configure_runtime_logging()
         captured: list[str] = []
         sink_id = logger.add(lambda msg: captured.append(str(msg)), level=os.environ.get("HALE_LOG_LEVEL", "INFO"))
         try:
@@ -31,11 +31,11 @@ def test_halo_vla_default_log_level_hides_registry_debug_spam() -> None:
     finally:
         if prev is not None:
             os.environ["HALE_LOG_LEVEL"] = prev
-        Halo_VLA.configure_runtime_logging()
+        Navik_VLA.configure_runtime_logging()
 
 
 def test_lfm3_past_key_values_future_warning_filtered() -> None:
-    Halo_VLA.configure_runtime_logging()
+    Navik_VLA.configure_runtime_logging()
     with warnings.catch_warnings(record=True) as caught:
         warnings.warn(
             "`past_key_values` is deprecated and will be removed in version 5.40.0 for `create_causal_mask`.",
@@ -56,7 +56,7 @@ def test_optional_linear_attention_fallback_warnings_filtered_off_cuda() -> None
     if torch.cuda.is_available():
         pytest.skip("fallback advisories are intentionally kept on CUDA machines")
 
-    Halo_VLA.configure_runtime_logging()
+    Navik_VLA.configure_runtime_logging()
     kernel_logger = logging.getLogger("transformers.integrations.hub_kernels")
     kernel_logger.setLevel(logging.WARNING)
     records: list[str] = []
@@ -90,7 +90,7 @@ def test_training_logger_logs_loss_tensors_without_autograd_warning() -> None:
 
     import torch
 
-    from Halo_VLA.training.training_logger import TrainingLogger
+    from Navik_VLA.training.training_logger import TrainingLogger
 
     args = SimpleNamespace(log_every=1, tb_image_every=0, tensorboard_dir="", tb_run_name="")
     records = TrainingLogger(args, is_main=True)
@@ -139,7 +139,7 @@ def test_model_factory_logs_grouped_summary_instead_of_raw_dict(tmp_path) -> Non
 
     summary_lines = [m for m in messages if "Model Overrides" in m]
     assert summary_lines, f"expected grouped Model Overrides summary in logs, got {messages}"
-    assert "HaloVLMConfig overrides: {" not in "\n".join(messages)
+    assert "NavikVLMConfig overrides: {" not in "\n".join(messages)
     formatted = format_model_overrides_summary(args.model_overrides)
     assert "Action / Flow" in formatted
     assert cfg.flow_hidden_dim == args.model_overrides["flow_hidden_dim"]

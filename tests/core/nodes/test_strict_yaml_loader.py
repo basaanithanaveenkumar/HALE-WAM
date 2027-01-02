@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.nodes.strict_yaml_loader import StrictYamlLoader
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.nodes.strict_yaml_loader import StrictYamlLoader
 
 
 def test_load_text_valid_mapping() -> None:

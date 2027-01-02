@@ -26,7 +26,7 @@ flowchart LR
   LIFT -.-> TB["TensorBoard<br/>lifting/*"]
 ```
 
-* `src/Halo_VLA/nn/lifting/spatial_lifter.py` wraps any lifter from the local `Halos-lift`
+* `src/Navik_VLA/nn/lifting/spatial_lifter.py` wraps any lifter from the local `Halos-lift`
   package (`pip install -e ../Halos-lift`) and normalises channels in and out (`in_proj` / `out_proj` / `LayerNorm`), so a lifter never has to know the VLA's width.
 * `encode_spatial_features()` in `models/vision_encoders` returns `(B, C, Hf, Wf)` for every
   encoder: pretrained Hugging Face towers expose `forward_spatial()`, a timm backbone returns its
@@ -75,11 +75,11 @@ model:
 ```
 
 The same block is available as CLI flags (`--lifting_type`, `--lifting_resolution`, ...) because
-the fields live on `HaloVLMConfig`. Resolution is a tuple; pass it as `12,12,4` on the command line.
+the fields live on `NavikVLMConfig`. Resolution is a tuple; pass it as `12,12,4` on the command line.
 
 ## TensorBoard metrics
 
-Every forward writes `model.last_lifting_metrics`, which `HaloVLATrainingStep` adds to
+Every forward writes `model.last_lifting_metrics`, which `NavikVLATrainingStep` adds to
 `StepOutput.vis_sub`; `TrainingLogger` prefixes them with `loss/` unless the key already contains a
 slash. You therefore get, every logged step:
 
@@ -101,7 +101,7 @@ A healthy run keeps `norm_ratio` within roughly 0.5-2.0 and `active_cell_fractio
 lifter collapses (`norm_ratio` -> 0) the projector and the action head see a constant grid, and
 the loss plateaus; check the depth bounds first.
 
-## TPVFormer step-by-step (inside Halos-lift + HaloVLM)
+## TPVFormer step-by-step (inside Halos-lift + NavikVLM)
 
 Unlike dense voxel grids ($O(X \cdot Y \cdot Z)$) or height-collapsed BEV ($O(X \cdot Y)$ only),
 TPVFormer decomposes 3-D space into three orthogonal planes: **top** `xy` ($X \times Y$), **side**
@@ -121,7 +121,7 @@ flowchart LR
 2. **Queries & 3-D reference points (`TPVReferencePoints`)**: initializes `X*Y + X*Z + Y*Z` learned plane queries (`240` tokens at `[12, 12, 4]`), `hybrid_reference_points` (`[B, Q, 3, 2]` across all three planes), and `camera_reference_points` (`(4, 8, 8)` normal-axis anchors projected into 2-D normalized `(u, v)` + visibility masks).
 3. **Layer stack (`CVHA -> ICA -> FFN`)**: inside `TPVFormerLayer` in `Halos-lift`, **Cross-View Hybrid Attention (CVHA)** runs *first* so orthogonal planes exchange 3-D structure around `hybrid_reference_points`; **Image Cross-Attention (ICA)** runs *second* per split plane (`xy`, `xz`, `yz`) with deformable offsets around projected 3-D anchors; then post-norm `FFN` finishes each layer.
 4. **Tri-plane extraction (`output_triplanes: true`)**: calls `TPVFormerLifter.lift_planes` directly—skipping voxel broadcast + `HeightCompressor`—and emits separate `xy`, `xz`, `yz` maps through `out_proj` + `LayerNorm`.
-5. **Per-plane projectors & optional raw 2-D sharing (`share_image_features`)**: `HaloVLM` projects each plane through `triplane_projectors["xy"|"xz"|"yz"]` + learned `plane_type_embeddings`. Setting `share_image_features: true` also projects the original 2-D patch tokens through `raw_image_projector` + `raw_image_type_embedding` and appends them after `[xy, xz, yz]`.
+5. **Per-plane projectors & optional raw 2-D sharing (`share_image_features`)**: `NavikVLM` projects each plane through `triplane_projectors["xy"|"xz"|"yz"]` + learned `plane_type_embeddings`. Setting `share_image_features: true` also projects the original 2-D patch tokens through `raw_image_projector` + `raw_image_type_embedding` and appends them after `[xy, xz, yz]`.
 
 ## Measured smoke checks
 

@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.data.action_tokens import ActionTokenVocab
-from Halo_VLA.data.action_tokens.action_token_vocab import FIRST_ACTION_TOKEN_ID
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.evaluation.action_token_decoder import ActionTokenDecoder
+from Navik_VLA.data.action_tokens import ActionTokenVocab
+from Navik_VLA.data.action_tokens.action_token_vocab import FIRST_ACTION_TOKEN_ID
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.evaluation.action_token_decoder import ActionTokenDecoder
 
 
 class FakeTokenizer:
@@ -39,21 +39,21 @@ def test_vocab_ids_follow_the_custom_tokens_and_round_trip():
     np.testing.assert_array_equal(vocab.to_bins(np.array([49156, 49163])), [0, 7])
     with pytest.raises(ValueError):
         vocab.to_bins(np.array([49164]))
-    with pytest.raises(HaloVLAConfigError, match="expected"):
+    with pytest.raises(NavikVLAConfigError, match="expected"):
         ActionTokenVocab(8).add_to(FakeTokenizer(49000))  # a different base vocabulary
 
 
 def test_config_grows_the_vocabulary_only_with_tokens():
-    assert HaloVLMConfig().vocab_size == 49156 and not HaloVLMConfig().uses_action_tokens
-    config = HaloVLMConfig(action_decoding="both", action_token_bins=256, action_chunk_size=16)
+    assert NavikVLMConfig().vocab_size == 49156 and not NavikVLMConfig().uses_action_tokens
+    config = NavikVLMConfig(action_decoding="both", action_token_bins=256, action_chunk_size=16)
     assert config.vocab_size == 49156 + 256 and config.resolved_action_token_steps == 16
     assert (
-        HaloVLMConfig(action_decoding="tokens", action_token_steps=4).resolved_action_token_steps
+        NavikVLMConfig(action_decoding="tokens", action_token_steps=4).resolved_action_token_steps
         == 4
     )
-    with pytest.raises(HaloVLAConfigError):
-        HaloVLMConfig(action_decoding="words")
-    llm_tok_cfg = HaloVLMConfig(action_decoding="tokens", llm_backbone="slm4all-v1")
+    with pytest.raises(NavikVLAConfigError):
+        NavikVLMConfig(action_decoding="words")
+    llm_tok_cfg = NavikVLMConfig(action_decoding="tokens", llm_backbone="slm4all-v1")
     assert llm_tok_cfg.uses_action_tokens
 
 

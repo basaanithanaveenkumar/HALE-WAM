@@ -16,7 +16,7 @@
 - `docs/omni_backbone.md`, `docs/lifting.md`, and a per-robot streaming section in `docs/hf_dataset.md`.
 
 ### Changed
-- `models/halo_vla/halo_vlm.py`: optional lifting between encoder and projector, Omni backbone branch, lift metrics exposed as `last_lifting_metrics`.
+- `models/navik_vla/navik_vlm.py`: optional lifting between encoder and projector, Omni backbone branch, lift metrics exposed as `last_lifting_metrics`.
 - `training/training_logger.py`: `lifting/*` keys keep their prefix instead of becoming `loss/lifting/*`.
 - `config/tokens.py`: universal special-token registration (`register_universal_special_tokens`, `sync_config_token_ids`) so any tokenizer gets the VLA + discrete action tokens.
 - `action_tokens/action_token_vocab.py`: `ActionTokenVocab.for_tokenizer()` resolves the token ids per tokenizer instead of assuming the cosmo2 layout.
@@ -35,7 +35,7 @@
 - `docs/vision_encoders_and_validation.md`: measured encoder table (vit / siglip / clip) and a worked example of adding one through `VISION_ENCODERS`.
 
 ### Changed
-- `vision_encoder` is no longer restricted to `vit` / `siglip` / `clip` in `HaloVLMConfig`, the `--vision_encoder` CLI choices or `VisionConfig`. Any name registered in `models/vision_encoders/vision_encoder_registry.py` is accepted, and the factory raises with the list of registered names for an unknown one.
+- `vision_encoder` is no longer restricted to `vit` / `siglip` / `clip` in `NavikVLMConfig`, the `--vision_encoder` CLI choices or `VisionConfig`. Any name registered in `models/vision_encoders/vision_encoder_registry.py` is accepted, and the factory raises with the list of registered names for an unknown one.
 
 ## [Unreleased] - depth-action consistency
 
@@ -147,7 +147,7 @@
 
 ### Changed
 - Training is one readable loop (`training/lean_trainer.py`) with DDP on every CUDA GPU by default (`--nproc`).
-- `scripts/` became the package `Halo_VLA.cli` with `hale-wam-*` commands; inference and visualisation logic moved into modules.
+- `scripts/` became the package `Navik_VLA.cli` with `hale-wam-*` commands; inference and visualisation logic moved into modules.
 - The frame predictor is trained and sampled with MeanFlow (4 steps) instead of flow matching with a 75-step Heun sampler. Retrain world-model weights.
 
 ### Removed
@@ -156,7 +156,7 @@
 ## [Unreleased] - RoPE, removals and data fixes
 
 ### Changed
-- The built-in decoder uses RoPE by default (`HaloVLMConfig.pos_encoding`). Older checkpoints load with `learned` automatically; resuming one needs `--model_option pos_encoding=learned`.
+- The built-in decoder uses RoPE by default (`NavikVLMConfig.pos_encoding`). Older checkpoints load with `learned` automatically; resuming one needs `--model_option pos_encoding=learned`.
 
 ### Removed
 - `VideoVAE` (never used in training), the `local` vision encoder and `MpsRngReplay` (gradient checkpointing is now skipped on Apple GPUs).
@@ -179,7 +179,7 @@
 - Gradient checkpointing on Apple GPUs: the random state is replayed (`MpsRngReplay`), which fixes the `CheckpointError`.
 
 ### Removed
-- Deployment code (`Halo_VLA.deploy`, `configs/deploy`, vendor SDK submodules, deploy extras), the project page and its workflows, two scripts that no longer ran (`train_visual_prediction.py`, `visualize_visual_prediction.py`) and loose notes.
+- Deployment code (`Navik_VLA.deploy`, `configs/deploy`, vendor SDK submodules, deploy extras), the project page and its workflows, two scripts that no longer ran (`train_visual_prediction.py`, `visualize_visual_prediction.py`) and loose notes.
 
 ### Changed
 - `paper/` became `technical_report/`.
@@ -193,17 +193,17 @@
 - `scripts/inference.py` unpacked three of the model's four outputs.
 
 ### Removed
-- `src/Halo_VLA/rl`, `scripts/train_{reinforce,dpo,grpo,dreamer}.py`, `tests/` and the pytest setup. All of it is on the `backup/rl-and-tests` branch.
+- `src/Navik_VLA/rl`, `scripts/train_{reinforce,dpo,grpo,dreamer}.py`, `tests/` and the pytest setup. All of it is on the `backup/rl-and-tests` branch.
 
 ## [Unreleased] - repository restructure
 
 ### Changed
-- `config/`, `dataloader/` and `utils/` moved into `src/Halo_VLA/`; imports are `Halo_VLA.*` (no `src/Halo_VLA` on `PYTHONPATH`).
-- Building blocks moved to `Halo_VLA.nn`; `models/` keeps the assembled models.
+- `config/`, `dataloader/` and `utils/` moved into `src/Navik_VLA/`; imports are `Navik_VLA.*` (no `src/Navik_VLA` on `PYTHONPATH`).
+- Building blocks moved to `Navik_VLA.nn`; `models/` keeps the assembled models.
 - Tests split into `tests/unit/` and `tests/integration/`.
 
 ### Added
-- `HaloVLMConfig.moe_router` and the `ROUTERS` registry; `CheckpointLoader` for old and new checkpoints; project `CLAUDE.md`.
+- `NavikVLMConfig.moe_router` and the `ROUTERS` registry; `CheckpointLoader` for old and new checkpoints; project `CLAUDE.md`.
 
 ### Fixed
 - Standalone `HeadAttn` scaled by the model width instead of the head width.
@@ -212,4 +212,4 @@
 
 ## Unreleased
 
-- Added Q-Former and gated cross-attention image projectors, selected with `HaloVLMConfig.proj_type` (`mlp` | `qformer` | `gated_cross_attention`), plus `--projector_type` / `--num_query_tokens` in `scripts/train.py`
+- Added Q-Former and gated cross-attention image projectors, selected with `NavikVLMConfig.proj_type` (`mlp` | `qformer` | `gated_cross_attention`), plus `--projector_type` / `--num_query_tokens` in `scripts/train.py`

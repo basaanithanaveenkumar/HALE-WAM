@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from Halo_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
+from Navik_VLA.visualization.rollout.stage_progression_film import StageProgressionFilm
 
 
 def test_stage_progression_film_preserves_full_resolution(tmp_path: Path) -> None:

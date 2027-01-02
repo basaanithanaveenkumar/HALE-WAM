@@ -6,12 +6,12 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.core.interfaces.metric import Metric
-from Halo_VLA.core.registry import LOSSES, METRICS
-from Halo_VLA.losses.composite.weighted_sum_loss import WeightedSumLoss
-from Halo_VLA.losses.objectives.cross_entropy_loss_node import CrossEntropyLossNode
-from Halo_VLA.losses.objectives.mse_loss_node import MseLossNode
-from Halo_VLA.metrics.quality.token_mse_metric import TokenMseMetric
+from Navik_VLA.core.interfaces.metric import Metric
+from Navik_VLA.core.registry import LOSSES, METRICS
+from Navik_VLA.losses.composite.weighted_sum_loss import WeightedSumLoss
+from Navik_VLA.losses.objectives.cross_entropy_loss_node import CrossEntropyLossNode
+from Navik_VLA.losses.objectives.mse_loss_node import MseLossNode
+from Navik_VLA.metrics.quality.token_mse_metric import TokenMseMetric
 
 
 class TestMseLossNode:

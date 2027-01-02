@@ -6,7 +6,7 @@ Standard diffusion or flow matching requires 25-50 Euler steps per predicted fra
 
 ## What
 
-HALE-WAM trains its `VisualDiTPredictor` with **MeanFlow** (`src/Halo_VLA/models/visual_prediction/mean_flow.py`), learning the average chord velocity `u(z_t, r, t)` via a single forward-mode `torch.func.jvp` pass on 25% of batch samples (`meanflow_ratio: 0.25`) alongside 75% standard flow matching (`r = t`). Default world-model inference uses **4 sampling steps** (`dit.num_sample_steps: 4`).
+HALE-WAM trains its `VisualDiTPredictor` with **MeanFlow** (`src/Navik_VLA/models/visual_prediction/mean_flow.py`), learning the average chord velocity `u(z_t, r, t)` via a single forward-mode `torch.func.jvp` pass on 25% of batch samples (`meanflow_ratio: 0.25`) alongside 75% standard flow matching (`r = t`). Default world-model inference uses **4 sampling steps** (`dit.num_sample_steps: 4`).
 
 ## Key settings
 

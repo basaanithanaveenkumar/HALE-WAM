@@ -15,8 +15,8 @@ import pytest
 import torch
 from torch import nn
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.training.model_ema import ModelEMA
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.training.model_ema import ModelEMA
 
 
 class _TinyModel(nn.Module):
@@ -243,9 +243,9 @@ def test_state_dict_load_state_dict_round_trip() -> None:
 
 @pytest.mark.parametrize("bad_decay", [-0.1, 1.0, 1.5])
 def test_invalid_decay_raises_config_error(bad_decay: float) -> None:
-    """Edge case: decay outside [0, 1) raises HaloVLAConfigError."""
+    """Edge case: decay outside [0, 1) raises NavikVLAConfigError."""
     model = _TinyModel()
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         ModelEMA(model, decay=bad_decay, device="cpu")
 
 

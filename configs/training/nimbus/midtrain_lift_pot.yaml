@@ -1,6 +1,6 @@
 # Nimbus GPU single-task midtraining hyperparameters for BimanualPanda lift_pot.
 backend: lean_trainer
-variant: halo_vla_nimbus_midtrain_lift_pot
+variant: navik_vla_nimbus_midtrain_lift_pot
 device: null
 schedule:
   type: cosine

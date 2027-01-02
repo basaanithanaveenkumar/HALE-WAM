@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.registry import LAYERS
-from Halo_VLA.nn.layers.embeddings.ego_motion_embedder import EgoMotionEmbedder
+from Navik_VLA.core.registry import LAYERS
+from Navik_VLA.nn.layers.embeddings.ego_motion_embedder import EgoMotionEmbedder
 
 
 def test_ego_motion_embedder_registered() -> None:

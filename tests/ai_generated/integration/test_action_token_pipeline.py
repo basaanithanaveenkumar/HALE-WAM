@@ -6,8 +6,8 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from Halo_VLA.data.action_tokens import ActionTokenizer
-from Halo_VLA.cli.action_tokens import main
+from Navik_VLA.data.action_tokens import ActionTokenizer
+from Navik_VLA.cli.action_tokens import main
 
 
 def write_dataset(root, episodes):

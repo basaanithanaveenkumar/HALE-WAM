@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.nodes.operation_order_validator import OperationOrderValidator
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.nodes.operation_order_validator import OperationOrderValidator
 
 
 def _base_ops(include_cross: bool = False) -> dict[str, dict[str, str]]:

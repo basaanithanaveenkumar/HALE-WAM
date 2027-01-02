@@ -5,7 +5,7 @@ import math
 import pytest
 import torch
 
-from Halo_VLA.visualization.stepcompare.frame_step_sampler import FrameStepSampler
+from Navik_VLA.visualization.stepcompare.frame_step_sampler import FrameStepSampler
 
 
 def instantaneous(z, r, t):

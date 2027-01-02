@@ -2,7 +2,7 @@
 
 Blog post and design doc: how a vision-language model's yes/no verdict can serve as a
 plug-and-play reward for PPO, with measured fidelity against a simulated ALOHA lifting
-task.  The probe lives in `Halo_VLA.rl.vlm_reward.judge_fidelity` (`hale-wam-vlm-ppo probe`).
+task.  The probe lives in `Navik_VLA.rl.vlm_reward.judge_fidelity` (`hale-wam-vlm-ppo probe`).
 
 ## Why replace the hand-shaped reward?
 

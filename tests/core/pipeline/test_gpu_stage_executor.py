@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-from Halo_VLA.core.pipeline.gpu_stage_executor import GpuStageExecutor
+from Navik_VLA.core.pipeline.gpu_stage_executor import GpuStageExecutor
 
 
 def test_supported_backends_constant() -> None:
@@ -133,12 +133,12 @@ def test_run_lean_trainer_writes_config_and_publishes_best(tmp_path: Path) -> No
         loaded = yaml.safe_load(cfg_path.read_text())
         ckpt_dir = Path(loaded["train"]["checkpoint"]["dir"])
         ckpt_dir.mkdir(parents=True, exist_ok=True)
-        (ckpt_dir / "halo_vla_best.pt").write_bytes(b"best-ckpt")
-        (ckpt_dir / "halo_vla_final.pt").write_bytes(b"final-ckpt")
+        (ckpt_dir / "navik_vla_best.pt").write_bytes(b"best-ckpt")
+        (ckpt_dir / "navik_vla_final.pt").write_bytes(b"final-ckpt")
 
     with (
-        patch("Halo_VLA.training.train_arg_parser.parse_args", return_value=parsed_sentinel) as mock_parse,
-        patch("Halo_VLA.training.lean_trainer.train_lean", side_effect=fake_train_lean) as mock_train,
+        patch("Navik_VLA.training.train_arg_parser.parse_args", return_value=parsed_sentinel) as mock_parse,
+        patch("Navik_VLA.training.lean_trainer.train_lean", side_effect=fake_train_lean) as mock_train,
     ):
         result = executor.run(
             stage="pretrain",
@@ -172,7 +172,7 @@ def test_run_lean_trainer_writes_config_and_publishes_best(tmp_path: Path) -> No
 
 
 def test_run_lean_trainer_falls_back_to_final_checkpoint(tmp_path: Path) -> None:
-    """Verify lean_trainer falls back to halo_vla_final.pt when best is absent."""
+    """Verify lean_trainer falls back to navik_vla_final.pt when best is absent."""
     executor = GpuStageExecutor()
     sdir = tmp_path / "finetune"
     sdir.mkdir(parents=True)
@@ -188,11 +188,11 @@ def test_run_lean_trainer_falls_back_to_final_checkpoint(tmp_path: Path) -> None
         cfg = yaml.safe_load((sdir / "vla_run.yaml").read_text())
         ckpt_dir = Path(cfg["train"]["checkpoint"]["dir"])
         ckpt_dir.mkdir(parents=True, exist_ok=True)
-        (ckpt_dir / "halo_vla_final.pt").write_bytes(b"final-only-ckpt")
+        (ckpt_dir / "navik_vla_final.pt").write_bytes(b"final-only-ckpt")
 
     with (
-        patch("Halo_VLA.training.train_arg_parser.parse_args", return_value=MagicMock()),
-        patch("Halo_VLA.training.lean_trainer.train_lean", side_effect=fake_train_lean),
+        patch("Navik_VLA.training.train_arg_parser.parse_args", return_value=MagicMock()),
+        patch("Navik_VLA.training.lean_trainer.train_lean", side_effect=fake_train_lean),
     ):
         executor.run(
             stage="finetune",
@@ -242,7 +242,7 @@ def test_run_vlm_ppo_resolves_vla_config_and_publishes_checkpoint(tmp_path: Path
 
     with (
         patch("hale_core.config.load_registered_config", return_value=loaded_cfg_sentinel) as mock_load,
-        patch("Halo_VLA.cli.vlm_ppo.run", side_effect=fake_vlm_ppo_run) as mock_ppo_run,
+        patch("Navik_VLA.cli.vlm_ppo.run", side_effect=fake_vlm_ppo_run) as mock_ppo_run,
     ):
         result = executor.run(
             stage="rl_stage",

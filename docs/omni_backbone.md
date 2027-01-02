@@ -15,9 +15,9 @@ on, the lifting switch, and the measured smoke checks.
 | tokenizer | cosmo2 / LLM tokenizer + VLA tokens | Omni tokenizer + VLA tokens |
 | image tokens | encoder patch count | `(H*W) / downsample_factor^2` |
 
-`Lfm3OmniDecoder` (`src/Halo_VLA/models/omni/lfm3_omni_decoder.py`) implements the same three
-methods the rest of `HaloVLM` needs - `encode_images`, `embed_text`, `forward` - plus `project_in`
-and `from_llm` bridges to `emb_dim` for the action and world-model heads. `HaloVLM` builds no
+`Lfm3OmniDecoder` (`src/Navik_VLA/models/omni/lfm3_omni_decoder.py`) implements the same three
+methods the rest of `NavikVLM` needs - `encode_images`, `embed_text`, `forward` - plus `project_in`
+and `from_llm` bridges to `emb_dim` for the action and world-model heads. `NavikVLM` builds no
 `vit_vision_encoder` and no `image_projector` in this mode.
 
 ```mermaid
@@ -88,7 +88,7 @@ LFM3-Omni-2B load                          158 s cold / 9 s warm (weights cached
 hidden size 2048, vision width 1024, patch 16, merge 2, downsample 2
 no lifting, 64 px     encode (1, 4, 2048)       config says 4 tokens/image
 lifting 1,  64 px     config says 9 tokens/image, forward ok, 8 lifting metrics
-HaloVLM forward       logits (1, 3, 125044), mapped hidden (1, 3, 64)
+NavikVLM forward       logits (1, 3, 125044), mapped hidden (1, 3, 64)
 ```
 
 These are shape and wiring checks, not quality results: no training step was run, so nothing is

@@ -1,8 +1,8 @@
-"""Unit tests for Halo_VLA.core.registry from the Wave 1 public API specification."""
+"""Unit tests for Navik_VLA.core.registry from the Wave 1 public API specification."""
 
 import pytest
 
-from Halo_VLA.core.registry import (
+from Navik_VLA.core.registry import (
     ALL_REGISTRIES,
     BLOCKS,
     DATASETS,

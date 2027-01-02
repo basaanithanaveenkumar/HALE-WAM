@@ -9,17 +9,17 @@ import torch
 from peft import LoraConfig, get_peft_model
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.core.exceptions import CheckpointNotFoundError, ModelStateError
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
-from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
-from Halo_VLA.training.warm_start_loader import WarmStartLoader
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.core.exceptions import CheckpointNotFoundError, ModelStateError
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.rl.config.vlm_ppo_config import VlmPpoConfig
+from Navik_VLA.training.lora_checkpoint import LoRACheckpoint
+from Navik_VLA.training.warm_start_loader import WarmStartLoader
 
 
-def _tiny_cfg(targets: tuple[str, ...]) -> HaloVLMConfig:
-    return HaloVLMConfig(
+def _tiny_cfg(targets: tuple[str, ...]) -> NavikVLMConfig:
+    return NavikVLMConfig(
         emb_dim=64,
         img_size=64,
         patch_size=16,
@@ -50,14 +50,14 @@ def _tiny_cfg(targets: tuple[str, ...]) -> HaloVLMConfig:
 def test_warm_start_reads_model_state_dict_and_expands_rgb_to_depth(tmp_path: Path) -> None:
     torch.manual_seed(0)
     src_cfg = _tiny_cfg(("rgb",))
-    src_model = HaloVLM(src_cfg)
+    src_model = NavikVLM(src_cfg)
     with torch.no_grad():
         src_model.meanflow_visual_predictor.dit_rgb.unpatch_embed.weight.fill_(0.25)
     ckpt = tmp_path / "stage1_rgb.pt"
     torch.save({"epoch": 3, "model_state_dict": src_model.state_dict(), "config": src_cfg}, ckpt)
 
     dst_cfg = _tiny_cfg(("rgb", "depth"))
-    dst_model = HaloVLM(dst_cfg)
+    dst_model = NavikVLM(dst_cfg)
     report = WarmStartLoader.load(dst_model, ckpt, config=dst_cfg)
 
     assert report.loaded > 0
@@ -81,12 +81,12 @@ def test_warm_start_reads_model_state_dict_and_expands_rgb_to_depth(tmp_path: Pa
 
 def test_warm_start_disjoint_world_targets_skips_mismatched_layers_cleanly(tmp_path: Path) -> None:
     src_cfg = _tiny_cfg(("rgb",))
-    src_model = HaloVLM(src_cfg)
+    src_model = NavikVLM(src_cfg)
     ckpt = tmp_path / "rgb_only.pt"
     torch.save({"model_state_dict": src_model.state_dict(), "config": src_cfg}, ckpt)
 
     dst_cfg = _tiny_cfg(("depth", "optical_flow"))
-    dst_model = HaloVLM(dst_cfg)
+    dst_model = NavikVLM(dst_cfg)
     report = WarmStartLoader.load(dst_model, ckpt, config=dst_cfg)
 
     assert report.transferred_partial == 0
@@ -98,7 +98,7 @@ def test_warm_start_disjoint_world_targets_skips_mismatched_layers_cleanly(tmp_p
 
 
 def test_warm_start_missing_path_strict_vs_optional(tmp_path: Path) -> None:
-    model = HaloVLM(_tiny_cfg(("rgb",)))
+    model = NavikVLM(_tiny_cfg(("rgb",)))
     missing = tmp_path / "does_not_exist.pt"
     with pytest.raises(CheckpointNotFoundError):
         WarmStartLoader.load(model, missing)
@@ -106,8 +106,8 @@ def test_warm_start_missing_path_strict_vs_optional(tmp_path: Path) -> None:
 
 
 def test_vlm_ppo_pipeline_load_policy_uses_init_from(tmp_path: Path) -> None:
-    from Halo_VLA.rl.config.trunk_config import TrunkConfig
-    from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
+    from Navik_VLA.rl.config.trunk_config import TrunkConfig
+    from Navik_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
 
     class _FakeTok:
         pad_token = "<pad>"
@@ -175,7 +175,7 @@ class _TinyPeftModel(nn.Module):
         self.language = _TinyPeftLanguage(r=r, alpha=alpha, dim=dim)
         self.head = nn.Linear(dim, dim, bias=False)
         self.extra = nn.ModuleList([nn.Linear(dim, dim, bias=False) for _ in range(extra_layers)])
-        self.config = HaloVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
+        self.config = NavikVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
 
 
 def test_warm_start_empty_state_dict_raises_in_strict_and_optional(tmp_path: Path) -> None:

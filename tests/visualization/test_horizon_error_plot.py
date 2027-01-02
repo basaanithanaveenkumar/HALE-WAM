@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.visualization.horizon_error_plot import HorizonErrorPlot
+from Navik_VLA.visualization.horizon_error_plot import HorizonErrorPlot
 
 
 def test_horizon_error_plot_computes_psnr_and_renders_three_panels(tmp_path: Path) -> None:

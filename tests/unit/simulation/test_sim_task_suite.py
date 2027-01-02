@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from Halo_VLA.simulation.bimanual.bimanual_env import BimanualEnv
-from Halo_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
-from Halo_VLA.simulation.config.env_config import EnvConfig
-from Halo_VLA.simulation.tasks import SimTaskSuite
+from Navik_VLA.simulation.bimanual.bimanual_env import BimanualEnv
+from Navik_VLA.simulation.bimanual.datagen.scripted_expert import ScriptedExpert
+from Navik_VLA.simulation.config.env_config import EnvConfig
+from Navik_VLA.simulation.tasks import SimTaskSuite
 
 
 def test_sim_task_suite_has_100_unique_tasks() -> None:

@@ -3,8 +3,8 @@
 import pytest
 import torch
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.blocks.vita import LatentFlow
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.nn.blocks.vita import LatentFlow
 
 
 @pytest.mark.parametrize("steps", [1, 2, 10])
@@ -44,7 +44,7 @@ def test_gradients_reach_the_source_through_every_step():
 
 
 def test_a_rollout_needs_a_step():
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         LatentFlow().rollout(lambda z, t: z, torch.zeros(1, 2), 0)
 
 

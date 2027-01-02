@@ -8,11 +8,11 @@ import numpy as np
 import torch
 from hale_core.config import load_registered_config
 
-from Halo_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
-from Halo_VLA.rl.algorithms.ppo_trainer import PPOTrainer
-from Halo_VLA.rl.config import GRPOConfig, PPOConfig
-from Halo_VLA.rl.policy import Actor, Critic
-from Halo_VLA.rl.rollout import Episode
+from Navik_VLA.rl.algorithms.grpo_trainer import GRPOTrainer
+from Navik_VLA.rl.algorithms.ppo_trainer import PPOTrainer
+from Navik_VLA.rl.config import GRPOConfig, PPOConfig
+from Navik_VLA.rl.policy import Actor, Critic
+from Navik_VLA.rl.rollout import Episode
 
 ROOT = Path(__file__).resolve().parents[4]
 

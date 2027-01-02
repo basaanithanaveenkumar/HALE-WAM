@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from Halo_VLA.data.licensing.license_filter import LicenseFilter
-from Halo_VLA.data.licensing.license_policy import LicensePolicy
+from Navik_VLA.data.licensing.license_filter import LicenseFilter
+from Navik_VLA.data.licensing.license_policy import LicensePolicy
 
 POLICY_PATH = (
     Path(__file__).resolve().parents[3] / "configs" / "data" / "license_policy.yaml"

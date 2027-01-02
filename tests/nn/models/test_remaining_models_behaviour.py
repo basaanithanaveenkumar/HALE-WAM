@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.ports.port_validator import PortValidator
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.nn.models.backbones.vision_transformer import VisTransformer
-from Halo_VLA.nn.models.halo_vla.halo_vlm import HaloVLM
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.ports.port_validator import PortValidator
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.nn.models.backbones.vision_transformer import VisTransformer
+from Navik_VLA.nn.models.navik_vla.navik_vlm import NavikVLM
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
 
 
-def _tiny_vlm_config() -> HaloVLMConfig:
-    """Return a tiny CPU-only HaloVLMConfig with zero HuggingFace downloads."""
-    return HaloVLMConfig(
+def _tiny_vlm_config() -> NavikVLMConfig:
+    """Return a tiny CPU-only NavikVLMConfig with zero HuggingFace downloads."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         in_chans=3,
@@ -270,12 +270,12 @@ class TestRGBFramePredictorBehaviour:
         assert len(keys) == 57
 
 
-class TestHaloVLMBehaviour:
-    """Behaviour and checkpoint-key checks for HaloVLM."""
+class TestNavikVLMBehaviour:
+    """Behaviour and checkpoint-key checks for NavikVLM."""
 
     def test_forward_outputs_and_gradients(self) -> None:
         torch.manual_seed(5)
-        model = HaloVLM(_tiny_vlm_config())
+        model = NavikVLM(_tiny_vlm_config())
         images = torch.randn(2, 1, 3, 32, 32)
         input_ids = torch.tensor(
             [
@@ -314,6 +314,6 @@ class TestHaloVLMBehaviour:
         assert all(torch.isfinite(g).all() for g in grads)
 
     def test_state_dict_keys_preserved(self) -> None:
-        model = HaloVLM(_tiny_vlm_config())
+        model = NavikVLM(_tiny_vlm_config())
         keys = set(model.state_dict().keys())
         assert len(keys) == 207

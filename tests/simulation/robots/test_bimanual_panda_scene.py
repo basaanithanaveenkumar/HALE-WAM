@@ -7,7 +7,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from Halo_VLA.simulation.robots.bimanual_panda_scene import (
+from Navik_VLA.simulation.robots.bimanual_panda_scene import (
     ARM_HOME_QPOS,
     LEFT_BASE_POS,
     RIGHT_BASE_POS,

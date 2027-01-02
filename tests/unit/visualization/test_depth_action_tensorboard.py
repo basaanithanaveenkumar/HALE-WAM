@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.nn.models.consistency import DepthActionConsistency
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.visualization.depth_action_tensorboard import DepthActionTensorBoardLogger
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+from Navik_VLA.nn.models.consistency import DepthActionConsistency
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.visualization.depth_action_tensorboard import DepthActionTensorBoardLogger
 
 
 class _FakeWriter:
@@ -33,7 +33,7 @@ def test_depth_action_tensorboard_logs_panels_and_scalars() -> None:
     img_size = 64
     num_future = 4
     chunk_size = 8
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=64,
         img_size=img_size,
         patch_size=16,
@@ -64,7 +64,7 @@ def test_depth_action_tensorboard_logs_panels_and_scalars() -> None:
         flow_num_ode_steps=2,
         gradient_checkpointing=False,
     )
-    model = HaloVLM(cfg)
+    model = NavikVLM(cfg)
     tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(img_size, cameras=("overhead_cam",))
     consistency = DepthActionConsistency(
         tree,

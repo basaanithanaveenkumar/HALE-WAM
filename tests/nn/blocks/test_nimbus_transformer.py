@@ -6,11 +6,11 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
-from Halo_VLA.nn.blocks.nimbus_transformer import NimbusTransformer
-from Halo_VLA.nn.blocks.nimbus_transformer_block import NimbusTransformerBlock
-from Halo_VLA.nn.layers.moe_router import MoeRouter
-from Halo_VLA.nn.layers.swiglu_expert import SwigluExpert
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS
+from Navik_VLA.nn.blocks.nimbus_transformer import NimbusTransformer
+from Navik_VLA.nn.blocks.nimbus_transformer_block import NimbusTransformerBlock
+from Navik_VLA.nn.layers.moe_router import MoeRouter
+from Navik_VLA.nn.layers.swiglu_expert import SwigluExpert
 
 
 def test_nimbus_components_registered_in_expected_registries() -> None:

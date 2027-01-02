@@ -2,11 +2,11 @@ import numpy as np
 import torch
 from gymnasium.wrappers import TimeLimit
 
-from Halo_VLA.rl.config import NetworkConfig
-from Halo_VLA.rl.normalization import ObservationNormalizer, RewardScaler
-from Halo_VLA.rl.policy import GaussianPolicy, ValueNetwork
-from Halo_VLA.rl.rollout import EpisodeCollector, StepCollector
-from Halo_VLA.simulation.mujoco import EnvPool
+from Navik_VLA.rl.config import NetworkConfig
+from Navik_VLA.rl.normalization import ObservationNormalizer, RewardScaler
+from Navik_VLA.rl.policy import GaussianPolicy, ValueNetwork
+from Navik_VLA.rl.rollout import EpisodeCollector, StepCollector
+from Navik_VLA.simulation.mujoco import EnvPool
 
 from .toy_env import CountingEnv
 

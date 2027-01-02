@@ -18,10 +18,10 @@ MODEL = ROOT / "ext_pkgs" / "mujoco_menagerie" / "aloha" / "scene.xml"
 pytest.importorskip("mujoco")
 pytestmark = pytest.mark.skipif(not MODEL.is_file(), reason="ALOHA model submodule not checked out")
 
-from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline  # noqa: E402
-from Halo_VLA.rl.vlm_reward import VlmRatingJudge  # noqa: E402
-from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool  # noqa: E402
-from Halo_VLA.simulation.tasks.lift_expert import LiftExpert  # noqa: E402
+from Navik_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline  # noqa: E402
+from Navik_VLA.rl.vlm_reward import VlmRatingJudge  # noqa: E402
+from Navik_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool  # noqa: E402
+from Navik_VLA.simulation.tasks.lift_expert import LiftExpert  # noqa: E402
 
 
 def tiny_config(tmp_path, judge="vlm_rating"):
@@ -85,8 +85,8 @@ def test_real_vlm_scores_are_probabilities(tmp_path):
 
 
 def test_manipulation_task_registry_supports_custom_and_transfer_tasks(tmp_path, tokenizer):
-    from Halo_VLA.core.exceptions import HaloVLAConfigError
-    from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask, TransferTask
+    from Navik_VLA.core.exceptions import NavikVLAConfigError
+    from Navik_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask, TransferTask
 
     assert "lift" in MANIPULATION_TASKS and "transfer" in MANIPULATION_TASKS
     cfg = tiny_config(tmp_path)
@@ -97,7 +97,7 @@ def test_manipulation_task_registry_supports_custom_and_transfer_tasks(tmp_path,
 
     bad = tiny_config(tmp_path)
     bad.task.kind = "nonexistent_task"
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         VlmPpoPipeline(bad, tokenizer=tokenizer).new_task()
 
 
@@ -105,8 +105,8 @@ def test_custom_registered_task_runs_full_pipeline_with_custom_dims(tmp_path, to
     """Any task registered in MANIPULATION_TASKS with its own state/action dims runs end-to-end."""
     import mujoco
 
-    from Halo_VLA.rl.vlm_reward import SimHeightJudge
-    from Halo_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
+    from Navik_VLA.rl.vlm_reward import SimHeightJudge
+    from Navik_VLA.simulation.tasks import MANIPULATION_TASKS, ManipulationTask
 
     custom_name = "_unit_custom_point_task"
 
@@ -191,7 +191,7 @@ def test_custom_registered_task_runs_full_pipeline_with_custom_dims(tmp_path, to
 
 def test_direct_rl_runs_without_bc_warm_start(tmp_path, tokenizer, fake_vlm, monkeypatch):
     """By default bc_warm_start=False: cli.vlm_ppo.run('all', ...) skips BC and runs RL directly."""
-    from Halo_VLA.cli.vlm_ppo import run as vlm_ppo_run
+    from Navik_VLA.cli.vlm_ppo import run as vlm_ppo_run
 
     cfg = tiny_config(tmp_path, judge="sim_height")
     assert cfg.bc_warm_start is False

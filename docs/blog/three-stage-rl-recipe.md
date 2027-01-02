@@ -7,7 +7,7 @@
 
 ## 1. Why One Loss Function Is Not Enough
 
-Human egocentric manipulation videos contain rich hand-object motion and language descriptions but zero robot joint actions. Simulator trajectories provide exact joint states, depth, and kinematics (`meta/kinematics.npz`), but limited visual diversity. HALE-WAM separates these gradient sources across four stages sharing one causal trunk (`HaloVLM` in `src/Halo_VLA/models/halo_vla/halo_vlm.py`):
+Human egocentric manipulation videos contain rich hand-object motion and language descriptions but zero robot joint actions. Simulator trajectories provide exact joint states, depth, and kinematics (`meta/kinematics.npz`), but limited visual diversity. HALE-WAM separates these gradient sources across four stages sharing one causal trunk (`NavikVLM` in `src/Navik_VLA/models/navik_vla/navik_vlm.py`):
 
 1. **Stage 1 — Egocentric pretraining (`configs/master/pretrain.yaml`):** Streams human hand manipulation (`jesbu1/egodex_rfm`). Trains language cross-entropy and the 4-step MeanFlow DiT future-frame predictor. Because this stream carries no action vectors, seeing `no <halo_action> token in this batch: no action loss` in debug logs is expected behavior.
 2. **Stage 2 — Simulation mid-training (`configs/master/midtrain.yaml`):** Trains on MuJoCo episodes with depth maps and `meta/kinematics.npz` from `hale-wam-sim-replay`, activating continuous flow-matching action decoding and `depth_action_consistency`.
@@ -38,9 +38,9 @@ images [B, T, 3, 224, 224]
 
 ## 3. Three Bugs Caught in Live Runs
 
-1. **`PromptEncoder` truncated `<halo_action>` at `max_seq_len=128`** (`src/Halo_VLA/rl/policy/prompt_encoder.py`): Full ALOHA instructions pushed `<halo_action>` beyond token 128 (`in_ids: 0`), crashing `HaleTrunk` with `NoneType` subscripting. Fixed by raising `max_seq_len=512` and asserting `<halo_action>` token presence (`tests/ai_generated/rl/vlm_ppo/test_trunk_and_plots.py`).
-2. **Mean-pooling collapsed spatiotemporal video tokens before MeanFlow DiT** (`HaloVLM.forward` + `pool_past_frame_embeddings_for_visual_dit`): `mean(dim=2)` collapsed `[B, N_img, P, D]` down to `[B, D]`. Replaced with `spatiotemporal_frame_context_for_visual_dit`, preserving `[B, N_img * P, D]` with learned sinusoidal `_frame_pos_embedding` and `_mean_lifting_metrics`.
-3. **MPS SVD threadgroup fallback** (`src/Halo_VLA/nn/lifting/lifting_metrics.py`): `torch.linalg.svdvals` exceeded Apple MPS `32768`-byte threadgroup limits (`737280 > 32768`). Offloaded detached metric tensors to CPU when on `mps`.
+1. **`PromptEncoder` truncated `<halo_action>` at `max_seq_len=128`** (`src/Navik_VLA/rl/policy/prompt_encoder.py`): Full ALOHA instructions pushed `<halo_action>` beyond token 128 (`in_ids: 0`), crashing `HaleTrunk` with `NoneType` subscripting. Fixed by raising `max_seq_len=512` and asserting `<halo_action>` token presence (`tests/ai_generated/rl/vlm_ppo/test_trunk_and_plots.py`).
+2. **Mean-pooling collapsed spatiotemporal video tokens before MeanFlow DiT** (`NavikVLM.forward` + `pool_past_frame_embeddings_for_visual_dit`): `mean(dim=2)` collapsed `[B, N_img, P, D]` down to `[B, D]`. Replaced with `spatiotemporal_frame_context_for_visual_dit`, preserving `[B, N_img * P, D]` with learned sinusoidal `_frame_pos_embedding` and `_mean_lifting_metrics`.
+3. **MPS SVD threadgroup fallback** (`src/Navik_VLA/nn/lifting/lifting_metrics.py`): `torch.linalg.svdvals` exceeded Apple MPS `32768`-byte threadgroup limits (`737280 > 32768`). Offloaded detached metric tensors to CPU when on `mps`.
 
 ---
 

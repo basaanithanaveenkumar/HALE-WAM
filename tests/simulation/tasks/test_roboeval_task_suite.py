@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.simulation.tasks.roboeval_task_suite import (
+from Navik_VLA.simulation.tasks.roboeval_task_suite import (
     RoboEvalTaskSpec,
     RoboEvalTaskSuite,
 )

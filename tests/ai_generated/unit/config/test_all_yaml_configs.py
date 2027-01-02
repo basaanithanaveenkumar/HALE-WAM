@@ -9,10 +9,10 @@ import yaml
 
 from hale_core.config import load_registered_config
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.overrides import apply_model_overrides
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.rl.config import VlmPpoConfig
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.overrides import apply_model_overrides
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.rl.config import VlmPpoConfig
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 _ALL_YAMLS = sorted(_CONFIG_ROOT.rglob("*.yaml"))
@@ -45,7 +45,7 @@ def test_yaml_is_standalone_and_organized(yaml_path: Path) -> None:
 @pytest.mark.parametrize("yaml_path", _VLA_YAMLS, ids=lambda p: str(p.relative_to(_CONFIG_ROOT)))
 def test_vla_yaml_loads_and_applies_overrides(yaml_path: Path) -> None:
     run = load_vla_config(yaml_path)
-    cfg = HaloVLMConfig()
+    cfg = NavikVLMConfig()
     apply_model_overrides(cfg, run.model_overrides())
     expected_consistency = run.model.consistency.choice == "depth_action"
     assert cfg.depth_action_consistency_enabled is expected_consistency
@@ -64,7 +64,7 @@ def test_vlm_ppo_yaml_loads_strictly(yaml_path: Path) -> None:
     ids=lambda p: str(p.relative_to(_CONFIG_ROOT)),
 )
 def test_logging_yaml_loads_strictly(yaml_path: Path) -> None:
-    from Halo_VLA.logging_utils.logging_config import LoggingConfig, load_logging_config
+    from Navik_VLA.logging_utils.logging_config import LoggingConfig, load_logging_config
 
     cfg = load_logging_config(yaml_path)
     assert isinstance(cfg, LoggingConfig)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from Halo_VLA.hub.hf_webdataset_cache import HFWebDatasetCache
+from Navik_VLA.hub.hf_webdataset_cache import HFWebDatasetCache
 
 
 class _FakeHfApi:

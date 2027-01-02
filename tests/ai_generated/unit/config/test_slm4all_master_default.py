@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
-from Halo_VLA.nn.models.visual_prediction import VisualDiTPredictor
-from Halo_VLA.nn.blocks.heads import FlowActionDecoder
-from Halo_VLA.core.prompts.template_registry import resolve_template_name
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS, register_hale_wam_llms
+from Navik_VLA.nn.models.visual_prediction import VisualDiTPredictor
+from Navik_VLA.nn.blocks.heads import FlowActionDecoder
+from Navik_VLA.core.prompts.template_registry import resolve_template_name
 
 _CONFIG_ROOT = Path(__file__).resolve().parents[4] / "configs"
 
@@ -25,7 +25,7 @@ def test_slm4all_v1_registered_and_uses_chatml() -> None:
     assert spec.license == "Apache-2.0"
     assert spec.params_b == pytest.approx(0.135)
     assert tuple(spec.lora_targets) == LLAMA_MLP_TARGETS
-    cfg = HaloVLMConfig(llm_backbone="slm4all-v1")
+    cfg = NavikVLMConfig(llm_backbone="slm4all-v1")
     assert cfg.llm_backbone_config().trust_remote_code is False
     assert resolve_template_name("auto", llm_backbone="slm4all-v1") == "chatml"
 
@@ -42,8 +42,8 @@ def test_master_configs_use_slm4all_and_half_sized_heads(stage: str) -> None:
     assert run.model.world_model.dit.hidden_size == 1024
     assert run.model.world_model.dit.num_heads == 16
 
-    cfg = HaloVLMConfig()
-    from Halo_VLA.core.config.overrides import apply_model_overrides
+    cfg = NavikVLMConfig()
+    from Navik_VLA.core.config.overrides import apply_model_overrides
 
     apply_model_overrides(cfg, run.model_overrides())
     visual = VisualDiTPredictor(cfg, num_predict_frames=cfg.num_visual_predict_frames)

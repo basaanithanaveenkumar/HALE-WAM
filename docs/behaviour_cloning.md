@@ -5,7 +5,7 @@ learning and no language dreaming.
 
 ```mermaid
 flowchart LR
-    O["3 past frames<br/>joint state<br/>instruction"] --> M[HaloVLM]
+    O["3 past frames<br/>joint state<br/>instruction"] --> M[NavikVLM]
     M --> A["next 16 joint targets<br/>(flow matching)"]
     M --> F["5 future frames<br/>(MeanFlow DiT)"]
     M --> T[instruction text]
@@ -33,7 +33,7 @@ LeRobot v2.1, 224 px, 15 fps, two cameras per robot. Training uses `exterior_ima
 ```bash
 hale-wam-train --config configs/robots/aloha_bimanual_bc.yaml      # or g1_humanoid_bc.yaml
 hale-wam-rollout --robot aloha --data_root outputs/data/aloha_bimanual \
-    --checkpoint outputs/experiments/aloha_bimanual_bc/halo_vla_epoch2.pt \
+    --checkpoint outputs/experiments/aloha_bimanual_bc/navik_vla_epoch2.pt \
     --out outputs/experiments/aloha_bimanual_bc/rollout
 ```
 

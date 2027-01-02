@@ -5,18 +5,18 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
-from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
-from Halo_VLA.nn.models.consistency import DepthActionConsistency
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.visualization.epoch_visualizer import EpochVisualizer
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_dataset import StreamingRobotDataset
+from Navik_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Navik_VLA.data.datasets.simulation_bc_dataset import build_simulation_bc_dataloader
+from Navik_VLA.nn.models.consistency import DepthActionConsistency
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.visualization.epoch_visualizer import EpochVisualizer
 
 
 def _egocentric_dataset(
@@ -57,7 +57,7 @@ def _egocentric_dataset(
     ds._state_tok = "<state>"
     ds._world_video_tok = "<wv>"
     ds._action_tok = "<act>"
-    from Halo_VLA.core.prompts import get_prompt_template
+    from Navik_VLA.core.prompts import get_prompt_template
 
     ds.prompt_template = get_prompt_template("chatml")
     ds.pad_token_id = 0
@@ -220,7 +220,7 @@ def test_simulation_bc_horizon_alignment_and_consistency(monkeypatch) -> None:
     seen_users: list[str] = []
 
     def _setup(self, tokenizer) -> None:
-        from Halo_VLA.core.prompts import get_prompt_template
+        from Navik_VLA.core.prompts import get_prompt_template
 
         self.tokenizer = tok
         self.pad_token_id = 0
@@ -297,7 +297,7 @@ def test_simulation_bc_horizon_alignment_and_consistency(monkeypatch) -> None:
 
 
 def test_hale_trunk_and_visualizer_multi_state_history() -> None:
-    def_cfg = HaloVLMConfig()
+    def_cfg = NavikVLMConfig()
     trunk_cfg = TrunkConfig(img_size=32, patch_size=8, emb_dim=32, num_layers=1, num_heads=2)
     prompt = (
         torch.tensor(
@@ -325,7 +325,7 @@ def test_hale_trunk_and_visualizer_multi_state_history() -> None:
     assert out_3d.shape == (2, 46) and torch.isfinite(out_3d).all()
 
     class _DummyModel:
-        config = HaloVLMConfig(state_dim=14)
+        config = NavikVLMConfig(state_dim=14)
 
     encoded = EpochVisualizer._encode_aloha_state(
         [np.ones(14, dtype=np.float32) * i for i in range(3)], _DummyModel(), torch.device("cpu")

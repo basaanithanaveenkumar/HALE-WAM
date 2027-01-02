@@ -5,9 +5,9 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 
-from Halo_VLA.core.nodes.graph_module import GraphModule
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.registry import BLOCKS
+from Navik_VLA.core.nodes.graph_module import GraphModule
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.registry import BLOCKS
 
 
 @BLOCKS.register_module(name="_t2_gm_affine_block")

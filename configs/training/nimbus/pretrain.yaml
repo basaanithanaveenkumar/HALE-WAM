@@ -1,6 +1,6 @@
 # Nimbus GPU pretraining hyperparameters (composed with models/nimbus/qwen35_0_8b.yaml).
 backend: lean_trainer
-variant: halo_vla_nimbus_pretrain_gpu
+variant: navik_vla_nimbus_pretrain_gpu
 device: null
 schedule:
   type: cosine

@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import torch
 
-from Halo_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
-from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
+from Navik_VLA.rl.vlm_reward.judged_rollout_pool import JudgedRolloutPool
+from Navik_VLA.rl.vlm_reward.reward_judge import RewardJudge
 
 
 class _RecordingJudge(RewardJudge):

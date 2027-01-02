@@ -25,8 +25,8 @@ with `r = t`, so the flow-matching run applies them to every sample and the Mean
 
 ```bash
 hale-wam-step-study \
-  --flow_matching_ckpt outputs/experiments/step_study_flow_matching/halo_vla_epoch250.pt \
-  --mean_flow_ckpt     outputs/experiments/step_study_meanflow/halo_vla_epoch250.pt \
+  --flow_matching_ckpt outputs/experiments/step_study_flow_matching/navik_vla_epoch250.pt \
+  --mean_flow_ckpt     outputs/experiments/step_study_meanflow/navik_vla_epoch250.pt \
   --droid_data_root outputs/data/droid_one_episode
 # -> outputs/showcase/step_study.png and step_study.json
 ```

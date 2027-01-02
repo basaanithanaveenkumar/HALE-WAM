@@ -1,7 +1,7 @@
 # Nimbus Qwen3.5-0.8B VLM-rewarded PPO posttraining for BimanualPanda lift_pot.
 backend: vlm_ppo
 rl:
-  variant: halo_vla_nimbus_ppo_lift_pot
+  variant: navik_vla_nimbus_ppo_lift_pot
   algorithm: ppo
   bc_warm_start: false
   scene:

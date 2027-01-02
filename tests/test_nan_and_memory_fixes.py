@@ -4,20 +4,20 @@ from types import SimpleNamespace
 
 import torch
 
-from Halo_VLA.core.config.model_config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.core.exceptions import ModelInputError
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.nn.models.visual_prediction.frame_target_assembler import (
+from Navik_VLA.core.config.model_config import NavikVLMConfig
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.core.exceptions import ModelInputError
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.nn.models.visual_prediction.frame_target_assembler import (
     assemble_world_targets,
     build_sliding_context_windows,
 )
-from Halo_VLA.losses.composite.visual_prediction_loss import _ssim_loss
-from Halo_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.training.amp_precision import resolve_amp_dtype
+from Navik_VLA.losses.composite.visual_prediction_loss import _ssim_loss
+from Navik_VLA.nn.models.visual_prediction.mean_flow import MeanFlow
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.nn.models.visual_prediction.world_model_targets import WorldModelTargets
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.training.amp_precision import resolve_amp_dtype
 
 
 def _tiny_dit() -> DiT:
@@ -89,7 +89,7 @@ def test_assemble_world_targets_and_sliding_windows() -> None:
 
 def test_rgb_frame_predictor_sliding_window_and_autoregressive_rollout() -> None:
     torch.manual_seed(0)
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         dit_hidden_size=192,
         dit_patch_size=8,
@@ -126,8 +126,8 @@ def test_rgb_frame_predictor_sliding_window_and_autoregressive_rollout() -> None
     assert len(encode_calls) == 2
 
 
-def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
-    cfg = HaloVLMConfig(
+def test_navik_vlm_passes_only_last_context_window_tokens() -> None:
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=16,
         emb_dim=32,
@@ -145,7 +145,7 @@ def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
         world_model_targets=("rgb",),
         world_model_context_window=2,
     )
-    model = HaloVLM(cfg).eval()
+    model = NavikVLM(cfg).eval()
     ids = torch.randint(0, 100, (1, 10))
     ids[0, :3] = cfg.image_token_id
     ids[0, 3] = cfg.state_token_id
@@ -160,9 +160,9 @@ def test_halo_vlm_passes_only_last_context_window_tokens() -> None:
 
 
 def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
-    from Halo_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
+    from Navik_VLA.visualization.tpv_tensorboard import build_tpv_epoch_panel
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=16,
         emb_dim=32,
@@ -187,7 +187,7 @@ def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
         world_model_targets=("rgb",),
         world_model_context_window=1,
     )
-    model = HaloVLM(cfg).eval()
+    model = NavikVLM(cfg).eval()
     ids = torch.randint(0, 100, (1, 10))
     ids[0, :2] = cfg.image_token_id
     ids[0, 2] = cfg.state_token_id
@@ -207,8 +207,8 @@ def test_qformer_tpv_compression_and_tpv_tensorboard_panel() -> None:
 
 
 def test_pixel_unshuffle_projector_merges_square_grids_and_preserves_depth_planes() -> None:
-    from Halo_VLA.core.config.sections.vision.projector_config import ProjectorConfig
-    from Halo_VLA.nn.blocks.projectors import PixelUnshuffleProjector
+    from Navik_VLA.core.config.sections.vision.projector_config import ProjectorConfig
+    from Navik_VLA.nn.blocks.projectors import PixelUnshuffleProjector
 
     cfg = ProjectorConfig(choice="pixel_unshuffle")
     assert cfg.choice == "pixel_unshuffle"
@@ -223,8 +223,8 @@ def test_pixel_unshuffle_projector_merges_square_grids_and_preserves_depth_plane
 
 
 def test_hale_trunk_accepts_camera_calibration() -> None:
-    from Halo_VLA.rl.config.trunk_config import TrunkConfig
-    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+    from Navik_VLA.rl.config.trunk_config import TrunkConfig
+    from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
     cfg = TrunkConfig(img_size=32, patch_size=8, emb_dim=32, num_layers=1, num_heads=2)
     prompt = (torch.randint(0, 100, (1, 16)), torch.ones(1, 16, dtype=torch.long))
@@ -237,8 +237,8 @@ def test_hale_trunk_accepts_camera_calibration() -> None:
 
 
 def test_hale_trunk_supports_3_cameras_and_calibration() -> None:
-    from Halo_VLA.rl.config.trunk_config import TrunkConfig
-    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+    from Navik_VLA.rl.config.trunk_config import TrunkConfig
+    from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
     cfg = TrunkConfig(img_size=32, patch_size=8, emb_dim=32, num_layers=1, num_heads=2)
     prompt = (torch.randint(0, 100, (1, 16)), torch.ones(1, 16, dtype=torch.long))
@@ -256,7 +256,7 @@ def test_hale_trunk_supports_3_cameras_and_calibration() -> None:
 def test_training_logger_logs_grad_and_param_norms() -> None:
     import tempfile
     from types import SimpleNamespace
-    from Halo_VLA.training.training_logger import TrainingLogger
+    from Navik_VLA.training.training_logger import TrainingLogger
 
     with tempfile.TemporaryDirectory() as tmpdir:
         args = SimpleNamespace(log_every=1, tensorboard_dir=tmpdir, tb_run_name="test", tb_image_every=0)
@@ -284,8 +284,8 @@ def test_training_logger_logs_grad_and_param_norms() -> None:
 
 
 def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> None:
-    from Halo_VLA.core.config.run_config import VLARunConfig
-    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+    from Navik_VLA.core.config.run_config import VLARunConfig
+    from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
 
     cfg = VLARunConfig.model_validate(
         {
@@ -308,8 +308,8 @@ def test_midtrain_config_has_3_input_cameras_and_overhead_predict_camera() -> No
 
 
 def test_depth_action_consistency_handles_unmatched_camera_rows() -> None:
-    from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
-    from Halo_VLA.nn.models.consistency import DepthActionConsistency
+    from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+    from Navik_VLA.nn.models.consistency import DepthActionConsistency
 
     tree, rigs, action_scale = SimulationBCDataset.consistency_metadata(32)
     term = DepthActionConsistency(

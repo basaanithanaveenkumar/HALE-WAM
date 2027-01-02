@@ -31,7 +31,7 @@ SKIP_POSTTRAIN="${SKIP_POSTTRAIN:-0}"
 PRETRAIN_CFG="configs/${TIER}/pretrain_mix.yaml"
 MIDTRAIN_CFG="configs/${TIER}/midtrain.yaml"
 POSTTRAIN_CFG="configs/${TIER}/${POSTTRAIN_ALGO}.yaml"
-PRETRAIN_CKPT="outputs/experiments/${TIER}_pretrain/halo_vla_best.pt"
+PRETRAIN_CKPT="outputs/experiments/${TIER}_pretrain/navik_vla_best.pt"
 
 if [[ "${SKIP_PRETRAIN}" != "1" ]]; then
   echo "=== Stage 1/3: Pretrain (${PRETRAIN_CFG}) ==="

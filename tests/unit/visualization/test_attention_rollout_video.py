@@ -8,9 +8,9 @@ import imageio.v2 as imageio
 import numpy as np
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.visualization.attention_rollout_video import AttentionRolloutVideo
 
 
 class _FakeTok:
@@ -21,9 +21,9 @@ class _FakeTok:
         return "pick up the orange bar and move it to the goal stand"
 
 
-def _tiny_model(img_size: int = 64, num_cameras: int = 2) -> tuple[HaloVLM, HaloVLMConfig]:
+def _tiny_model(img_size: int = 64, num_cameras: int = 2) -> tuple[NavikVLM, NavikVLMConfig]:
     torch.manual_seed(0)
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=64,
         img_size=img_size,
         patch_size=16,
@@ -51,7 +51,7 @@ def _tiny_model(img_size: int = 64, num_cameras: int = 2) -> tuple[HaloVLM, Halo
         flow_time_embed_dim=32,
         gradient_checkpointing=False,
     )
-    return HaloVLM(cfg), cfg
+    return NavikVLM(cfg), cfg
 
 
 def test_attention_rollout_video_renders_multiview_gif(tmp_path: Path) -> None:

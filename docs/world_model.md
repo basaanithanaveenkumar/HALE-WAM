@@ -1,6 +1,6 @@
-# Halo-VLA World Model - Technical Reference
+# Navik-VLA World Model - Technical Reference
 
-This document covers the full design of the DiT-based visual world model in Halo-VLA:
+This document covers the full design of the DiT-based visual world model in Navik-VLA:
 per-frame conditioning, Classifier-Free Guidance, MeanFlow sampling, auxiliary training
 losses, gradient accumulation, and the bug fixes applied to make it all work correctly.
 
@@ -361,7 +361,7 @@ T_max = epochs * len(train_loader) // accum_steps   # in optimizer steps
 Training can be resumed from any saved checkpoint:
 
 ```bash
-hale-wam-train --resume checkpoints/run1/halo_vla_epoch10.pt ...
+hale-wam-train --resume checkpoints/run1/navik_vla_epoch10.pt ...
 ```
 
 The checkpoint stores: model weights, optimizer state, scheduler state, AMP scaler state,
@@ -369,11 +369,11 @@ The checkpoint stores: model weights, optimizer state, scheduler state, AMP scal
 `start_epoch = checkpoint["epoch"] + 1`.
 
 **PyTorch 2.6 compatibility:** `torch.load` with `weights_only=True` (the new default)
-rejects custom objects unless they are explicitly allow-listed. `HaloVLMConfig` is a Python
+rejects custom objects unless they are explicitly allow-listed. `NavikVLMConfig` is a Python
 dataclass stored inside the checkpoint and must be declared safe:
 
 ```python
-with torch.serialization.safe_globals([HaloVLMConfig]):
+with torch.serialization.safe_globals([NavikVLMConfig]):
     ckpt = torch.load(path, map_location=device, weights_only=True)
 ```
 
@@ -454,7 +454,7 @@ B, nF, C, H, W = future_rgb.shape
 
 ### 6 - Mixed batch `future_frames` in `eo_collate_fn`
 
-**Location:** `src/Halo_VLA/dataloader/eo_dataset/`, `eo_collate_fn`
+**Location:** `src/Navik_VLA/dataloader/eo_dataset/`, `eo_collate_fn`
 
 **Problem:** The EO dataset only returns `future_frames` for samples that have enough images
 (`n_total > n_predict`). The collate function checked only `batch[0]`; if the first sample
@@ -476,7 +476,7 @@ if len(items_with_future) == B:
 
 ## Configuration Reference
 
-All world-model hyperparameters flow through `HaloVLMConfig` (defined in `src/Halo_VLA/config/model_config.py`).
+All world-model hyperparameters flow through `NavikVLMConfig` (defined in `src/Navik_VLA/config/model_config.py`).
 Training-time weights for auxiliary losses are passed as CLI arguments and forwarded to
 `compute_loss` without touching the config.
 

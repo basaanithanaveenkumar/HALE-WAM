@@ -1,10 +1,10 @@
 # Vision encoders, validation and trainable-only optimisation
 
-These bring Halo-VLA to parity with Hale-VLM. Together with DDP / WebDataset
+These bring Navik-VLA to parity with Hale-VLM. Together with DDP / WebDataset
 (`docs/distributed.md`) and pretrained LLM backbones (`docs/llm_backbone.md`), the VLA now has
 every training feature the VLM has.
 
-| Hale-VLM | Halo-VLA |
+| Hale-VLM | Navik-VLA |
 |---|---|
 | `vision.encoder: siglip \| clip \| local` (+ freeze, partial freeze) | `--vision_encoder vit \| siglip \| clip` or any registered builder |
 | `model.llm.backbone` + LoRA / full / frozen | `--llm_backbone` + `--llm_finetune` |
@@ -69,7 +69,7 @@ hale-wam-train --vision_encoder siglip --vision_model_id google/siglip-large-pat
 ### Add an encoder without editing the package
 
 Any name registered in `models/vision_encoders/vision_encoder_registry.py` is a valid
-`vision_encoder`, in the CLI, in a YAML run config and in `HaloVLMConfig`. A builder is a
+`vision_encoder`, in the CLI, in a YAML run config and in `NavikVLMConfig`. A builder is a
 function `(config, freeze) -> (encoder, info)`; return `info=None` and the factory measures the
 token width and count with one dummy forward, exactly as it does for SigLIP.
 
@@ -98,7 +98,7 @@ VISION_ENCODERS.register_module(name="vit-in21k", module=build_tower)
 ```
 
 Then `--vision_encoder vit-in21k --vision_model_id google/vit-base-patch16-224-in21k` works, in the
-CLI, in a YAML run config and in `HaloVLMConfig`. Register the builder before the model is
+CLI, in a YAML run config and in `NavikVLMConfig`. Register the builder before the model is
 constructed (an `import` in your launch script is enough); the name is checked when
 `build_vision_encoder` runs, and an unknown name raises with the list of registered encoders.
 
@@ -121,7 +121,7 @@ The metrics are logged and written to TensorBoard.
 
 Two fixes came with this:
 
-* `src/Halo_VLA/metrics` used absolute `Halo_VLA.metrics.*` imports, which fail on the import path
+* `src/Navik_VLA/metrics` used absolute `Navik_VLA.metrics.*` imports, which fail on the import path
   the training script sets up; it now uses relative imports.
 * `TrajectorySmoothnessMetric` sliced `a[t]` as `a[:, :-1]` instead of `a[:, :-2]`, so it crashed
   on any trajectory of 3+ steps. It now computes true second differences (regression test: a

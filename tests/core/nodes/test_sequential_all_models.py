@@ -9,13 +9,13 @@ import pytest
 import torch
 import yaml
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
-from Halo_VLA.core.nodes.graph_module import GraphModule
-from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.nn.models.backbones.vision_transformer import VisTransformer
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
+from Navik_VLA.core.nodes.graph_module import GraphModule
+from Navik_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.nn.models.backbones.vision_transformer import VisTransformer
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODELS_DIR = REPO_ROOT / "configs" / "models"
@@ -27,13 +27,13 @@ ALL_MODEL_YAMLS = (
     "vis_transformer.yaml",
     "dit.yaml",
     "rgb_frame_predictor.yaml",
-    "halo_vlm.yaml",
+    "navik_vlm.yaml",
 )
 
 
-def _make_tiny_config() -> HaloVLMConfig:
-    """Return the tiny CPU HaloVLMConfig matching configs/models/*.yaml."""
-    return HaloVLMConfig(
+def _make_tiny_config() -> NavikVLMConfig:
+    """Return the tiny CPU NavikVLMConfig matching configs/models/*.yaml."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         in_chans=3,
@@ -327,9 +327,9 @@ def test_dit_sequential_bit_exact_parity() -> None:
     _assert_mapped_grad_parity("dit", seq_model, ref, atol=1e-6)
 
 
-@pytest.mark.parametrize("filename", ("rgb_frame_predictor.yaml", "halo_vlm.yaml"))
+@pytest.mark.parametrize("filename", ("rgb_frame_predictor.yaml", "navik_vlm.yaml"))
 def test_composite_sequential_forward_and_backward(filename: str) -> None:
-    """rgb_frame_predictor.yaml and halo_vlm.yaml run clean forward/backward with finite grads."""
+    """rgb_frame_predictor.yaml and navik_vlm.yaml run clean forward/backward with finite grads."""
     yaml_path = MODELS_DIR / filename
     builder = NodeGraphBuilder()
     model = builder.build_model(yaml_path, attach_hooks=True)

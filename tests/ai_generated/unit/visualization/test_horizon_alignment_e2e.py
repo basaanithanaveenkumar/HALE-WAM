@@ -12,19 +12,19 @@ import pytest
 import torch
 from PIL import ImageDraw
 
-from Halo_VLA.data.datasets.hf_streaming.airbot_mmk2_dataset import AirbotMMK2Dataset
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
-from Halo_VLA.training.model_factory import ModelFactory
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.visualization.rollout.action_curve_view import ActionCurveView
-from Halo_VLA.visualization.rollout.episode_recording import EpisodeRecording
-from Halo_VLA.visualization.rollout.model_view_film import ModelViewFilm
-from Halo_VLA.visualization.rollout.replan import Replan
-from Halo_VLA.visualization.rollout.run_label import RunLabel
-from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
-from Halo_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
+from Navik_VLA.data.datasets.hf_streaming.airbot_mmk2_dataset import AirbotMMK2Dataset
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Navik_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Navik_VLA.data.datasets.simulation_bc_dataset import SimulationBCDataset
+from Navik_VLA.training.model_factory import ModelFactory
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.visualization.rollout.action_curve_view import ActionCurveView
+from Navik_VLA.visualization.rollout.episode_recording import EpisodeRecording
+from Navik_VLA.visualization.rollout.model_view_film import ModelViewFilm
+from Navik_VLA.visualization.rollout.replan import Replan
+from Navik_VLA.visualization.rollout.run_label import RunLabel
+from Navik_VLA.visualization.showcase.prediction import ShowcasePrediction
+from Navik_VLA.visualization.showcase.quadrant_film import BatchQuadrantFilm
 
 
 def test_airbot_mmk2_dataset_follows_physical_history_and_prediction_horizon(tmp_path: Path) -> None:

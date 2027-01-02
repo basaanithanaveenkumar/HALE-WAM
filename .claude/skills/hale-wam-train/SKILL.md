@@ -41,7 +41,7 @@ hale-wam-train --dataset moma --moma_data_root $MOMA --batch_size 4 --epochs 100
 hale-wam-train --dataset moma --moma_data_root $MOMA --batch_size 1 --grad_accum_steps 16 --lr 4e-4
 
 # Resume (restores model, optimiser, scheduler and AMP scaler)
-hale-wam-train --dataset moma --moma_data_root $MOMA --resume checkpoints/run1/halo_vla_epoch10.pt --epochs 50
+hale-wam-train --dataset moma --moma_data_root $MOMA --resume checkpoints/run1/navik_vla_epoch10.pt --epochs 50
 
 # Visualise a checkpoint
 hale-wam-visualize --checkpoint checkpoints/run1/model_best.pt --moma_data_root $MOMA \

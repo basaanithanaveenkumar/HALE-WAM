@@ -13,16 +13,16 @@ from hale_core.config import load_registered_config
 from pydantic import ValidationError
 from transformers import AutoConfig, AutoModelForImageTextToText
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.nn.models.llm_registry import register_hale_wam_llms
-from Halo_VLA.nn.models.omni import NativeVLMDecoder
-from Halo_VLA.rl.config import VlmPpoConfig  # noqa: F401
-from Halo_VLA.training.train_arg_parser import parse_args
-from Halo_VLA.training.train_dataloaders import _geometry_targets
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.data.datasets.horizon_sampler import HorizonWindowSampler
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.nn.models.llm_registry import register_hale_wam_llms
+from Navik_VLA.nn.models.omni import NativeVLMDecoder
+from Navik_VLA.rl.config import VlmPpoConfig  # noqa: F401
+from Navik_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.training.train_dataloaders import _geometry_targets
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -106,10 +106,10 @@ def test_lfm_archive_branch_exists_and_lfm_choices_rejected() -> None:
     out = subprocess.check_output(["git", "branch", "--list", "archive/lfm-models"], cwd=ROOT, text=True)
     assert "archive/lfm-models" in out
 
-    from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
+    from Navik_VLA.core.config.sections.model.llm_config import LLMConfig
 
     for bad in ("lfm3-1.7b-base", "lfm3-omni-2b", "lfm2.5-350m"):
-        with pytest.raises((HaloVLAConfigError, ValidationError), match="archive/lfm-models"):
+        with pytest.raises((NavikVLAConfigError, ValidationError), match="archive/lfm-models"):
             LLMConfig.model_validate({"choice": bad})
 
 
@@ -132,7 +132,7 @@ def test_native_vlm_decoder_finetune_flags_and_forward_backward(
 ) -> None:
     register_hale_wam_llms()
     hf_model, tok = _tiny_hf_vlm(repo)
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         img_size=64,
         vision_encoder="none",
@@ -170,7 +170,7 @@ def test_native_vlm_decoder_finetune_flags_and_forward_backward(
     (logits.sum() + mapped.sum()).backward()
 
 
-def test_halo_vlm_with_native_vlm_and_dit_context_bridge(monkeypatch) -> None:
+def test_navik_vlm_with_native_vlm_and_dit_context_bridge(monkeypatch) -> None:
     hf_model, tok = _tiny_hf_vlm("qvac/VisionPsy2-490M")
 
     def _fake_init(self, config, *, hf_model=None, tokenizer=None):
@@ -179,7 +179,7 @@ def test_halo_vlm_with_native_vlm_and_dit_context_bridge(monkeypatch) -> None:
     orig_init = NativeVLMDecoder.__init__
     monkeypatch.setattr(NativeVLMDecoder, "__init__", _fake_init)
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         img_size=64,
         vision_encoder="none",
@@ -201,11 +201,11 @@ def test_halo_vlm_with_native_vlm_and_dit_context_bridge(monkeypatch) -> None:
         num_visual_predict_frames=2,
         depth_action_consistency_enabled=False,
     )
-    model = HaloVLM(cfg)
+    model = NavikVLM(cfg)
     assert model.vlm is not None and model.spatial_lifter is None
-    from Halo_VLA.metrics.diagnostics.param_count import log_module_parameters
+    from Navik_VLA.metrics.diagnostics.param_count import log_module_parameters
 
-    stats = log_module_parameters(model, model_name="HaloVLM")
+    stats = log_module_parameters(model, model_name="NavikVLM")
     assert {"vlm.vision_encoder", "vlm.projector", "vlm.llm_backbone"}.issubset(stats.keys())
     vlm_parts_total = (
         stats["vlm.vision_encoder"]["total"]
@@ -301,8 +301,8 @@ def test_geometry_targets_excludes_dino_and_cli_finetune_flags(tmp_path: Path) -
 
 
 def test_teacher_target_annotator_dino_release_and_loss_without_encoder() -> None:
-    from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-    from Halo_VLA.training.teacher_target_annotator import TeacherTargetAnnotator
+    from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+    from Navik_VLA.training.teacher_target_annotator import TeacherTargetAnnotator
 
     class _FakeDinoEncoder(torch.nn.Module):
         def forward(self, rgb: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
@@ -325,7 +325,7 @@ def test_teacher_target_annotator_dino_release_and_loss_without_encoder() -> Non
     assert dino_targets.dtype == torch.float16
     assert dino_targets.shape == (1, 2, 16, 384)
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         emb_dim=32,
         img_size=64,
         dit_hidden_size=64,
@@ -353,7 +353,7 @@ def test_teacher_target_annotator_dino_release_and_loss_without_encoder() -> Non
 def test_muon_aux_fused_foreach_plumbs_on_cpu() -> None:
     from types import SimpleNamespace
 
-    from Halo_VLA.training.optimizers.optimizer_factory import OptimizerFactory
+    from Navik_VLA.training.optimizers.optimizer_factory import OptimizerFactory
 
     model = torch.nn.Sequential(torch.nn.Linear(16, 16), torch.nn.LayerNorm(16))
     args = SimpleNamespace(
@@ -370,13 +370,13 @@ def test_muon_aux_fused_foreach_plumbs_on_cpu() -> None:
 
 
 def test_camera_boundary_tokens_preserve_action_ids_and_format_prompts() -> None:
-    from Halo_VLA.core.config.tokens import (
+    from Navik_VLA.core.config.tokens import (
         get_all_custom_tokens,
         get_camera_special_tokens,
         get_universal_special_tokens,
         get_vocab_size,
     )
-    from Halo_VLA.core.prompts import get_prompt_template
+    from Navik_VLA.core.prompts import get_prompt_template
 
     assert get_vocab_size() == 49156
     universal = get_universal_special_tokens(action_token_bins=64)
@@ -407,8 +407,8 @@ def test_camera_boundary_tokens_preserve_action_ids_and_format_prompts() -> None
 
 
 def test_hale_trunk_resolves_derived_num_predict_frames(tmp_path: Path) -> None:
-    from Halo_VLA.rl.config import TrunkConfig
-    from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+    from Navik_VLA.rl.config import TrunkConfig
+    from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
     cfg_path = tmp_path / "midtrain.yaml"
     cfg_path.write_text(
@@ -427,14 +427,14 @@ def test_hale_trunk_resolves_derived_num_predict_frames(tmp_path: Path) -> None:
 
 
 def test_llm_config_rejects_contradicting_lora_and_freeze_flags() -> None:
-    from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
+    from Navik_VLA.core.config.sections.model.llm_config import LLMConfig
 
-    with pytest.raises((HaloVLAConfigError, ValidationError), match="contradicting"):
+    with pytest.raises((NavikVLAConfigError, ValidationError), match="contradicting"):
         LLMConfig.model_validate({"choice": "visionpsy2-490m", "use_lora": True, "freeze_llm": True})
 
 
 def test_model_overrides_summary_is_valid_yaml() -> None:
-    from Halo_VLA.core.config.overrides import format_model_overrides_summary
+    from Navik_VLA.core.config.overrides import format_model_overrides_summary
 
     rendered = format_model_overrides_summary(
         {"emb_dim": 512, "flow_hidden_dim": 576, "state_hidden_dims": (256, 512), "dino_loss_weight": 1.0}

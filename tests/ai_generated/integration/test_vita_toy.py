@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from Halo_VLA.cli.vita_toy import load_config, main, parse_args
+from Navik_VLA.cli.vita_toy import load_config, main, parse_args
 
 CONFIGS = Path(__file__).resolve().parents[3] / "configs" / "vita"
 

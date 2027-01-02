@@ -9,12 +9,12 @@ import torch
 from peft import LoraConfig, get_peft_model
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.exceptions import ModelStateError
-from Halo_VLA.training.checkpoint_loader import CheckpointLoader
-from Halo_VLA.training.checkpoint_manager import CheckpointManager
-from Halo_VLA.training.lora_checkpoint import LoRACheckpoint
-from Halo_VLA.training.warm_start_loader import WarmStartLoader
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.exceptions import ModelStateError
+from Navik_VLA.training.checkpoint_loader import CheckpointLoader
+from Navik_VLA.training.checkpoint_manager import CheckpointManager
+from Navik_VLA.training.lora_checkpoint import LoRACheckpoint
+from Navik_VLA.training.warm_start_loader import WarmStartLoader
 
 
 class _DummyState:
@@ -79,7 +79,7 @@ class _TinyStageModel(nn.Module):
         self.head = nn.Linear(dim, dim, bias=False)
         if with_ego_motion_head:
             self.ego_motion_head = nn.Linear(dim, 6, bias=True)
-        self.config = HaloVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
+        self.config = NavikVLMConfig(llm_lora_r=r, llm_lora_alpha=alpha)
 
     def forward_shared(self, x: torch.Tensor) -> torch.Tensor:
         hidden = self.language.model(x)  # (B, D) -> (B, D)
@@ -95,7 +95,7 @@ def test_save_raises_on_empty_base_state_dict_and_writes_no_best_file(tmp_path: 
         manager.save(
             epoch=0,
             global_step=1,
-            config=HaloVLMConfig(),
+            config=NavikVLMConfig(),
             network=empty_net,
             optimizer=stub,
             scheduler=stub,
@@ -118,7 +118,7 @@ def test_save_raises_when_ema_base_state_dict_is_empty(tmp_path: Path) -> None:
         manager.save(
             epoch=0,
             global_step=1,
-            config=HaloVLMConfig(),
+            config=NavikVLMConfig(),
             network=net,
             optimizer=stub,
             scheduler=stub,

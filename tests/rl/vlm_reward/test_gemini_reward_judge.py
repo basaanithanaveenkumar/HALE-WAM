@@ -14,14 +14,14 @@ import pytest
 from loguru import logger
 from PIL import Image
 
-from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelStateError
-from Halo_VLA.rl.vlm_reward.gemini_reward_judge import (
+from Navik_VLA.core.exceptions import NavikVLAConfigError, ModelStateError
+from Navik_VLA.rl.vlm_reward.gemini_reward_judge import (
     API_BASE_URL,
     DEFAULT_API_KEY_ENV,
     DEFAULT_MODEL,
     GeminiRewardJudge,
 )
-from Halo_VLA.rl.vlm_reward.reward_judge import REWARD_JUDGES, RewardJudge
+from Navik_VLA.rl.vlm_reward.reward_judge import REWARD_JUDGES, RewardJudge
 
 
 def _make_response_bytes(payload: dict) -> bytes:
@@ -123,7 +123,7 @@ class TestGeminiRewardJudgeValidation:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv(DEFAULT_API_KEY_ENV, raising=False)
-        with pytest.raises(HaloVLAConfigError, match=r"export GEMINI_API_KEY="):
+        with pytest.raises(NavikVLAConfigError, match=r"export GEMINI_API_KEY="):
             GeminiRewardJudge(question="Score task progress.")
 
     @pytest.mark.parametrize("blank", ["", "   "])
@@ -131,14 +131,14 @@ class TestGeminiRewardJudgeValidation:
         self, monkeypatch: pytest.MonkeyPatch, blank: str
     ) -> None:
         monkeypatch.setenv(DEFAULT_API_KEY_ENV, blank)
-        with pytest.raises(HaloVLAConfigError, match=r"export GEMINI_API_KEY="):
+        with pytest.raises(NavikVLAConfigError, match=r"export GEMINI_API_KEY="):
             GeminiRewardJudge(question="Score task progress.")
 
     def test_custom_api_key_env_missing_raises(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("CUSTOM_GEMINI_KEY", raising=False)
-        with pytest.raises(HaloVLAConfigError):
+        with pytest.raises(NavikVLAConfigError):
             GeminiRewardJudge(
                 question="Score task progress.",
                 api_key_env="CUSTOM_GEMINI_KEY",
@@ -161,7 +161,7 @@ class TestGeminiRewardJudgeValidation:
         self, monkeypatch: pytest.MonkeyPatch, kwargs: dict
     ) -> None:
         monkeypatch.setenv(DEFAULT_API_KEY_ENV, "test-api-key")
-        with pytest.raises(HaloVLAConfigError):
+        with pytest.raises(NavikVLAConfigError):
             GeminiRewardJudge(question="Score task progress.", **kwargs)
 
 
@@ -375,7 +375,7 @@ class TestGeminiRewardJudgeRetries:
             return _make_http_response(_make_response_bytes({"score": 0.42}))
 
         judge = _make_judge(monkeypatch, fake_opener, max_retries=3)
-        with patch("Halo_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
+        with patch("Navik_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
             scores = judge.score([_make_frame(50)], lifts=[0.0])
 
         assert attempts == 2
@@ -402,7 +402,7 @@ class TestGeminiRewardJudgeRetries:
             return _make_http_response(_make_response_bytes({"score": 0.8}))
 
         judge = _make_judge(monkeypatch, fake_opener, max_retries=3)
-        with patch("Halo_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
+        with patch("Navik_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
             scores = judge.score([_make_frame(50)], lifts=[0.0])
 
         assert attempts == 2
@@ -421,7 +421,7 @@ class TestGeminiRewardJudgeRetries:
             raise urllib.error.HTTPError(req.full_url, code, "fatal client error", None, None)
 
         judge = _make_judge(monkeypatch, fake_opener, max_retries=4)
-        with patch("Halo_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
+        with patch("Navik_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep") as sleep_mock:
             with pytest.raises(ModelStateError):
                 judge.score([_make_frame(50)], lifts=[0.0])
 
@@ -439,7 +439,7 @@ class TestGeminiRewardJudgeRetries:
             raise urllib.error.HTTPError(req.full_url, 503, "unavailable", None, None)
 
         judge = _make_judge(monkeypatch, fake_opener, max_retries=3)
-        with patch("Halo_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep"):
+        with patch("Navik_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep"):
             with pytest.raises(ModelStateError):
                 judge.score([_make_frame(50)], lifts=[0.0])
 
@@ -468,7 +468,7 @@ class TestGeminiRewardJudgeRetries:
             judge = _make_judge(
                 monkeypatch, fake_opener, api_key=secret, max_retries=2
             )
-            with patch("Halo_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep"):
+            with patch("Navik_VLA.rl.vlm_reward.gemini_reward_judge.time.sleep"):
                 with pytest.raises(ModelStateError) as exc_info:
                     judge.score([_make_frame(50)], lifts=[0.0])
         finally:
@@ -558,7 +558,7 @@ class TestGeminiRewardJudgeScoringAndReferences:
             ),
         )
         judge.set_reference_frames([_make_frame(10), _make_frame(20)])
-        with pytest.raises(HaloVLAConfigError):
+        with pytest.raises(NavikVLAConfigError):
             judge.score([_make_frame(1), _make_frame(2), _make_frame(3)], [0.0, 0.0, 0.0])
 
     def test_preserves_frame_order_under_concurrency(

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import torch
 
-from Halo_VLA.core.errors.config_schema_error import ConfigSchemaError
-from Halo_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
+from Navik_VLA.core.errors.config_schema_error import ConfigSchemaError
+from Navik_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
 
 
 def _assert_round_trip(model_kind: str, legacy_sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
@@ -28,7 +28,7 @@ def test_supported_models_tuple() -> None:
         "vis_transformer",
         "dit",
         "rgb_frame_predictor",
-        "halo_vlm",
+        "navik_vlm",
     )
 
 
@@ -102,8 +102,8 @@ def test_rgb_frame_predictor_round_trip() -> None:
     assert "prior_head.weight" in seq_sd
 
 
-def test_halo_vlm_round_trip() -> None:
-    """halo_vlm keys map to Section 9.3 sequential keys and unmap identically."""
+def test_navik_vlm_round_trip() -> None:
+    """navik_vlm keys map to Section 9.3 sequential keys and unmap identically."""
     torch.manual_seed(4)
     legacy_sd = {
         "vit_vision_encoder.pos_embed": torch.randn(1, 16, 32),
@@ -118,7 +118,7 @@ def test_halo_vlm_round_trip() -> None:
         "meanflow_visual_predictor.world_action_tokens": torch.randn(1, 2, 32),
     }
 
-    seq_sd = _assert_round_trip("halo_vlm", legacy_sd)
+    seq_sd = _assert_round_trip("navik_vlm", legacy_sd)
 
     assert "sequence_splice.token_embedding.weight" in seq_sd
     assert "causal_decoder.layers.0.norm1.weight" in seq_sd

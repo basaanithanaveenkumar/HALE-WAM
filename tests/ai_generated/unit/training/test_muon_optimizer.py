@@ -8,15 +8,15 @@ from hale_core.registry import OPTIMIZERS
 from torch import nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
-from Halo_VLA.core.config.run_config import load_vla_config
-from Halo_VLA.core.config.sections.train import VLATrainConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.training.optimizers import (
+from Navik_VLA.core.config.run_config import load_vla_config
+from Navik_VLA.core.config.sections.train import VLATrainConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.training.optimizers import (
     MuonWithAuxAdamW,
     OptimizerFactory,
     split_muon_parameters,
 )
-from Halo_VLA.training.train_arg_parser import parse_args
+from Navik_VLA.training.train_arg_parser import parse_args
 
 
 class _ToyVLA(nn.Module):
@@ -187,5 +187,5 @@ def test_optimizer_factory_supports_all_choices_and_rejects_unknown() -> None:
 
     bad_args = parse_args([])
     bad_args.optimizer = "nope"
-    with pytest.raises(HaloVLAConfigError, match="Unknown optimizer"):
+    with pytest.raises(NavikVLAConfigError, match="Unknown optimizer"):
         OptimizerFactory.build(model, model.parameters(), bad_args)

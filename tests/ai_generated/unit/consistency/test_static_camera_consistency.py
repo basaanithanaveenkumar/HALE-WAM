@@ -1,6 +1,6 @@
 import torch
 
-from Halo_VLA.nn.models.consistency import StaticCameraConsistency
+from Navik_VLA.nn.models.consistency import StaticCameraConsistency
 
 SIZE, FOCAL = 64, 64.0
 

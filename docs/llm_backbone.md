@@ -1,6 +1,6 @@
-# Pretrained LLM backbone for Halo-VLA
+# Pretrained LLM backbone for Navik-VLA
 
-By default Halo-VLA uses its own small decoder (`token_embedding` + `causal_decoder` + `lm_head`,
+By default Navik-VLA uses its own small decoder (`token_embedding` + `causal_decoder` + `lm_head`,
 512-d, cosmo2 tokenizer). `--llm_backbone <name>` replaces it with any fine-tunable LLM from
 HaleBlocks' registry. That covers SmolLM2/3, Qwen2.5/3, Llama 3.x, Gemma 2/3, Phi-3.5/4-mini(-reasoning),
 Mistral 7B, Granite 4.2, DeepSeek-R1-Distill and HaloDiffusionLLM causal checkpoints. It also covers the
@@ -9,10 +9,10 @@ instruct), Gemma 4 E2B/E4B, Ministral 3 3B/8B, Cosmos-Reason2-2B (GR00T N1.7's b
 LFM2.5-VL 450M/1.6B/3B and SmolVLM2. The backbone is fine-tuned with LoRA, fully, or kept frozen. The
 full list, the selection rule and per-goal picks are in HaleBlocks `docs/llm_backbones.md`.
 
-For a multimodal checkpoint only its decoder and LM head are loaded. Halo-VLA's own vision encoder
+For a multimodal checkpoint only its decoder and LM head are loaded. Navik-VLA's own vision encoder
 (`--vision_encoder`) and projector feed it, so the checkpoint's multimodal pre-training is kept
 without its vision tower. Hybrid decoders are supported: Qwen3.5 linear attention, LFM2.5
-convolutions and Gemma 4 sliding windows. For Gemma 4, `HaloVLM` passes each position's token id
+convolutions and Gemma 4 sliding windows. For Gemma 4, `NavikVLM` passes each position's token id
 (the image token for image slots) alongside the spliced embeddings, which Gemma's per-layer
 embeddings need. Examples: `configs/examples/llm_qwen3_5_4b_base.yaml`,
 `configs/examples/llm_gemma4_e4b.yaml`, `configs/examples/llm_cosmos_reason2_2b.yaml`.
@@ -45,7 +45,7 @@ flowchart LR
   encoding is not used, and neither are `token_embedding`, `causal_decoder` or `lm_head`.
 * **Tokens.** `<image>`, `<halo_action>`, `<state>` and `<halo_world_video>` are added to the
   LLM's tokenizer before fine-tuning is configured. Their ids and the vocabulary size are written
-  into `HaloVLMConfig`, and `hale-wam-train` hands that tokenizer to the dataloader, so the
+  into `NavikVLMConfig`, and `hale-wam-train` hands that tokenizer to the dataloader, so the
   dataset's ids match the model. The WebDataset fingerprint includes the backbone, so shards are
   rebuilt when the tokenizer changes.
 * **Embeddings.** The new special tokens must be learned (`<halo_action>` / `<halo_world_video>`

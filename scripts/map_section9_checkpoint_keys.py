@@ -9,7 +9,7 @@ from typing import Any
 import torch
 from loguru import logger
 
-from Halo_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
+from Navik_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
 
 
 def _build_parser() -> argparse.ArgumentParser:

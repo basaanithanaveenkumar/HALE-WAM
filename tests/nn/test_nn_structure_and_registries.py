@@ -1,4 +1,4 @@
-"""Section 10 structure, AST layer-isolation, and registry tests for Halo_VLA.nn."""
+"""Section 10 structure, AST layer-isolation, and registry tests for Navik_VLA.nn."""
 
 from __future__ import annotations
 
@@ -11,23 +11,23 @@ from pathlib import Path
 
 import pytest
 
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS, NamedRegistry, RegistryError
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS, NamedRegistry, RegistryError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HALO_ROOT = REPO_ROOT / "src" / "Halo_VLA"
+HALO_ROOT = REPO_ROOT / "src" / "Navik_VLA"
 NN_ROOT = HALO_ROOT / "nn"
 
 FORBIDDEN_NN_PREFIXES: set[tuple[str, ...]] = {
-    ("Halo_VLA", "training"),
-    ("Halo_VLA", "dual_system"),
-    ("Halo_VLA", "simulation"),
-    ("Halo_VLA", "rl"),
+    ("Navik_VLA", "training"),
+    ("Navik_VLA", "dual_system"),
+    ("Navik_VLA", "simulation"),
+    ("Navik_VLA", "rl"),
 }
 FORBIDDEN_LAYERS_PREFIXES: set[tuple[str, ...]] = {
-    ("Halo_VLA", "nn", "blocks"),
-    ("Halo_VLA", "nn", "models"),
+    ("Navik_VLA", "nn", "blocks"),
+    ("Navik_VLA", "nn", "models"),
 }
-FORBIDDEN_BLOCKS_PREFIXES: set[tuple[str, ...]] = {("Halo_VLA", "nn", "models")}
+FORBIDDEN_BLOCKS_PREFIXES: set[tuple[str, ...]] = {("Navik_VLA", "nn", "models")}
 
 EXPECTED_LAYERS: tuple[str, ...] = (
     "multi_head_attention", "head_attention", "patch_embedding", "lora_linear", "rms_norm",
@@ -41,7 +41,7 @@ EXPECTED_BLOCKS: tuple[str, ...] = (
     "repa_projector", "modality_pixel_head", "latent_spatial_prior", "spatial_lifter",
 )
 EXPECTED_MODELS: tuple[str, ...] = (
-    "halo_vlm", "decoder_transformer", "dit", "vision_transformer",
+    "navik_vlm", "decoder_transformer", "dit", "vision_transformer",
     "mot_transformer", "vita_policy", "rgb_frame_predictor",
 )
 
@@ -82,7 +82,7 @@ def _scan_forbidden_imports(
     violations: list[str] = []
     for py_file in py_files:
         rel_parts = py_file.relative_to(HALO_ROOT).parts
-        pkg = ("Halo_VLA", *rel_parts[:-1])
+        pkg = ("Navik_VLA", *rel_parts[:-1])
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for lineno, target in _extract_import_targets(tree, pkg):
             if target == ("<invalid_relative_import>",) or any(
@@ -115,9 +115,9 @@ def _assert_registry_contract(
 
     script = (
         f"import sys\nimport {module_name}\n"
-        f"from Halo_VLA.core.registry import {registry_attr}\n"
+        f"from Navik_VLA.core.registry import {registry_attr}\n"
         f"assert all(callable({registry_attr}.get(k)) for k in {expected_keys!r})\n"
-        "bad = {('Halo_VLA', s) for s in ('training', 'dual_system', 'simulation', 'rl')}\n"
+        "bad = {('Navik_VLA', s) for s in ('training', 'dual_system', 'simulation', 'rl')}\n"
         "loaded = [m for m in sys.modules if tuple(m.split('.')[:2]) in bad]\n"
         "assert not loaded, f'Forbidden packages loaded: {loaded}'\n"
     )
@@ -134,7 +134,7 @@ def _assert_registry_contract(
 
 
 def test_nn_directory_contains_strictly_layers_blocks_models_and_init() -> None:
-    """Req 1: src/Halo_VLA/nn/ contains strictly layers, blocks, models, and __init__.py."""
+    """Req 1: src/Navik_VLA/nn/ contains strictly layers, blocks, models, and __init__.py."""
     assert NN_ROOT.is_dir(), f"Missing directory: {NN_ROOT}"
     entries = {entry.name for entry in NN_ROOT.iterdir() if entry.name != "__pycache__"}
     assert entries == {"__init__.py", "layers", "blocks", "models"}
@@ -145,51 +145,51 @@ def test_nn_directory_contains_strictly_layers_blocks_models_and_init() -> None:
 
 
 def test_legacy_models_directory_does_not_exist() -> None:
-    """Req 1: src/Halo_VLA/models/ does NOT exist."""
+    """Req 1: src/Navik_VLA/models/ does NOT exist."""
     legacy_models = HALO_ROOT / "models"
     assert not legacy_models.exists() and not legacy_models.is_symlink()
 
 
 def test_ast_import_scanner_detects_absolute_and_relative_violations() -> None:
     """Req 2: verify AST target resolver handles absolute and relative module/package imports."""
-    snippet = "import Halo_VLA.rl.ppo\nfrom .. import blocks\nfrom ...training import t\n"
-    parsed = _extract_import_targets(ast.parse(snippet), ("Halo_VLA", "nn", "layers"))
+    snippet = "import Navik_VLA.rl.ppo\nfrom .. import blocks\nfrom ...training import t\n"
+    parsed = _extract_import_targets(ast.parse(snippet), ("Navik_VLA", "nn", "layers"))
     targets = {target for _, target in parsed}
-    assert {("Halo_VLA", "rl", "ppo"), ("Halo_VLA", "nn", "blocks")}.issubset(targets)
-    assert ("Halo_VLA", "training", "t") in targets
+    assert {("Navik_VLA", "rl", "ppo"), ("Navik_VLA", "nn", "blocks")}.issubset(targets)
+    assert ("Navik_VLA", "training", "t") in targets
 
 
 def test_nn_ast_has_no_outer_package_imports() -> None:
-    """Req 2: files under src/Halo_VLA/nn/ never import training, dual_system, simulation, or rl."""
+    """Req 2: files under src/Navik_VLA/nn/ never import training, dual_system, simulation, or rl."""
     assert _scan_forbidden_imports(NN_ROOT, FORBIDDEN_NN_PREFIXES) == []
 
 
 def test_nn_layers_ast_has_no_blocks_or_models_imports() -> None:
-    """Req 2: files under src/Halo_VLA/nn/layers/ never import nn.blocks or nn.models."""
+    """Req 2: files under src/Navik_VLA/nn/layers/ never import nn.blocks or nn.models."""
     assert _scan_forbidden_imports(NN_ROOT / "layers", FORBIDDEN_LAYERS_PREFIXES) == []
 
 
 def test_nn_blocks_ast_has_no_models_imports() -> None:
-    """Req 2: files under src/Halo_VLA/nn/blocks/ never import nn.models."""
+    """Req 2: files under src/Navik_VLA/nn/blocks/ never import nn.models."""
     assert _scan_forbidden_imports(NN_ROOT / "blocks", FORBIDDEN_BLOCKS_PREFIXES) == []
 
 
 def test_importing_nn_layers_registers_expected_layers() -> None:
-    """Req 3: importing Halo_VLA.nn.layers registers all 10 required layers in LAYERS."""
+    """Req 3: importing Navik_VLA.nn.layers registers all 10 required layers in LAYERS."""
     _assert_registry_contract(
-        "Halo_VLA.nn.layers", "LAYERS", LAYERS, EXPECTED_LAYERS, (BLOCKS, MODELS)
+        "Navik_VLA.nn.layers", "LAYERS", LAYERS, EXPECTED_LAYERS, (BLOCKS, MODELS)
     )
 
 
 def test_importing_nn_blocks_registers_expected_blocks() -> None:
-    """Req 3: importing Halo_VLA.nn.blocks registers all 18 required blocks in BLOCKS."""
+    """Req 3: importing Navik_VLA.nn.blocks registers all 18 required blocks in BLOCKS."""
     _assert_registry_contract(
-        "Halo_VLA.nn.blocks", "BLOCKS", BLOCKS, EXPECTED_BLOCKS, (LAYERS, MODELS)
+        "Navik_VLA.nn.blocks", "BLOCKS", BLOCKS, EXPECTED_BLOCKS, (LAYERS, MODELS)
     )
 
 
 def test_importing_nn_models_registers_expected_models() -> None:
-    """Req 3: importing Halo_VLA.nn.models registers all 7 required models in MODELS."""
+    """Req 3: importing Navik_VLA.nn.models registers all 7 required models in MODELS."""
     _assert_registry_contract(
-        "Halo_VLA.nn.models", "MODELS", MODELS, EXPECTED_MODELS, (LAYERS, BLOCKS)
+        "Navik_VLA.nn.models", "MODELS", MODELS, EXPECTED_MODELS, (LAYERS, BLOCKS)
     )

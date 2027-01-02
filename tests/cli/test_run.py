@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from Halo_VLA.cli.run import RecipeCliRunner, main
+from Navik_VLA.cli.run import RecipeCliRunner, main
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROTOTYPE_RECIPE = REPO_ROOT / "configs" / "recipes" / "decoder_transformer_prototype.yaml"

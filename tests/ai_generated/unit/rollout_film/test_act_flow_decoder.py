@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.config.sections.model.flow_config import FlowConfig
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.nn.blocks.act_flow_block import ACTFlowBlock
-from Halo_VLA.nn.blocks.heads import FlowActionDecoder
-from Halo_VLA.nn.blocks.heads.sde_flow_sampler import SDEFlowSampler
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.config.sections.model.flow_config import FlowConfig
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.nn.blocks.act_flow_block import ACTFlowBlock
+from Navik_VLA.nn.blocks.heads import FlowActionDecoder
+from Navik_VLA.nn.blocks.heads.sde_flow_sampler import SDEFlowSampler
 
 
 def test_act_flow_decoder_forward_and_sde_compatibility() -> None:
@@ -74,7 +74,7 @@ def test_act_flow_decoder_and_dit_parameter_scales() -> None:
     flow_params = sum(p.numel() for p in dec.parameters())
     assert 25_000_000 <= flow_params <= 65_000_000, f"expected 25M-65M params, got {flow_params:,}"
 
-    dit_cfg = HaloVLMConfig(dit_hidden_size=1024, dit_depth=12, dit_num_heads=16, emb_dim=512)
+    dit_cfg = NavikVLMConfig(dit_hidden_size=1024, dit_depth=12, dit_num_heads=16, emb_dim=512)
     dit = DiT(dit_cfg)
     dit_params = sum(p.numel() for p in dit.parameters())
     assert dit_params >= 200_000_000, f"expected >=200M DiT params, got {dit_params:,}"

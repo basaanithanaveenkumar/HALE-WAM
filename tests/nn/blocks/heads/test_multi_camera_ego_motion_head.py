@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 import torch
 
-from Halo_VLA.core.registry import BLOCKS
-from Halo_VLA.nn.blocks.heads.multi_camera_ego_motion_head import MultiCameraEgoMotionHead
+from Navik_VLA.core.registry import BLOCKS
+from Navik_VLA.nn.blocks.heads.multi_camera_ego_motion_head import MultiCameraEgoMotionHead
 
 
 def test_multi_camera_ego_motion_head_registered() -> None:

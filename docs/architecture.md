@@ -253,13 +253,13 @@ LM loss is applied only to `AST` tokens. The `<halo_action>` hidden state feeds 
 
 ## Code layout
 
-One installable package, `Halo_VLA`. Arrows point from a layer to the layers it imports;
+One installable package, `Navik_VLA`. Arrows point from a layer to the layers it imports;
 `nn` never imports anything above it.
 
 ```mermaid
 flowchart TB
   S["cli/"] --> T["training, inference, dual_system"]
-  T --> M["models<br/>HaloVLM, visual prediction, vision encoders"]
+  T --> M["models<br/>NavikVLM, visual prediction, vision encoders"]
   S --> D["dataloader"]
   M --> B["nn/backbones, nn/projectors, nn/heads"]
   B --> BL["nn/blocks"]
@@ -270,14 +270,14 @@ flowchart TB
 ```
 
 ```
-src/Halo_VLA/
+src/Navik_VLA/
   cli/            command-line entry points (hale-wam-*)
   nn/             building blocks: attention, blocks, moe, mot, positional (RoPE), backbones, projectors, heads
-  models/         HaloVLM, frame predictor (MeanFlow), vision encoders, LLM decoder
+  models/         NavikVLM, frame predictor (MeanFlow), vision encoders, LLM decoder
   training/       lean trainer, DDP launcher and session, losses, validation, checkpoints
   inference/      checkpoint loading, generation, chat, dataset evaluation
   dataloader/     EO-Data1.5M, DROID, AIRoA MoMa
-  config/         HaloVLMConfig and the YAML run-config schema
+  config/         NavikVLMConfig and the YAML run-config schema
   dual_system/    slow System 2 + fast System 1 variants
   profiling/      latency / FLOP profiling with stand-in modules
   visualization/  showcase (the architecture animation), meanflow (the explainer), decoding helpers
@@ -297,11 +297,11 @@ Swappable parts are chosen by name from a registry:
 
 | Registry | Where | Selected by |
 |---|---|---|
-| `ROUTERS` | `nn/moe/registry.py` | `HaloVLMConfig.moe_router` (`noisy_best_k`, `best_k`) |
-| `POSITIONAL_ENCODINGS` | `nn/positional/registry.py` | `HaloVLMConfig.pos_encoding` (`rope`, `learned`) |
-| `IMAGE_PROJECTORS` | `nn/projectors/registry.py` | `HaloVLMConfig.proj_type` |
-| `VISION_ENCODERS` | `models/vision_encoders/` | `HaloVLMConfig.vision_encoder` |
+| `ROUTERS` | `nn/moe/registry.py` | `NavikVLMConfig.moe_router` (`noisy_best_k`, `best_k`) |
+| `POSITIONAL_ENCODINGS` | `nn/positional/registry.py` | `NavikVLMConfig.pos_encoding` (`rope`, `learned`) |
+| `IMAGE_PROJECTORS` | `nn/projectors/registry.py` | `NavikVLMConfig.proj_type` |
+| `VISION_ENCODERS` | `models/vision_encoders/` | `NavikVLMConfig.vision_encoder` |
 | `TRAIN_DATALOADERS` | `training/train_dataloaders.py` | `--dataset` |
 
-Checkpoints written before this layout pickle `config.model_config.HaloVLMConfig`;
+Checkpoints written before this layout pickle `config.model_config.NavikVLMConfig`;
 `utils/checkpoint_loader.py::CheckpointLoader` maps that name while loading.

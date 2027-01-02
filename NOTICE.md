@@ -1,7 +1,7 @@
 # Third-Party Dataset & Submodule Notices
 
 This file records attributions for permissive commercial-use datasets and third-party
-submodules used by **HALE-WAM** (`Halo_VLA`). License eligibility is enforced by
+submodules used by **HALE-WAM** (`Navik_VLA`). License eligibility is enforced by
 `configs/data/license_policy.yaml`.
 
 ## Datasets (Commercial Permissive)

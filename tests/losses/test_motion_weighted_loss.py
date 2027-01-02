@@ -6,8 +6,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.core.registry import LOSSES
-from Halo_VLA.losses import MotionWeightedLoss
+from Navik_VLA.core.registry import LOSSES
+from Navik_VLA.losses import MotionWeightedLoss
 
 
 def test_motion_weighted_loss_registered() -> None:

@@ -6,8 +6,8 @@ All configuration under `configs/` follows the **Section 9.1** 12-directory modu
 configs/
 ├── layers/          # Primitive layer specs (attention.yaml, injection.yaml)
 ├── blocks/          # Reusable block specs (decoder_blocks.yaml)
-├── models/          # Sequential model graphs (decoder_transformer.yaml, decoder_transformer_looped.yaml, dit.yaml, halo_vlm.yaml, ouro_looped.yaml, rgb_frame_predictor.yaml, vis_transformer.yaml)
-├── losses/          # Loss definitions (decoder_mse.yaml, dit_velocity_mse.yaml, halo_vlm_multitask.yaml, vis_transformer_mse.yaml)
+├── models/          # Sequential model graphs (decoder_transformer.yaml, decoder_transformer_looped.yaml, dit.yaml, navik_vlm.yaml, ouro_looped.yaml, rgb_frame_predictor.yaml, vis_transformer.yaml)
+├── losses/          # Loss definitions (decoder_mse.yaml, dit_velocity_mse.yaml, navik_vlm_multitask.yaml, vis_transformer_mse.yaml)
 ├── metrics/         # Metric sets (decoder_metrics.yaml, world_model_metrics.yaml)
 ├── data/            # Dataset specs & license policy (decoder_synthetic.yaml, license_policy.yaml)
 ├── processing/      # Preprocessing / transform specs (identity.yaml)
@@ -24,8 +24,8 @@ configs/
 |---|---|---|
 | `configs/layers/` | Low-level layer building blocks | `attention.yaml`, `injection.yaml` |
 | `configs/blocks/` | Composed transformer/network blocks | `decoder_blocks.yaml` |
-| `configs/models/` | Full Section 9.3 sequential model definitions (`stack` / `loop` / `operation_order`) | `decoder_transformer.yaml`, `decoder_transformer_looped.yaml`, `dit.yaml`, `halo_vlm.yaml`, `ouro_looped.yaml`, `rgb_frame_predictor.yaml`, `vis_transformer.yaml` |
-| `configs/losses/` | Registered loss modules and weights | `decoder_mse.yaml`, `dit_velocity_mse.yaml`, `halo_vlm_multitask.yaml`, `vis_transformer_mse.yaml` |
+| `configs/models/` | Full Section 9.3 sequential model definitions (`stack` / `loop` / `operation_order`) | `decoder_transformer.yaml`, `decoder_transformer_looped.yaml`, `dit.yaml`, `navik_vlm.yaml`, `ouro_looped.yaml`, `rgb_frame_predictor.yaml`, `vis_transformer.yaml` |
+| `configs/losses/` | Registered loss modules and weights | `decoder_mse.yaml`, `dit_velocity_mse.yaml`, `navik_vlm_multitask.yaml`, `vis_transformer_mse.yaml` |
 | `configs/metrics/` | Config-selected evaluation/training metrics (`METRICS` registry) | `decoder_metrics.yaml`, `world_model_metrics.yaml` |
 | `configs/data/` | Dataset definitions and strict licensing policy | `decoder_synthetic.yaml`, `license_policy.yaml` |
 | `configs/processing/` | Data preprocessing transforms | `identity.yaml` |
@@ -40,7 +40,7 @@ configs/
 Recipes in `configs/recipes/` bind a `pipeline`, `logging` profile, `seed`, named `stages` (each selecting `model`, `data`, `processing`, `losses`, `metrics`, `training`, and optional `init_from`), `evaluation`, and `visualization` entries. They are loaded and validated upfront by `RecipeLoader` and executed via `PipelineRunner`:
 
 ```bash
-python -m Halo_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml
+python -m Navik_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml
 ```
 
 Optional flags: `--resume <checkpoint_path>` and `--output-root <dir>` (defaults to `outputs/recipes`).

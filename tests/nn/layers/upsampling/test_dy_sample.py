@@ -6,8 +6,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
-from Halo_VLA.nn.layers.upsampling.dy_sample import DySample
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS
+from Navik_VLA.nn.layers.upsampling.dy_sample import DySample
 
 
 def _perturb_zero_params(layer: DySample, std: float = 0.05) -> None:

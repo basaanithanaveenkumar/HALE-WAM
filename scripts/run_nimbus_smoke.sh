@@ -86,7 +86,7 @@ PRE_SUFFIX="pretrain"
 if [[ "${PRETRAIN_CFG_NAME}" == "pretrain_mix" ]]; then
   PRE_SUFFIX="pretrain_mix"
 fi
-PRETRAIN_CKPT="outputs/experiments/${TIER}_${PRE_SUFFIX}/halo_vla_best.pt"
+PRETRAIN_CKPT="outputs/experiments/${TIER}_${PRE_SUFFIX}/navik_vla_best.pt"
 
 VIZ_EXTRA_ARGS=()
 if [[ "${EVERY_EPOCH_VIZ}" == "1" ]]; then
@@ -126,7 +126,7 @@ if [[ "${STAGE}" == "all" || "${STAGE}" == "rl" ]]; then
 fi
 
 echo ">>> Verifying smoke metrics, GPU gap telemetry, and visualization GIFs ..."
-uv run --no-sync python -m Halo_VLA.evaluation.smoke_run_summary \
+uv run --no-sync python -m Navik_VLA.evaluation.smoke_run_summary \
   --tier "${TIER}" \
   --pretrain-cfg "${PRETRAIN_CFG_NAME}" \
   --algo "${ALGO}" \

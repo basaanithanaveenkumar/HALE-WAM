@@ -108,7 +108,7 @@ models:
 
 losses:
   multitask:
-    type: halo_vlm_loss
+    type: navik_vlm_loss
     inputs:
       logits: model.logits
       action_hiddens: model.action_hiddens

@@ -1,13 +1,13 @@
 ---
 name: hale-wam-dev
-description: Set up, navigate and smoke-test HALE-WAM (the Halo-VLA world-action model — VLA + flow-matching actions + DiT future-frame prediction). Use when starting work in this repo, when imports fail, when locating a component, or before editing src/Halo_VLA/nn or src/Halo_VLA/models.
+description: Set up, navigate and smoke-test HALE-WAM (the Navik-VLA world-action model — VLA + flow-matching actions + DiT future-frame prediction). Use when starting work in this repo, when imports fail, when locating a component, or before editing src/Navik_VLA/nn or src/Navik_VLA/models.
 ---
 
 # HALE-WAM development
 
 HALE-WAM extends the Hale-VLA design with a **flow-matching action decoder** and a
-**DiT world model** that predicts future RGB frames. The model class is `HaloVLM`
-(`src/Halo_VLA/models/halo_vla/halo_vlm.py`), configured by `HaloVLMConfig`
+**DiT world model** that predicts future RGB frames. The model class is `NavikVLM`
+(`src/Navik_VLA/models/navik_vla/navik_vlm.py`), configured by `NavikVLMConfig`
 (`config/model_config.py`).
 
 **Working rules:** follow `/CLAUDE.md` and `/GEMINI.md` on every task (Spec-Driven Development 5-question check, Simplicity First, Surgical Changes, Goal-Driven Execution, standalone YAML configs without `inherits:`, one class per file, and Blog post per topic on `project-page/blog/`).
@@ -29,7 +29,7 @@ uv venv && source .venv/bin/activate
 uv pip install -e '.[dev]'
 ```
 
-## Code map (`src/Halo_VLA/`)
+## Code map (`src/Navik_VLA/`)
 
 | Path | What it is |
 |---|---|
@@ -37,9 +37,9 @@ uv pip install -e '.[dev]'
 | `nn/mot` | Mixture of Transformers decoder (`use_mot`, off by default) |
 | `nn/vita`, `models/vita` | VITA flow matching on a toy task (`hale-wam-vita-toy`); `docs/vita_wam_walkthrough.md` |
 | `nn/backbones`, `nn/projectors`, `nn/heads` | decoder / ViT / DiT, vision connectors, LM / state / flow-action heads |
-| `models/halo_vla/` | `HaloVLM.forward` -> `(logits, action_hiddens, visual_context_emb, world_video_query_hiddens)`; `compute_flow_loss`, `sample_actions`, `compute_visual_prediction_loss`, `predict_visual_future` |
+| `models/navik_vla/` | `NavikVLM.forward` -> `(logits, action_hiddens, visual_context_emb, world_video_query_hiddens)`; `compute_flow_loss`, `sample_actions`, `compute_visual_prediction_loss`, `predict_visual_future` |
 | `models/visual_prediction/` | `RGBFramePredictor` (alias `VisualDiTPredictor`): world-action tokens, cross-attention, CFG, MeanFlow (`mean_flow.py`), VGG + SSIM + temporal losses |
-| `config/` | `HaloVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
+| `config/` | `NavikVLMConfig`, YAML run-config schema, `special_tokens.json` (cosmo2, 49,152 + 4) |
 | `dataloader/` | EO-Data1.5M, AIRoA MoMa (local clone), DROID (LeRobot format), stage mixtures |
 | `data_gen/` | depth/normal labels for the world model: teachers (`da3` default, `moge2`), tiling, normals from depth, `hale-wam-teacher-benchmark` (`docs/geometry_targets.md`) |
 | `data_gen/sim_replay/` | rebuild generated episodes with all cameras, exact depth, camera poses and gravity offsets: `hale-wam-sim-replay` (`docs/depth_action_consistency.md`) |
@@ -60,9 +60,9 @@ uv pip install -e '.[dev]'
 ```bash
 python - <<'PY'
 import torch
-from Halo_VLA.config import HaloVLMConfig
-from Halo_VLA.models.halo_vla import HaloVLM
-c = HaloVLMConfig(); m = HaloVLM(c).eval()
+from Navik_VLA.config import NavikVLMConfig
+from Navik_VLA.models.navik_vla import NavikVLM
+c = NavikVLMConfig(); m = NavikVLM(c).eval()
 ids = torch.tensor([[c.image_token_id, c.image_token_id, 1, 2, c.state_token_id, 3,
                      c.action_token_id, c.world_video_token_id]])
 with torch.no_grad():

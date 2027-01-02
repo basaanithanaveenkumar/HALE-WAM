@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 import yaml
 
-from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
-from Halo_VLA.core.pipeline.pipeline_runner import PipelineRunner
-from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
+from Navik_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
+from Navik_VLA.core.pipeline.pipeline_runner import PipelineRunner
+from Navik_VLA.core.pipeline.recipe_loader import RecipeLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODELS_DIR = REPO_ROOT / "configs" / "models"

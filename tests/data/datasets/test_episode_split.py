@@ -2,7 +2,7 @@
 
 import pytest
 
-from Halo_VLA.data.datasets.episode_split import EpisodeSplit
+from Navik_VLA.data.datasets.episode_split import EpisodeSplit
 
 
 def test_episode_split_defaults_and_all_split() -> None:

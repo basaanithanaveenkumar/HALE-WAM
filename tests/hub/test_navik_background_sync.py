@@ -1,11 +1,11 @@
-"""Tests for Halo_VLA.hub.navik_background_sync."""
+"""Tests for Navik_VLA.hub.navik_background_sync."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from Halo_VLA.hub.navik_background_sync import NavikBackgroundSync
-from Halo_VLA.hub.navik_sync_config import NavikSyncConfig
+from Navik_VLA.hub.navik_background_sync import NavikBackgroundSync
+from Navik_VLA.hub.navik_sync_config import NavikSyncConfig
 
 
 def test_background_sync_disabled_is_noop(tmp_path: Path) -> None:

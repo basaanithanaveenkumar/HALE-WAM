@@ -19,7 +19,7 @@ An open, MIT-licensed PyTorch **World-Action Model** uniting LoRA-adapted VLM re
 
 ## Overview
 
-HALE-WAM (`Halo_VLA`) is a modular, config-driven robotics framework built around a single idea: **don't bolt a world model onto a policy — train them together in one causal token stream.**
+HALE-WAM (`Navik_VLA`) is a modular, config-driven robotics framework built around a single idea: **don't bolt a world model onto a policy — train them together in one causal token stream.**
 
 - **Unified World-Action Stream** — Interleaves multi-camera RGB frames, proprioception, text instructions, `<halo_world_video>` queries, and 4 `<halo_action>` queries in a single sequence decoded by language, action, and MeanFlow DiT heads.
 - **3-D Geometry & Cross-Attended Control** — Optional TPVFormer 3-D tri-plane lifting (`xy`/`xz`/`yz`), a unified 16-step 70-DoF action chunk across embodiments (`bimanual_panda`, `aloha`, `g1`, `droid`), DINOv2 REPA alignment, and late SE(3) `DepthActionConsistency`.
@@ -67,7 +67,7 @@ HALE-WAM (`Halo_VLA`) is a modular, config-driven robotics framework built aroun
 
 | Area | Highlights |
 |---|---|
-| **Models** | `HaloVLM`, `VisTransformer`, `DiT`, `RGBFramePredictor`, `DecoderTransformer` (stacked & looped), and `OuroBackboneAdapter` with RoPE/ALiBi and input injection |
+| **Models** | `NavikVLM`, `VisTransformer`, `DiT`, `RGBFramePredictor`, `DecoderTransformer` (stacked & looped), and `OuroBackboneAdapter` with RoPE/ALiBi and input injection |
 | **Action & World** | 4 cross-attended action queries → 16-step 70-DoF `EmbodimentSlots`; MeanFlow DiT (`patch_linear`, `conv_decoder` + DySample, `dino_latent_decoder`); SE(3) `DepthActionConsistency` |
 | **Sim & RL** | 16-DoF `BimanualPanda` + 5 RoboEval tasks (`ext_pkgs/RoboEval`), ALOHA tasks, direct PPO/GRPO (`bc_warm_start: false`) with Gemini / Qwen-VL / SmolVLM2 judges |
 | **Data & Caching** | Unified WebDataset single cache (`TeacherTargetAnnotator`), strict commercial-permissive allowlist (`configs/data/license_policy.yaml`) |
@@ -93,28 +93,28 @@ Recipes under `configs/recipes/` are the single entry point combining pipeline, 
 
 ```bash
 # Stacked DecoderTransformer prototype (CPU-friendly)
-python -m Halo_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml
+python -m Navik_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml
 
 # Weight-shared looped Ouro prototype with normalized_add input injection
-python -m Halo_VLA.cli.run --config configs/recipes/ouro_looped_prototype.yaml
+python -m Navik_VLA.cli.run --config configs/recipes/ouro_looped_prototype.yaml
 
 # Variant recipe (base + dotted overrides)
-python -m Halo_VLA.cli.run --config configs/recipes/decoder_transformer_variant.yaml
+python -m Navik_VLA.cli.run --config configs/recipes/decoder_transformer_variant.yaml
 
 # Resume an interrupted stage or publish checkpoints to Hugging Face
-python -m Halo_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml --resume <ckpt>
+python -m Navik_VLA.cli.run --config configs/recipes/decoder_transformer_prototype.yaml --resume <ckpt>
 hale-wam-publish checkpoints --repo-id naveenkumarbasaanitha/hale-wam-checkpoints
 ```
 
-### Load `HaloVLM` in Python
+### Load `NavikVLM` in Python
 
 ```python
 import torch
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.halo_vla import HaloVLM
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-cfg = HaloVLMConfig(world_model_targets=("rgb", "depth"))
-model = HaloVLM(cfg).eval()
+cfg = NavikVLMConfig(world_model_targets=("rgb", "depth"))
+model = NavikVLM(cfg).eval()
 ids = torch.tensor([[
     cfg.image_token_id, cfg.image_token_id, 1, 2,
     cfg.state_token_id, 3, cfg.action_token_id, cfg.world_video_token_id,
@@ -148,9 +148,9 @@ HALE-WAM/
 │   ├── logging/         loguru levels, intervals, and rotation
 │   ├── pipelines/       stage DAGs (generate -> preprocess -> train -> eval -> viz)
 │   └── recipes/         run recipes combining everything above
-├── src/Halo_VLA/
+├── src/Navik_VLA/
 │   ├── core/            registries, node graph builder, RecipeLoader, errors, config
-│   ├── nn/              layers/, blocks/, and models/ (HaloVLM, DiT, Ouro, MoT)
+│   ├── nn/              layers/, blocks/, and models/ (NavikVLM, DiT, Ouro, MoT)
 │   ├── losses/          objectives and composite visual/geometry losses
 │   ├── metrics/         quality, diagnostic, and performance metrics
 │   ├── data/            datasets, WebDataset single cache, LicensePolicy
@@ -161,7 +161,7 @@ HALE-WAM/
 │   ├── simulation/      MuJoCo BimanualPanda, RoboEval, and ALOHA tasks
 │   ├── rl/              PPO/GRPO trainers, rollout buffers, VLM reward judges
 │   ├── hub/             Hugging Face dataset and checkpoint publishers
-│   └── cli/             hale-wam-* entry points and Halo_VLA.cli.run
+│   └── cli/             hale-wam-* entry points and Navik_VLA.cli.run
 ├── tests/               1-to-1 mirrored tests + Section 9 layout guard
 ├── docs/                architecture, world model, lifting, RL, and Hub guides
 ├── project-page/        GitHub Pages site and engineering blog
@@ -173,7 +173,7 @@ HALE-WAM/
 
 | Config | Kind | Summary |
 |---|---|---|
-| [`configs/models/halo_vlm.yaml`](configs/models/halo_vlm.yaml) | Model | Unified `HaloVLM` sequential graph (`model_dim: 32`, `num_layers: 4`, RoPE) |
+| [`configs/models/navik_vlm.yaml`](configs/models/navik_vlm.yaml) | Model | Unified `NavikVLM` sequential graph (`model_dim: 32`, `num_layers: 4`, RoPE) |
 | [`configs/models/dit.yaml`](configs/models/dit.yaml) | Model | Flow/MeanFlow `DiT` graph (`hidden_size: 48`, `num_layers: 2`) |
 | [`configs/models/rgb_frame_predictor.yaml`](configs/models/rgb_frame_predictor.yaml) | Model | World-conditioned future RGB predictor (`hidden_size: 48`, `num_layers: 2`) |
 | [`configs/models/vis_transformer.yaml`](configs/models/vis_transformer.yaml) | Model | Patch+pos ViT encoder (`model_dim: 32`, `num_layers: 2`) |
@@ -193,7 +193,7 @@ HALE-WAM/
 
 ```bash
 .venv/bin/pytest -q tests/core/nodes/
-.venv/bin/ruff check --ignore N999,N812,N806 src/Halo_VLA tests/ai_generated
+.venv/bin/ruff check --ignore N999,N812,N806 src/Navik_VLA tests/ai_generated
 .venv/bin/mypy src
 CUDA_VISIBLE_DEVICES="" .venv/bin/pytest -q
 ```

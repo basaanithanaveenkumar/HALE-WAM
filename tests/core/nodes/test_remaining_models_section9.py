@@ -8,15 +8,15 @@ from typing import Any
 import torch
 import yaml
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
-from Halo_VLA.core.nodes.graph_module import GraphModule
-from Halo_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
-from Halo_VLA.core.pipeline.pipeline_runner import PipelineRunner
-from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
-from Halo_VLA.core.registry import BLOCKS, MODELS
-from Halo_VLA.nn.models.backbones.dit import DiT
-from Halo_VLA.nn.models.backbones.vision_transformer import VisTransformer
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.core.nodes.checkpoint_key_mapper import CheckpointKeyMapper
+from Navik_VLA.core.nodes.graph_module import GraphModule
+from Navik_VLA.core.nodes.node_graph_builder import NodeGraphBuilder
+from Navik_VLA.core.pipeline.pipeline_runner import PipelineRunner
+from Navik_VLA.core.pipeline.recipe_loader import RecipeLoader
+from Navik_VLA.core.registry import BLOCKS, MODELS
+from Navik_VLA.nn.models.backbones.dit import DiT
+from Navik_VLA.nn.models.backbones.vision_transformer import VisTransformer
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODELS_DIR = REPO_ROOT / "configs" / "models"
@@ -29,13 +29,13 @@ ALL_MODEL_YAMLS = (
     "vis_transformer.yaml",
     "dit.yaml",
     "rgb_frame_predictor.yaml",
-    "halo_vlm.yaml",
+    "navik_vlm.yaml",
 )
 
 
-def _make_tiny_config() -> HaloVLMConfig:
-    """Return the tiny CPU HaloVLMConfig matching configs/models/*.yaml."""
-    return HaloVLMConfig(
+def _make_tiny_config() -> NavikVLMConfig:
+    """Return the tiny CPU NavikVLMConfig matching configs/models/*.yaml."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         in_chans=3,
@@ -187,7 +187,7 @@ def test_section9_registries_populated() -> None:
         "dit",
         "rgb_frame_predictor",
         "ouro_backbone",
-        "halo_vlm",
+        "navik_vlm",
     ):
         assert model_name in MODELS, f"Missing model in MODELS: {model_name}"
         assert MODELS.get(model_name) is not None
@@ -341,10 +341,10 @@ def test_ouro_looped_section9_forward_and_gradients() -> None:
     assert x.grad.abs().sum().item() > 0.0
 
 
-def test_halo_vlm_section9_forward_and_gradients() -> None:
-    """halo_vlm.yaml builds a sequential GraphModule with finite forward and gradients."""
+def test_navik_vlm_section9_forward_and_gradients() -> None:
+    """navik_vlm.yaml builds a sequential GraphModule with finite forward and gradients."""
     builder = NodeGraphBuilder()
-    yaml_path = MODELS_DIR / "halo_vlm.yaml"
+    yaml_path = MODELS_DIR / "navik_vlm.yaml"
     model = builder.build_model(yaml_path, attach_hooks=True)
     assert isinstance(model, GraphModule)
 

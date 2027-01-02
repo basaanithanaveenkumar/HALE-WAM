@@ -7,8 +7,8 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from Halo_VLA.core.pipeline.pipeline_runner import PipelineRunner
-from Halo_VLA.core.pipeline.recipe_loader import RecipeLoader
+from Navik_VLA.core.pipeline.pipeline_runner import PipelineRunner
+from Navik_VLA.core.pipeline.recipe_loader import RecipeLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROTOTYPE_RECIPE = REPO_ROOT / "configs" / "recipes" / "decoder_transformer_prototype.yaml"

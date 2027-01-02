@@ -7,7 +7,7 @@ hf_sync:
   interval_hours: 2.0
   sync_on_exit: true
 rl:
-  variant: halo_vla_nimbus_grpo_aloha
+  variant: navik_vla_nimbus_grpo_aloha
   algorithm: grpo
   bc_warm_start: false
   scene:

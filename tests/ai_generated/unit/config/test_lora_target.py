@@ -6,9 +6,9 @@ import pytest
 import torch.nn as nn
 from pydantic import ValidationError
 
-from Halo_VLA.core.config.sections.model.llm_config import LLMConfig
-from Halo_VLA.core.exceptions import HaloVLAConfigError
-from Halo_VLA.nn.models.lora_targets import discover_all_linear_modules, resolve_lora_target_modules
+from Navik_VLA.core.config.sections.model.llm_config import LLMConfig
+from Navik_VLA.core.exceptions import NavikVLAConfigError
+from Navik_VLA.nn.models.lora_targets import discover_all_linear_modules, resolve_lora_target_modules
 
 
 class _ToyHybridDecoder(nn.Module):
@@ -67,7 +67,7 @@ def test_llm_config_accepts_lora_target_all_and_rejects_conflicting_fields() -> 
     )
     assert cfg_csv.model_overrides()["llm_lora_target"] == "q_proj,v_proj"
 
-    with pytest.raises((HaloVLAConfigError, ValidationError)):
+    with pytest.raises((NavikVLAConfigError, ValidationError)):
         LLMConfig.model_validate(
             {
                 "choice": "slm4all-v1",
@@ -77,5 +77,5 @@ def test_llm_config_accepts_lora_target_all_and_rejects_conflicting_fields() -> 
             }
         )
 
-    with pytest.raises((HaloVLAConfigError, ValidationError)):
+    with pytest.raises((NavikVLAConfigError, ValidationError)):
         LLMConfig.model_validate({"choice": "slm4all-v1", "use_lora": False, "lora_target": "all"})

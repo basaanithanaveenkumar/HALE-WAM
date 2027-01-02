@@ -11,7 +11,7 @@ training draws `r = t` for 75 % of the samples, which is plain flow matching.
 
 ```bash
 hale-wam-step-compare \
-  --checkpoint outputs/experiments/droid_with_mot/halo_vla_epoch250.pt \
+  --checkpoint outputs/experiments/droid_with_mot/navik_vla_epoch250.pt \
   --droid_data_root outputs/data/droid_one_episode
 # -> outputs/showcase/step_compare.gif, .mp4 and step_compare_<n>.png (one per moment)
 ```

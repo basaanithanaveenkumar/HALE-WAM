@@ -1,13 +1,13 @@
-"""Unit tests for FlowActor reusing HaloVLM's flow_matching_action_decoder in RL."""
+"""Unit tests for FlowActor reusing NavikVLM's flow_matching_action_decoder in RL."""
 
 from __future__ import annotations
 
 import torch
 
-from Halo_VLA.nn.models.halo_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
-from Halo_VLA.rl.config.trunk_config import TrunkConfig
-from Halo_VLA.rl.policy.flow_actor import FlowActor
-from Halo_VLA.rl.policy.hale_trunk import HaleTrunk
+from Navik_VLA.nn.models.navik_vla.pretrained_lora_adapter import PretrainedLoRAAdapter
+from Navik_VLA.rl.config.trunk_config import TrunkConfig
+from Navik_VLA.rl.policy.flow_actor import FlowActor
+from Navik_VLA.rl.policy.hale_trunk import HaleTrunk
 
 
 def test_flow_actor_reuses_flow_decoder_and_trains_lora_only() -> None:

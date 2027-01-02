@@ -1,6 +1,6 @@
 import torch
 
-from Halo_VLA.rl.algorithms.ppo.ppo import clipped_surrogate
+from Navik_VLA.rl.algorithms.ppo.ppo import clipped_surrogate
 
 
 def test_clipping_removes_the_gain_beyond_the_trust_region():

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import torch
 from torch.utils.data import IterableDataset
 
-from Halo_VLA.data.datasets.hf_streaming.pretrain_mix_dataset import (
+from Navik_VLA.data.datasets.hf_streaming.pretrain_mix_dataset import (
     PretrainMixDataset,
     build_pretrain_mix_dataloader,
 )

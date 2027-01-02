@@ -5,15 +5,15 @@ import mujoco
 import numpy as np
 import pytest
 
-from Halo_VLA.simulation.config.env_config import EnvConfig
-from Halo_VLA.simulation.config.scene_config import SceneConfig
-from Halo_VLA.simulation.config.task_config import TaskConfig
-from Halo_VLA.simulation.tasks.manipulation_task import (
+from Navik_VLA.simulation.config.env_config import EnvConfig
+from Navik_VLA.simulation.config.scene_config import SceneConfig
+from Navik_VLA.simulation.config.task_config import TaskConfig
+from Navik_VLA.simulation.tasks.manipulation_task import (
     MANIPULATION_TASKS,
     ManipulationTask,
 )
-from Halo_VLA.simulation.tasks.roboeval_task import RoboEvalTask
-from Halo_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
+from Navik_VLA.simulation.tasks.roboeval_task import RoboEvalTask
+from Navik_VLA.simulation.tasks.roboeval_task_suite import RoboEvalTaskSuite
 
 EXPECTED_FAMILIES = (
     "lift_pot",

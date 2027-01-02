@@ -15,11 +15,11 @@ import torch
 
 
 def _build_tiny_vlm() -> Any:
-    """Build a small deterministic HaloVLM matching test_gradient_flow.py."""
-    from Halo_VLA.core.config import HaloVLMConfig
-    from Halo_VLA.nn.models.halo_vla import HaloVLM
+    """Build a small deterministic NavikVLM matching test_gradient_flow.py."""
+    from Navik_VLA.core.config import NavikVLMConfig
+    from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,
@@ -52,11 +52,11 @@ def _build_tiny_vlm() -> Any:
         meanflow_warmup_steps=100,
         ego_motion_enabled=True,
     )
-    return HaloVLM(cfg)
+    return NavikVLM(cfg)
 
 
-def _capture_halo_vlm(state_dict: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
-    """Run HaloVLM forward, flow loss, world-model loss, and gradient norm capture."""
+def _capture_navik_vlm(state_dict: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
+    """Run NavikVLM forward, flow loss, world-model loss, and gradient norm capture."""
     torch.manual_seed(42)
     model = _build_tiny_vlm().train()
     if state_dict is not None:
@@ -133,12 +133,12 @@ def _capture_halo_vlm(state_dict: dict[str, torch.Tensor] | None = None) -> dict
 
 def _capture_metrics() -> dict[str, Any]:
     """Capture action and geometry metric outputs on fixed tensors."""
-    from Halo_VLA.metrics.quality.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
-    from Halo_VLA.metrics.quality.action_l1_metric import ActionL1Metric
-    from Halo_VLA.metrics.quality.action_mse_metric import ActionMSEMetric
-    from Halo_VLA.metrics.quality.trajectory_smoothness_metric import TrajectorySmoothnessMetric
-    from Halo_VLA.metrics.quality.boundary_f1 import BoundaryF1
-    from Halo_VLA.metrics.quality.geometry_errors import GeometryErrors
+    from Navik_VLA.metrics.quality.action_chunk_accuracy_metric import ActionChunkAccuracyMetric
+    from Navik_VLA.metrics.quality.action_l1_metric import ActionL1Metric
+    from Navik_VLA.metrics.quality.action_mse_metric import ActionMSEMetric
+    from Navik_VLA.metrics.quality.trajectory_smoothness_metric import TrajectorySmoothnessMetric
+    from Navik_VLA.metrics.quality.boundary_f1 import BoundaryF1
+    from Navik_VLA.metrics.quality.geometry_errors import GeometryErrors
 
     torch.manual_seed(42)
     pred_actions = torch.randn(2, 8, 14)
@@ -167,7 +167,7 @@ def _capture_metrics() -> dict[str, Any]:
 
 def _capture_rl_advantage() -> dict[str, Any]:
     """Capture AdvantageEstimator outputs on fixed rollout arrays."""
-    from Halo_VLA.rl.algorithms.advantage_estimator import AdvantageEstimator
+    from Navik_VLA.rl.algorithms.advantage_estimator import AdvantageEstimator
 
     torch.manual_seed(42)
     reward = torch.randn(16).numpy()
@@ -184,7 +184,7 @@ def _record(out_path: Path) -> None:
     """Record full baseline snapshot to disk."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "halo_vlm": _capture_halo_vlm(),
+        "navik_vlm": _capture_navik_vlm(),
         "metrics": _capture_metrics(),
         "rl_advantage": _capture_rl_advantage(),
     }
@@ -208,19 +208,19 @@ def _max_abs_diff(a: Any, b: Any) -> float:
 def _verify(ref_path: Path, tol: float) -> None:
     """Verify current code matches the recorded baseline within tolerance."""
     ref = torch.load(ref_path, map_location="cpu", weights_only=False)
-    cur_vlm = _capture_halo_vlm(state_dict=ref["halo_vlm"]["state_dict"])
+    cur_vlm = _capture_navik_vlm(state_dict=ref["navik_vlm"]["state_dict"])
     cur_metrics = _capture_metrics()
     cur_rl = _capture_rl_advantage()
 
     checks = {
-        "halo_vlm.logits": _max_abs_diff(ref["halo_vlm"]["logits"], cur_vlm["logits"]),
-        "halo_vlm.act_h": _max_abs_diff(ref["halo_vlm"]["act_h"], cur_vlm["act_h"]),
-        "halo_vlm.vis_ctx": _max_abs_diff(ref["halo_vlm"]["vis_ctx"], cur_vlm["vis_ctx"]),
-        "halo_vlm.queries": _max_abs_diff(ref["halo_vlm"]["queries"], cur_vlm["queries"]),
-        "halo_vlm.act_loss": _max_abs_diff(ref["halo_vlm"]["act_loss"], cur_vlm["act_loss"]),
-        "halo_vlm.wm_scalars": _max_abs_diff(ref["halo_vlm"]["wm_scalars"], cur_vlm["wm_scalars"]),
-        "halo_vlm.action_grad_norms": _max_abs_diff(
-            ref["halo_vlm"]["action_grad_norms"], cur_vlm["action_grad_norms"]
+        "navik_vlm.logits": _max_abs_diff(ref["navik_vlm"]["logits"], cur_vlm["logits"]),
+        "navik_vlm.act_h": _max_abs_diff(ref["navik_vlm"]["act_h"], cur_vlm["act_h"]),
+        "navik_vlm.vis_ctx": _max_abs_diff(ref["navik_vlm"]["vis_ctx"], cur_vlm["vis_ctx"]),
+        "navik_vlm.queries": _max_abs_diff(ref["navik_vlm"]["queries"], cur_vlm["queries"]),
+        "navik_vlm.act_loss": _max_abs_diff(ref["navik_vlm"]["act_loss"], cur_vlm["act_loss"]),
+        "navik_vlm.wm_scalars": _max_abs_diff(ref["navik_vlm"]["wm_scalars"], cur_vlm["wm_scalars"]),
+        "navik_vlm.action_grad_norms": _max_abs_diff(
+            ref["navik_vlm"]["action_grad_norms"], cur_vlm["action_grad_norms"]
         ),
         "metrics": _max_abs_diff(ref["metrics"], cur_metrics),
         "rl_advantage": _max_abs_diff(ref["rl_advantage"], cur_rl),

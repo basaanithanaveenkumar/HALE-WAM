@@ -44,7 +44,7 @@ paired, not a comparison across runs.
 
 ## Reward judges
 
-`REWARD_JUDGES` (`src/Halo_VLA/rl/vlm_ppo/reward/`) maps a config name to a class:
+`REWARD_JUDGES` (`src/Navik_VLA/rl/vlm_ppo/reward/`) maps a config name to a class:
 
 | `judge.name` | Reward | Notes |
 |---|---|---|
@@ -53,11 +53,11 @@ paired, not a comparison across runs.
 | `sim_height` | clipped simulator height | ground-truth control; no model |
 
 Adding a judge is one class plus `REWARD_JUDGES.register_module(name=...)`. Importing
-`Halo_VLA.rl.vlm_ppo.reward` registers the built-ins.
+`Navik_VLA.rl.vlm_ppo.reward` registers the built-ins.
 
 ## Manipulation tasks (`MANIPULATION_TASKS`)
 
-All RL/BC pipelines and visualizers talk to the abstract [`ManipulationTask`](../src/Halo_VLA/simulation/tasks/manipulation_task.py) interface rather than a specific robot scene:
+All RL/BC pipelines and visualizers talk to the abstract [`ManipulationTask`](../src/Navik_VLA/simulation/tasks/manipulation_task.py) interface rather than a specific robot scene:
 
 | `task.kind` | Class | Description |
 |---|---|---|

@@ -6,14 +6,14 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 
-from Halo_VLA.core.errors import (
+from Navik_VLA.core.errors import (
     DTypeMismatchError,
     MissingInputError,
     OutputContractError,
     ShapeMismatchError,
 )
-from Halo_VLA.core.ports.port_spec import PortSpec
-from Halo_VLA.core.ports.port_validator import PortValidator
+from Navik_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.ports.port_validator import PortValidator
 
 
 class _TinyLinear(nn.Module):

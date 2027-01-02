@@ -1,8 +1,8 @@
-"""Unit tests for ``Halo_VLA.data.datasets.droid_dataset.droid_config.DROIDConfig``."""
+"""Unit tests for ``Navik_VLA.data.datasets.droid_dataset.droid_config.DROIDConfig``."""
 
 from __future__ import annotations
 
-from Halo_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
+from Navik_VLA.data.datasets.droid_dataset.droid_config import DROIDConfig
 
 
 def test_droid_config_defaults_include_single_token_multiplicity() -> None:

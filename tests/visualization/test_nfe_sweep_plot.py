@@ -1,4 +1,4 @@
-"""Unit tests for Halo_VLA.visualization.nfe_sweep_plot.NfeSweepPlot."""
+"""Unit tests for Navik_VLA.visualization.nfe_sweep_plot.NfeSweepPlot."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from PIL import Image
 import pytest
 import torch
 
-from Halo_VLA.core.registry import VISUALIZERS
-from Halo_VLA.visualization import register_visualizers
-from Halo_VLA.visualization.nfe_sweep_plot import NfeSweepPlot
+from Navik_VLA.core.registry import VISUALIZERS
+from Navik_VLA.visualization import register_visualizers
+from Navik_VLA.visualization.nfe_sweep_plot import NfeSweepPlot
 
 
 def _assert_valid_webp(path: Path) -> None:

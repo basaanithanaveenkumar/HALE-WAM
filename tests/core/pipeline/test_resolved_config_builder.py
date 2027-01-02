@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from Halo_VLA.core.pipeline.resolved_config_builder import ResolvedConfigBuilder
+from Navik_VLA.core.pipeline.resolved_config_builder import ResolvedConfigBuilder
 
 
 EXPECTED_UNIVERSAL_KEYS = {

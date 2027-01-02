@@ -4,7 +4,7 @@ Videos of a trained policy acting in the simulator. ALOHA only for now.
 
 ```bash
 hale-wam-rollout-film --robot aloha --data_root outputs/data/aloha_bimanual \
-    --checkpoint outputs/experiments/aloha_bimanual_bc/halo_vla_epoch2.pt \
+    --checkpoint outputs/experiments/aloha_bimanual_bc/navik_vla_epoch2.pt \
     --tasks handover_between_grippers push_bar_with_grippers \
     --out outputs/visualizations/rollout
 ```

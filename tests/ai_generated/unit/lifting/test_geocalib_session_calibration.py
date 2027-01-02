@@ -1,4 +1,4 @@
-"""Tests for session-level GeoCalib calibration and its wiring into HaloVLM's lifter."""
+"""Tests for session-level GeoCalib calibration and its wiring into NavikVLM's lifter."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from types import SimpleNamespace
 import torch
 import torch.nn as nn
 
-from Halo_VLA.data.camera import GeoCalibEstimator
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
-from Halo_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
-from Halo_VLA.nn.models.halo_vla import HaloVLM
-from Halo_VLA.training.training_step.halo_vla_training_step import HaloVLATrainingStep
+from Navik_VLA.data.camera import GeoCalibEstimator
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.data.datasets.hf_streaming.hf_streaming_config import HFStreamingConfig
+from Navik_VLA.data.datasets.hf_streaming.egocentric_dataset import StreamingEgocentricDataset
+from Navik_VLA.nn.models.navik_vla import NavikVLM
+from Navik_VLA.training.training_step.navik_vla_training_step import NavikVLATrainingStep
 
 
 class _FakeCamera:
@@ -59,8 +59,8 @@ def test_estimate_session_returns_one_lens_and_per_frame_poses() -> None:
     assert calibration.cam_to_ego.shape == (3, 4, 4)
 
 
-def _tiny_cfg() -> HaloVLMConfig:
-    return HaloVLMConfig(
+def _tiny_cfg() -> NavikVLMConfig:
+    return NavikVLMConfig(
         emb_dim=64,
         img_size=64,
         patch_size=16,
@@ -92,7 +92,7 @@ def _tiny_cfg() -> HaloVLMConfig:
 def test_halovlm_hands_per_frame_calibration_to_lifter(monkeypatch) -> None:
     """A batch calibration reaches the spatial lifter slice by frame, as [B, 1, 3, 3] / [B, 1, 4, 4]."""
     cfg = _tiny_cfg()
-    model = HaloVLM(cfg)
+    model = NavikVLM(cfg)
     model.eval()
     captured: list[dict] = []
     original_lifter_forward = model.spatial_lifter.forward
@@ -159,7 +159,7 @@ class _CountingEstimator:
         self.calls = 0
 
     def estimate_session(self, frames, out_size):
-        from Halo_VLA.data.camera.camera_calibration import CameraCalibration
+        from Navik_VLA.data.camera.camera_calibration import CameraCalibration
 
         self.calls += 1
         return CameraCalibration(
@@ -174,7 +174,7 @@ def test_loading_geocalib_suppresses_torch_jit_deprecation() -> None:
     import sys
     import warnings
 
-    from Halo_VLA.data.camera import geocalib_estimator as geocalib_module
+    from Navik_VLA.data.camera import geocalib_estimator as geocalib_module
 
     saved = {
         name: module
@@ -199,7 +199,7 @@ def test_loading_geocalib_when_torch_jit_script_missing(monkeypatch) -> None:
     """GeoCalib still imports cleanly on PyTorch builds without ``torch.jit.script``."""
     import sys
 
-    from Halo_VLA.data.camera import geocalib_estimator as geocalib_module
+    from Navik_VLA.data.camera import geocalib_estimator as geocalib_module
 
     saved = {
         name: module
@@ -229,7 +229,7 @@ def test_geocalib_estimator_uses_best_available_device(monkeypatch) -> None:
             captured["weights"] = weights
             captured["device"] = device
 
-    monkeypatch.setattr("Halo_VLA.data.camera.GeoCalibEstimator", _FakeEstimator)
+    monkeypatch.setattr("Navik_VLA.data.camera.GeoCalibEstimator", _FakeEstimator)
     assert isinstance(ds._geocalib_estimator(), _FakeEstimator)
     assert captured == {"weights": ds.cfg.geocalib_weights, "device": None}
 
@@ -255,7 +255,7 @@ def test_geocalib_runs_once_per_session() -> None:
 
 
 class _RecordingModel(nn.Module):
-    """Stand-in HaloVLM that records the calibration passed to its forward."""
+    """Stand-in NavikVLM that records the calibration passed to its forward."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -279,7 +279,7 @@ class _RecordingModel(nn.Module):
 def test_training_step_passes_batch_calibration_to_model() -> None:
     """A batch carrying intrinsics/cam_to_ego reaches the model as its calibration dict."""
     model = _RecordingModel()
-    step = HaloVLATrainingStep(model)
+    step = NavikVLATrainingStep(model)
     intrinsics = torch.eye(3).repeat(1, 3, 1, 1)
     cam_to_ego = torch.eye(4).repeat(1, 3, 1, 1)
     batch = {

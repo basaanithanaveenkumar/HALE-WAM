@@ -8,8 +8,8 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from Halo_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
-from Halo_VLA.rl.vlm_reward.reward_judge import RewardJudge
+from Navik_VLA.rl.pipelines.vlm_ppo_pipeline import VlmPpoPipeline
+from Navik_VLA.rl.vlm_reward.reward_judge import RewardJudge
 
 
 class _StopAfterPool(Exception):
@@ -137,11 +137,11 @@ class TestVlmPpoPipeline:
             patch.object(pipeline, "load_policy", return_value=(fake_trunk, fake_actor)),
             patch.object(pipeline, "_tb_writer", return_value=None),
             patch(
-                "Halo_VLA.rl.pipelines.vlm_ppo_pipeline.JudgedRolloutPool",
+                "Navik_VLA.rl.pipelines.vlm_ppo_pipeline.JudgedRolloutPool",
                 side_effect=fake_pool_ctor,
             ),
-            patch("Halo_VLA.rl.pipelines.vlm_ppo_pipeline.GpuUtilizationMonitor"),
-            patch("Halo_VLA.rl.pipelines.vlm_ppo_pipeline.log_module_parameters"),
+            patch("Navik_VLA.rl.pipelines.vlm_ppo_pipeline.GpuUtilizationMonitor"),
+            patch("Navik_VLA.rl.pipelines.vlm_ppo_pipeline.log_module_parameters"),
         ):
             with pytest.raises(_StopAfterPool):
                 pipeline.train()

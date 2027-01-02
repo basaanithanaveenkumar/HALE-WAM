@@ -11,7 +11,7 @@ Public combined archive: <https://huggingface.co/datasets/naveenkumarbasaanitha/
 
 ## Per-robot streaming datasets (default for training)
 
-Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits and embedded JPEG camera frames (`hale-wam-publish datasets`, `src/Halo_VLA/hub/dataset_publisher.py`):
+Each robot has its own public Parquet streaming dataset with `pretrain` (60%), `midtrain` (25%), and `finetune` (15%) splits and embedded JPEG camera frames (`hale-wam-publish datasets`, `src/Navik_VLA/hub/dataset_publisher.py`):
 
 | robot | public repo | action / state dim | splits |
 |---|---|---|---|
@@ -122,7 +122,7 @@ afterwards (`configs/robots/aloha_bimanual_bc.yaml`, `configs/robots/g1_humanoid
 
 ## Upload it again
 
-Use `hale-wam-publish datasets` (`src/Halo_VLA/hub/dataset_publisher.py`) to build local Parquet shards and upload per-robot splits:
+Use `hale-wam-publish datasets` (`src/Navik_VLA/hub/dataset_publisher.py`) to build local Parquet shards and upload per-robot splits:
 
 ## Stream per robot: pretrain / midtrain / finetune
 
@@ -158,7 +158,7 @@ shards stream sequentially. The cold time is Hub resolution + the first shard; w
 much faster. In the repository itself:
 
 ```python
-from Halo_VLA.dataloader.hf_streaming import build_hf_streaming_dataloader
+from Navik_VLA.dataloader.hf_streaming import build_hf_streaming_dataloader
 
 loader = build_hf_streaming_dataloader(robot="aloha", stage="pretrain", batch_size=2,
                                        img_size=224, action_dim=14, state_dim=14)

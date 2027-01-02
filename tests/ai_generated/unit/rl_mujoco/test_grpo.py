@@ -1,10 +1,10 @@
 import torch
 
-from Halo_VLA.rl.algorithms.grpo import GRPO, GRPOConfig
-from Halo_VLA.rl.algorithms.grpo.group_advantage import group_advantages
-from Halo_VLA.rl.config import NetworkConfig
-from Halo_VLA.rl.policy.gaussian_policy import GaussianPolicy
-from Halo_VLA.rl.rollout.mujoco_episode import Episode
+from Navik_VLA.rl.algorithms.grpo import GRPO, GRPOConfig
+from Navik_VLA.rl.algorithms.grpo.group_advantage import group_advantages
+from Navik_VLA.rl.config import NetworkConfig
+from Navik_VLA.rl.policy.gaussian_policy import GaussianPolicy
+from Navik_VLA.rl.rollout.mujoco_episode import Episode
 
 
 def episode(rewards, action=0.0, seed=0):

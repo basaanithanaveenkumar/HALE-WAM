@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.models.vision_encoders import (
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.models.vision_encoders import (
     VISION_ENCODERS,
     build_vision_encoder,
     encode_spatial_features,
@@ -19,7 +19,7 @@ def test_fastvit_t8_tokens_and_spatial() -> None:
     assert "fastvit_sa12" in VISION_ENCODERS
     assert "internvit_300m" in VISION_ENCODERS
     assert "dinov2_small" in VISION_ENCODERS
-    cfg = HaloVLMConfig(vision_encoder="fastvit_t8", vision_pretrained=False, img_size=224)
+    cfg = NavikVLMConfig(vision_encoder="fastvit_t8", vision_pretrained=False, img_size=224)
     encoder, info = build_vision_encoder(cfg)
     x = torch.randn(1, 3, 224, 224)
     tokens = encoder(x)
@@ -39,9 +39,9 @@ def test_tokens_to_spatial_grid_drops_cls() -> None:
 
 def test_video_spatiotemporal_context_preserves_order_and_patches() -> None:
     """Multi-frame video clips retain every spatial patch and frame-order identity in DiT context."""
-    from Halo_VLA.nn.models.halo_vla import HaloVLM
+    from Navik_VLA.nn.models.navik_vla import NavikVLM
 
-    cfg = HaloVLMConfig(
+    cfg = NavikVLMConfig(
         vision_encoder="fastvit_t8",
         vision_pretrained=False,
         img_size=224,
@@ -63,7 +63,7 @@ def test_video_spatiotemporal_context_preserves_order_and_patches() -> None:
         state_dim=4,
         gradient_checkpointing=False,
     )
-    model = HaloVLM(cfg).eval()
+    model = NavikVLM(cfg).eval()
     f0 = torch.zeros(1, 3, 224, 224)
     f1 = torch.ones(1, 3, 224, 224)
     video_a = torch.stack([f0, f1], dim=1)  # [1, 2, 3, 224, 224]

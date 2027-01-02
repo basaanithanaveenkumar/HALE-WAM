@@ -6,7 +6,7 @@ Local `outputs/data` folders required gigabytes of disk space and mixed robots w
 
 ## What
 
-`RobotStreamingBuilder` (`src/Halo_VLA/data_gen/streaming_builder.py`) and `StreamingRobotDataset` (`src/Halo_VLA/dataloader/hf_streaming/`) publish and stream three separate public Hugging Face datasets with embedded JPEG frames and `pretrain` / `midtrain` / `finetune` splits:
+`RobotStreamingBuilder` (`src/Navik_VLA/data_gen/streaming_builder.py`) and `StreamingRobotDataset` (`src/Navik_VLA/dataloader/hf_streaming/`) publish and stream three separate public Hugging Face datasets with embedded JPEG frames and `pretrain` / `midtrain` / `finetune` splits:
 
 - `naveenkumarbasaanitha/hale-wam-aloha` (14-DoF ALOHA)
 - `naveenkumarbasaanitha/hale-wam-g1` (29-DoF Unitree G1)

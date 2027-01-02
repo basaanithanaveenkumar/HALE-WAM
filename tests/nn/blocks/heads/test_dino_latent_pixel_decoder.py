@@ -12,12 +12,12 @@ from loguru import logger
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 from torch import nn
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
-from Halo_VLA.nn.blocks.heads.dino_latent_pixel_decoder import DinoLatentPixelDecoder
-from Halo_VLA.nn.layers.upsampling.dy_sample import DySample
-from Halo_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
-from Halo_VLA.training.training_logger import TrainingLogger
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.nn.blocks.conv.residual_conv_block import ResidualConvBlock
+from Navik_VLA.nn.blocks.heads.dino_latent_pixel_decoder import DinoLatentPixelDecoder
+from Navik_VLA.nn.layers.upsampling.dy_sample import DySample
+from Navik_VLA.nn.models.visual_prediction.rgb_frame_predictor import RGBFramePredictor
+from Navik_VLA.training.training_logger import TrainingLogger
 
 
 def _head_convs_for_slices(
@@ -52,9 +52,9 @@ def _snapshot_dysample_stats(
     ]
 
 
-def _make_dino_latent_config() -> HaloVLMConfig:
-    """Build a minimal HaloVLMConfig using dino_latent_decoder and MeanFlow JVP."""
-    return HaloVLMConfig(
+def _make_dino_latent_config() -> NavikVLMConfig:
+    """Build a minimal NavikVLMConfig using dino_latent_decoder and MeanFlow JVP."""
+    return NavikVLMConfig(
         img_size=32,
         patch_size=8,
         emb_dim=64,

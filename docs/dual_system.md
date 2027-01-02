@@ -1,12 +1,12 @@
 # Dual-system VLA: from first principles to the published variants
 
-`src/Halo_VLA/dual_system/` builds a dual-system vision-language-action model from first
+`src/Navik_VLA/dual_system/` builds a dual-system vision-language-action model from first
 principles, then expresses each published design surveyed by **OpenHelix** (Cui et al., 2025,
 [arXiv:2505.03912](https://arxiv.org/abs/2505.03912)) as a configuration of the same parts. It is
-selected with one setting, and `none` (the default) keeps the single-system Halo-VLA:
+selected with one setting, and `none` (the default) keeps the single-system Navik-VLA:
 
 ```bash
-hale-wam-train ... --dual_system none        # default: single-system Halo-VLA
+hale-wam-train ... --dual_system none        # default: single-system Navik-VLA
 hale-wam-train ... --dual_system basic       # first-principles dual system
 hale-wam-train ... --dual_system openhelix --dual_system_option async_steps=60
 hale-wam-train ... --dual_system custom \
@@ -14,7 +14,7 @@ hale-wam-train ... --dual_system custom \
 ```
 
 ```python
-HaloVLMConfig(dual_system="hirt", dual_system_options={"async_steps": 8})
+NavikVLMConfig(dual_system="hirt", dual_system_options={"async_steps": 8})
 ```
 
 ```yaml
@@ -59,7 +59,7 @@ Three questions then define a design:
 
 | part | file | role |
 |---|---|---|
-| `System2` | `dual_system/system2.py` | Halo-VLA's VLM trunk (`HaloVLM.encode_sequence`) plus learnable `<ACT>` queries appended after the instruction; training mode frozen / prompt tuning / finetune; optional delayed view (`system2_frame_delay`) |
+| `System2` | `dual_system/system2.py` | Navik-VLA's VLM trunk (`NavikVLM.encode_sequence`) plus learnable `<ACT>` queries appended after the instruction; training mode frozen / prompt tuning / finetune; optional delayed view (`system2_frame_delay`) |
 | latent extractors | `dual_system/latent.py` | `act_token`, `multi_act`, `last_hidden`, `pooled` (MAP), `language`, `middle_layer` |
 | `LatentBridge` | `dual_system/latent.py` | `linear` / `mlp` projector into System 1, LCB alignment loss, OpenHelix auxiliary action head |
 | `System1Policy` | `dual_system/system1.py` | fast conv encoder of the current frame (+ optional Perceiver resampler), proprioception, action transformer cross-attending to `[latent, observation, proprioception]`; head `regression`, `diffusion` (DDPM with v-prediction + DDIM) or `flow_matching` (rectified flow) |
@@ -76,7 +76,7 @@ changes when the image changes (tested).
 flowchart LR
   subgraph S2["System 2 · slow (every async_steps)"]
     direction TB
-    IMG2["camera frames<br/>(possibly stale)"]:::data --> VLM["HaloVLM trunk<br/>ViT + projector + decoder"]:::slow
+    IMG2["camera frames<br/>(possibly stale)"]:::data --> VLM["NavikVLM trunk<br/>ViT + projector + decoder"]:::slow
     TXT["instruction"]:::data --> VLM
     ACT["learnable &lt;ACT&gt; query"]:::learn --> VLM
     VLM --> Z["latent z = final state of &lt;ACT&gt;"]:::latent
@@ -126,7 +126,7 @@ System 1 never waits for it after the first latent.
 
 | preset | latent | System 2 | System 1 policy | integration | asynchrony |
 |---|---|---|---|---|---|
-| `none` | - | Halo-VLA single system (its own flow-matching action head) | - | - | - |
+| `none` | - | Navik-VLA single system (its own flow-matching action head) | - | - | - |
 | `basic` | 1 `<ACT>` | finetune | flow matching | MLP projector | `async_steps=1` |
 | `lcb` | 1 `<ACT>` | finetune (LoRA with an LLM backbone) | diffusion | alignment loss | sync train, `async_steps=10` test |
 | `dp_vla` | all last-layer states | frozen | regression transformer | MLP projector | sync |
@@ -206,7 +206,7 @@ flowchart LR
 Bu et al., 2024, [arXiv:2410.08001](https://arxiv.org/abs/2410.08001). Several `<ACT>` tokens
 (action latent) plus the instruction states (task latent) condition a DiT diffusion policy. The
 policy's observation features are distilled by a Perceiver resampler. The paper also feeds depth,
-tactile and proprioception; the Halo-VLA datasets provide RGB and proprioception.
+tactile and proprioception; the Navik-VLA datasets provide RGB and proprioception.
 
 ```mermaid
 flowchart LR
@@ -301,7 +301,7 @@ flowchart LR
 * Losses: System 1 policy loss, plus `align_weight` × alignment, `aux_weight` × auxiliary, and
   `lm_weight` × System 2 language modelling (0 by default). In `hale-wam-train` they appear as
   `act` (policy), `lang` (LM) and `vis_sub` (`loss_aux`, `loss_align`).
-* System 1 replaces Halo-VLA's own flow-matching and DiT video heads: those are frozen and unused
+* System 1 replaces Navik-VLA's own flow-matching and DiT video heads: those are frozen and unused
   in dual-system mode, and training GIFs (which visualise them) are disabled.
 * Pre-alignment holds System 1 fixed by dropping its gradients before the optimiser step rather
   than toggling `requires_grad`, so the parameter set DDP registered never changes.
@@ -309,7 +309,7 @@ flowchart LR
   `--dual_system_option system1_checkpoint=path.pt`.
 * `--val_fraction` validation scores dual-system action chunks the same way
   (`VLAEvaluator` calls `DualSystemVLA.predict_actions`).
-* System 2 can be any Halo-VLA configuration: the built-in decoder, or a pretrained LLM backbone
+* System 2 can be any Navik-VLA configuration: the built-in decoder, or a pretrained LLM backbone
   (`--llm_backbone`, e.g. LoRA-tuned Qwen) for the `finetune` designs.
 
 ## 5. Caveats

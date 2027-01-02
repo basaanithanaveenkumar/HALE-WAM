@@ -6,12 +6,12 @@ import pytest
 import torch
 import torch.nn as nn
 
-from Halo_VLA.core.registry import LAYERS
-from Halo_VLA.nn.layers.injection.concat_projection import ConcatProjection
-from Halo_VLA.nn.layers.injection.gated_interpolation import GatedInterpolation
-from Halo_VLA.nn.layers.injection.normalized_add import NormalizedAdd
-from Halo_VLA.nn.layers.normalization.l2_norm_layer import L2NormLayer
-from Halo_VLA.nn.layers.normalization.layer_norm_layer import LayerNormLayer
+from Navik_VLA.core.registry import LAYERS
+from Navik_VLA.nn.layers.injection.concat_projection import ConcatProjection
+from Navik_VLA.nn.layers.injection.gated_interpolation import GatedInterpolation
+from Navik_VLA.nn.layers.injection.normalized_add import NormalizedAdd
+from Navik_VLA.nn.layers.normalization.l2_norm_layer import L2NormLayer
+from Navik_VLA.nn.layers.normalization.layer_norm_layer import LayerNormLayer
 
 
 def _count_params(module: nn.Module) -> int:

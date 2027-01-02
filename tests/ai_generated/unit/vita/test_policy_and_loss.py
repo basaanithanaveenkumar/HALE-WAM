@@ -3,10 +3,10 @@
 import pytest
 import torch
 
-from Halo_VLA.core.config.sections.vita import VitaToyConfig
-from Halo_VLA.data.datasets.toy_dots import DotReachTask
-from Halo_VLA.core.exceptions import HaloVLAConfigError, ModelInputError
-from Halo_VLA.nn.models.vita import VitaLoss, VitaPolicyBuilder
+from Navik_VLA.core.config.sections.vita import VitaToyConfig
+from Navik_VLA.data.datasets.toy_dots import DotReachTask
+from Navik_VLA.core.exceptions import NavikVLAConfigError, ModelInputError
+from Navik_VLA.nn.models.vita import VitaLoss, VitaPolicyBuilder
 
 
 @pytest.fixture(name="policy")
@@ -87,7 +87,7 @@ def test_padded_steps_are_left_out_of_the_action_error():
 
 
 def test_invalid_loss_settings_are_rejected():
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         VitaLoss(fla_weight=-1.0)
-    with pytest.raises(HaloVLAConfigError):
+    with pytest.raises(NavikVLAConfigError):
         VitaLoss(rollout_steps=0)

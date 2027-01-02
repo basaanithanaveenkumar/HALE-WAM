@@ -6,8 +6,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from Halo_VLA.core.registry import BLOCKS, LAYERS, MODELS
-from Halo_VLA.nn.layers.projections.dino_pca_projector import DinoPcaProjector
+from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS
+from Navik_VLA.nn.layers.projections.dino_pca_projector import DinoPcaProjector
 
 
 def test_dino_pca_projector_registered_in_layers_only() -> None:

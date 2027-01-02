@@ -31,6 +31,6 @@ flowchart LR
 
 ## Honest Limits
 
-- Existing `36-D` checkpoints (like `outputs/experiments/master_pretrain_mix/halo_vla_best.pt`) keep their saved `run_config.yaml` when inspected; the new `70-D` disjoint slots and `projector.finetune: true` apply to freshly launched runs.
+- Existing `36-D` checkpoints (like `outputs/experiments/master_pretrain_mix/navik_vla_best.pt`) keep their saved `run_config.yaml` when inspected; the new `70-D` disjoint slots and `projector.finetune: true` apply to freshly launched runs.
 - `ActionStateNormalizer` provides offline fit/save/load utilities; wiring dataset-specific stats files into live streaming loaders happens once offline stats are generated for each dataset.
 - Full RGB visual sharpness and task accuracy still depend on running the full `pretrain_mix → midtrain → ppo` pipeline with the higher optimizer-step budget.

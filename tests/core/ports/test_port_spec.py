@@ -5,7 +5,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from Halo_VLA.core.ports.port_spec import PortSpec
+from Navik_VLA.core.ports.port_spec import PortSpec
 
 
 @pytest.mark.parametrize("dtype", ["floating", "int64", "bool"])

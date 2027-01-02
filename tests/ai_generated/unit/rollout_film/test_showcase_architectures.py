@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from Halo_VLA.core.config import HaloVLMConfig
-from Halo_VLA.visualization.showcase.architecture_episode_builder import ArchitectureEpisodeBuilder
-from Halo_VLA.visualization.showcase.architecture_film import ArchitectureFilm
-from Halo_VLA.visualization.showcase.decoder_info import DecoderInfo
-from Halo_VLA.visualization.showcase.episode import Episode
-from Halo_VLA.visualization.showcase.frame_state import (
+from Navik_VLA.core.config import NavikVLMConfig
+from Navik_VLA.visualization.showcase.architecture_episode_builder import ArchitectureEpisodeBuilder
+from Navik_VLA.visualization.showcase.architecture_film import ArchitectureFilm
+from Navik_VLA.visualization.showcase.decoder_info import DecoderInfo
+from Navik_VLA.visualization.showcase.episode import Episode
+from Navik_VLA.visualization.showcase.frame_state import (
     ACT,
     DECODE,
     IMAGINE,
@@ -21,7 +21,7 @@ from Halo_VLA.visualization.showcase.frame_state import (
     WRITE,
     FrameState,
 )
-from Halo_VLA.visualization.showcase.prediction import ShowcasePrediction
+from Navik_VLA.visualization.showcase.prediction import ShowcasePrediction
 
 
 def _dummy_moment() -> ShowcasePrediction:
@@ -52,7 +52,7 @@ def _dummy_moment() -> ShowcasePrediction:
     ],
 )
 def test_decoder_info_from_config_identifies_every_architecture(overrides, expected_kind):
-    cfg = HaloVLMConfig(**overrides)
+    cfg = NavikVLMConfig(**overrides)
     info = DecoderInfo.from_config(cfg)
     assert info.kind == expected_kind
     assert info.banner_subtitle
