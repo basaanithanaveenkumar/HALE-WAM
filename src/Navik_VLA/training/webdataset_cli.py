@@ -42,8 +42,10 @@ class WebDatasetCliOptions:
                            help="Samples per tar shard (keep >= ranks x DataLoader workers shards)")
         group.add_argument("--webdataset_convert_workers", type=int, default=0,
                            help="DataLoader workers reading the source dataset while converting")
-        group.add_argument("--webdataset_shuffle_buffer", type=int, default=1000,
-                           help="In-memory sample shuffle buffer while training")
+        group.add_argument("--webdataset_shuffle_buffer", type=int, default=16,
+                           help="In-memory sample shuffle buffer per worker while training")
+        group.add_argument("--webdataset_prefetch_factor", type=int, default=2,
+                           help="Batches prefetched per DataLoader worker when num_workers > 0")
         group.add_argument("--webdataset_overwrite", action="store_true", help="Re-convert existing shards")
         group.add_argument("--webdataset_hf_cache", default=True, action=argparse.BooleanOptionalAction,
                            help="Check/push WebDataset shards to Hugging Face public dataset cache")
@@ -175,6 +177,8 @@ class WebDatasetCliOptions:
             "drop_last": loader.drop_last,
         }
         if workers > 0:
-            loader_kwargs["prefetch_factor"] = 4
+            pf = int(getattr(args, "webdataset_prefetch_factor", 2) or 2)
+            loader_kwargs["prefetch_factor"] = max(1, pf)
             loader_kwargs["persistent_workers"] = True
+            loader_kwargs["multiprocessing_context"] = "spawn"
         return DataLoader(stream, **loader_kwargs)

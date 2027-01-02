@@ -96,10 +96,8 @@ class NavikVLATrainingStep(nn.Module):
             calibration=calibration,
         )
 
-        # Check for NaN in logits and intermediate outputs
-        if not torch.isfinite(logits).all():
-            logger.warning("NaN detected in model logits, replacing with zeros")
-            logits = torch.nan_to_num(logits, nan=0.0, posinf=0.0, neginf=0.0)
+        # Branchless NaN sanitization avoids per-micro-step cudaStreamSynchronize stalls.
+        logits = torch.nan_to_num(logits, nan=0.0, posinf=0.0, neginf=0.0)
 
         # Everything before the text (the image patches): read from the shapes, so any prefix
         # (connector query counts, pretrained encoders' token counts) is handled.
@@ -123,10 +121,6 @@ class NavikVLATrainingStep(nn.Module):
                 action_dim_mask=batch.get("action_dim_mask"),
             )
 
-        # Check for NaN in action loss
-        if not torch.isfinite(act):
-            logger.warning("NaN detected in action loss, replacing with zeros")
-            act = torch.nan_to_num(act, nan=0.0, posinf=0.0, neginf=0.0)
 
         vis, vis_sub = model.compute_visual_prediction_loss(
             images,
@@ -146,10 +140,6 @@ class NavikVLATrainingStep(nn.Module):
             action_hiddens=action_hiddens,
         )
 
-        # Check for NaN in visual loss
-        if not torch.isfinite(vis):
-            logger.warning("NaN detected in visual loss, replacing with zeros")
-            vis = torch.nan_to_num(vis, nan=0.0, posinf=0.0, neginf=0.0)
 
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
         if self.consistency is not None:

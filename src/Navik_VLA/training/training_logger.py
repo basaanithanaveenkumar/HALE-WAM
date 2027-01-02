@@ -84,45 +84,47 @@ class TrainingLogger:
         def scalar(value) -> float:
             return float(value.detach()) if isinstance(value, torch.Tensor) else float(value)
 
+        # Gate console and TensorBoard scalar D2H syncs on log_every (>= 1).
+        if global_step % max(1, int(self.log_every)) != 0:
+            return
         parts = {name: scalar(out.vis_sub.get(name, 0.0)) for name in self.LOSS_PARTS}
         wm_targets = self.extract_world_model_losses(out.vis_sub)
-        if global_step % self.log_every == 0:
+        logger.info(
+            "Epoch {} | Step {}/{} | lang={:.4f} act={:.4f} vis={:.4f} "
+            "(flow_mse={:.4f} perc={:.4f} ssim={:.4f} temp={:.4f}) total={:.4f} | lr={:.2e}",
+            epoch, step, batches, scalar(out.lang), scalar(out.act), scalar(out.vis),
+            *parts.values(), scalar(out.total), lr,
+        )
+        psnr_suffix = (
+            f" psnr={scalar(out.vis_sub['world_model/rgb_psnr']):.2f}dB"
+            if "world_model/rgb_psnr" in out.vis_sub
+            else ""
+        )
+        logger.info(
+            "    world_model: rgb={:.4f} dino={:.4f} depth={:.4f} depth_residual={:.4f} "
+            "normal={:.4f} optical_flow={:.4f}{}",
+            wm_targets["rgb"], wm_targets["dino"], wm_targets["depth"],
+            wm_targets["depth_residual"], wm_targets["normal"], wm_targets["optical_flow"],
+            psnr_suffix,
+        )
+        if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
+            names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
+                     "loss_normal_multiscale", "loss_consistency")
             logger.info(
-                "Epoch {} | Step {}/{} | lang={:.4f} act={:.4f} vis={:.4f} "
-                "(flow_mse={:.4f} perc={:.4f} ssim={:.4f} temp={:.4f}) total={:.4f} | lr={:.2e}",
-                epoch, step, batches, scalar(out.lang), scalar(out.act), scalar(out.vis),
-                *parts.values(), scalar(out.total), lr,
+                "    geometry: depth={:.4f} depth_grad={:.4f} depth_ms={:.4f} normal={:.4f} "
+                "normal_ms={:.4f} consistency={:.4f}",
+                *(scalar(out.vis_sub[k]) for k in names),
             )
-            psnr_suffix = (
-                f" psnr={scalar(out.vis_sub['world_model/rgb_psnr']):.2f}dB"
-                if "world_model/rgb_psnr" in out.vis_sub
-                else ""
-            )
+        if "loss_depth_action" in out.vis_sub:  # depth-action consistency (docs/depth_action_consistency.md)
+            logger.info("    depth-action consistency: loss={:.4f} (cm^2, Huber)  weight={:.3f}",
+                        scalar(out.vis_sub["loss_depth_action"]), scalar(out.vis_sub["depth_action_weight"]))
+        if "dysample/offset_norm" in out.vis_sub:
             logger.info(
-                "    world_model: rgb={:.4f} dino={:.4f} depth={:.4f} depth_residual={:.4f} "
-                "normal={:.4f} optical_flow={:.4f}{}",
-                wm_targets["rgb"], wm_targets["dino"], wm_targets["depth"],
-                wm_targets["depth_residual"], wm_targets["normal"], wm_targets["optical_flow"],
-                psnr_suffix,
+                "    dysample: offset_norm={:.4f} offset_std={:.4f} scope_mean={:.4f}",
+                scalar(out.vis_sub["dysample/offset_norm"]),
+                scalar(out.vis_sub.get("dysample/offset_std", 0.0)),
+                scalar(out.vis_sub.get("dysample/scope_mean", 0.0)),
             )
-            if "loss_geometry" in out.vis_sub:  # the world model predicts depth and/or normals
-                names = ("loss_depth", "loss_depth_grad", "loss_depth_multiscale", "loss_normal",
-                         "loss_normal_multiscale", "loss_consistency")
-                logger.info(
-                    "    geometry: depth={:.4f} depth_grad={:.4f} depth_ms={:.4f} normal={:.4f} "
-                    "normal_ms={:.4f} consistency={:.4f}",
-                    *(scalar(out.vis_sub[k]) for k in names),
-                )
-            if "loss_depth_action" in out.vis_sub:  # depth-action consistency (docs/depth_action_consistency.md)
-                logger.info("    depth-action consistency: loss={:.4f} (cm^2, Huber)  weight={:.3f}",
-                            scalar(out.vis_sub["loss_depth_action"]), scalar(out.vis_sub["depth_action_weight"]))
-            if "dysample/offset_norm" in out.vis_sub:
-                logger.info(
-                    "    dysample: offset_norm={:.4f} offset_std={:.4f} scope_mean={:.4f}",
-                    scalar(out.vis_sub["dysample/offset_norm"]),
-                    scalar(out.vis_sub.get("dysample/offset_std", 0.0)),
-                    scalar(out.vis_sub.get("dysample/scope_mean", 0.0)),
-                )
         if self.writer is None:
             return
         scalars = {"loss/lang": out.lang, "loss/action_flow": out.act, "loss/visual_dit": out.vis,
@@ -210,14 +212,25 @@ class TrainingLogger:
         """Log Holo-Plane-JEPA-style per-parameter gradient norms and optional histograms."""
         if self.writer is None or not self.is_main:
             return
-        for name, param in model.named_parameters():
-            if param.grad is None:
-                continue
-            clean_name = name.replace(".", "/")
-            g = param.grad.detach().float()
-            self.writer.add_scalar(f"grad_norm/{clean_name}", float(g.norm().item()), global_step)
-            if include_histograms:
-                self.writer.add_histogram(f"grads/{clean_name}", g.cpu(), global_step)
+        named_grads = [
+            (name.replace(".", "/"), param.grad.detach())
+            for name, param in model.named_parameters()
+            if param.grad is not None
+        ]
+        if not named_grads:
+            return
+        # Group by device so torch._foreach_norm + torch.stack works for multi-device models.
+        by_device: dict[torch.device, list[tuple[str, torch.Tensor]]] = {}
+        for clean_name, grad in named_grads:
+            by_device.setdefault(grad.device, []).append((clean_name, grad))
+        for items in by_device.values():
+            grads = [g for _, g in items]
+            norms_gpu = torch.stack([n.float() for n in torch._foreach_norm(grads, 2.0)])
+            norms_cpu = norms_gpu.cpu().tolist()
+            for (clean_name, grad), norm_val in zip(items, norms_cpu):
+                self.writer.add_scalar(f"grad_norm/{clean_name}", float(norm_val), global_step)
+                if include_histograms:
+                    self.writer.add_histogram(f"grads/{clean_name}", grad.float().cpu(), global_step)
 
     def log_config(self, config_path: str | Path | None = None, cfg: dict | None = None) -> None:
         """Log the resolved YAML configuration to TensorBoard (Holo-Plane-JEPA style)."""

@@ -14,6 +14,7 @@ from torch.optim.lr_scheduler import LRScheduler
 
 from Navik_VLA.training.engine.temporal_curriculum_slicer import TemporalCurriculumSlicer
 from Navik_VLA.training.epoch_runner_config import EpochRunnerConfig
+from Navik_VLA.training.cuda_stream_prefetcher import CUDAStreamPrefetcher
 from Navik_VLA.training.training_logger import TrainingLogger
 from Navik_VLA.training.training_visualization import generate_training_visualization
 
@@ -65,18 +66,22 @@ class EpochRunner:
         def _phase(name: str):
             return mon.phase(name) if mon is not None else nullcontext()
 
-        loader_iter = iter(train_loader)
+        source_iter = (
+            (cfg.calibration_cache.attach_to_batch(raw) for raw in train_loader)
+            if cfg.calibration_cache is not None
+            else train_loader
+        )
+        prefetcher = iter(CUDAStreamPrefetcher(source_iter, cfg.device))
         total_batches = len(train_loader)
         batch_index = 0
         while True:
             with _phase("dataloader_wait"):
                 try:
-                    raw_batch = next(loader_iter)
+                    batch = next(prefetcher)
                 except StopIteration:
                     break
             batch_index += 1
-            with _phase("h2d_transfer"):
-                batch = self._move_batch_to_device(raw_batch)
+            with _phase("h2d_transfer"):  # H2D copy overlaps inside prefetcher; apply curriculum
                 batch = self._apply_temporal_curriculum(batch, epoch, batch_index, total_batches)
             last_batch = batch
             if batch_index == 1 and epoch == 1:
@@ -134,8 +139,17 @@ class EpochRunner:
                 totals[name] = detached if (not torch.is_tensor(prev) and prev == 0.0) else prev + detached
             else:
                 totals[name] += float(val_t)
-        for name, val in self._records.extract_world_model_losses(getattr(step_output, "vis_sub", {})).items():
-            totals[name] += val
+        vis_sub = getattr(step_output, "vis_sub", {}) or {}
+        for name in ("rgb", "dino", "depth", "depth_residual", "normal", "optical_flow"):
+            raw = vis_sub.get(f"loss_{name}", vis_sub.get(f"world_model/{name}"))
+            if raw is None:
+                continue
+            if torch.is_tensor(raw):
+                detached = raw.detach().float()
+                prev = totals[name]
+                totals[name] = detached if (not torch.is_tensor(prev) and prev == 0.0) else prev + detached
+            else:
+                totals[name] += float(raw)
 
     def _move_batch_to_device(self, batch: dict) -> dict:
         if self._config.calibration_cache is not None:

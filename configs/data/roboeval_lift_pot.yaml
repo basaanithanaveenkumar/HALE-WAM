@@ -5,7 +5,7 @@ vla:
     dataset: simulation_bc
     subset: interleave-temporal
     template: auto
-    num_workers: 4
+    num_workers: 2
     max_seq_len: 400
     max_episodes: 80
     max_samples: 4800
@@ -28,7 +28,8 @@ vla:
       root: data/webdataset/roboeval_lift_pot_midtrain
       samples_per_shard: 256
       convert_workers: 0
-      shuffle_buffer: 1000
+      shuffle_buffer: 16
+      prefetch_factor: 2
       overwrite: false
       hf_cache: false
     temporal_curriculum:
