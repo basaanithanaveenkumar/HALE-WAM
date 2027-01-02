@@ -44,12 +44,12 @@ class EpochVisualizer:
         rollout_steps: int = 150,
         max_new_tokens: int = 16,
         generate_text: bool = True,
-        sim_task: str = "transfer",
+        sim_task: str = "lift_pot",
         sim_num_tasks: int = 50,
         prediction_horizon_seconds: float = 3.0,
         history_horizon_seconds: float = 1.0,
         num_sample_frames: int = 3,
-        sim_cameras: tuple[str, ...] = ("overhead_cam",),
+        sim_cameras: tuple[str, ...] = ("head", "left/wrist", "right/wrist"),
         gripper_init_offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> None:
         self.gif_width = gif_width
@@ -61,7 +61,7 @@ class EpochVisualizer:
         self.prediction_horizon_seconds = float(prediction_horizon_seconds)
         self.history_horizon_seconds = float(history_horizon_seconds)
         self.num_sample_frames = max(1, int(num_sample_frames))
-        self.sim_cameras = tuple(sim_cameras) if sim_cameras else ("overhead_cam",)
+        self.sim_cameras = tuple(sim_cameras) if sim_cameras else ("head", "left/wrist", "right/wrist")
         self.gripper_init_offset = tuple(float(v) for v in gripper_init_offset)
         self._baseline_recording: EpisodeRecording | None = None
         self.last_episode_frames: list[np.ndarray] = []

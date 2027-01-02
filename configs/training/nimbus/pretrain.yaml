@@ -1,0 +1,38 @@
+# Nimbus GPU pretraining hyperparameters (composed with models/nimbus/qwen35_0_8b.yaml).
+backend: lean_trainer
+variant: navik_vla_nimbus_pretrain_gpu
+device: null
+schedule:
+  type: cosine
+  warmup_fraction: 0.05
+  min_lr_ratio: 0.05
+train:
+  epochs: 12
+  batch_size: 1
+  lr: 1.0e-4
+  finetune_lr: 2.5e-5
+  weight_decay: 0.01
+  optimizer:
+    choice: muon
+    momentum: 0.98
+    nesterov: true
+    ns_steps: 5
+    ns_coefficients: [3.4445, -4.775, 2.0315]
+    eps: 1.0e-7
+    adjust_lr_fn: match_rms_adamw
+    beta1: 0.95
+    beta2: 0.98
+    adam_eps: 1.0e-8
+    aux_fused: true
+    aux_foreach: false
+    grokfast_enabled: false
+    grokfast_alpha: 0.98
+    grokfast_lamb: 2.0
+  ema_decay: 0.999
+  grad_clip: 5.0
+  grad_accum_steps: 8
+  action_loss_weight: 2.0
+  precision: bf16
+  resume: null
+  checkpoint: {every_n_steps: 100, keep_last: 1}
+  nproc: 0

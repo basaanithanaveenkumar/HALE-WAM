@@ -180,11 +180,16 @@ class EpochBimanualRenderer:
             writer.save(BatchQuadrantFilm(pred, pace=1.0).frames(), q_path.with_suffix(""))
             written = [q_path]
 
-        label = RunLabel("MuJoCo · ALOHA 2", model_name)
+        from Navik_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
+
+        is_panda = isinstance(env, BimanualPandaEnv)
+        label = RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
+        hands_fn = EpochRecordingBuilder.panda_hands_fn(env) if is_panda else EpochRecordingBuilder.aloha_hands_fn(env)
         mv_path = out_path / "rollout_model_view"
-        writer.save(ModelViewFilm(rec, HandPathView(rec, env.model, env.data, EpochRecordingBuilder.aloha_hands_fn(env)), label).frames(every=every), mv_path)
+        writer.save(ModelViewFilm(rec, HandPathView(rec, env.model, env.data, hands_fn), label).frames(every=every), mv_path)
         written.append(mv_path.with_suffix(".gif"))
-        cam = SceneCamera(env.model, env.data, ["overhead_cam", "teleoperator_pov"])
+        cam_pair = ["head", "front"] if is_panda else ["overhead_cam", "teleoperator_pov"]
+        cam = SceneCamera(env.model, env.data, cam_pair)
         full_writer = FilmWriter(gif_width=None, video=False)
         try:
             after_path = out_path / "rollout_after"

@@ -17,7 +17,7 @@ from Navik_VLA.core.registry import BLOCKS, LAYERS
 
 _VAR_EXACT = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 _VAR_EMBED = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
-_ALLOWED_TOP_KEYS = {"defaults", "vars", "blocks", "models", "losses", "metrics"}
+_ALLOWED_TOP_KEYS = {"defaults", "vars", "blocks", "models", "losses", "metrics", "vla_model"}
 _FORBIDDEN_DEFAULTS = {"dropout", "bias", "eps"}
 _ENTRY_META = {
     "name",

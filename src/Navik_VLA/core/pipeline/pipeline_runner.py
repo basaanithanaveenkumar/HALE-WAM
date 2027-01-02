@@ -368,6 +368,7 @@ class PipelineRunner:
                 stage_dir_fn=self.stage_dir,
                 init_ckpt=init_ckpt,
                 resume=resume,
+                resolved_recipe=self.resolved_recipe,
             )
         if resume is None:
             torch.manual_seed(self.seed)  # deterministic model initialization per recipe seed

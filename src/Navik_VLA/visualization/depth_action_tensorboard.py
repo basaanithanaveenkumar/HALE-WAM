@@ -125,7 +125,10 @@ class DepthActionTensorBoardLogger:
             if pred_actions.size(-1) > expected_dim:
                 from Navik_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
-                if pred_actions.size(-1) >= EmbodimentSlots.UNIFIED_DIM and expected_dim == 14:
+                if pred_actions.size(-1) >= EmbodimentSlots.UNIFIED_DIM and expected_dim == 16:
+                    start, stop = EmbodimentSlots.slice_for("bimanual_panda", int(pred_actions.size(-1)))
+                    pred_actions = pred_actions[..., start:stop]
+                elif pred_actions.size(-1) >= EmbodimentSlots.UNIFIED_DIM and expected_dim == 14:
                     start, stop = EmbodimentSlots.slice_for("aloha", int(pred_actions.size(-1)))
                     pred_actions = pred_actions[..., start:stop]
                 else:

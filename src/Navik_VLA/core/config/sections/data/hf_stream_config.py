@@ -19,7 +19,7 @@ class HFStreamConfig(VLASection):
         "include_wrist_camera": "libero_wrist_camera",
     }
 
-    robot: str = "aloha"
+    robot: str = "bimanual_panda"
     repo_id: str | None = None
     stage: Literal["pretrain", "midtrain", "finetune"] = "pretrain"
     egocentric_config: str = "default"

@@ -104,7 +104,7 @@ vla:
       lr_scale: 0.5
       truncate_backprop_loops: 2
   train:
-    epochs: 16
+    epochs: 24
     batch_size: 1
     lr: 6.0e-5
     finetune_lr: 1.5e-5
