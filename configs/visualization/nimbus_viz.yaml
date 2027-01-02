@@ -9,3 +9,14 @@ attention_rollout: true
 every_epoch: true
 after_training: true
 max_videos: 4
+vla_viz:
+  every_n_steps: 0
+  every_epoch: true
+  after_training: true
+  quadrant: true
+  rollout_model_view: true
+  rollout_task: true
+  generate_text: true
+  max_videos: 4
+  pace: 1.0
+  diffusion_steps: null

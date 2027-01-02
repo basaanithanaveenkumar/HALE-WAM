@@ -11,6 +11,8 @@ from typing import Any
 import yaml
 from loguru import logger
 
+from Halo_VLA.core.pipeline.resolved_config_builder import ResolvedConfigBuilder
+
 
 class GpuStageExecutor:
     """Runs Section 9 GPU training and RL stages while preserving ``checkpoint.pt`` links."""
@@ -49,6 +51,7 @@ class GpuStageExecutor:
         stage_dir_fn: Callable[[str], Path],
         init_ckpt: Path | None,
         resume: str | Path | None = None,
+        resolved_recipe: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Execute a single GPU stage declared with ``backend: lean_trainer | vlm_ppo``."""
         train_spec = dict(stage_spec.get("training_spec") or {})
@@ -68,14 +71,17 @@ class GpuStageExecutor:
                 recipe_name=recipe_name,
                 init_ckpt=init_ckpt,
                 resume=resume,
+                resolved_recipe=resolved_recipe,
             )
         return self._run_vlm_ppo(
             stage=stage,
+            stage_spec=stage_spec,
             train_spec=train_spec,
             sdir=sdir,
             recipe_name=recipe_name,
             stage_dir_fn=stage_dir_fn,
             init_ckpt=init_ckpt,
+            resolved_recipe=resolved_recipe,
         )
 
     def _run_lean_trainer(
@@ -88,16 +94,15 @@ class GpuStageExecutor:
         recipe_name: str,
         init_ckpt: Path | None,
         resume: str | Path | None,
+        resolved_recipe: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Materialize a ``VLARunConfig`` YAML and invoke ``train_lean``."""
+        """Materialize ``vla_run.yaml`` + ``resolved_config.yaml`` and invoke ``train_lean``."""
         from Halo_VLA.training.lean_trainer import train_lean
         from Halo_VLA.training.train_arg_parser import parse_args
 
-        vla_base = dict(train_spec.get("vla") or {})
-        data_spec = dict(stage_spec.get("data_spec") or {})
-        data_override = dict(data_spec.get("vla") or {})
-        payload = self._deep_merge(vla_base, data_override)
-        payload.setdefault("variant", f"{recipe_name}_{stage}")
+        payload = ResolvedConfigBuilder.compose_vla_payload(
+            stage_spec, resolved_recipe, recipe_name=recipe_name, stage=stage
+        )
 
         train_block = dict(payload.get("train") or {})
         ckpt_block = dict(train_block.get("checkpoint") or {})
@@ -115,7 +120,19 @@ class GpuStageExecutor:
 
         vla_yaml = sdir / "vla_run.yaml"
         vla_yaml.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
-        logger.info("Running lean_trainer stage '{}' with config {}", stage, vla_yaml)
+        resolved_cfg = ResolvedConfigBuilder.build_universal_config(
+            stage=stage,
+            stage_spec=stage_spec,
+            payload=payload,
+            sdir=sdir,
+            resolved_recipe=resolved_recipe,
+            init_ckpt=init_ckpt,
+            resume=resume,
+        )
+        resolved_yaml = ResolvedConfigBuilder.write_universal_config(
+            sdir / "resolved_config.yaml", resolved_cfg
+        )
+        logger.info("Running lean_trainer stage '{}' with config {} ({})", stage, vla_yaml, resolved_yaml)
 
         args = parse_args(["--config", str(vla_yaml)])
         train_lean(args)
@@ -128,6 +145,7 @@ class GpuStageExecutor:
         return {
             "backend": "lean_trainer",
             "config": str(vla_yaml),
+            "resolved_config": str(resolved_yaml),
             "checkpoint": str(sdir / "checkpoint.pt") if src_ckpt.is_file() else None,
         }
 
@@ -135,13 +153,15 @@ class GpuStageExecutor:
         self,
         *,
         stage: str,
+        stage_spec: Mapping[str, Any],
         train_spec: Mapping[str, Any],
         sdir: Path,
         recipe_name: str,
         stage_dir_fn: Callable[[str], Path],
         init_ckpt: Path | None,
+        resolved_recipe: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Materialize a ``VlmPpoConfig`` YAML and invoke ``vlm_ppo.run('all', ...)``."""
+        """Materialize ``vlm_ppo_run.yaml`` + ``resolved_config.yaml`` and invoke ``vlm_ppo.run``."""
         from hale_core.config import load_registered_config
 
         from Halo_VLA.cli.vlm_ppo import run as run_vlm_ppo
@@ -168,7 +188,18 @@ class GpuStageExecutor:
 
         rl_yaml = sdir / "vlm_ppo_run.yaml"
         rl_yaml.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
-        logger.info("Running vlm_ppo stage '{}' ({}) with config {}", stage, algo.upper(), rl_yaml)
+        resolved_cfg = ResolvedConfigBuilder.build_universal_config(
+            stage=stage,
+            stage_spec=stage_spec,
+            payload=payload,
+            sdir=sdir,
+            resolved_recipe=resolved_recipe,
+            init_ckpt=init_ckpt,
+        )
+        resolved_yaml = ResolvedConfigBuilder.write_universal_config(
+            sdir / "resolved_config.yaml", resolved_cfg
+        )
+        logger.info("Running vlm_ppo stage '{}' ({}) with config {} ({})", stage, algo.upper(), rl_yaml, resolved_yaml)
 
         cfg = load_registered_config(rl_yaml, schema="vlm_ppo")
         run_vlm_ppo("all", cfg)
@@ -179,5 +210,6 @@ class GpuStageExecutor:
             "backend": "vlm_ppo",
             "algorithm": algo,
             "config": str(rl_yaml),
+            "resolved_config": str(resolved_yaml),
             "checkpoint": str(sdir / "checkpoint.pt") if rl_ckpt.is_file() else None,
         }
