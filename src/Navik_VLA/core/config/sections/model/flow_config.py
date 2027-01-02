@@ -1,4 +1,4 @@
-"""Continuous Flow Matching action decoder settings (``halo_flow`` / ``both``)."""
+"""Continuous Flow Matching action decoder settings (``navik_flow`` / ``both``)."""
 
 from __future__ import annotations
 

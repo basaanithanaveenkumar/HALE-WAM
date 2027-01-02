@@ -12,7 +12,7 @@ from Navik_VLA.core.registry import LOSSES
 
 
 @LOSSES.register_module(name="navik_vlm_loss")
-class HaloVlmLossNode(nn.Module):
+class NavikVlmLossNode(nn.Module):
     """Combines language-modeling logits loss with optional hidden-state regularizers."""
 
     input_ports = (
@@ -41,7 +41,7 @@ class HaloVlmLossNode(nn.Module):
             ("world_query_reg_weight", world_query_reg_weight),
         ):
             if value < 0.0:
-                raise ConfigSchemaError(f"HaloVlmLossNode {name} must be non-negative, got {value}.")
+                raise ConfigSchemaError(f"NavikVlmLossNode {name} must be non-negative, got {value}.")
         self.logits_weight = float(logits_weight)
         self.action_reg_weight = float(action_reg_weight)
         self.visual_reg_weight = float(visual_reg_weight)

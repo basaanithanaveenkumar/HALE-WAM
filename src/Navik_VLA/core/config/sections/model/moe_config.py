@@ -1,4 +1,4 @@
-"""DeepSeekMoE feed-forward settings inside ``halo_decoder`` / ``halo_mot``."""
+"""DeepSeekMoE feed-forward settings inside ``navik_decoder`` / ``navik_mot``."""
 
 from __future__ import annotations
 

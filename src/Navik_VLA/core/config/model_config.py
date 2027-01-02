@@ -93,7 +93,7 @@ class NavikVLMConfig:
     # fine-tuned with LoRA / full / frozen. Its tokenizer then defines every token id.
     llm_backbone: str | None = None
     llm_model_id: str | None = None          # override the registered Hub repo / local path
-    llm_checkpoint: str | None = None        # HaloDiffusionLLM .pt for hale-* backbones
+    llm_checkpoint: str | None = None        # NavikDiffusionLLM .pt for hale-* backbones
     llm_finetune: str = "lora"               # lora | full | frozen
     llm_lora_r: int = 16
     llm_lora_alpha: int = 32

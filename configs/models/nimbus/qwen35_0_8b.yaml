@@ -166,7 +166,7 @@ vla_model:
     num_action_query_tokens: 4
     state_hidden_dims: [256, 512]
     state_dropout: 0.1
-    halo_flow:
+    navik_flow:
       hidden_dim: 576
       time_embed_dim: 128
       num_layers: 8

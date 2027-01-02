@@ -16,7 +16,7 @@ def _valid_llm_model() -> dict:
         "projector": {"choice": "mlp"},
         "lifter": {"choice": "tpvformer", "resolution": [12, 12, 4]},
         "llm": {"choice": "slm4all-v1", "use_lora": True, "lora_r": 16},
-        "action": {"choice": "halo_flow", "action_dim": 14, "state_dim": 14, "chunk_size": 16},
+        "action": {"choice": "navik_flow", "action_dim": 14, "state_dim": 14, "chunk_size": 16},
         "world_model": {"choice": "meanflow_dit", "targets": ["rgb"]},
         "consistency": {"choice": "none"},
         "dual_system": {"choice": "none"},
@@ -30,10 +30,10 @@ def _assert_config_error(model_dict: dict, match: str | None = None) -> None:
         assert match in str(exc.value), str(exc.value)
 
 
-def test_pretrained_llm_rejects_from_scratch_halo_decoder_block() -> None:
+def test_pretrained_llm_rejects_from_scratch_navik_decoder_block() -> None:
     model = _valid_llm_model()
-    model["llm"]["halo_decoder"] = {"num_layers": 4}
-    _assert_config_error(model, "halo_decoder")
+    model["llm"]["navik_decoder"] = {"num_layers": 4}
+    _assert_config_error(model, "navik_decoder")
 
 
 def test_pretrained_llm_rejects_disabled_lora_options() -> None:
@@ -43,16 +43,16 @@ def test_pretrained_llm_rejects_disabled_lora_options() -> None:
 
 
 def test_from_scratch_decoder_and_mot_are_selected_under_llm_and_forbid_hf_fields() -> None:
-    for choice, expected_mot in (("halo_decoder", False), ("halo_mot", True)):
+    for choice, expected_mot in (("navik_decoder", False), ("navik_mot", True)):
         cfg = VLARunConfig.model_validate(
             {
                 "model": {
                     "latent_dim": 256,
-                    "vision": {"choice": "halo_vit", "halo_vit": {"num_layers": 2, "num_heads": 4, "mlp_dim": 256}},
+                    "vision": {"choice": "navik_vit", "navik_vit": {"num_layers": 2, "num_heads": 4, "mlp_dim": 256}},
                     "projector": {"choice": "mlp"},
                     "lifter": {"choice": "none"},
-                    "llm": {"choice": choice, "halo_decoder": {"num_layers": 2, "num_heads": 4, "mlp_dim": 256}},
-                    "action": {"choice": "halo_flow", "action_dim": 7, "state_dim": 7},
+                    "llm": {"choice": choice, "navik_decoder": {"num_layers": 2, "num_heads": 4, "mlp_dim": 256}},
+                    "action": {"choice": "navik_flow", "action_dim": 7, "state_dim": 7},
                     "world_model": {"choice": "none"},
                     "consistency": {"choice": "none"},
                 }
@@ -63,18 +63,18 @@ def test_from_scratch_decoder_and_mot_are_selected_under_llm_and_forbid_hf_field
         assert cfg.model_overrides()["emb_dim"] == 256
 
     bad = _valid_llm_model()
-    bad["llm"] = {"choice": "halo_mot", "lora_r": 8}
+    bad["llm"] = {"choice": "navik_mot", "lora_r": 8}
     _assert_config_error(bad, "lora_r")
 
 
-def test_fastvit_rejects_halo_vit_block_and_halo_vit_rejects_model_id() -> None:
+def test_fastvit_rejects_navik_vit_block_and_navik_vit_rejects_model_id() -> None:
     bad_fastvit = _valid_llm_model()
-    bad_fastvit["vision"]["halo_vit"] = {"patch_size": 16}
-    _assert_config_error(bad_fastvit, "halo_vit")
+    bad_fastvit["vision"]["navik_vit"] = {"patch_size": 16}
+    _assert_config_error(bad_fastvit, "navik_vit")
 
-    bad_halo_vit = _valid_llm_model()
-    bad_halo_vit["vision"] = {"choice": "halo_vit", "model_id": "google/siglip-base-patch16-224"}
-    _assert_config_error(bad_halo_vit, "model_id")
+    bad_navik_vit = _valid_llm_model()
+    bad_navik_vit["vision"] = {"choice": "navik_vit", "model_id": "google/siglip-base-patch16-224"}
+    _assert_config_error(bad_navik_vit, "model_id")
 
 
 def test_projector_rejects_unused_sibling_blocks_and_matches_vision() -> None:
@@ -137,11 +137,11 @@ def test_native_vlm_requires_vision_none_projector_none_and_forbids_lifting() ->
 
 def test_action_decoder_rejects_unused_mode_blocks() -> None:
     bad_tokens = _valid_llm_model()
-    bad_tokens["action"] = {"choice": "rt2_tokens", "halo_flow": {"num_ode_steps": 16}}
-    _assert_config_error(bad_tokens, "halo_flow")
+    bad_tokens["action"] = {"choice": "rt2_tokens", "navik_flow": {"num_ode_steps": 16}}
+    _assert_config_error(bad_tokens, "navik_flow")
 
     bad_flow = _valid_llm_model()
-    bad_flow["action"] = {"choice": "halo_flow", "rt2_tokens": {"token_bins": 256}}
+    bad_flow["action"] = {"choice": "navik_flow", "rt2_tokens": {"token_bins": 256}}
     _assert_config_error(bad_flow, "rt2_tokens")
 
 

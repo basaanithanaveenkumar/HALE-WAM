@@ -15,7 +15,7 @@ All registered encoders live in [`src/Navik_VLA/models/vision_encoders/vision_en
 
 | Registry Key | Family / Wrapper | Default Backbone (`model_id` overridable) | Width `C` | Spatial Grid / Tokens | Params (measured) | Key Sub-Variants & Internals |
 |---|---|---|---|---|---|---|
-| `vit`, `halo_vit` | Built-in `VisTransformer` | From-scratch ViT | `emb_dim` (`512`) | `14×14` (`196`) | `10.0M` (Trainable) | Configurable `vit_num_layers`, `vit_num_heads`, `vit_mlp_dim`, `patch_size`. |
+| `vit`, `navik_vit` | Built-in `VisTransformer` | From-scratch ViT | `emb_dim` (`512`) | `14×14` (`196`) | `10.0M` (Trainable) | Configurable `vit_num_layers`, `vit_num_heads`, `vit_mlp_dim`, `patch_size`. |
 | `fastvit_t8` | `timm` (`TimmVisionEncoder`) | `fastvit_t8` | `384` | `7×7` (`49`) | `3.17M` (Trainable) | RepMixer `3×3` depthwise conv stages 1–4; `features_only=True`. |
 | `fastvit_sa12` | `timm` (`TimmVisionEncoder`) | `fastvit_sa12` | `512` | `7×7` (`49`) | `10.41M` (Trainable) | Stage 1–3 RepMixer + Stage-4 MHSA (`fastvit_s12`, `fastvit_ma36` via `model_id`). |
 | `convnext_tiny` | `timm` (`TimmVisionEncoder`) | `convnext_tiny` | `768` | `7×7` (`49`) | `27.82M` (Trainable) | `7×7` depthwise conv + LayerNorm inverted bottleneck (`convnext_nano` via `model_id`). |

@@ -14,8 +14,8 @@ import pytest
 from Navik_VLA.core.registry import BLOCKS, LAYERS, MODELS, NamedRegistry, RegistryError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HALO_ROOT = REPO_ROOT / "src" / "Navik_VLA"
-NN_ROOT = HALO_ROOT / "nn"
+NAVIK_ROOT = REPO_ROOT / "src" / "Navik_VLA"
+NN_ROOT = NAVIK_ROOT / "nn"
 
 FORBIDDEN_NN_PREFIXES: set[tuple[str, ...]] = {
     ("Navik_VLA", "training"),
@@ -81,7 +81,7 @@ def _scan_forbidden_imports(
     assert py_files, f"Expected at least one .py file under {scan_dir}"
     violations: list[str] = []
     for py_file in py_files:
-        rel_parts = py_file.relative_to(HALO_ROOT).parts
+        rel_parts = py_file.relative_to(NAVIK_ROOT).parts
         pkg = ("Navik_VLA", *rel_parts[:-1])
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for lineno, target in _extract_import_targets(tree, pkg):
@@ -146,7 +146,7 @@ def test_nn_directory_contains_strictly_layers_blocks_models_and_init() -> None:
 
 def test_legacy_models_directory_does_not_exist() -> None:
     """Req 1: src/Navik_VLA/models/ does NOT exist."""
-    legacy_models = HALO_ROOT / "models"
+    legacy_models = NAVIK_ROOT / "models"
     assert not legacy_models.exists() and not legacy_models.is_symlink()
 
 

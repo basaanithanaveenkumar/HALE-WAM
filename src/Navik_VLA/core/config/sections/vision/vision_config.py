@@ -1,4 +1,4 @@
-"""``model.vision``: single choice of vision encoder (``halo_vit``, pretrained tower, or ``none``)."""
+"""``model.vision``: single choice of vision encoder (``navik_vit``, pretrained tower, or ``none``)."""
 
 from __future__ import annotations
 
@@ -51,24 +51,24 @@ class VisionConfig(VLASection):
         "pretrained": "vision_pretrained",
     }
 
-    #: vision tower: halo_vit (from scratch) | fastvit_t8 | fastvit_sa12 | siglip | dinov2_* | from_llm (native VLM)
-    choice: str = "halo_vit"
+    #: vision tower: navik_vit (from scratch) | fastvit_t8 | fastvit_sa12 | siglip | dinov2_* | from_llm (native VLM)
+    choice: str = "navik_vit"
     #: input image resolution (HxW)
     image_size: int = Field(224, gt=0)
     #: HF repo or timm model name override (required for choice=timm)
     model_id: str | None = None
     #: load pretrained weights (false for offline tests)
     pretrained: bool = True
-    #: null: frozen for pretrained/native towers, trained for halo_vit
+    #: null: frozen for pretrained/native towers, trained for navik_vit
     freeze_encoder: bool | None = None
     #: true to finetune the ViT encoder, false to freeze it (null = use freeze_encoder / default)
     finetune: bool | None = None
-    #: settings used only when choice=halo_vit
-    halo_vit: ViTConfig = Field(default_factory=ViTConfig)
+    #: settings used only when choice=navik_vit
+    navik_vit: ViTConfig = Field(default_factory=ViTConfig)
 
     @model_validator(mode="after")
     def _validate_choice(self) -> VisionConfig:
-        valid = {"from_llm", "none", "halo_vit", *PRETRAINED_VISION_CHOICES}
+        valid = {"from_llm", "none", "navik_vit", *PRETRAINED_VISION_CHOICES}
         if self.choice not in valid:
             raise NavikVLAConfigError(
                 f"unknown vision choice {self.choice!r}; choose one of {sorted(valid)}"
@@ -79,9 +79,9 @@ class VisionConfig(VLASection):
             )
         if self.choice in ("from_llm", "none"):
             self._require_allowed_fields("model.vision", self.choice, {"finetune", "freeze_encoder"})
-        elif self.choice == "halo_vit":
+        elif self.choice == "navik_vit":
             self._require_allowed_fields(
-                "model.vision", self.choice, {"image_size", "finetune", "freeze_encoder", "halo_vit"}
+                "model.vision", self.choice, {"image_size", "finetune", "freeze_encoder", "navik_vit"}
             )
         else:
             self._require_allowed_fields(
@@ -94,7 +94,7 @@ class VisionConfig(VLASection):
     def train_arguments(self) -> dict[str, Any]:
         out = super().train_arguments()
         if "choice" in self.model_fields_set:
-            if self.choice == "halo_vit":
+            if self.choice == "navik_vit":
                 out["vision_encoder"] = "vit"
             elif self.choice in ("from_llm", "none"):
                 out["vision_encoder"] = "from_llm"

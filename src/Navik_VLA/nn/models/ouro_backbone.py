@@ -36,7 +36,7 @@ def _ensure_default_rope_init() -> None:
 
 def _wrap_causal_mask_fn(fn: Any) -> Any:
     """Adapt transformers <5 ``mask_kwargs`` (``input_embeds``, ``cache_position``) to v5."""
-    if getattr(fn, "_halo_ouro_wrapped", False):
+    if getattr(fn, "_navik_ouro_wrapped", False):
         return fn
     sig = inspect.signature(fn)
     params = sig.parameters
@@ -52,7 +52,7 @@ def _wrap_causal_mask_fn(fn: Any) -> Any:
         filtered = {k: v for k, v in kwargs.items() if k in params}
         return fn(*args, **filtered)
 
-    _wrapped._halo_ouro_wrapped = True
+    _wrapped._navik_ouro_wrapped = True
     return _wrapped
 
 
@@ -68,7 +68,7 @@ def _patch_ouro_module(model: Any) -> None:
     # @check_model_inputs does not populate outputs.hidden_states on a 3-tuple return, so backfill
     # outputs.hidden_states with the final normalized hidden state when requested.
     core = getattr(model, "model", None)
-    if core is not None and not getattr(core, "_halo_hidden_patched", False):
+    if core is not None and not getattr(core, "_navik_hidden_patched", False):
         orig_forward = core.forward
 
         @functools.wraps(orig_forward)
@@ -85,7 +85,7 @@ def _patch_ouro_module(model: Any) -> None:
             return res
 
         core.forward = _forward_with_hidden_states
-        core._halo_hidden_patched = True
+        core._navik_hidden_patched = True
 
 
 def load_ouro_backbone(cfg: Any):

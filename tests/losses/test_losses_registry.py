@@ -42,10 +42,10 @@ def _dummy_loss() -> float:
     return 0.0
 
 
-def _has_training_import(module_path: Path, halo_root: Path) -> bool:
+def _has_training_import(module_path: Path, navik_root: Path) -> bool:
     """Return True if module_path contains any AST import from Navik_VLA.training."""
     tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
-    pkg = ["Navik_VLA", *module_path.relative_to(halo_root).parts[:-1]]
+    pkg = ["Navik_VLA", *module_path.relative_to(navik_root).parts[:-1]]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             if any(a.name.split(".")[:2] == ["Navik_VLA", "training"] for a in node.names):

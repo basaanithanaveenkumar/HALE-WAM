@@ -121,7 +121,7 @@ def test_model_factory_logs_grouped_summary_instead_of_raw_dict(tmp_path) -> Non
             {
                 "model": {
                     "action": {
-                        "halo_flow": {
+                        "navik_flow": {
                             "hidden_dim": 256,
                         }
                     }

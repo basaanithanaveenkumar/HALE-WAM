@@ -12,13 +12,13 @@ hale-wam-train --config configs/droid/droid_one_episode.yaml --model_option use_
 
 | Decoder | Config |
 |---|---|
-| single causal transformer | `model.llm.choice: halo_decoder` |
-| Mixture of Transformers | `model.llm.choice: halo_mot` |
+| single causal transformer | `model.llm.choice: navik_decoder` |
+| Mixture of Transformers | `model.llm.choice: navik_mot` |
 | pretrained LLM | `model.llm.choice: <name>` |
 
-Because `model.llm.choice` picks one decoder, `halo_decoder` / `halo_mot` vs a pretrained LLM are
-mutually exclusive. Both `halo_decoder` and `halo_mot` read layer, head, positional encoding,
-and MoE settings from `model.llm.halo_decoder`.
+Because `model.llm.choice` picks one decoder, `navik_decoder` / `navik_mot` vs a pretrained LLM are
+mutually exclusive. Both `navik_decoder` and `navik_mot` read layer, head, positional encoding,
+and MoE settings from `model.llm.navik_decoder`.
 
 ## Idea
 
