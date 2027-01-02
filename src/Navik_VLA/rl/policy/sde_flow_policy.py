@@ -1,4 +1,4 @@
-"""RL policy adapter wrapping Halo-VLM's flow-matching decoder with stochastic SDE sampling."""
+"""RL policy adapter wrapping Navik-VLM's flow-matching decoder with stochastic SDE sampling."""
 
 from __future__ import annotations
 

@@ -49,7 +49,7 @@ class ModelArgGroup:
                               "smollm2-360m, qwen3-1.7b, smollm3-3b, qwen3.5-0.8b, smolvlm2-256m, visionpsy2-490m, "
                               "gemma4-e4b, ministral3-3b, cosmos-reason2-2b, hale-autoregressive")
         llm.add_argument("--llm_model_id", default=None, help="override the registered Hub repo / local path")
-        llm.add_argument("--llm_checkpoint", default=None, help="HaloDiffusionLLM .pt for hale-* backbones")
+        llm.add_argument("--llm_checkpoint", default=None, help="NavikDiffusionLLM .pt for hale-* backbones")
         llm.add_argument("--llm_finetune", default="lora", choices=("lora", "full", "frozen"))
         llm.add_argument("--llm_lora_r", type=int, default=16)
         llm.add_argument("--llm_lora_alpha", type=int, default=32)

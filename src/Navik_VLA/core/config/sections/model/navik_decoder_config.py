@@ -1,4 +1,4 @@
-"""Built-in from-scratch decoder settings used when ``model.llm.choice`` is ``halo_decoder`` or ``halo_mot``."""
+"""Built-in from-scratch decoder settings used when ``model.llm.choice`` is ``navik_decoder`` or ``navik_mot``."""
 
 from __future__ import annotations
 

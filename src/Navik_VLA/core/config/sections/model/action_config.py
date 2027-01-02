@@ -1,4 +1,4 @@
-"""``model.action``: single choice of action decoder (``halo_flow``, ``rt2_tokens``, or ``both``)."""
+"""``model.action``: single choice of action decoder (``navik_flow``, ``rt2_tokens``, or ``both``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .action_tokens_config import ActionTokensConfig
 from .flow_config import FlowConfig
 
 _DECODING_MAP: dict[str, str] = {
-    "halo_flow": "flow",
+    "navik_flow": "flow",
     "rt2_tokens": "tokens",
     "both": "both",
 }
@@ -32,8 +32,8 @@ class ActionConfig(VLASection):
         "num_action_query_tokens": "num_action_query_tokens",
     }
 
-    #: action decoder: halo_flow (continuous Flow Matching) | rt2_tokens (discrete) | both
-    choice: Literal["halo_flow", "rt2_tokens", "both"] = "halo_flow"
+    #: action decoder: navik_flow (continuous Flow Matching) | rt2_tokens (discrete) | both
+    choice: Literal["navik_flow", "rt2_tokens", "both"] = "navik_flow"
     #: robot action vector dim (e.g. 14 ALOHA, 29 G1, 7 LIBERO/DROID)
     action_dim: int = Field(32, gt=0)
     #: proprioceptive state vector dim
@@ -45,8 +45,8 @@ class ActionConfig(VLASection):
     #: proprioceptive state encoder MLP dims and dropout
     state_hidden_dims: list[int] = Field(default_factory=lambda: [256, 512])
     state_dropout: float = Field(0.1, ge=0.0, lt=1.0)
-    #: Flow Matching action head settings (when choice=halo_flow or both)
-    halo_flow: FlowConfig = Field(default_factory=FlowConfig)
+    #: Flow Matching action head settings (when choice=navik_flow or both)
+    navik_flow: FlowConfig = Field(default_factory=FlowConfig)
     #: RT-2 quantile token settings (when choice=rt2_tokens or both)
     rt2_tokens: ActionTokensConfig = Field(default_factory=ActionTokensConfig)
 
@@ -54,9 +54,9 @@ class ActionConfig(VLASection):
     def _validate_choice(self) -> ActionConfig:
         shared = {"action_dim", "state_dim", "chunk_size", "num_action_query_tokens", "state_hidden_dims", "state_dropout"}
         allowed_by_choice = {
-            "halo_flow": shared | {"halo_flow"},
+            "navik_flow": shared | {"navik_flow"},
             "rt2_tokens": shared | {"rt2_tokens"},
-            "both": shared | {"halo_flow", "rt2_tokens"},
+            "both": shared | {"navik_flow", "rt2_tokens"},
         }
         self._require_allowed_fields("model.action", self.choice, allowed_by_choice[self.choice])
         return self

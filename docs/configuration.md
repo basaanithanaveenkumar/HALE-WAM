@@ -28,7 +28,7 @@ model:
   projector: {choice: qformer, qformer: {num_queries: 32}}
   lifter:   {choice: none}
   llm:      {choice: gemma4-e4b, use_lora: true, lora_r: 16, attn_implementation: eager}
-  action:   {choice: halo_flow, action_dim: 7, state_dim: 8, chunk_size: 16}
+  action:   {choice: navik_flow, action_dim: 7, state_dim: 8, chunk_size: 16}
   world_model: {choice: meanflow_dit, targets: [rgb], num_predict_frames: 5}
   consistency: {choice: none}
   dual_system: {choice: openhelix, async_steps: 10}
@@ -41,16 +41,16 @@ viz:    {every_n_steps: 100}
 
 | section | contents | reaches |
 |---|---|---|
-| `model` | `latent_dim` (`emb_dim`) plus single-choice slots: `vision` (`halo_vit` / pretrained / `none`), `projector` (`mlp` / `qformer` / `gated_cross_attention` / `none`), `lifter`, `llm` (`halo_decoder` / `halo_mot` / HF / Omni), `action` (`halo_flow` / `rt2_tokens` / `both`), `world_model` (`meanflow_dit` / `none`), `consistency` (`depth_action` / `none`), `dual_system` | CLI flags + `NavikVLMConfig` |
+| `model` | `latent_dim` (`emb_dim`) plus single-choice slots: `vision` (`navik_vit` / pretrained / `none`), `projector` (`mlp` / `qformer` / `gated_cross_attention` / `none`), `lifter`, `llm` (`navik_decoder` / `navik_mot` / HF / Omni), `action` (`navik_flow` / `rt2_tokens` / `both`), `world_model` (`meanflow_dit` / `none`), `consistency` (`depth_action` / `none`), `dual_system` | CLI flags + `NavikVLMConfig` |
 | `train` | epochs, batch size, optimiser, `resume`, `checkpoint`, `nproc` | CLI flags |
 | `data` | `dataset` (`eo` / `moma` / `droid`), `droid` (also `normalize`, `frame_cache_dir`, `all_moments`: [behaviour cloning](behaviour_cloning.md)), `moma`, `webdataset` | CLI flags |
 | `eval`, `logging`, `viz` | validation split, TensorBoard, training GIFs | CLI flags |
 
 Rules:
 
-* **Single choice & strict validation.** Every slot under `model` picks one `choice`. Unknown keys, unknown backbones, inactive sibling blocks (e.g. `halo_decoder` alongside `lfm3-1.7b-base`, or `halo_vit` alongside `fastvit_t8`), `depth_action` consistency without `depth` in `world_model.targets`, and invalid dual-system combinations fail immediately with `NavikVLAConfigError`.
+* **Single choice & strict validation.** Every slot under `model` picks one `choice`. Unknown keys, unknown backbones, inactive sibling blocks (e.g. `navik_decoder` alongside `lfm3-1.7b-base`, or `navik_vit` alongside `fastvit_t8`), `depth_action` consistency without `depth` in `world_model.targets`, and invalid dual-system combinations fail immediately with `NavikVLAConfigError`.
 * **Precedence.** Only active keys set in the YAML are forwarded; command-line flags override the YAML.
-* **`model.llm`.** Pick `halo_decoder` (from-scratch causal transformer + optional MoE), `halo_mot` (Mixture of Transformers), or any registered pretrained LLM / Omni (`lfm3-1.7b-base`, `lfm3-1.7b`, `lfm3-omni-2b`, `qwen3.5-4b-base`, etc.).
+* **`model.llm`.** Pick `navik_decoder` (from-scratch causal transformer + optional MoE), `navik_mot` (Mixture of Transformers), or any registered pretrained LLM / Omni (`lfm3-1.7b-base`, `lfm3-1.7b`, `lfm3-omni-2b`, `qwen3.5-4b-base`, etc.).
 * **`model.dual_system`.** `choice` (`none`, `basic`, `lcb`, `dp_vla`, `hirt`, `robodual`, `dexvla`, `openhelix`, `custom`) plus preset overrides. `--dual_system_option` flags merge on top. See `docs/dual_system.md`.
 * **Standalone configs.** Every YAML under `configs/` is self-contained (no `inherits:`). The resolved YAML plus CLI flags is saved as `<ckpt_dir>/run_config.yaml`.
 

@@ -8,7 +8,7 @@ schedule:
   min_lr_ratio: 0.05
 model_overrides:
   action:
-    halo_flow:
+    navik_flow:
       prediction: data
       sde_enabled: true
       sde_sigma: 0.15

@@ -8,7 +8,7 @@ All metrics follow a stateful accumulator pattern:
   2. ``update()`` - receive one batch of predictions/targets and accumulate.
   3. ``compute()``- flush accumulators into a ``{name: float}`` dict.
 
-This matches the pattern used across HaleBlocks, HaloDiffusionLLM, and
+This matches the pattern used across HaleBlocks, NavikDiffusionLLM, and
 Halos-lift so metrics can be composed uniformly in trainer eval loops.
 """
 

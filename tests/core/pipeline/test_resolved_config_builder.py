@@ -198,11 +198,11 @@ class TestComposeVlaPayload:
     def test_variant_fallback_from_recipe_and_stage(self) -> None:
         payload = ResolvedConfigBuilder.compose_vla_payload(
             {},
-            recipe_name="halo_v1",
+            recipe_name="navik_v1",
             stage="finetune",
         )
 
-        assert payload["variant"] == "halo_v1_finetune"
+        assert payload["variant"] == "navik_v1_finetune"
 
     def test_variant_fallback_when_empty_inputs(self) -> None:
         payload = ResolvedConfigBuilder.compose_vla_payload({})

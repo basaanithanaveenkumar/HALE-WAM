@@ -1,4 +1,4 @@
-"""``model.llm``: single choice of decoder backbone (``halo_decoder``, ``halo_mot``, or pretrained LLM/Omni)."""
+"""``model.llm``: single choice of decoder backbone (``navik_decoder``, ``navik_mot``, or pretrained LLM/Omni)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from Navik_VLA.nn.models.llm_registry import register_hale_wam_llms
 
 from .navik_decoder_config import NavikDecoderConfig
 
-_BUILTIN_CHOICES: frozenset[str] = frozenset({"halo_decoder", "halo_mot"})
+_BUILTIN_CHOICES: frozenset[str] = frozenset({"navik_decoder", "navik_mot"})
 _PRETRAINED_BASE_FIELDS: frozenset[str] = frozenset({
     "model_id",
     "dtype",
@@ -53,14 +53,14 @@ class LLMConfig(VLASection):
         "trust_remote_code": "llm_trust_remote_code",
     }
 
-    #: decoder choice: halo_decoder | halo_mot | visionpsy2-490m | smolvlm2-256m | qwen3.5-0.8b | slm4all-v1 | ...
+    #: decoder choice: navik_decoder | navik_mot | visionpsy2-490m | smolvlm2-256m | qwen3.5-0.8b | slm4all-v1 | ...
     choice: str = "slm4all-v1"
-    #: from-scratch transformer & MoE settings (only for halo_decoder / halo_mot)
-    halo_decoder: NavikDecoderConfig = Field(default_factory=NavikDecoderConfig)
+    #: from-scratch transformer & MoE settings (only for navik_decoder / navik_mot)
+    navik_decoder: NavikDecoderConfig = Field(default_factory=NavikDecoderConfig)
 
     #: HF repo / local path override (required for choice=custom)
     model_id: str | None = None
-    #: HaloDiffusionLLM .pt checkpoint (only for hale-* backbones)
+    #: NavikDiffusionLLM .pt checkpoint (only for hale-* backbones)
     checkpoint: str | None = None
     #: LLM weight/compute precision
     dtype: Literal["float32", "float16", "bfloat16"] = "bfloat16"
@@ -92,7 +92,7 @@ class LLMConfig(VLASection):
                 "use an Apache-2.0 backbone such as 'visionpsy2-490m', 'smolvlm2-256m', 'qwen3.5-0.8b', or 'slm4all-v1'"
             )
         if self.choice in _BUILTIN_CHOICES:
-            self._require_allowed_fields("model.llm", self.choice, {"halo_decoder"})
+            self._require_allowed_fields("model.llm", self.choice, {"navik_decoder"})
             return self
 
         if self.choice != "custom":
@@ -101,7 +101,7 @@ class LLMConfig(VLASection):
 
             if not is_registered(self.choice):
                 raise NavikVLAConfigError(
-                    f"unknown LLM choice {self.choice!r}; choose 'halo_decoder', 'halo_mot', "
+                    f"unknown LLM choice {self.choice!r}; choose 'navik_decoder', 'navik_mot', "
                     f"'custom', or one of {list_llm_backbones()}"
                 )
         elif not self.model_id:
@@ -151,5 +151,5 @@ class LLMConfig(VLASection):
     def model_overrides(self) -> dict[str, Any]:
         out = super().model_overrides()
         if "choice" in self.model_fields_set:
-            out["use_mot"] = self.choice == "halo_mot"
+            out["use_mot"] = self.choice == "navik_mot"
         return out

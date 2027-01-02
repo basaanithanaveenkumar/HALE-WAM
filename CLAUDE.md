@@ -549,7 +549,7 @@ blocks:
       state: {from: state_norm.tokens, shape: [B, T, D], dtype: floating}
 
 models:
-  halo_backbone:
+  navik_backbone:
     init: {type: <from_code>, std: <from_code>}
     inputs:
       token_ids: {shape: [B, T], dtype: int64, max_size: {T: max_seq_len}}

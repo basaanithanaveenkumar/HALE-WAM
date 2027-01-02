@@ -35,9 +35,9 @@ def test_master_configs_use_slm4all_and_half_sized_heads(stage: str) -> None:
     path = _CONFIG_ROOT / "nimbus_tpv" / f"{stage}.yaml"
     run = load_vla_config(path)
     assert run.model.llm.choice == "slm4all-v1"
-    assert run.model.action.halo_flow.hidden_dim == 576
-    assert run.model.action.halo_flow.num_layers == 8
-    assert run.model.action.halo_flow.num_heads == 9
+    assert run.model.action.navik_flow.hidden_dim == 576
+    assert run.model.action.navik_flow.num_layers == 8
+    assert run.model.action.navik_flow.num_heads == 9
     assert run.model.world_model.dit.depth == 6
     assert run.model.world_model.dit.hidden_size == 1024
     assert run.model.world_model.dit.num_heads == 16

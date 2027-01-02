@@ -89,7 +89,7 @@ def _tiny_cfg() -> NavikVLMConfig:
     )
 
 
-def test_halovlm_hands_per_frame_calibration_to_lifter(monkeypatch) -> None:
+def test_navikvlm_hands_per_frame_calibration_to_lifter(monkeypatch) -> None:
     """A batch calibration reaches the spatial lifter slice by frame, as [B, 1, 3, 3] / [B, 1, 4, 4]."""
     cfg = _tiny_cfg()
     model = NavikVLM(cfg)

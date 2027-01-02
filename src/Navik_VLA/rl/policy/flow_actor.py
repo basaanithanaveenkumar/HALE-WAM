@@ -1,4 +1,4 @@
-"""RL actor wrapping Halo-VLM's pretrained flow-matching action decoder (no separate MLP)."""
+"""RL actor wrapping Navik-VLM's pretrained flow-matching action decoder (no separate MLP)."""
 
 from __future__ import annotations
 

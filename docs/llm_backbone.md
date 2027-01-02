@@ -3,7 +3,7 @@
 By default Navik-VLA uses its own small decoder (`token_embedding` + `causal_decoder` + `lm_head`,
 512-d, cosmo2 tokenizer). `--llm_backbone <name>` replaces it with any fine-tunable LLM from
 HaleBlocks' registry. That covers SmolLM2/3, Qwen2.5/3, Llama 3.x, Gemma 2/3, Phi-3.5/4-mini(-reasoning),
-Mistral 7B, Granite 4.2, DeepSeek-R1-Distill and HaloDiffusionLLM causal checkpoints. It also covers the
+Mistral 7B, Granite 4.2, DeepSeek-R1-Distill and NavikDiffusionLLM causal checkpoints. It also covers the
 **text towers of natively multimodal 2026 models**, the usual VLA backbones: Qwen3.5 0.8B/2B/4B (base +
 instruct), Gemma 4 E2B/E4B, Ministral 3 3B/8B, Cosmos-Reason2-2B (GR00T N1.7's backbone),
 LFM2.5-VL 450M/1.6B/3B and SmolVLM2. The backbone is fine-tuned with LoRA, fully, or kept frozen. The
@@ -61,7 +61,7 @@ flowchart LR
 |---|---|---|
 | `--llm_backbone` | none (built-in decoder) | registered backbone name |
 | `--llm_model_id` | registered repo | another repo / local path of the same family |
-| `--llm_checkpoint` | - | HaloDiffusionLLM `.pt` for `hale-*` |
+| `--llm_checkpoint` | - | NavikDiffusionLLM `.pt` for `hale-*` |
 | `--llm_finetune` | `lora` | `lora` / `full` / `frozen` |
 | `--llm_lora_r`, `--llm_lora_alpha`, `--llm_lora_dropout` | 16, 32, 0.05 | LoRA hyper-parameters |
 | `--llm_freeze_embeddings` | off | keep embeddings / LM head frozen |

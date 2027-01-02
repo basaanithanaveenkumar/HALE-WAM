@@ -220,9 +220,9 @@ variant: tiny_vla_rl_test
 model:
   latent_dim: 64
   vision:
-    choice: halo_vit
+    choice: navik_vit
     image_size: 32
-    halo_vit:
+    navik_vit:
       patch_size: 8
       num_layers: 1
       num_heads: 4
@@ -230,17 +230,17 @@ model:
   lifter:
     choice: none
   llm:
-    choice: halo_decoder
-    halo_decoder:
+    choice: navik_decoder
+    navik_decoder:
       num_layers: 1
       num_heads: 4
       mlp_dim: 128
   action:
-    choice: halo_flow
+    choice: navik_flow
     action_dim: 14
     state_dim: 14
     chunk_size: 16
-    halo_flow:
+    navik_flow:
       hidden_dim: 64
       num_layers: 1
       num_heads: 4

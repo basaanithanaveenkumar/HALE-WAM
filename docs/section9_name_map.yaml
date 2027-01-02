@@ -240,7 +240,7 @@ remaining_models_migration:
     module: Navik_VLA.core.nodes.model_contract_attacher
     purpose: "Recursively attaches/detaches zero-sync PortValidator hooks without wrapping modules or altering state_dict keys."
 
-  HaloVlmLossNode:
+  NavikVlmLossNode:
     module: Navik_VLA.losses.composite.navik_vlm_loss_node
     registry: LOSSES
     registry_name: navik_vlm_loss

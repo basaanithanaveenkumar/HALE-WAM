@@ -1,4 +1,4 @@
-"""Unit tests for HaloVlmLossNode and WorldModelPsnrMetric."""
+"""Unit tests for NavikVlmLossNode and WorldModelPsnrMetric."""
 
 from __future__ import annotations
 
@@ -10,18 +10,18 @@ import torch
 from Navik_VLA.core.interfaces.metric import Metric
 from Navik_VLA.core.ports.port_spec import PortSpec
 from Navik_VLA.core.registry import LOSSES, METRICS
-from Navik_VLA.losses.composite.navik_vlm_loss_node import HaloVlmLossNode
+from Navik_VLA.losses.composite.navik_vlm_loss_node import NavikVlmLossNode
 from Navik_VLA.metrics.quality.world_model_psnr_metric import WorldModelPsnrMetric
 
 
-class TestHaloVlmLossNode:
+class TestNavikVlmLossNode:
     """Tests for the composite NavikVLM loss node."""
 
     def test_registry_and_ports(self) -> None:
         assert "navik_vlm_loss" in LOSSES
-        assert LOSSES.get("navik_vlm_loss") is HaloVlmLossNode
+        assert LOSSES.get("navik_vlm_loss") is NavikVlmLossNode
 
-        node = HaloVlmLossNode()
+        node = NavikVlmLossNode()
         assert len(node.input_ports) > 0
         assert len(node.output_ports) > 0
         assert all(isinstance(port, PortSpec) for port in node.input_ports)
@@ -41,7 +41,7 @@ class TestHaloVlmLossNode:
 
     def test_forward_without_labels_returns_finite_scalar(self) -> None:
         torch.manual_seed(0)
-        node = HaloVlmLossNode()
+        node = NavikVlmLossNode()
         logits = torch.randn(2, 6, 16)
         action_hiddens = torch.randn(2, 4, 8)
         visual_context_emb = torch.randn(2, 4, 8)
@@ -64,7 +64,7 @@ class TestHaloVlmLossNode:
     def test_forward_with_labels_and_ignore_index(self) -> None:
         torch.manual_seed(1)
         ignore_index = -100
-        node = HaloVlmLossNode(ignore_index=ignore_index)
+        node = NavikVlmLossNode(ignore_index=ignore_index)
 
         logits_a = torch.randn(2, 5, 12)
         logits_b = logits_a.clone()
@@ -88,7 +88,7 @@ class TestHaloVlmLossNode:
 
     def test_gradients_propagate_to_all_active_inputs(self) -> None:
         torch.manual_seed(2)
-        node = HaloVlmLossNode(
+        node = NavikVlmLossNode(
             logits_weight=1.0,
             action_reg_weight=0.2,
             visual_reg_weight=0.3,
