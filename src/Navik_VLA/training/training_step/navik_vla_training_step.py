@@ -189,8 +189,11 @@ class NavikVLATrainingStep(nn.Module):
         if estimate.size(-1) != expected_j:
             from Navik_VLA.data.datasets.embodiment_slots import EmbodimentSlots
 
-            s, _ = EmbodimentSlots.slice_for("aloha", int(estimate.size(-1)))
-            estimate = estimate[:, :, s : s + expected_j]
+            embodiment = "bimanual_panda" if expected_j == 16 else "aloha"  # match 16-DoF Panda vs 14-DoF ALOHA
+            start, stop = EmbodimentSlots.slice_for(embodiment, int(estimate.size(-1)))
+            if stop - start != expected_j:
+                start = 0
+            estimate = estimate[:, :, start : start + expected_j]  # [B, chunk, J]
         batch_size = batch["images"].size(0)
         height, width = batch["future_geometry"].shape[-2:]
         depth_true = decode_depth(batch["future_geometry"][:, :, :1]) * batch["future_valid"]  # [B, C * p, 1, H, W]
