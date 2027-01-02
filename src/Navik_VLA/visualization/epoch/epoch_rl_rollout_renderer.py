@@ -162,7 +162,7 @@ class EpochRlRolloutRenderer:
 
             after_rec = EpisodeRecording(task=task_kind, instruction=instruction, success=bool(len(a_lifts) and a_lifts[-1] >= success_h), frames=a_frames, positions=a_pos, states=a_states, replans=replans, expert=a_exp_act if a_exp_act is not None else a_cmd_arr)
             before_rec = EpisodeRecording(task=task_kind, instruction=instruction, success=bool(len(b_lifts) and b_lifts[-1] >= success_h), frames=b_frames, positions=b_pos, states=b_states, replans=b_replans, expert=a_exp_act if a_exp_act is not None else b_cmd_arr)
-            writer, label = FilmWriter(gif_width=max(gif_width, 1280), video=False), RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
+            writer, label = FilmWriter(gif_width=max(gif_width, 1280), video=False), RunLabel("MuJoCo · BimanualPanda" if is_panda else "MuJoCo · ALOHA 2", model_name)
             act_mask = EmbodimentSlots.mask(emb_name, after_rec.replans[0].chunk.shape[-1]).numpy() if replans else None
             written = [out_path / "rollout_model_view.gif", out_path / "world_model_action.gif"]
             writer.save(ModelViewFilm(after_rec, ActionCurveView(after_rec, fps=sim_fps, prediction_horizon_seconds=pred_h, history_horizon_seconds=hist_h, action_dim_mask=act_mask), label, fps=sim_fps, truth_label="simulator ground truth", gt_legend="● ground truth (scripted expert)", history_horizon_seconds=hist_h, prediction_horizon_seconds=pred_h).frames(every=every), out_path / "rollout_model_view")
