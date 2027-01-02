@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from loguru import logger
 
 from Navik_VLA.data.generation.geometry_encoding import decode_depth
+from Navik_VLA.nn.models.molora_adapter import MoLoRAAdapter
 
 from .step_output import StepOutput
 
@@ -142,6 +143,16 @@ class NavikVLATrainingStep(nn.Module):
 
 
         total = lang + self.action_loss_weight * act + self.visual_loss_weight * vis
+        if getattr(model.config, "llm_molora_enabled", False):
+            bal_loss, z_loss = MoLoRAAdapter.collect_aux_losses(model)
+            bal_weight = float(getattr(model.config, "llm_molora_balance_loss_weight", 0.01))
+            z_weight = float(getattr(model.config, "llm_molora_z_loss_weight", 0.001))
+            if bal_loss is not None:
+                total = total + bal_weight * bal_loss
+                vis_sub["molora_balance_loss"] = bal_loss.detach()
+            if z_loss is not None:
+                total = total + z_weight * z_loss
+                vis_sub["molora_z_loss"] = z_loss.detach()
         if self.consistency is not None:
             weighted, details = self._consistency(batch, vis_sub, action_estimate)
             total = total + weighted

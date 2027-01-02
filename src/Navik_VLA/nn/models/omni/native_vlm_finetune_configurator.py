@@ -9,6 +9,7 @@ from loguru import logger
 from Navik_VLA.core.exceptions import NavikVLAConfigError
 from Navik_VLA.nn.models.llm_registry import LLAMA_MLP_TARGETS
 from Navik_VLA.nn.models.lora_targets import resolve_lora_target_modules
+from Navik_VLA.nn.models.molora_adapter import MoLoRAAdapter
 
 
 class NativeVLMFinetuneConfigurator:
@@ -59,6 +60,23 @@ class NativeVLMFinetuneConfigurator:
         elif finetune == "full":
             text_decoder.requires_grad_(True)
             decoder.model.lm_head.requires_grad_(True)
+        elif bool(getattr(config, "llm_molora_enabled", False)):
+            targets = NativeVLMFinetuneConfigurator._resolve_targets(decoder, text_decoder, config)
+            MoLoRAAdapter.apply(
+                text_decoder,
+                target_modules=targets,
+                num_experts=int(getattr(config, "llm_molora_num_experts", 4)),
+                r=int(config.llm_lora_r),
+                top_k=int(getattr(config, "llm_molora_top_k", 2)),
+                alpha=int(config.llm_lora_alpha),
+                dropout=float(config.llm_lora_dropout),
+                routing=str(getattr(config, "llm_molora_routing", "top_k")),
+                router_temp=float(getattr(config, "llm_molora_router_temp", 1.0)),
+                router_noise=float(getattr(config, "llm_molora_router_noise", 0.0)),
+            )
+            train_emb = bool(getattr(config, "llm_lora_train_embeddings", True))
+            text_decoder.get_input_embeddings().weight.requires_grad_(train_emb)
+            decoder.model.lm_head.weight.requires_grad_(train_emb)
         else:
             try:
                 from peft import LoraConfig, get_peft_model
@@ -66,13 +84,7 @@ class NativeVLMFinetuneConfigurator:
                 raise NavikVLAConfigError(
                     "Native VLM LoRA needs peft; install the finetune extra or set llm_finetune: frozen"
                 ) from exc
-            defaults = QWEN3_5_TARGETS if decoder.model_type == "qwen3_5" else LLAMA_MLP_TARGETS
-            raw_target = getattr(config, "llm_lora_target", None) or getattr(
-                config, "llm_lora_target_modules", None
-            )
-            targets = resolve_lora_target_modules(
-                raw_target, model=text_decoder, default_targets=defaults
-            ) or list(defaults)
+            targets = NativeVLMFinetuneConfigurator._resolve_targets(decoder, text_decoder, config)
             lora_cfg = LoraConfig(
                 r=config.llm_lora_r,
                 lora_alpha=config.llm_lora_alpha,
@@ -106,6 +118,19 @@ class NativeVLMFinetuneConfigurator:
             "trainable" if finetune_projector else "frozen",
             finetune,
         )
+
+    @staticmethod
+    def _resolve_targets(decoder, text_decoder, config) -> list[str]:
+        """Resolve configured or default LoRA/MoLoRA target module names."""
+        from hale_core.nn.llm.spec import QWEN3_5_TARGETS
+
+        defaults = QWEN3_5_TARGETS if decoder.model_type == "qwen3_5" else LLAMA_MLP_TARGETS
+        raw_target = getattr(config, "llm_lora_target", None) or getattr(
+            config, "llm_lora_target_modules", None
+        )
+        return resolve_lora_target_modules(
+            raw_target, model=text_decoder, default_targets=defaults
+        ) or list(defaults)
 
     @staticmethod
     def parameter_breakdown(decoder) -> list[tuple[str, int, int]]:
