@@ -52,7 +52,7 @@ class EpochRolloutRenderer:
 
         written: list[Path] = []
         is_panda = isinstance(env, BimanualPandaEnv)
-        label = RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
+        label = RunLabel("MuJoCo · BimanualPanda" if is_panda else "MuJoCo · ALOHA 2", model_name)
         writer = FilmWriter(gif_width=gif_width, video=False)
         full_writer = FilmWriter(gif_width=None, video=False)
         sim_fps = max(1, int(round(1.0 / max(1e-6, float(getattr(env, "policy_dt", getattr(getattr(env, "config", None), "policy_dt", 0.1)))))))

@@ -126,7 +126,7 @@ PRESETS: dict[str, DualSystemConfig] = {
         "diffusion actor, CLIP-style alignment, synchronous training / asynchronous testing"),
     "dp_vla": DualSystemConfig(
         name="dp_vla", latent="last_hidden", system2_training="frozen", policy="regression",
-        notes="DP-VLA (Han et al., CoRL 2024): frozen System 2, last-layer vision+language states, "
+        notes="DP-VLA (Han et al., 2024): frozen System 2, last-layer vision+language states, "
         "transformer policy trained from scratch"),
     "hirt": DualSystemConfig(
         name="hirt", latent="pooled", system2_training="finetune", policy="regression",

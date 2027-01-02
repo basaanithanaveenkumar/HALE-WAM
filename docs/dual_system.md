@@ -163,7 +163,7 @@ flowchart LR
 
 ### DP-VLA - dual-process VLA
 
-Han et al., CoRL 2024. System 2 stays frozen. Its full last-layer vision and language states
+Han et al., 2024. System 2 stays frozen. Its full last-layer vision and language states
 condition a transformer policy trained from scratch.
 
 ```mermaid

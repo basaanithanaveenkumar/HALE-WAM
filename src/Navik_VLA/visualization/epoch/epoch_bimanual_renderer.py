@@ -183,7 +183,7 @@ class EpochBimanualRenderer:
         from Navik_VLA.simulation.robots.bimanual_panda_env import BimanualPandaEnv
 
         is_panda = isinstance(env, BimanualPandaEnv)
-        label = RunLabel("MuJoCo · BimanualPanda (CoRL)" if is_panda else "MuJoCo · ALOHA 2", model_name)
+        label = RunLabel("MuJoCo · BimanualPanda" if is_panda else "MuJoCo · ALOHA 2", model_name)
         hands_fn = EpochRecordingBuilder.panda_hands_fn(env) if is_panda else EpochRecordingBuilder.aloha_hands_fn(env)
         mv_path = out_path / "rollout_model_view"
         writer.save(ModelViewFilm(rec, HandPathView(rec, env.model, env.data, hands_fn), label).frames(every=every), mv_path)
